@@ -537,10 +537,22 @@ function angleLerp(a: number, b: number, k: number) {
   return a + d * k;
 }
 
+const BODY_R = 0.55; // how wide a chick is
 function collide(x: number, z: number) {
-  for (const o of [...OBSTACLES, ...npcs.circles()]) {
-    const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), min = o.r + 0.55;
-    if (d < min && d > 1e-4) { x = o.x + (dx / d) * min; z = o.z + (dz / d) * min; }
+  const push = (cx: number, cz: number, r: number) => {
+    const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz), min = r + BODY_R;
+    if (d < min && d > 1e-4) { x = cx + (dx / d) * min; z = cz + (dz / d) * min; }
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    for (const o of OBSTACLES) push(o.x, o.z, o.r);
+    for (const o of world.colliders.circles) push(o.x, o.z, o.r);
+    for (const o of npcs.circles()) push(o.x, o.z, o.r);
+    for (const sg of world.colliders.segs) {
+      // push away from the closest point on the wall
+      const vx = sg.bx - sg.ax, vz = sg.bz - sg.az, l2 = vx * vx + vz * vz;
+      const k = l2 ? Math.max(0, Math.min(1, ((x - sg.ax) * vx + (z - sg.az) * vz) / l2)) : 0;
+      push(sg.ax + vx * k, sg.az + vz * k, sg.r);
+    }
   }
   const d = Math.hypot(x, z);
   if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
@@ -652,5 +664,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }) } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), pos: () => me && { x: me.x, z: me.z } } });
 }

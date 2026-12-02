@@ -31,6 +31,21 @@ function textTexture(lines: { text: string; size: number; y: number; color?: str
   return tex;
 }
 
+// Everything you can bump into, collected while the world is built.
+export interface Colliders {
+  circles: { x: number; z: number; r: number }[];
+  segs: { ax: number; az: number; bx: number; bz: number; r: number }[];
+}
+const colliders: Colliders = { circles: [], segs: [] };
+const solid = (x: number, z: number, r: number) => colliders.circles.push({ x, z, r });
+/** A wall along local x from -half to +half (at local z = lz) of a placed object. */
+function wall(cx: number, cz: number, ry: number, half: number, r: number, lz = 0) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const at = (lx: number) => ({ x: cx + lx * c + lz * s, z: cz - lx * s + lz * c });
+  const a = at(-half), b = at(half);
+  colliders.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r });
+}
+
 const woodM = toon('#c08d58'), postM = toon('#a8784a');
 function boardMesh(w: number, h: number, depth: number, tex: THREE.Texture) {
   const face = new THREE.MeshBasicMaterial({ map: tex });
@@ -50,6 +65,7 @@ function placeSign(scene: THREE.Scene, text: string, x: number, z: number, w = 2
   const s = signBoard(text, w);
   s.position.set(x, 0, z); s.rotation.y = ry;
   scene.add(s);
+  wall(x, z, ry, w / 2 - 0.1, 0.18, -0.05);
 }
 
 // shared tree parts
@@ -124,6 +140,7 @@ export interface World {
   update(now: number, drumming: boolean, cam: THREE.Vector3): void;
   /** where the meeting whiteboard sits, for the drawing feature */
   whiteboard: THREE.Mesh;
+  colliders: Colliders;
 }
 
 export function buildWorld(scene: THREE.Scene): World {
@@ -182,6 +199,7 @@ export function buildWorld(scene: THREE.Scene): World {
   const headI = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff1b8 }), lamps.length);
   const capI = new THREE.InstancedMesh(new THREE.ConeGeometry(0.38, 0.3, 12), toon('#ff8a80'), lamps.length);
   lamps.forEach(([x, z], i) => {
+    solid(x, z, 0.2);
     poleI.setMatrixAt(i, m4.makeTranslation(x, 1.5, z));
     headI.setMatrixAt(i, m4.makeTranslation(x, 3.15, z));
     capI.setMatrixAt(i, m4.makeTranslation(x, 3.5, z));
@@ -212,6 +230,7 @@ export function buildWorld(scene: THREE.Scene): World {
       b.position.y = 3.0 - i * 0.55; b.rotation.y = ry; b.castShadow = true; g.add(b);
     });
     g.position.set(-3.2, 0, 11.5);
+    solid(-3.2, 11.5, 0.35);
     scene.add(g);
   }
 
@@ -270,6 +289,7 @@ export function buildWorld(scene: THREE.Scene): World {
     }
     g.position.set(STAGE.x, 0, STAGE.z);
     scene.add(g);
+    colliders.segs.push({ ax: STAGE.x - 1.6, az: STAGE.z - 3.0, bx: STAGE.x - 1.6, bz: STAGE.z + 3.0, r: 1.0 });
     const kit = new THREE.Group();
     const shellM = toon('#5b8def'), head = toon('#fffaf0'), metal = toon('#f2c14e');
     const drum = (r: number, h: number, x: number, y: number, z: number) => {
@@ -294,8 +314,10 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     const shop = kiosk('啾啾茶飲', '珍奶・冰沙・小雞限定', '#ff9bb8', bobaCup());
     shop.position.set(DRINK_SHOP.x, 0, DRINK_SHOP.z); shop.rotation.y = -Math.PI / 2; scene.add(shop);
+    wall(DRINK_SHOP.x, DRINK_SHOP.z, -Math.PI / 2, 1.5, 0.85, 0.25);
     const stand = kiosk('啾啾鬆餅', '鬆餅・布丁・玉米杯', '#f2a541', waffle());
     stand.position.set(WAFFLE_STAND.x, 0, WAFFLE_STAND.z); stand.rotation.y = -Math.PI / 2; scene.add(stand);
+    wall(WAFFLE_STAND.x, WAFFLE_STAND.z, -Math.PI / 2, 1.5, 0.85, 0.25);
     const tableTop = toon('#fffaf0'), umb = toon('#ff9bb8', { side: THREE.DoubleSide }), umb2 = toon('#ffd447', { side: THREE.DoubleSide });
     CAFE_TABLES.forEach((t, i) => {
       const tg = new THREE.Group();
@@ -312,6 +334,7 @@ export function buildWorld(scene: THREE.Scene): World {
   const stoolMeet = toon('#c08d58'), stoolCafe = toon('#ffd1dc');
   for (const s of SPOTS.filter((sp) => sp.kind === 'sit' && !sp.id.startsWith('beach'))) {
     add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.42, 16), s.id.startsWith('meet') ? stoolMeet : stoolCafe), 1.06).position.set(s.x, 0.21, s.z);
+    solid(s.x, s.z, 0.3);
   }
 
   // meeting nest with a whiteboard
@@ -329,6 +352,7 @@ export function buildWorld(scene: THREE.Scene): World {
     g.position.set(MEETING.x, 0, MEETING.z);
     g.rotation.y = faceOrigin(MEETING.x, MEETING.z) + Math.PI;
     scene.add(g);
+    wall(MEETING.x, MEETING.z, g.rotation.y, 1.6, 0.2, -3.4);
     placeSign(scene, '鳥巢會議室', MEETING.x + 3.8, MEETING.z + 3.4, 2.6);
   }
 
@@ -348,6 +372,7 @@ export function buildWorld(scene: THREE.Scene): World {
     const moon = add(scene, new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 14), new THREE.MeshBasicMaterial({ color: 0xfff1b8 })));
     moon.position.set(-21, 4.2, 19);
     add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.6, 8), postM)).position.set(-21, 1.8, 19);
+    solid(-21, 19, 0.25);
     placeSign(scene, '午睡草地', -15.5, 13.5, 2.2);
   }
 
@@ -359,6 +384,7 @@ export function buildWorld(scene: THREE.Scene): World {
       const tw = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.5, 16), toon(i % 2 ? '#ffffff' : '#bfe3ff')), 1.06);
       tw.rotation.z = Math.PI / 2; tw.position.set(25.5, 0.22 + i * 0.4, 21.5 - i * 0.1);
     }
+    solid(25.5, 21.4, 0.45);
     placeSign(scene, '小雞 SPA', 16.5, 15.5, 2.2);
   }
 
@@ -375,6 +401,10 @@ export function buildWorld(scene: THREE.Scene): World {
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), INK)).position.set(1.3, 1.3, -0.6);
       g.position.set(l.x, 0, l.z); g.rotation.y = Math.atan2(l.x, l.z);
       scene.add(g);
+      // the lounger runs along local z, from the backrest to the foot
+      const ry = g.rotation.y;
+      wall(l.x, l.z, ry + Math.PI / 2, 1.1, 0.55, 0);
+      solid(l.x + Math.cos(ry) * 1.3 - Math.sin(ry) * 0.6, l.z - Math.sin(ry) * 1.3 - Math.cos(ry) * 0.6, 0.15);
     });
     const shells = [toon('#ffd1dc'), toon('#ffffff')];
     for (let i = 0; i < 14; i++) {
@@ -415,6 +445,7 @@ export function buildWorld(scene: THREE.Scene): World {
     g.add(rim);
     g.position.set(WHEEL.x, 0, WHEEL.z);
     g.rotation.y = wheelSpot.ry;
+    solid(WHEEL.x, WHEEL.z, 1.4); // the lowest gondola swings through here
     scene.add(g);
     const cabCols = ['#ff9bb8', '#7ec8ff', '#ffd447', '#a8e48a', '#c9a7ff', '#ff8a80', '#7ec8ff', '#ffd447'];
     const floorM = toon('#fff4d6');
@@ -470,6 +501,7 @@ export function buildWorld(scene: THREE.Scene): World {
 
   return {
     whiteboard,
+    colliders,
     update(now: number, drumming: boolean, cam: THREE.Vector3) {
       // see-through roof when the camera is up against the carousel
       const near = Math.hypot(cam.x - CAROUSEL.x, cam.z - CAROUSEL.z) < CAROUSEL.r + 3 && cam.y > 3;
