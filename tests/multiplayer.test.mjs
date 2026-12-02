@@ -5,7 +5,7 @@ import { HALL, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD } from '../src/shared/c
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
-const ISLAND = `test-${Date.now() % 1e6}`;
+const ISLAND = `island-${900 + Math.floor(Math.random() * 99)}`;
 
 function client(name) {
   const ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/${ISLAND}`);
@@ -148,4 +148,20 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   b.ws.close();
   await a.wait((m) => m.t === 'leave' && m.id === wb.id);
   for (const x of [a, c, d]) x.ws.close();
+});
+
+test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {
+  const bad = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/anything-goes`);
+  assert.equal(await new Promise((res) => { bad.onopen = () => res('open'); bad.onerror = () => res('refused'); }), 'refused');
+  const join = await (await fetch(`${BASE}/api/join?island=hacker-island`)).json();
+  assert.match(join.island, /^island-\d+$/);
+  const name = `island-${800 + Math.floor(Math.random() * 99)}`;
+  const socks = [];
+  for (let i = 0; i < 7; i++) {
+    const ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/${name}`);
+    socks.push(await new Promise((res) => { ws.onopen = () => res('open'); ws.onerror = () => res('refused'); }));
+    if (socks.at(-1) === 'open') socks[socks.length - 1] = ws;
+  }
+  assert.equal(socks.filter((s) => s === 'refused').length, 1);
+  for (const s of socks) if (s !== 'refused') s.close();
 });

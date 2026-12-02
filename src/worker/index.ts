@@ -14,7 +14,11 @@ export interface Env {
   ASSETS: Fetcher;
 }
 
-const ISLAND_NAME = /^[a-z0-9-]{1,24}$/;
+// Only island-1 … island-999 exist, so nobody can make the server spin up endless islands.
+const ISLAND_NAME = /^island-[1-9]\d{0,2}$/;
+const MAX_PER_IP = 6; // a family on one network still fits
+const MAX_SOCKETS = ISLAND_CAPACITY + 15;
+const MAX_REPORTS = 300;
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
@@ -30,6 +34,7 @@ export default {
     if (url.pathname === '/api/islands') return lobby().fetch('https://lobby/list');
 
     const m = url.pathname.match(/^\/ws\/([a-z0-9-]{1,24})$/);
+    if (m && !ISLAND_NAME.test(m[1])) return new Response('Unknown island', { status: 404 });
     if (m) {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
       const stub = env.ISLAND.get(env.ISLAND.idFromName(m[1]));
@@ -74,11 +79,11 @@ export class Lobby extends DurableObject<Env> {
       const want = url.searchParams.get('want') ?? '';
       if (want && ISLAND_NAME.test(want) && (c[want]?.n ?? 0) < ISLAND_CAPACITY) return json({ island: want });
       // fill islands in order, leaving a little room for friends joining by link
-      for (let i = 1; i < 500; i++) {
+      for (let i = 1; i <= 999; i++) {
         const name = `island-${i}`;
         if ((c[name]?.n ?? 0) < ISLAND_CAPACITY - 4) return json({ island: name });
       }
-      return json({ island: `island-${Math.floor(Math.random() * 1e6)}` });
+      return json({ error: 'full' }, 503);
     }
     return new Response('Not found', { status: 404 });
   }
@@ -113,6 +118,9 @@ interface Att {
   mutedUntil: number;
   strokeWin: number;
   strokeN: number;
+  ip: string;
+  lastReport: number;
+  lastBoard: number;
 }
 
 const rid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10);
@@ -131,15 +139,22 @@ export class Island extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
+  private lastCount = 0;
+
   async fetch(req: Request): Promise<Response> {
     const island = req.headers.get('x-island') ?? 'island-1';
+    // limit connections per address and per island before accepting anything
+    const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
+    const open = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN);
+    if (open.length >= MAX_SOCKETS) return new Response('Island busy', { status: 503 });
+    if (open.filter((w) => this.att(w).ip === ip).length >= MAX_PER_IP) return new Response('Too many connections', { status: 429 });
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     const att: Att = {
       id: rid(), island, joined: false, guest: '', name: '', species: 'chick', style: 'mochi', color: COLORS[0], acc: 'none',
       x: 0, z: 0, ry: 0, a: 'idle', spot: null, item: null, lastChat: 0, lastEmote: 0, moveWin: 0, moveN: 0,
-      chats: [], reportedBy: [], mutedUntil: 0, strokeWin: 0, strokeN: 0,
+      chats: [], reportedBy: [], mutedUntil: 0, strokeWin: 0, strokeN: 0, ip, lastReport: 0, lastBoard: 0,
     };
     server.serializeAttachment(att);
     return new Response(null, { status: 101, webSocket: client });
@@ -172,6 +187,10 @@ export class Island extends DurableObject<Env> {
 
   private async reportCount(island: string, except?: WebSocket) {
     const n = this.joined(except).length;
+    // the lobby only needs a rough count: skip updates that come in quick bursts
+    const now = Date.now();
+    if (n > 0 && n < ISLAND_CAPACITY - 6 && now - this.lastCount < 3000) return;
+    this.lastCount = now;
     try {
       const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby'));
       await lobby.fetch('https://lobby/report', { method: 'POST', body: JSON.stringify({ island, n }) });
@@ -304,6 +323,8 @@ export class Island extends DurableObject<Env> {
         return;
       }
       case 'board': {
+        if (now - a.lastBoard < 3000) return;
+        a.lastBoard = now; ws.serializeAttachment(a);
         return this.send(ws, { t: 'board', strokes: await this.strokes() });
       }
       case 'stroke': {
@@ -343,9 +364,18 @@ export class Island extends DurableObject<Env> {
         if (!target) return;
         const [tws, t] = target;
         const reason = REPORT_REASONS[msg.reason | 0] ?? REPORT_REASONS[REPORT_REASONS.length - 1];
+        if (now - a.lastReport < 15_000) return this.send(ws, { t: 'sys', text: '檢舉收到了，請稍等一下再送下一個' });
+        a.lastReport = now; ws.serializeAttachment(a);
         if (!t.reportedBy.includes(a.guest)) {
           t.reportedBy = [...t.reportedBy, a.guest].slice(-20);
-          await this.ctx.storage.put(`report:${now}:${rid()}`, {
+          // keep only the most recent reports so storage cannot be flooded
+          const rn = ((await this.ctx.storage.get<number>('rcount')) ?? 0) + 1;
+          if (rn > MAX_REPORTS) {
+            const old = await this.ctx.storage.list({ prefix: 'report:', limit: rn - MAX_REPORTS });
+            await this.ctx.storage.delete([...old.keys()]);
+          }
+          await this.ctx.storage.put('rcount', Math.min(rn, MAX_REPORTS));
+          await this.ctx.storage.put(`report:${String(now).padStart(14, '0')}:${rid()}`, {
             at: new Date(now).toISOString(), island: a.island, reason,
             target: { name: t.name, guest: t.guest, recentChats: t.chats },
             reporter: { name: a.name, guest: a.guest },
