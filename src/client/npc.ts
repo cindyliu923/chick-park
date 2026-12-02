@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Accessory, Look } from '../shared/constants';
+import type { Accessory, Species, Style } from '../shared/constants';
 import { Chick } from './chick';
 import type { FX } from './fx';
 
@@ -11,7 +11,8 @@ import type { FX } from './fx';
 interface NpcDef {
   id: string;
   name: string;
-  look: Look;
+  species: Species;
+  style: Style;
   color: string;
   acc: Accessory;
   home: { x: number; z: number };
@@ -28,32 +29,32 @@ const KIND_WORDS = [
 
 const NPCS: NpcDef[] = [
   {
-    id: 'bear', name: '熊熊阿姨', look: 'bear', color: '#e8b878', acc: 'none', home: { x: 21, z: -5 }, roam: 2.5,
+    id: 'bear', name: '熊熊阿姨', species: 'bear', style: 'mochi', color: '#e8b878', acc: 'none', home: { x: 21, z: -5 }, roam: 2.5,
     greet: '歡迎來美食街～肚子餓了嗎？',
     lines: ['今天有好好吃飯嗎？吃飽才有力氣喔', '來杯奶茶，甜甜的心情就會回來', '你願意來找我聊天，我好開心！'],
   },
   {
-    id: 'cat', name: '貓咪按摩師', look: 'cat', color: '#c9ccd6', acc: 'bow', home: { x: 18.5, z: 18 }, roam: 2,
+    id: 'cat', name: '貓咪按摩師', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'bow', home: { x: 18.5, z: 18 }, roam: 2,
     greet: '累了嗎？來 SPA 放鬆一下吧',
     lines: ['肩膀好硬喔，你一定很努力吧', '深呼吸～吸氣，吐氣，很好！', '休息不是偷懶，是在幫自己充電'],
   },
   {
-    id: 'dog', name: '狗狗樂手', look: 'dog', color: '#e9a15b', acc: 'headphones', home: { x: -22, z: 4.5 }, roam: 2.5,
+    id: 'dog', name: '狗狗樂手', species: 'dog', style: 'fluffy', color: '#e9a15b', acc: 'headphones', home: { x: -22, z: 4.5 }, roam: 2.5,
     greet: '嘿！要不要一起打鼓？',
     lines: ['你的節奏感超棒的！', '不完美也沒關係，開心最重要', '我是你的頭號粉絲！汪！'],
   },
   {
-    id: 'panda', name: '貓熊爺爺', look: 'panda', color: '#ffffff', acc: 'glasses', home: { x: -16.5, z: 21.5 }, roam: 1.5,
+    id: 'panda', name: '貓熊爺爺', species: 'panda', style: 'egg', color: '#ffffff', acc: 'glasses', home: { x: -16.5, z: 21.5 }, roam: 1.5,
     greet: '呵呵，慢慢來，不用急',
     lines: ['今天辛苦了，好好睡一覺吧', '煩惱就交給明天的自己吧', '你已經做得很好了'],
   },
   {
-    id: 'chick', name: '小雞站長', look: 'mochi', color: '#ffe066', acc: 'hat', home: { x: 3.5, z: 26 }, roam: 2,
+    id: 'chick', name: '小雞站長', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'hat', home: { x: 3.5, z: 26 }, roam: 2,
     greet: '歡迎來到小雞遊樂園！今天也要開開心心喔',
     lines: ['城堡就在正前方，去看看吧！', '有煩惱都可以來找我們聊聊', '你來了，遊樂園就更熱鬧了！'],
   },
   {
-    id: 'hug', name: '抱抱貓', look: 'cat', color: '#fff6ea', acc: 'none', home: { x: -5.5, z: -6 }, roam: 4,
+    id: 'hug', name: '抱抱貓', species: 'cat', style: 'fluffy', color: '#fff6ea', acc: 'none', home: { x: -5.5, z: -6 }, roam: 4,
     greet: '要抱抱嗎？',
     lines: ['抱一個！(つ´∀`)つ', '你很棒，真的', '我會一直在這裡等你'],
   },
@@ -76,7 +77,7 @@ export class Npcs {
 
   constructor(scene: THREE.Scene) {
     this.list = NPCS.map((def) => {
-      const chick = new Chick({ look: def.look, color: def.color, acc: def.acc, name: def.name, npc: true });
+      const chick = new Chick({ species: def.species, style: def.style, color: def.color, acc: def.acc, name: def.name, npc: true });
       scene.add(chick.root);
       chick.hitTarget.userData.npcId = def.id;
       return { def, chick, greetedAt: -1e9, lastLine: '', lookAtUntil: 0 };

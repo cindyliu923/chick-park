@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
-  ACCESSORIES, ACC_LABEL, COLORS, DRINKS, LOOK_COLORS, colorFor, EMOTES, LOOKS, LOOK_LABEL, OBSTACLES, QUICK_PHRASES,
+  ACCESSORIES, ACC_LABEL, COLORS, DRINKS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
+  isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, WHITEBOARD,
-  type Accessory, type Activity, type Look, type Spot,
+  type Accessory, type Activity, type Species, type Spot, type Style,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -79,8 +80,12 @@ resize();
 // ---------------------------------------------------------------------------
 // Profile + character creator
 // ---------------------------------------------------------------------------
-interface Profile { name: string; look: Look; color: string; acc: Accessory }
-const profile: Profile = { name: '', look: 'mochi', color: COLORS[0], acc: 'none', ...store.get<Partial<Profile>>('chick.profile', {}) };
+interface Profile { name: string; species: Species; style: Style; color: string; acc: Accessory }
+const saved = store.get<Partial<Profile> & { look?: string }>('chick.profile', {});
+const profile: Profile = {
+  name: saved.name ?? '', color: saved.color ?? COLORS[0], acc: saved.acc ?? 'none',
+  ...(isSpecies(saved.species) && isStyle(saved.style) ? { species: saved.species, style: saved.style } : fromLegacyLook(saved.look)),
+};
 const guest = store.get<string>('chick.guest', '') || crypto.randomUUID();
 store.set('chick.guest', guest);
 const blocked = new Set<string>(store.get<string[]>('chick.blocked', []));
@@ -110,17 +115,17 @@ function pills<T extends string>(el: HTMLElement, values: readonly T[], label: (
     el.appendChild(b);
   });
 }
-if (!(LOOKS as readonly string[]).includes(profile.look)) profile.look = 'mochi';
-profile.color = colorFor(profile.look, profile.color || COLORS[0]);
+profile.color = colorFor(profile.species, profile.color);
 function renderColors() {
-  const list = LOOK_COLORS[profile.look];
+  const list = SPECIES_COLORS[profile.species];
   pills($('colorPick'), list.map(([c]) => c), (_v, i) => list[i][1], () => profile.color, (v) => (profile.color = v), true);
 }
-pills($('lookPick'), LOOKS, (v) => LOOK_LABEL[v], () => profile.look, (v) => {
-  profile.look = v;
+pills($('speciesPick'), SPECIES, (v) => SPECIES_LABEL[v], () => profile.species, (v) => {
+  profile.species = v;
   profile.color = colorFor(v, profile.color);
   renderColors();
 });
+pills($('stylePick'), STYLES, (v) => STYLE_LABEL[v], () => profile.style, (v) => (profile.style = v));
 renderColors();
 pills($('accPick'), ACCESSORIES, (v) => ACC_LABEL[v], () => profile.acc, (v) => (profile.acc = v));
 const nameInput = $<HTMLInputElement>('name');
@@ -176,7 +181,7 @@ function updateBadge() {
 
 function addRemote(p: PublicPlayer) {
   if (remotes.has(p.id) || p.id === me?.id) return;
-  const chick = new Chick({ look: p.look, color: p.color, acc: p.acc, name: p.name });
+  const chick = new Chick({ species: p.species, style: p.style, color: p.color, acc: p.acc, name: p.name });
   chick.root.position.set(p.x, groundHeight(p.x, p.z), p.z);
   chick.root.rotation.y = p.ry;
   chick.activity = p.a;
@@ -300,7 +305,7 @@ $('enter').addEventListener('click', () => {
   $('start').hidden = true;
   $('hud').hidden = false;
   controls.enabled = true;
-  net = new Net({ t: 'hello', name, look: profile.look, color: profile.color, acc: profile.acc, guest });
+  net = new Net({ t: 'hello', name, species: profile.species, style: profile.style, color: profile.color, acc: profile.acc, guest });
   net.onMessage = onMessage;
   net.onStatus = (s) => {
     if (s === 'online') updateBadge();
@@ -664,5 +669,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), pos: () => me && { x: me.x, z: me.z } } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), pos: () => me && { x: me.x, z: me.z }, previewItem: (id: string) => preview?.setItem(id) } });
 }

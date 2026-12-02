@@ -39,18 +39,19 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   const a = client('a'), b = client('b'), c = client('c'), d = client('d');
   await Promise.all([a.open, b.open, c.open, d.open]);
 
-  a.send({ t: 'hello', name: '白癡', look: 'mochi', color: '#ffe066', acc: 'none', guest: 'ga' });
+  a.send({ t: 'hello', name: '白癡', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'ga' });
   await a.wait((m) => m.t === 'err' && m.code === 'name');
 
-  a.send({ t: 'hello', name: '小黃', look: 'mochi', color: '#ffe066', acc: 'bow', guest: 'ga' });
+  a.send({ t: 'hello', name: '小黃', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'bow', guest: 'ga' });
   const wa = await a.wait((m) => m.t === 'welcome');
   assert.equal(wa.players.length, 1);
 
-  b.send({ t: 'hello', name: '小粉', look: 'egg', color: '#ffc6d9', acc: 'hat', guest: 'gb' });
+  b.send({ t: 'hello', name: '小粉', species: 'chick', style: 'egg', color: '#ffc6d9', acc: 'hat', guest: 'gb' });
   const wb = await b.wait((m) => m.t === 'welcome');
   assert.equal(wb.players.length, 2);
   const join = await a.wait((m) => m.t === 'join');
   assert.equal(join.p.name, '小粉');
+  assert.equal(join.p.style, 'egg');
 
   // movement is relayed and clamped to the island
   a.send({ t: 'move', x: 99, z: 0, ry: 1 });
@@ -79,8 +80,8 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   await a.wait((m) => m.t === 'i' && m.item === 'boba');
 
   // rides hand out one seat per chick
-  c.send({ t: 'hello', name: '小藍', look: 'fluffy', color: '#c4e4ff', acc: 'none', guest: 'gc' });
-  d.send({ t: 'hello', name: '小可', look: 'mochi', color: '#e2bf98', acc: 'none', guest: 'gd' });
+  c.send({ t: 'hello', name: '小藍', species: 'cat', style: 'fluffy', color: '#c4e4ff', acc: 'none', guest: 'gc' });
+  d.send({ t: 'hello', name: '小可', species: 'chick', style: 'mochi', color: '#e2bf98', acc: 'none', guest: 'gd' });
   await c.wait((m) => m.t === 'welcome');
   await d.wait((m) => m.t === 'welcome');
   for (const x of [c, d]) x.send({ t: 'move', x: wheel.x, z: wheel.z, ry: 0 });

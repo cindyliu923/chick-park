@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { Accessory, Activity, Look } from '../shared/constants';
-import { ANIMAL_LOOKS, DRINKS } from '../shared/constants';
+import type { Accessory, Activity, Species, Style } from '../shared/constants';
+import { DRINKS } from '../shared/constants';
 import { FX, chatBubble, nameTag } from './fx';
 
 // ---------------------------------------------------------------------------
@@ -96,6 +96,96 @@ const shellGeo = (() => {
 
 const isMobile = matchMedia('(pointer: coarse)').matches;
 
+// ---------------------------------------------------------------------------
+// Hand-held drinks: a clear plastic cup with the drink, toppings you can see
+// through the side, a sealed film lid and a fat straw.
+// ---------------------------------------------------------------------------
+const GLASS = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+const CUP_H = 0.5, CUP_R1 = 0.18, CUP_R0 = 0.14;
+const DRINK_LOOK: Record<string, { tea: string; straw: string; topping: 'pearls' | 'mango' | 'corn' | 'pudding' | 'marshmallow'; film: string }> = {
+  boba: { tea: '#d6ad84', straw: '#ff7aa8', topping: 'pearls', film: '#fff0f5' },
+  mango: { tea: '#ffc65c', straw: '#7ec8ff', topping: 'mango', film: '#fff8e6' },
+  corn: { tea: '#f6e2a0', straw: '#a8e48a', topping: 'corn', film: '#fffbe8' },
+  pudding: { tea: '#fff6e6', straw: '#ffd447', topping: 'pudding', film: '#fff8e6' },
+  cloud: { tea: '#8a5a3b', straw: '#ff7aa8', topping: 'marshmallow', film: '#ffffff' },
+};
+const pearlGeo = new THREE.SphereGeometry(0.036, 10, 8);
+const cubeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+
+function buildCup(id: string) {
+  const look = DRINK_LOOK[id] ?? DRINK_LOOK.boba;
+  const g = new THREE.Group();
+  const bottom = -CUP_H / 2;
+  const radiusAt = (y: number) => CUP_R0 + (CUP_R1 - CUP_R0) * ((y - bottom) / CUP_H);
+  // the drink
+  const fillTop = bottom + CUP_H * 0.82;
+  const fill = new THREE.Mesh(new THREE.CylinderGeometry(radiusAt(fillTop) * 0.9, CUP_R0 * 0.88, fillTop - bottom - 0.01, 24), toon(look.tea));
+  fill.position.y = (bottom + fillTop) / 2;
+  g.add(fill);
+  // toppings sit at the bottom and poke out of the drink so you see them through the cup
+  const rnd = (i: number) => { const x = Math.sin(i * 91.7) * 43758.5; return x - Math.floor(x); };
+  if (look.topping === 'pearls' || look.topping === 'corn') {
+    const m = toon(look.topping === 'pearls' ? '#2b1d14' : '#ffd447');
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 11) * Math.PI * 2 + (i > 10 ? 0.3 : 0), r = i % 3 === 0 ? 0.05 : CUP_R0 * 0.82;
+      const p = new THREE.Mesh(pearlGeo, m);
+      if (look.topping === 'corn') p.scale.setScalar(0.75);
+      p.position.set(Math.cos(a) * r, bottom + 0.045 + (i > 10 ? 0.06 : 0) + rnd(i) * 0.02, Math.sin(a) * r);
+      g.add(p);
+    }
+  } else if (look.topping === 'mango') {
+    const m = toon('#ff9f1c');
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2, c = new THREE.Mesh(cubeGeo, m);
+      c.position.set(Math.cos(a) * CUP_R0 * 0.78, bottom + 0.05 + rnd(i) * 0.12, Math.sin(a) * CUP_R0 * 0.78);
+      c.rotation.set(rnd(i + 3) * 3, rnd(i + 5) * 3, 0); g.add(c);
+    }
+  } else if (look.topping === 'pudding') {
+    const pud = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.13, 20), toon('#ffd166'));
+    pud.position.y = bottom + 0.075; g.add(pud);
+    const caramel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 20), toon('#c97b2a'));
+    caramel.position.y = bottom + 0.15; g.add(caramel);
+  }
+  // clear cup with dark rims for the cartoon outline
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(CUP_R1, CUP_R0, CUP_H, 28, 1, true), GLASS);
+  cup.renderOrder = 2; g.add(cup);
+  const base = new THREE.Mesh(new THREE.CircleGeometry(CUP_R0, 24), GLASS);
+  base.rotation.x = Math.PI / 2; base.position.y = bottom; g.add(base);
+  for (const [y, r] of [[CUP_H / 2, CUP_R1], [bottom, CUP_R0]]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 6, 32), INK);
+    ring.rotation.x = Math.PI / 2; ring.position.y = y; g.add(ring);
+  }
+  for (const s of [-1, 1]) { // side outlines so the cup still reads at a distance
+    const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, CUP_H, 4), INK);
+    edge.position.set(s * (CUP_R0 + CUP_R1) / 2, 0, 0); edge.rotation.z = -s * Math.atan2(CUP_R1 - CUP_R0, CUP_H);
+    g.add(edge);
+  }
+  // lid: sealed film, or whipped cream with marshmallows for the cocoa
+  if (look.topping === 'marshmallow') {
+    const cream = new THREE.Mesh(new THREE.SphereGeometry(CUP_R1 * 0.98, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff'));
+    cream.scale.y = 0.8; cream.position.y = CUP_H / 2; g.add(outline(cream, 1.06));
+    const mm = [toon('#ffd1dc'), toon('#ffffff'), toon('#c4e4ff')];
+    for (let i = 0; i < 5; i++) {
+      const c = new THREE.Mesh(cubeGeo, mm[i % 3]);
+      const a = (i / 5) * Math.PI * 2;
+      c.position.set(Math.cos(a) * 0.08, CUP_H / 2 + 0.1, Math.sin(a) * 0.08); c.rotation.y = a; g.add(c);
+    }
+  } else {
+    const film = new THREE.Mesh(new THREE.CircleGeometry(CUP_R1, 28), toon(look.film));
+    film.rotation.x = -Math.PI / 2; film.position.y = CUP_H / 2 + 0.002; g.add(film);
+    const heart = new THREE.Mesh(heartGeo, toon('#ff8fa3'));
+    heart.scale.setScalar(0.09); heart.rotation.x = -Math.PI / 2; heart.position.set(-0.07, CUP_H / 2 + 0.004, 0.06); g.add(heart);
+  }
+  // fat boba straw
+  const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.72, 12), toon(look.straw));
+  straw.position.set(0.05, CUP_H / 2 + 0.06, -0.02); straw.rotation.z = -0.22;
+  g.add(outline(straw, 1.18));
+  // a small heart sticker on the front
+  const sticker = new THREE.Mesh(heartGeo, toon('#ff7aa8'));
+  sticker.scale.setScalar(0.11); sticker.position.set(0, -0.02, CUP_R0 + (CUP_R1 - CUP_R0) / 2 + 0.006); g.add(sticker);
+  return g;
+}
+
 function orient(m: THREE.Object3D, dir: THREE.Vector3, normal: THREE.Vector3) {
   const y = dir.clone().normalize();
   const z = normal.clone().sub(y.clone().multiplyScalar(normal.dot(y))).normalize();
@@ -114,7 +204,8 @@ const damp = (cur: number, target: number, k: number, dt: number) => cur + (targ
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 export interface ChickOpts {
-  look: Look;
+  species: Species;
+  style: Style;
   color: string;
   acc: Accessory;
   name: string;
@@ -140,8 +231,6 @@ export class Chick {
   private hands: THREE.Mesh[] = [];
   private tail: THREE.Object3D | null = null;
   private cup = new THREE.Group();
-  private cupFill!: THREE.MeshToonMaterial;
-  private cupTop!: THREE.MeshToonMaterial;
   private tag: THREE.Sprite;
   private bubble: THREE.Sprite | null = null;
   private bubbleT = 0;
@@ -155,7 +244,7 @@ export class Chick {
   item: string | null = null;
 
   constructor(readonly opts: ChickOpts) {
-    this.egg = opts.look === 'egg';
+    this.egg = opts.style === 'egg';
     this.root.add(this.rig);
     this.bodyG.position.y = BODY_Y;
     this.rig.add(this.bodyG);
@@ -166,9 +255,9 @@ export class Chick {
   }
 
   private build() {
-    const { look, color, acc } = this.opts;
-    const fluffy = look === 'fluffy';
-    const animal = ANIMAL_LOOKS.includes(look);
+    const { species: look, style, color, acc } = this.opts; // `look` = which animal
+    const fluffy = style === 'fluffy';
+    const animal = look !== 'chick';
     const base = new THREE.Color(color);
     const darker = base.clone().offsetHSL(0, 0.02, -0.07);
     const YEL = toon(fluffy ? darker : base), YEL2 = toon(darker);
@@ -277,7 +366,7 @@ export class Chick {
         const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.48, 12), pawM); leg.position.y = -0.24; hip.add(outline(leg, 1.1));
         const foot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), pawM); foot.scale.set(1, 0.55, 1.25); foot.position.set(0, -0.48, 0.05);
         hip.add(outline(foot, 1.1));
-        hip.visible = true;
+        hip.visible = !this.egg;
         this.legs.push(hip);
         continue;
       }
@@ -322,20 +411,8 @@ export class Chick {
     }
     // drink cup
     {
-      this.cupFill = toon('#c99a6b');
-      this.cupTop = toon('#c99a6b');
-      const cupG = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.4, 16), this.cupFill);
-      outline(cupG, 1.08); this.cup.add(cupG);
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), this.cupTop);
-      lid.position.y = 0.2; outline(lid, 1.08); this.cup.add(lid);
-      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.45, 8), toon('#ff7aa8'));
-      straw.position.set(0.04, 0.42, 0); straw.rotation.z = -0.2; this.cup.add(straw);
-      for (let i = 0; i < 6; i++) {
-        const p = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), INK);
-        p.position.set(Math.cos(i) * 0.08, -0.14, Math.sin(i) * 0.08); this.cup.add(p);
-      }
-      this.cup.position.set(1.08, -0.3, 0.35);
-      this.cup.scale.setScalar(1.15);
+      this.cup.position.set(0.9, -0.32, 0.8);
+      this.cup.scale.setScalar(1.3);
       this.cup.visible = false;
       this.bodyG.add(this.cup);
     }
@@ -390,7 +467,7 @@ export class Chick {
   }
 
   private buildAnimalHead(
-    look: Look, base: THREE.Color,
+    look: Species, base: THREE.Color,
     surf: (d: THREE.Vector3, lift?: number) => { p: THREE.Vector3; n: THREE.Vector3 },
     decal: (m: THREE.Object3D, d: THREE.Vector3, lift: number) => THREE.Object3D,
   ) {
@@ -451,7 +528,7 @@ export class Chick {
     }
   }
 
-  private buildAnimalTail(look: Look, dark: THREE.Material, body: THREE.Material, surf: (d: THREE.Vector3, lift?: number) => { p: THREE.Vector3; n: THREE.Vector3 }) {
+  private buildAnimalTail(look: Species, dark: THREE.Material, body: THREE.Material, surf: (d: THREE.Vector3, lift?: number) => { p: THREE.Vector3; n: THREE.Vector3 }) {
     const at = surf(V(0, -0.35, -1), -0.05).p;
     const g = new THREE.Group(); g.position.copy(at); this.bodyG.add(g);
     if (look === 'cat') {
@@ -470,7 +547,8 @@ export class Chick {
     this.item = item;
     const d = DRINKS.find((x) => x.id === item);
     this.cup.visible = !!d;
-    if (d) { this.cupFill.color.set(d.color); this.cupTop.color.set(d.top); }
+    this.cup.clear();
+    if (d) this.cup.add(buildCup(d.id));
   }
 
   playEmote(id: string) {
@@ -601,7 +679,7 @@ export class Chick {
     // cup: held at the side, raised to the beak while sipping
     if (this.cup.visible) {
       const sipping = this.emote?.id === 'sip';
-      const tp = sipping ? V(0.32, -0.14, 1.12) : V(1.08, -0.3, 0.35);
+      const tp = sipping ? V(0.3, -0.12, 1.2) : V(0.9, -0.32, 0.8);
       this.cup.position.lerp(tp, 1 - Math.exp(-10 * dt));
       this.cup.rotation.x = damp(this.cup.rotation.x, sipping ? -0.6 : 0, 10, dt);
     }

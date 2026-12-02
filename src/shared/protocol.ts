@@ -1,9 +1,10 @@
-import type { Accessory, Activity, Look, Stroke } from './constants';
+import type { Accessory, Activity, Species, Stroke, Style } from './constants';
 
 export interface PublicPlayer {
   id: string;
   name: string;
-  look: Look;
+  species: Species;
+  style: Style;
   color: string;
   acc: Accessory;
   x: number;
@@ -15,7 +16,7 @@ export interface PublicPlayer {
 }
 
 export type ClientMsg =
-  | { t: 'hello'; name: string; look: string; color: string; acc: string; guest: string }
+  | { t: 'hello'; name: string; species: string; style: string; color: string; acc: string; guest: string; look?: string }
   | { t: 'move'; x: number; z: number; ry: number }
   | { t: 'act'; a: string; spot?: string | null }
   | { t: 'item'; item: string | null }

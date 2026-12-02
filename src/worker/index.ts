@@ -1,9 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  ACCESSORIES, ACTIVITIES, COLORS, DRINK_IDS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, LOOKS, QUICK_PHRASES,
+  ACCESSORIES, ACTIVITIES, COLORS, DRINK_IDS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn,
   BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, WHITEBOARD, type Stroke,
-  type Accessory, type Activity, type Look,
+  type Accessory, type Activity, type Species, type Style,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import type { ClientMsg, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -94,7 +94,8 @@ interface Att {
   joined: boolean;
   guest: string;
   name: string;
-  look: Look;
+  species: Species;
+  style: Style;
   color: string;
   acc: Accessory;
   x: number;
@@ -120,7 +121,7 @@ const num = (v: unknown, lo: number, hi: number) =>
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 function pub(a: Att): PublicPlayer {
-  return { id: a.id, name: a.name, look: a.look, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item };
+  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item };
 }
 
 export class Island extends DurableObject<Env> {
@@ -136,7 +137,7 @@ export class Island extends DurableObject<Env> {
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     const att: Att = {
-      id: rid(), island, joined: false, guest: '', name: '', look: 'mochi', color: COLORS[0], acc: 'none',
+      id: rid(), island, joined: false, guest: '', name: '', species: 'chick', style: 'mochi', color: COLORS[0], acc: 'none',
       x: 0, z: 0, ry: 0, a: 'idle', spot: null, item: null, lastChat: 0, lastEmote: 0, moveWin: 0, moveN: 0,
       chats: [], reportedBy: [], mutedUntil: 0, strokeWin: 0, strokeN: 0,
     };
@@ -195,8 +196,10 @@ export class Island extends DurableObject<Env> {
         return;
       }
       a.name = name;
-      a.look = (LOOKS as readonly string[]).includes(msg.look) ? (msg.look as Look) : 'mochi';
-      a.color = colorFor(a.look, String(msg.color));
+      const legacy = fromLegacyLook(msg.look);
+      a.species = isSpecies(msg.species) ? msg.species : legacy.species;
+      a.style = isStyle(msg.style) ? msg.style : legacy.style;
+      a.color = colorFor(a.species, String(msg.color));
       a.acc = (ACCESSORIES as readonly string[]).includes(msg.acc) ? (msg.acc as Accessory) : 'none';
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
       Object.assign(a, randomSpawn());
