@@ -572,6 +572,9 @@ export class Chick {
     this.tail = g;
   }
 
+  /** Hide the name tag (e.g. while you look at the sky through your own eyes). */
+  setTagVisible(v: boolean) { this.tag.visible = v; }
+
   /** Something the chick sits on and moves with (a scooter). */
   setVehicle(v: THREE.Object3D | null) {
     if (this.vehicle) this.root.remove(this.vehicle);

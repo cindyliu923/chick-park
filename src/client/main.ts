@@ -326,6 +326,7 @@ $('enter').addEventListener('click', () => {
   controls.enabled = true;
   net = new Net({ t: 'hello', name, species: profile.species, style: profile.style, color: profile.color, acc: profile.acc, guest });
   net.onMessage = onMessage;
+  net.onRefused = () => toast('這座島或這個網路的連線太多了，正在幫你換一座島…', 4000);
   net.onStatus = (s) => {
     if (s === 'online') updateBadge();
     else $('islandBadge').textContent = s === 'connecting' ? '連線中…' : '連線中斷，重新連線中…';
@@ -696,6 +697,7 @@ const clock = new THREE.Clock();
 let t = 0, sendT = 0, lastSent = { x: 0, z: 0, ry: 0 }, lastBeat = -1;
 const lastTarget = new THREE.Vector3();
 const WALK = 4.6, RUN = 9;
+let skyView = 0; // 0 = normal camera, 1 = looking up at the sky while lying down
 const rideNow = () => Date.now() / 1000; // shared clock so everyone sees rides in the same place
 
 function angleLerp(a: number, b: number, k: number) {
@@ -860,7 +862,22 @@ function frame() {
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();
+  // lying down: glide the camera to the chick's head and look up at the sky
+  skyView += ((me?.activity === 'lie' ? 1 : 0) - skyView) * (1 - Math.exp(-2.2 * dt));
+  let saved: THREE.Vector3 | null = null;
+  if (me && skyView > 0.002) {
+    const fwd = new THREE.Vector3(Math.sin(me.ry), 0, Math.cos(me.ry));
+    const head = new THREE.Vector3(me.x, 0.86, me.z).addScaledVector(fwd, -1.07); // where the head ends up when lying back
+    const eye = head.clone().add(new THREE.Vector3(0, 1.1, 0));
+    const look = eye.clone().add(new THREE.Vector3(0, 10, 0)).addScaledVector(fwd, 2.5 + Math.sin(t * 0.15) * 0.8);
+    saved = camera.position.clone();
+    const k = skyView * skyView * (3 - 2 * skyView);
+    camera.position.lerp(eye, k);
+    camera.lookAt(controls.target.clone().lerp(look, k));
+  }
+  me?.chick.setTagVisible(skyView < 0.5);
   renderer.render(scene, camera);
+  if (saved) { camera.position.copy(saved); camera.lookAt(controls.target); } // hand the orbit camera back untouched
   requestAnimationFrame(frame);
 }
 frame();

@@ -157,7 +157,7 @@ test('the server refuses made-up islands and too many connections from one addre
   assert.match(join.island, /^island-\d+$/);
   const name = `island-${800 + Math.floor(Math.random() * 99)}`;
   const socks = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 21; i++) {
     const ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/${name}`);
     socks.push(await new Promise((res) => { ws.onopen = () => res('open'); ws.onerror = () => res('refused'); }));
     if (socks.at(-1) === 'open') socks[socks.length - 1] = ws;

@@ -10,6 +10,7 @@ export class Net {
   island = '';
   onMessage: (m: ServerMsg) => void = () => {};
   onStatus: (s: Status) => void = () => {};
+  onRefused: () => void = () => {};
 
   constructor(private hello: Extract<ClientMsg, { t: 'hello' }>) {}
 
@@ -41,9 +42,13 @@ export class Net {
         this.onMessage(m);
       } catch { /* ignore malformed */ }
     };
+    let opened = false;
+    ws.addEventListener('open', () => (opened = true));
     ws.onclose = () => {
       clearInterval(this.ping);
       if (this.ws !== ws || this.closedByUs) return;
+      // refused before it opened: the island is full or this network has too many players on it
+      if (!opened) { this.island = ''; this.onRefused(); }
       this.scheduleRetry();
     };
   }

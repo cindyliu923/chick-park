@@ -16,7 +16,9 @@ export interface Env {
 
 // Only island-1 … island-999 exist, so nobody can make the server spin up endless islands.
 const ISLAND_NAME = /^island-[1-9]\d{0,2}$/;
-const MAX_PER_IP = 6; // a family on one network still fits
+// Per island, per public address. Offices, schools and mobile networks put many people
+// behind one address, so this is generous; it only stops one person opening hundreds.
+const MAX_PER_IP = 20;
 const MAX_SOCKETS = ISLAND_CAPACITY + 15;
 const MAX_REPORTS = 300;
 const json = (data: unknown, status = 200) =>
