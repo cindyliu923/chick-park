@@ -37,6 +37,7 @@ export interface Colliders {
   segs: { ax: number; az: number; bx: number; bz: number; r: number }[];
 }
 const colliders: Colliders = { circles: [], segs: [] };
+const glowPoints: THREE.Vector3[] = [];
 const solid = (x: number, z: number, r: number) => colliders.circles.push({ x, z, r });
 /** A wall along local x from -half to +half (at local z = lz) of a placed object. */
 function wall(cx: number, cz: number, ry: number, half: number, r: number, lz = 0) {
@@ -141,12 +142,12 @@ export interface World {
   /** where the meeting whiteboard sits, for the drawing feature */
   whiteboard: THREE.Mesh;
   colliders: Colliders;
+  /** spots that glow at night */
+  glowPoints: THREE.Vector3[];
 }
 
 export function buildWorld(scene: THREE.Scene): World {
   // sea, island, beach
-  const sea = new THREE.Mesh(new THREE.CircleGeometry(260, 64), toon('#8fd3f0'));
-  sea.rotation.x = -Math.PI / 2; sea.position.y = -0.55; scene.add(sea);
   const ground = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS - 1, 1.2, 160), toon('#a8e48a'));
   ground.position.y = -0.6; ground.receiveShadow = true; scene.add(outline(ground, 1.002));
   const sandM = toon('#f6e3b0');
@@ -202,6 +203,7 @@ export function buildWorld(scene: THREE.Scene): World {
     solid(x, z, 0.2);
     poleI.setMatrixAt(i, m4.makeTranslation(x, 1.5, z));
     headI.setMatrixAt(i, m4.makeTranslation(x, 3.15, z));
+    glowPoints.push(new THREE.Vector3(x, 3.15, z));
     capI.setMatrixAt(i, m4.makeTranslation(x, 3.5, z));
   });
   poleI.castShadow = true;
@@ -286,6 +288,7 @@ export function buildWorld(scene: THREE.Scene): World {
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffe066 : 0xffffff }));
       const a = (i / 10) * Math.PI;
       bulb.position.set(-0.68, STAGE.h + Math.sin(a) * 3.9, -Math.cos(a) * 3.55); g.add(bulb);
+      glowPoints.push(new THREE.Vector3(STAGE.x - 0.68, STAGE.h + Math.sin(a) * 3.9, STAGE.z - Math.cos(a) * 3.55));
     }
     g.position.set(STAGE.x, 0, STAGE.z);
     scene.add(g);
@@ -371,6 +374,7 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     const moon = add(scene, new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 14), new THREE.MeshBasicMaterial({ color: 0xfff1b8 })));
     moon.position.set(-21, 4.2, 19);
+    glowPoints.push(new THREE.Vector3(-21, 4.2, 19));
     add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.6, 8), postM)).position.set(-21, 1.8, 19);
     solid(-21, 19, 0.25);
     placeSign(scene, '午睡草地', -15.5, 13.5, 2.2);
@@ -502,6 +506,7 @@ export function buildWorld(scene: THREE.Scene): World {
   return {
     whiteboard,
     colliders,
+    glowPoints,
     update(now: number, drumming: boolean, cam: THREE.Vector3) {
       // see-through roof when the camera is up against the carousel
       const near = Math.hypot(cam.x - CAROUSEL.x, cam.z - CAROUSEL.z) < CAROUSEL.r + 3 && cam.y > 3;

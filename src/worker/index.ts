@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, DRINK_IDS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
-  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn,
+  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose,
   BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, WHITEBOARD, type Stroke,
   type Accessory, type Activity, type Species, type Style,
 } from '../shared/constants';
@@ -241,8 +241,17 @@ export class Island extends DurableObject<Env> {
           const taken = new Set(this.joined(ws).map(([, p]) => p.spot));
           let seat: string | null = spot.id;
           if (spot.seats) {
+            // board the free seat that is passing the entrance right now (the bottom gondola)
             seat = null;
-            for (let i = 0; i < spot.seats && !seat; i++) if (!taken.has(`${spot.id}-${i}`)) seat = `${spot.id}-${i}`;
+            let best = Infinity;
+            const now = Date.now() / 1000;
+            for (let i = 0; i < spot.seats; i++) {
+              const id = `${spot.id}-${i}`;
+              const p = ridePose(id, now);
+              if (taken.has(id) || !p) continue;
+              const score = Math.hypot(p.x - spot.x, p.z - spot.z) + Math.abs(p.y) * 2;
+              if (score < best) { best = score; seat = id; }
+            }
             if (!seat) return this.send(ws, { t: 'deny', what: 'act', msg: '客滿了，等下一輪喔' });
           } else if (taken.has(spot.id)) {
             return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞在用了，等一下喔' });

@@ -241,6 +241,8 @@ export class Chick {
   activity: Activity = 'idle';
   moving = false;
   running = false;
+  /** seconds left of a smooth hop between the ground and a ride seat */
+  blend = 0;
   item: string | null = null;
 
   constructor(readonly opts: ChickOpts) {

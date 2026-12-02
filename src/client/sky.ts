@@ -1,0 +1,205 @@
+import * as THREE from 'three';
+import { ISLAND_RADIUS } from '../shared/constants';
+import { toon } from './chick';
+
+// Sky and sea that follow the player's local clock: dawn, day, sunset, dusk, night.
+
+interface Key { h: number; top: string; horizon: string; sun: string; sunI: number; hemiI: number; ground: string }
+const KEYS: Key[] = [
+  { h: 0, top: '#0f1a4a', horizon: '#3b4a9a', sun: '#a8bcff', sunI: 0.6, hemiI: 1.35, ground: '#4a5ab0' },
+  { h: 4.5, top: '#162258', horizon: '#45539e', sun: '#a8bcff', sunI: 0.6, hemiI: 1.4, ground: '#4a5ab0' },
+  { h: 6, top: '#7d9ee6', horizon: '#ffc4a3', sun: '#ffd2a8', sunI: 1.1, hemiI: 1.7, ground: '#c9b8a8' },
+  { h: 8, top: '#6cbcff', horizon: '#d8f0ff', sun: '#fff6e8', sunI: 1.7, hemiI: 2.4, ground: '#bfe3a8' },
+  { h: 16, top: '#6cbcff', horizon: '#d8f0ff', sun: '#fff6e8', sunI: 1.7, hemiI: 2.4, ground: '#bfe3a8' },
+  { h: 17.5, top: '#6f86d8', horizon: '#ffb488', sun: '#ffc48a', sunI: 1.3, hemiI: 2.0, ground: '#d9b89a' },
+  { h: 18.7, top: '#3a3f86', horizon: '#c07aa8', sun: '#ff9f8a', sunI: 0.7, hemiI: 1.4, ground: '#9a88a8' },
+  { h: 19.8, top: '#16205a', horizon: '#5a4f9e', sun: '#a8bcff', sunI: 0.6, hemiI: 1.4, ground: '#4a5ab0' },
+  { h: 24, top: '#0f1a4a', horizon: '#3b4a9a', sun: '#a8bcff', sunI: 0.6, hemiI: 1.35, ground: '#4a5ab0' },
+];
+
+function sample(h: number) {
+  let i = 0;
+  while (i < KEYS.length - 2 && KEYS[i + 1].h <= h) i++;
+  const a = KEYS[i], b = KEYS[i + 1], f = (h - a.h) / (b.h - a.h);
+  const c = (x: string, y: string) => new THREE.Color(x).lerp(new THREE.Color(y), f);
+  return {
+    top: c(a.top, b.top), horizon: c(a.horizon, b.horizon), sun: c(a.sun, b.sun), ground: c(a.ground, b.ground),
+    sunI: a.sunI + (b.sunI - a.sunI) * f, hemiI: a.hemiI + (b.hemiI - a.hemiI) * f,
+  };
+}
+
+/** 0 at day, 1 at deep night. */
+export function nightness(h: number) {
+  if (h >= 8 && h <= 17) return 0;
+  if (h >= 20.5 || h <= 4.5) return 1;
+  if (h < 8) return h < 6 ? 1 - (h - 4.5) / 1.5 * 0.6 : 0.4 * (1 - (h - 6) / 2);
+  return Math.min(1, (h - 17) / 3.5);
+}
+
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!, grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.35, 'rgba(255,240,200,0.55)'); grad.addColorStop(1, 'rgba(255,240,200,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export class Sky {
+  private uniforms = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() } };
+  private sunMesh: THREE.Mesh;
+  private moon: THREE.Mesh;
+  private stars: THREE.Points;
+  private clouds: THREE.Group[] = [];
+  private sea: THREE.Mesh;
+  private seaBase: Float32Array;
+  private foam: THREE.Mesh;
+  private sparkles: THREE.Points;
+  private glows: THREE.Points | null = null;
+  private lastSea = 0;
+  /** hour of day, 0–24 (local time unless overridden for testing) */
+  hour = 12;
+  night = 0;
+  override: number | null = null;
+
+  constructor(private scene: THREE.Scene, private hemi: THREE.HemisphereLight, private sunLight: THREE.DirectionalLight) {
+    // gradient dome
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), new THREE.ShaderMaterial({
+      uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
+      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 horizon; varying vec3 vP; void main(){ float k = smoothstep(-0.05, 0.55, vP.y); gl_FragColor = vec4(mix(horizon, top, k), 1.0); }',
+    }));
+    dome.renderOrder = -10;
+    scene.add(dome);
+    scene.background = null;
+
+    const sunGlow = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff1b8, transparent: true, depthWrite: false, fog: false });
+    this.sunMesh = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff1b8, fog: false }));
+    const halo = new THREE.Sprite(sunGlow); halo.scale.setScalar(60); this.sunMesh.add(halo);
+    scene.add(this.sunMesh);
+    this.moon = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, transparent: true }));
+    const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xc8d4ff, transparent: true, depthWrite: false, fog: false, opacity: 0.6 }));
+    moonHalo.scale.setScalar(34); this.moon.add(moonHalo);
+    scene.add(this.moon);
+
+    // stars
+    const sp: number[] = [];
+    for (let i = 0; i < 700; i++) {
+      const a = Math.random() * Math.PI * 2, e = Math.random() * 0.48 * Math.PI + 0.06;
+      sp.push(Math.cos(a) * Math.cos(e) * 360, Math.sin(e) * 360, Math.sin(a) * Math.cos(e) * 360);
+    }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
+    scene.add(this.stars);
+
+    // puffy clouds
+    const cm = new THREE.MeshToonMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+    for (let i = 0; i < 16; i++) {
+      const g = new THREE.Group();
+      const n = 4 + Math.floor(Math.random() * 3);
+      for (let j = 0; j < n; j++) {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), cm);
+        s.scale.setScalar(4 + Math.random() * 4); s.position.set(j * 5 - n * 2.5, Math.random() * 3, Math.random() * 4);
+        g.add(s);
+      }
+      const a = (i / 16) * Math.PI * 2 + Math.random() * 0.3, r = 120 + Math.random() * 120;
+      g.position.set(Math.cos(a) * r, 45 + Math.random() * 35, Math.sin(a) * r);
+      g.userData.speed = 0.6 + Math.random() * 0.8;
+      g.scale.y = 0.6;
+      scene.add(g); this.clouds.push(g);
+    }
+
+    // sea: lighter near the shore, deeper further out, with gentle waves
+    const R0 = ISLAND_RADIUS - 2, R1 = 230;
+    const seaGeo = new THREE.RingGeometry(R0, R1, 180, 36);
+    seaGeo.rotateX(-Math.PI / 2);
+    const pos = seaGeo.attributes.position, cols: number[] = [];
+    const shallow = new THREE.Color('#7fe3e6'), deep = new THREE.Color('#2f8fd8');
+    for (let i = 0; i < pos.count; i++) {
+      const r = Math.hypot(pos.getX(i), pos.getZ(i));
+      const c = shallow.clone().lerp(deep, Math.min(1, Math.pow((r - R0) / 40, 0.7)));
+      cols.push(c.r, c.g, c.b);
+    }
+    seaGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    this.seaBase = new Float32Array(pos.array as ArrayLike<number>);
+    this.sea = new THREE.Mesh(seaGeo, toon('#ffffff', { vertexColors: true }));
+    this.sea.position.y = -0.45; this.sea.receiveShadow = true;
+    scene.add(this.sea);
+    // shore foam
+    this.foam = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS + 3.6, ISLAND_RADIUS + 5, 160), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
+    this.foam.rotation.x = -Math.PI / 2; this.foam.position.y = -0.3;
+    scene.add(this.foam);
+    // glints on the water
+    const gp: number[] = [];
+    for (let i = 0; i < 260; i++) { const a = Math.random() * Math.PI * 2, r = R0 + 6 + Math.random() * 90; gp.push(Math.cos(a) * r, -0.2, Math.sin(a) * r); }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+    this.sparkles = new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.5, transparent: true, depthWrite: false }));
+    scene.add(this.sparkles);
+    // far-away islands
+    const isl = new THREE.MeshToonMaterial({ color: '#8fd47a' }), sand = new THREE.MeshToonMaterial({ color: '#f6e3b0' });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4, r = 150 + (i % 2) * 40;
+      const g = new THREE.Group();
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(10 + (i % 3) * 4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), isl);
+      hill.scale.y = 0.45; g.add(hill);
+      const beach = new THREE.Mesh(new THREE.CylinderGeometry(14 + (i % 3) * 4, 15 + (i % 3) * 4, 0.6, 24), sand); g.add(beach);
+      g.position.set(Math.cos(a) * r, -0.6, Math.sin(a) * r);
+      scene.add(g);
+    }
+  }
+
+  /** Little lights that glow at night (lamps, ride bulbs, lanterns). */
+  setGlowPoints(points: THREE.Vector3[], color = 0xffe7a8) {
+    const g = new THREE.BufferGeometry().setFromPoints(points);
+    this.glows = new THREE.Points(g, new THREE.PointsMaterial({
+      map: glowTexture(), color, size: 5, transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, opacity: 0, fog: false,
+    }));
+    this.scene.add(this.glows);
+  }
+
+  update(t: number, center: THREE.Vector3) {
+    const d = new Date();
+    this.hour = this.override ?? d.getHours() + d.getMinutes() / 60;
+    const s = sample(this.hour);
+    this.night = nightness(this.hour);
+    this.uniforms.top.value.copy(s.top);
+    this.uniforms.horizon.value.copy(s.horizon);
+    if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(s.horizon);
+    this.hemi.intensity = s.hemiI;
+    this.hemi.groundColor.copy(s.ground);
+    this.hemi.color.copy(new THREE.Color('#ffffff').lerp(new THREE.Color('#9fb4ff'), this.night * 0.75));
+    this.sunLight.intensity = s.sunI;
+    this.sunLight.color.copy(s.sun);
+
+    // sun rises in the east (+x), sets in the west; the moon is opposite
+    const a = ((this.hour - 6) / 12) * Math.PI;
+    const dir = new THREE.Vector3(Math.cos(a), Math.sin(a), -0.35).normalize();
+    this.sunMesh.position.copy(center).addScaledVector(dir, 330);
+    this.sunMesh.visible = dir.y > -0.1;
+    this.moon.position.copy(center).addScaledVector(new THREE.Vector3(-dir.x, Math.max(0.25, -dir.y), 0.3).normalize(), 320);
+    (this.moon.material as THREE.MeshBasicMaterial).opacity = this.night;
+    this.moon.visible = this.night > 0.02;
+    (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, this.night - 0.2) * (0.85 + Math.sin(t * 2) * 0.15);
+    this.stars.visible = this.night > 0.2;
+    for (const c of this.clouds) {
+      c.position.x += c.userData.speed * 0.02;
+      if (c.position.x > 260) c.position.x = -260;
+      for (const m of c.children) ((m as THREE.Mesh).material as THREE.MeshToonMaterial).color.set('#ffffff').lerp(new THREE.Color('#8a90c8'), this.night * 0.7);
+    }
+    if (this.glows) (this.glows.material as THREE.PointsMaterial).opacity = this.night * (0.9 + Math.sin(t * 3) * 0.1);
+
+    // waves: move the sea vertices ~30 times a second
+    if (t - this.lastSea > 0.033) {
+      this.lastSea = t;
+      const pos = this.sea.geometry.attributes.position as THREE.BufferAttribute, b = this.seaBase;
+      for (let i = 0; i < pos.count; i++) {
+        const x = b[i * 3], z = b[i * 3 + 2];
+        pos.setY(i, Math.sin(x * 0.18 + t * 1.3) * 0.18 + Math.cos(z * 0.21 + t * 1.1) * 0.16);
+      }
+      pos.needsUpdate = true;
+      this.sea.geometry.computeVertexNormals();
+    }
+    this.foam.scale.setScalar(1 + Math.sin(t * 0.9) * 0.012);
+    (this.foam.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 0.9) * 0.25;
+    (this.sparkles.material as THREE.PointsMaterial).opacity = (1 - this.night * 0.6) * (0.4 + Math.abs(Math.sin(t * 2.3)) * 0.6);
+  }
+}

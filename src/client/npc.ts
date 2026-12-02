@@ -19,48 +19,74 @@ interface NpcDef {
   roam: number;
   greet: string;
   lines: string[];
+  /** reactions that suit this character */
+  emotes: string[];
 }
 
-const KIND_WORDS = [
-  '你今天也很努力了 💛', '你的存在本身就很棒！', '累了就休息，沒關係的', '你笑起來最可愛了',
-  '不管怎樣，這裡都歡迎你 🐣', '謝謝你今天來玩！', '我好喜歡你的配色！', '慢慢來，比較快',
-  '有你在，今天變得更好了', '記得多喝水喔', '你值得被好好對待', '今天的你也閃閃發亮 ✨',
-];
-
+// Every resident has their own voice. Lines are dealt from a shuffled deck so
+// you hear all of them before any repeats.
 const NPCS: NpcDef[] = [
   {
     id: 'bear', name: '熊熊阿姨', species: 'bear', style: 'mochi', color: '#e8b878', acc: 'none', home: { x: 21, z: -5 }, roam: 2.5,
-    greet: '歡迎來美食街～肚子餓了嗎？',
-    lines: ['今天有好好吃飯嗎？吃飽才有力氣喔', '來杯奶茶，甜甜的心情就會回來', '你願意來找我聊天，我好開心！'],
+    greet: '來來來～肚子餓了嗎？阿姨在這裡！', emotes: ['heart', 'kiss', 'wave'],
+    lines: [
+      '今天有沒有好好吃飯啊？餓肚子阿姨會心疼喔', '吃飽飽才有力氣煩惱，先吃再說！', '你是不是瘦了？多吃一點啦',
+      '累的時候就來阿姨這裡坐坐', '阿姨覺得你超棒的，真的啦', '誰欺負你就跟阿姨說！',
+      '下雨天最適合喝一杯熱可可', '你笑起來跟剛出爐的鬆餅一樣香', '慢慢吃，不要噎到喔',
+      '不管幾歲，都可以當阿姨的乖寶貝', '奶茶要幾分甜？日子苦的話就全糖！', '回家記得多喝水喔，阿姨會檢查的',
+    ],
   },
   {
     id: 'cat', name: '貓咪按摩師', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'bow', home: { x: 18.5, z: 18 }, roam: 2,
-    greet: '累了嗎？來 SPA 放鬆一下吧',
-    lines: ['肩膀好硬喔，你一定很努力吧', '深呼吸～吸氣，吐氣，很好！', '休息不是偷懶，是在幫自己充電'],
+    greet: '喵～累了嗎？來，躺下來', emotes: ['heart', 'wave'],
+    lines: [
+      '肩膀放鬆……對，就是這樣喵', '深呼吸……吸……吐……很好喵', '你今天辛苦了，讓我幫你揉一揉',
+      '休息不是偷懶，是在幫自己充電喵', '身體記得你的努力，你也要對它溫柔', '慢慢來，貓咪都是睡飽才出門的',
+      '把煩惱先放在門口，等一下再拿', '你值得被好好照顧喵', '閉上眼睛三秒，世界不會跑掉的',
+      '你的心跳聽起來好努力呢', '今天也要對自己好一點喵', '喝杯溫水，伸個懶腰～喵嗚',
+    ],
   },
   {
     id: 'dog', name: '狗狗樂手', species: 'dog', style: 'fluffy', color: '#e9a15b', acc: 'headphones', home: { x: -22, z: 4.5 }, roam: 2.5,
-    greet: '嘿！要不要一起打鼓？',
-    lines: ['你的節奏感超棒的！', '不完美也沒關係，開心最重要', '我是你的頭號粉絲！汪！'],
+    greet: '汪！你來了！今天超讚的！', emotes: ['dance', 'jump', 'wave'],
+    lines: [
+      '你的節奏感一百分！汪！', '跌倒了就當作一個重拍，再站起來！', '不完美也沒關係，爵士就是即興啊！',
+      '我是你的頭號粉絲！汪汪！', '來，跟我一起擺頭～動次動次！', '你今天的心情是哪一首歌？',
+      '全場都在為你鼓掌喔！', '失敗也是音樂的一部分啦！', '嘿！要不要一起組樂團？',
+      '你一出現，舞台就亮了！', '搖尾巴！搖起來！', '休息一個小節，然後再大聲一點！',
+    ],
   },
   {
     id: 'panda', name: '貓熊爺爺', species: 'panda', style: 'egg', color: '#ffffff', acc: 'glasses', home: { x: -16.5, z: 21.5 }, roam: 1.5,
-    greet: '呵呵，慢慢來，不用急',
-    lines: ['今天辛苦了，好好睡一覺吧', '煩惱就交給明天的自己吧', '你已經做得很好了'],
+    greet: '呵呵，是你啊。慢慢來，不用急', emotes: ['wave', 'heart'],
+    lines: [
+      '竹子要長好多年，才會一下子長高喔', '今天辛苦了，好好睡一覺吧', '煩惱就交給明天的自己吧，他比較厲害',
+      '你已經做得很好了，孩子', '爺爺年輕時也常常迷路，後來都走到了', '累了就躺下，草地會接住你的',
+      '別跟別人比，太陽和月亮各有各的時間', '喝口茶，看看雲……嗯，不錯', '記得，休息也是在前進',
+      '有時候發呆，就是最好的答案', '你在這裡，就很好了', '呵呵，爺爺先打個盹，你也一起吧',
+    ],
   },
   {
     id: 'chick', name: '小雞站長', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'hat', home: { x: 3.5, z: 26 }, roam: 2,
-    greet: '歡迎來到小雞遊樂園！今天也要開開心心喔',
-    lines: ['城堡就在正前方，去看看吧！', '有煩惱都可以來找我們聊聊', '你來了，遊樂園就更熱鬧了！'],
+    greet: '歡迎光臨小雞遊樂園！今天也要開開心心喔！', emotes: ['wave', 'jump'],
+    lines: [
+      '摩天輪在東北邊，從上面看得到整座島喔！', '旋轉木馬在西北邊，坐上去會想唱歌！', '肚子餓了？美食街在東邊！',
+      '想休息的話，西南邊的午睡草地最舒服', '累了就去 SPA 讓貓咪按摩師按一按', '鳥巢會議室的白板可以跟大家一起畫畫！',
+      '右上角的小地圖點一下會放大喔', '按住 Shift，或把搖桿推到底，就能跑步！', '記得邀請朋友來同一座島一起玩！',
+      '迷路的話回來找我就對了！', '晚上的遊樂園會亮燈，超漂亮的！', '今天也謝謝你來玩！啾！',
+    ],
   },
   {
     id: 'hug', name: '抱抱貓', species: 'cat', style: 'fluffy', color: '#fff6ea', acc: 'none', home: { x: -5.5, z: -6 }, roam: 4,
-    greet: '要抱抱嗎？',
-    lines: ['抱一個！(つ´∀`)つ', '你很棒，真的', '我會一直在這裡等你'],
+    greet: '那個……要抱抱嗎？', emotes: ['heart', 'kiss'],
+    lines: [
+      '(つ´∀`)つ 抱一個！', '你很棒，真的', '我會一直在這裡等你', '沒事的，我在',
+      '今天也想見到你', '可以靠著我一下喔', '呼嚕呼嚕……', '嗯……你今天也很可愛',
+      '不開心的話，抱抱就好了', '謝謝你來找我', '我的毛很軟，可以借你', '再……再抱一下下就好',
+    ],
   },
 ];
 
-const TALK_EMOTES = ['heart', 'wave', 'dance', 'kiss', 'jump'];
 const hash = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
@@ -68,6 +94,7 @@ export interface Npc {
   def: NpcDef;
   chick: Chick;
   greetedAt: number;
+  deck: string[];
   lastLine: string;
   lookAtUntil: number;
 }
@@ -80,7 +107,7 @@ export class Npcs {
       const chick = new Chick({ species: def.species, style: def.style, color: def.color, acc: def.acc, name: def.name, npc: true });
       scene.add(chick.root);
       chick.hitTarget.userData.npcId = def.id;
-      return { def, chick, greetedAt: -1e9, lastLine: '', lookAtUntil: 0 };
+      return { def, chick, greetedAt: -1e9, deck: [], lastLine: '', lookAtUntil: 0 };
     });
   }
 
@@ -132,13 +159,17 @@ export class Npcs {
 
   /** Say something warm, with a little emote and some hearts. */
   talk(n: Npc, t: number, fx: FX) {
-    const pool = [...n.def.lines, ...n.def.lines, ...KIND_WORDS].filter((l) => l !== n.lastLine);
-    const line = pool[Math.floor(Math.random() * pool.length)];
+    if (!n.deck.length) {
+      // shuffle a fresh deck, making sure it doesn't start with the line just said
+      n.deck = [...n.def.lines].sort(() => Math.random() - 0.5);
+      if (n.deck[n.deck.length - 1] === n.lastLine) n.deck.reverse();
+    }
+    const line = n.deck.pop()!;
     n.lastLine = line;
     n.greetedAt = t;
     n.lookAtUntil = t + 8;
     n.chick.say(line);
-    n.chick.playEmote(TALK_EMOTES[Math.floor(Math.random() * TALK_EMOTES.length)]);
+    n.chick.playEmote(n.def.emotes[Math.floor(Math.random() * n.def.emotes.length)]);
     const p = n.chick.root.position;
     for (let i = 0; i < 3; i++) fx.spawn('♥', '#ff6f91', new THREE.Vector3(p.x + (i - 1) * 0.5, 2.6, p.z), new THREE.Vector3((i - 1) * 0.3, 0.9, 0), 1.6, 0.8);
   }

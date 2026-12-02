@@ -17,6 +17,7 @@ import { Input } from './input';
 import { Minimap } from './minimap';
 import { Npcs, type Npc } from './npc';
 import { Whiteboard } from './whiteboard';
+import { Sky } from './sky';
 import { Net } from './net';
 import { buildWorld } from './world';
 
@@ -36,7 +37,6 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#cdeaff');
 scene.fog = new THREE.Fog('#cdeaff', 70, 170);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
 const controls = new OrbitControls(camera, canvas);
@@ -47,7 +47,8 @@ controls.maxDistance = 22;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minPolarAngle = Math.PI * 0.12;
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0xbfe3a8, 2.4));
+const hemi = new THREE.HemisphereLight(0xffffff, 0xbfe3a8, 2.4);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff6e8, 1.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
@@ -55,6 +56,12 @@ Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, n
 scene.add(sun, sun.target);
 
 const world = buildWorld(scene);
+const sky = new Sky(scene, hemi, sun);
+sky.setGlowPoints(world.glowPoints);
+{ // ?hour=19 shows the park at that time of day
+  const h = Number(new URLSearchParams(location.search).get('hour'));
+  if (new URLSearchParams(location.search).has('hour') && h >= 0 && h < 24) sky.override = h;
+}
 const fx = new FX(scene);
 const npcs = new Npcs(scene);
 const board = new Whiteboard();
@@ -233,17 +240,19 @@ function onMessage(m: ServerMsg) {
       const r = remotes.get(m.id);
       if (!r) break;
       r.tx = m.x; r.tz = m.z; r.try = m.ry; r.lastMove = performance.now();
+      if (r.p.a === 'ride') r.chick.blend = 0.9;
       r.p.a = 'idle'; r.p.spot = null; r.chick.activity = 'idle';
       break;
     }
     case 'a': {
       if (me && m.id === me.id) {
         // applied locally already; rides only learn their seat from the server
-        if (m.a === 'ride' && me.activity === 'ride') me.spot = m.spot;
+        if (m.a === 'ride' && me.activity === 'ride') { me.spot = m.spot; me.chick.blend = 0.9; }
         break;
       }
       const r = remotes.get(m.id);
       if (!r) break;
+      if ((m.a === 'ride') !== (r.p.a === 'ride')) r.chick.blend = 0.9;
       r.p.a = m.a; r.p.spot = m.spot; r.chick.activity = m.a;
       r.tx = m.x; r.tz = m.z; r.try = m.ry;
       break;
@@ -471,7 +480,7 @@ function occupied(spot: Spot) {
 
 function standUp() {
   if (!me || me.activity === 'idle') return;
-  if (me.activity === 'ride') { const s = spotOf(me.spot) ?? nearSpot; if (s) { me.x = s.x; me.z = s.z; } }
+  if (me.activity === 'ride') { const s = spotOf(me.spot) ?? nearSpot; if (s) { me.x = s.x; me.z = s.z; } me.chick.blend = 0.9; }
   me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle';
   net?.send({ t: 'act', a: 'idle' });
 }
@@ -542,6 +551,20 @@ function angleLerp(a: number, b: number, k: number) {
   return a + d * k;
 }
 
+/** Put a chick at a position; while `blend` runs it hops there instead of jumping. */
+function place(c: Chick, x: number, y: number, z: number, ry: number, dt: number) {
+  const p = c.root.position;
+  if (c.blend > 0) {
+    c.blend -= dt;
+    const k = 1 - Math.exp(-7 * dt);
+    p.x += (x - p.x) * k; p.z += (z - p.z) * k;
+    p.y += (y - p.y) * k + Math.sin(Math.min(1, c.blend / 0.9) * Math.PI) * 0.08; // a little arc
+    c.root.rotation.y = angleLerp(c.root.rotation.y, ry, k);
+  } else {
+    p.set(x, y, z); c.root.rotation.y = ry;
+  }
+}
+
 const BODY_R = 0.55; // how wide a chick is
 function collide(x: number, z: number) {
   const push = (cx: number, cz: number, r: number) => {
@@ -595,8 +618,7 @@ function frame() {
       const p = ridePose(me.spot, rideNow());
       if (p) { me.x = p.x; me.z = p.z; me.ry = p.ry; my = p.y; }
     }
-    me.chick.root.position.set(me.x, my, me.z);
-    me.chick.root.rotation.y = me.ry;
+    place(me.chick, me.x, my, me.z, me.ry, dt);
     me.chick.update(dt, t, fx, camDir);
 
     sendT += dt;
@@ -636,7 +658,9 @@ function frame() {
     const k = 1 - Math.exp(-10 * dt);
     const pose = c.activity === 'ride' && r.p.spot ? ridePose(r.p.spot, rideNow()) : null;
     if (pose) {
-      pos.set(pose.x, pose.y, pose.z); c.root.rotation.y = pose.ry; c.moving = false;
+      place(c, pose.x, pose.y, pose.z, pose.ry, dt); c.moving = false;
+    } else if (c.blend > 0) {
+      place(c, r.tx, groundHeight(r.tx, r.tz), r.tz, r.try, dt);
     } else {
       const gap = Math.hypot(r.tx - pos.x, r.tz - pos.z);
       pos.x += (r.tx - pos.x) * k; pos.z += (r.tz - pos.z) * k;
@@ -659,6 +683,7 @@ function frame() {
 
   world.update(rideNow(), drummerDist < Infinity, camera.position);
   npcs.update(dt, t, rideNow(), me, fx, camDir);
+  sky.update(t, controls.target);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();
@@ -669,5 +694,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), pos: () => me && { x: me.x, z: me.z }, previewItem: (id: string) => preview?.setItem(id) } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id) } });
 }
