@@ -311,7 +311,8 @@ export class Chick {
         const p = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), INK);
         p.position.set(Math.cos(i) * 0.08, -0.14, Math.sin(i) * 0.08); this.cup.add(p);
       }
-      this.cup.position.set(0.72, -0.3, 0.42);
+      this.cup.position.set(1.08, -0.3, 0.35);
+      this.cup.scale.setScalar(1.15);
       this.cup.visible = false;
       this.bodyG.add(this.cup);
     }
@@ -494,7 +495,7 @@ export class Chick {
     // cup: held at the side, raised to the beak while sipping
     if (this.cup.visible) {
       const sipping = this.emote?.id === 'sip';
-      const tp = sipping ? V(0.28, -0.12, 1.0) : V(0.72, -0.3, 0.42);
+      const tp = sipping ? V(0.32, -0.14, 1.12) : V(1.08, -0.3, 0.35);
       this.cup.position.lerp(tp, 1 - Math.exp(-10 * dt));
       this.cup.rotation.x = damp(this.cup.rotation.x, sipping ? -0.6 : 0, 10, dt);
     }

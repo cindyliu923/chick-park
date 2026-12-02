@@ -42,8 +42,8 @@ controls.maxDistance = 16;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minPolarAngle = Math.PI * 0.12;
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0xbfe3a8, 0.95));
-const sun = new THREE.DirectionalLight(0xfff6e8, 0.6);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xbfe3a8, 2.4));
+const sun = new THREE.DirectionalLight(0xfff6e8, 1.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
@@ -385,6 +385,8 @@ canvas.addEventListener('pointerup', (e) => {
 // ---------------------------------------------------------------------------
 const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', drink: '點飲料' };
 let nearSpot: Spot | null = null;
+let camTurn: { ry: number; t: number } | null = null; // swing the camera round to the chick's face
+controls.addEventListener('start', () => (camTurn = null));
 
 function occupied(spot: Spot) {
   for (const r of remotes.values()) if (r.p.spot === spot.id) return true;
@@ -407,6 +409,7 @@ function primaryAction() {
     const s = nearSpot;
     me.activity = s.kind as Activity; me.spot = s.id; me.x = s.x; me.z = s.z; me.ry = s.ry;
     me.chick.activity = me.activity;
+    camTurn = { ry: s.ry + 0.35, t: 1.2 };
     net?.send({ t: 'act', a: s.kind, spot: s.id });
     return;
   }
@@ -506,6 +509,14 @@ function frame() {
     camera.position.add(nt.clone().sub(controls.target));
     controls.target.copy(nt);
     lastTarget.copy(target);
+    if (camTurn) {
+      camTurn.t -= dt;
+      const off = camera.position.clone().sub(controls.target);
+      const r = Math.hypot(off.x, off.z);
+      const a = angleLerp(Math.atan2(off.x, off.z), camTurn.ry, 1 - Math.exp(-5 * dt));
+      camera.position.set(controls.target.x + Math.sin(a) * r, controls.target.y + off.y, controls.target.z + Math.cos(a) * r);
+      if (camTurn.t <= 0) camTurn = null;
+    }
     sun.position.set(me.x + 6, 14, me.z + 8);
     sun.target.position.set(me.x, 0, me.z);
     updateActionButton();
@@ -540,3 +551,8 @@ function frame() {
   requestAnimationFrame(frame);
 }
 frame();
+
+// test hook, only when localStorage has chick.debug = true
+if (store.get('chick.debug', false)) {
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }) } });
+}

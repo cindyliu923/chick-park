@@ -133,7 +133,7 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     const g = new THREE.Group();
     add(g, new THREE.Mesh(new THREE.CylinderGeometry(STAGE.r, STAGE.r + 0.1, STAGE.h, 48), toon('#e3b27a')), 1.01).position.y = STAGE.h / 2;
-    const shell = add(g, new THREE.Mesh(new THREE.SphereGeometry(3.0, 32, 16, Math.PI / 2, Math.PI, 0, Math.PI / 2), toon('#6c8ff0', { side: THREE.DoubleSide })), 0);
+    const shell = add(g, new THREE.Mesh(new THREE.SphereGeometry(3.0, 32, 16, -Math.PI / 2, Math.PI, 0, Math.PI / 2), toon('#6c8ff0', { side: THREE.DoubleSide })), 0);
     shell.position.set(-0.6, STAGE.h, 0); shell.scale.set(0.55, 1.1, 1);
     for (let i = 0; i < 9; i++) {
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffe066 : 0xffffff }));
