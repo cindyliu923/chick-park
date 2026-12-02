@@ -358,11 +358,16 @@ function button(parent: HTMLElement, label: string, onClick: () => void, cls = '
 }
 
 EMOTES.forEach((e) => button($('emoteGrid'), e.label, () => { doEmote(e.id); openSheet(null); }));
-button($('emoteGrid'), '躺下', () => {
+// lying down is a state (like sitting), not an emote: it has its own button
+function lieDown() {
   openSheet(null);
   if (!me || me.activity !== 'idle') return;
   me.activity = 'lie'; me.chick.activity = 'lie';
   net?.send({ t: 'act', a: 'lie' });
+}
+$('btnLie').onclick = lieDown;
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyL' && !e.repeat && document.activeElement?.tagName !== 'INPUT' && !$('hud').hidden) lieDown();
 });
 QUICK_PHRASES.forEach((q, i) => button($('quickGrid'), q, () => { net?.send({ t: 'quick', q: i }); openSheet(null); }));
 $('chatForm').addEventListener('submit', (e) => {
@@ -681,6 +686,7 @@ function updateActionButton() {
   }
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
+  $('btnLie').hidden = me.activity !== 'idle';
 }
 
 // ---------------------------------------------------------------------------
