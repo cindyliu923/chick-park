@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  ACCESSORIES, ACTIVITIES, COLORS, DRINK_IDS, EMOTE_IDS, ISLAND_CAPACITY, LOOKS, QUICK_PHRASES,
+  ACCESSORIES, ACTIVITIES, COLORS, DRINK_IDS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, LOOKS, QUICK_PHRASES,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn,
+  BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, WHITEBOARD, type Stroke,
   type Accessory, type Activity, type Look,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
@@ -109,6 +110,8 @@ interface Att {
   chats: string[];
   reportedBy: string[];
   mutedUntil: number;
+  strokeWin: number;
+  strokeN: number;
 }
 
 const rid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10);
@@ -135,7 +138,7 @@ export class Island extends DurableObject<Env> {
     const att: Att = {
       id: rid(), island, joined: false, guest: '', name: '', look: 'mochi', color: COLORS[0], acc: 'none',
       x: 0, z: 0, ry: 0, a: 'idle', spot: null, item: null, lastChat: 0, lastEmote: 0, moveWin: 0, moveN: 0,
-      chats: [], reportedBy: [], mutedUntil: 0,
+      chats: [], reportedBy: [], mutedUntil: 0, strokeWin: 0, strokeN: 0,
     };
     server.serializeAttachment(att);
     return new Response(null, { status: 101, webSocket: client });
@@ -193,7 +196,7 @@ export class Island extends DurableObject<Env> {
       }
       a.name = name;
       a.look = (LOOKS as readonly string[]).includes(msg.look) ? (msg.look as Look) : 'mochi';
-      a.color = (COLORS as readonly string[]).includes(msg.color) ? msg.color : COLORS[0];
+      a.color = colorFor(a.look, String(msg.color));
       a.acc = (ACCESSORIES as readonly string[]).includes(msg.acc) ? (msg.acc as Accessory) : 'none';
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
       Object.assign(a, randomSpawn());
@@ -285,6 +288,41 @@ export class Island extends DurableObject<Env> {
         this.broadcast({ t: 'c', id: a.id, text });
         return;
       }
+      case 'board': {
+        return this.send(ws, { t: 'board', strokes: await this.strokes() });
+      }
+      case 'stroke': {
+        if (Math.hypot(a.x - WHITEBOARD.x, a.z - WHITEBOARD.z) > 9) return;
+        if (now - a.strokeWin > 2000) { a.strokeWin = now; a.strokeN = 0; }
+        if (++a.strokeN > 12) return this.send(ws, { t: 'sys', text: '畫慢一點喔' });
+        ws.serializeAttachment(a);
+        const c = msg.c | 0, w = msg.w | 0, p = msg.p;
+        if (c < 0 || c >= BOARD_COLORS.length || w < 0 || w >= BOARD_SIZES.length) return;
+        if (!Array.isArray(p) || p.length < 2 || p.length > 400 || p.length % 2) return;
+        if (!p.every((v) => Number.isInteger(v) && v >= 0 && v <= 1000)) return;
+        const st: Stroke = { c, w, p };
+        await this.ctx.storage.put(`bs:${now.toString(36).padStart(10, '0')}:${rid()}`, st);
+        const n = ((await this.ctx.storage.get<number>('bscount')) ?? 0) + 1;
+        if (n > BOARD_MAX_STROKES) {
+          const old = await this.ctx.storage.list({ prefix: 'bs:', limit: n - BOARD_MAX_STROKES });
+          await this.ctx.storage.delete([...old.keys()]);
+        }
+        await this.ctx.storage.put('bscount', Math.min(n, BOARD_MAX_STROKES));
+        this.broadcast({ t: 'stroke', st }, ws);
+        return;
+      }
+      case 'clearboard': {
+        if (Math.hypot(a.x - WHITEBOARD.x, a.z - WHITEBOARD.z) > 9) return;
+        for (;;) {
+          const keys = [...(await this.ctx.storage.list({ prefix: 'bs:', limit: 128 })).keys()];
+          if (!keys.length) break;
+          await this.ctx.storage.delete(keys);
+        }
+        await this.ctx.storage.put('bscount', 0);
+        this.broadcast({ t: 'board', strokes: [] });
+        this.broadcast({ t: 'sys', text: `${a.name} 把白板擦乾淨了` });
+        return;
+      }
       case 'report': {
         const target = this.joined(ws).find(([, p]) => p.id === msg.id);
         if (!target) return;
@@ -308,6 +346,10 @@ export class Island extends DurableObject<Env> {
         return;
       }
     }
+  }
+
+  private async strokes(): Promise<Stroke[]> {
+    return [...(await this.ctx.storage.list<Stroke>({ prefix: 'bs:' })).values()];
   }
 
   private async gone(ws: WebSocket) {

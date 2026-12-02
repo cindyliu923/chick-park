@@ -40,12 +40,12 @@ export function textSprite(txt: string, color = INK, size = 110, height = 0.45) 
   }, height);
 }
 
-export function nameTag(name: string, isMe: boolean) {
+export function nameTag(name: string, isMe: boolean, npc = false) {
   const size = 64;
   return canvasSprite((ctx) => {
     ctx.font = `900 ${size}px ${FONT}`;
     const w = ctx.measureText(name).width + size * 1.1, h = size * 1.55;
-    ctx.fillStyle = isMe ? '#ffe066' : '#fffaf0';
+    ctx.fillStyle = isMe ? '#ffe066' : npc ? '#ffd1dc' : '#fffaf0';
     ctx.strokeStyle = INK; ctx.lineWidth = 7;
     roundRect(ctx, 5, 5, w - 10, h - 10, (h - 10) / 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

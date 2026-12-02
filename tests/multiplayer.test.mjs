@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPOT_BY_ID, WALK_RADIUS } from '../src/shared/constants.ts';
+import { SPOT_BY_ID, WALK_RADIUS, WHITEBOARD } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -105,6 +105,20 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   await sleep(1300);
   a.send({ t: 'quick', q: 0 });
   await a.wait((m) => m.t === 'sys' && /禁言/.test(m.text));
+
+  // whiteboard: strokes are shared and kept for whoever asks later
+  c.send({ t: 'stroke', c: 1, w: 1, p: [10, 10, 500, 500] });
+  c.send({ t: 'move', x: WHITEBOARD.x + 1, z: WHITEBOARD.z, ry: 0 });
+  await sleep(80);
+  c.send({ t: 'stroke', c: 1, w: 1, p: [10, 10, 500, 500] });
+  const st = await d.wait((m) => m.t === 'stroke');
+  assert.deepEqual(st.st.p, [10, 10, 500, 500]);
+  d.send({ t: 'board' });
+  const bd = await d.wait((m) => m.t === 'board');
+  assert.equal(bd.strokes.length, 1); // the far-away stroke was ignored
+  c.send({ t: 'clearboard' });
+  const cleared = await d.wait((m) => m.t === 'board');
+  assert.equal(cleared.strokes.length, 0);
 
   // leaving is announced
   b.ws.close();

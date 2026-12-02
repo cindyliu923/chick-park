@@ -36,7 +36,8 @@
       <div class="badge" id="islandBadge">連線中…</div>
       <div class="top-actions">
         <button id="btnInvite" class="chip">邀請朋友</button>
-        <button id="btnSound" class="chip" aria-pressed="true">聲音：開</button>
+        <button id="btnMusic" class="chip" aria-pressed="true">音樂：開</button>
+        <button id="btnSound" class="chip" aria-pressed="true">音效：開</button>
         <button id="btnHelp" class="chip" aria-label="操作說明">?</button>
         <canvas id="minimap" aria-label="小地圖，點一下放大"></canvas>
       </div>
@@ -69,6 +70,16 @@
       <div class="sheet-head"><h2 id="pcName"></h2><button class="close" data-close aria-label="關閉">×</button></div>
       <div class="grid" id="pcBody"></div>
     </div>
+    <div id="boardPanel" class="card sheet board-sheet" hidden>
+      <div class="sheet-head"><h2>鳥巢會議室・白板</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div id="boardHost"></div>
+      <div class="board-tools">
+        <div class="swatches" id="boardColors" role="group" aria-label="顏色"></div>
+        <div class="pills" id="boardSizes" role="group" aria-label="粗細"></div>
+        <button id="boardClear" type="button" class="chip">全部擦掉</button>
+      </div>
+      <p class="note">島上的大家都看得到這塊白板，請畫友善的內容喔。</p>
+    </div>
     <div id="helpPanel" class="card sheet" hidden>
       <div class="sheet-head"><h2>怎麼玩</h2><button class="close" data-close aria-label="關閉">×</button></div>
       <ul class="help">
@@ -79,6 +90,8 @@
         <li><b>互動</b>：走近鼓、鳥巢、SPA、椅子或飲料店，按右下角的大按鈕（電腦也可以按 E）</li>
         <li><b>點別的小雞</b>：可以封鎖或檢舉</li>
         <li><b>聊天</b>：按「聊天」，或電腦按 Enter</li>
+        <li><b>白板</b>：走到鳥巢會議室的白板前按「畫白板」，大家一起畫</li>
+        <li><b>動物朋友</b>：名牌粉紅色的是遊樂園居民，走過去按「聊聊」</li>
       </ul>
     </div>
   </div>

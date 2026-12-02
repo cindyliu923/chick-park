@@ -6,12 +6,27 @@ export const WALK_RADIUS = 50;
 export const ISLAND_CAPACITY = 40;
 export const SPOT_REACH = 2.4; // how close you must be to use a spot
 
-export const LOOKS = ['mochi', 'fluffy', 'egg'] as const;
+export const LOOKS = ['mochi', 'fluffy', 'egg', 'panda', 'bear', 'cat', 'dog'] as const;
 export type Look = (typeof LOOKS)[number];
-export const LOOK_LABEL: Record<Look, string> = { mochi: '麻糬', fluffy: '毛球', egg: '蛋殼寶寶' };
+export const LOOK_LABEL: Record<Look, string> = {
+  mochi: '小雞麻糬', fluffy: '小雞毛球', egg: '蛋殼寶寶', panda: '貓熊', bear: '熊熊', cat: '貓咪', dog: '狗狗',
+};
+export const ANIMAL_LOOKS: readonly Look[] = ['panda', 'bear', 'cat', 'dog'];
 
-export const COLORS = ['#ffe066', '#fff3d6', '#ffc6d9', '#c4e4ff', '#e2bf98'] as const;
-export const COLOR_LABEL = ['小黃', '奶油白', '草莓粉', '天空藍', '可可'];
+const CHICK_COLORS = [['#ffe066', '小黃'], ['#fff3d6', '奶油白'], ['#ffc6d9', '草莓粉'], ['#c4e4ff', '天空藍'], ['#e2bf98', '可可']] as const;
+/** Colour choices per look: [hex, label]. The first one is the default. */
+export const LOOK_COLORS: Record<Look, readonly (readonly [string, string])[]> = {
+  mochi: CHICK_COLORS, fluffy: CHICK_COLORS, egg: CHICK_COLORS,
+  panda: [['#ffffff', '經典'], ['#ffe3ea', '櫻花']],
+  bear: [['#c98e5a', '棕熊'], ['#e8b878', '蜂蜜'], ['#f5f1ea', '北極熊'], ['#f3b9c6', '草莓熊']],
+  cat: [['#f6b26b', '橘貓'], ['#c9ccd6', '灰貓'], ['#fff6ea', '白貓'], ['#5b5b66', '黑貓']],
+  dog: [['#e9a15b', '柴犬'], ['#fff6ea', '白狗'], ['#a87a52', '巧克力'], ['#f2dcb3', '奶油']],
+};
+export const COLORS = CHICK_COLORS.map(([c]) => c);
+export function colorFor(look: Look, color: string): string {
+  const list = LOOK_COLORS[look];
+  return list.some(([c]) => c === color) ? color : list[0][0];
+}
 
 export const ACCESSORIES = ['none', 'bow', 'hat', 'glasses', 'headphones'] as const;
 export type Accessory = (typeof ACCESSORIES)[number];
@@ -75,6 +90,18 @@ export const CAFE_TABLES = [{ x: 21.5, z: 4.0 }, { x: 24.5, z: 6.8 }, { x: 21.5,
 export const NESTS = [{ x: -24, z: 19 }, { x: -20.5, z: 22.5 }, { x: -18, z: 18 }, { x: -22.5, z: 15.5 }];
 export const CUSHIONS = [{ x: 20, z: 20 }, { x: 23.5, z: 18.5 }, { x: 22.5, z: 22.5 }];
 export const LOUNGERS = [{ x: 12, z: 43.5 }, { x: 16.5, z: 41.8 }, { x: 21, z: 39.5 }, { x: 25, z: 36.8 }];
+
+// Meeting-room whiteboard: sits 3.4 units from the table, on the plaza side.
+export const WHITEBOARD = (() => {
+  const l = Math.hypot(MEETING.x, MEETING.z);
+  return { x: MEETING.x - (3.4 * MEETING.x) / l, z: MEETING.z - (3.4 * MEETING.z) / l };
+})();
+export const BOARD_W = 1024, BOARD_H = 608;
+/** The last colour is the eraser. */
+export const BOARD_COLORS = ['#2b1d14', '#ff5a4f', '#5b8def', '#3fae5a', '#ff7aa8', '#f2a541', '#ffffff'];
+export const BOARD_SIZES = [5, 10, 20];
+export const BOARD_MAX_STROKES = 400;
+export interface Stroke { c: number; w: number; p: number[] } // p: x,y pairs in 0..1000
 
 export interface Zone { id: string; name: string; x: number; z: number; r: number; floor: string }
 export const ZONES: Zone[] = [

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Accessory, Activity, Look } from '../shared/constants';
-import { DRINKS } from '../shared/constants';
+import { ANIMAL_LOOKS, DRINKS } from '../shared/constants';
 import { FX, chatBubble, nameTag } from './fx';
 
 // ---------------------------------------------------------------------------
@@ -18,6 +18,8 @@ const EYE = new THREE.MeshBasicMaterial({ color: 0x2b1d14 });
 const BLUSH = new THREE.MeshBasicMaterial({ color: 0xff8fa3, transparent: true, opacity: 0.6, depthWrite: false });
 const DOT = new THREE.MeshBasicMaterial({ color: 0xff4d4d });
 const RED = toon('#ff5a4f');
+const DARK = toon('#3a3a40');
+const PATCH = new THREE.MeshBasicMaterial({ color: 0x55555c });
 const BEAK = toon('#ff8a3d');
 
 export function outline<T extends THREE.Mesh>(mesh: T, s: number): T {
@@ -117,6 +119,7 @@ export interface ChickOpts {
   acc: Accessory;
   name: string;
   isMe?: boolean;
+  npc?: boolean;
 }
 
 const EMOTE_DUR: Record<string, number> = { wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
@@ -135,6 +138,7 @@ export class Chick {
   private legs: THREE.Group[] = [];
   private sticks: THREE.Group[] = [];
   private hands: THREE.Mesh[] = [];
+  private tail: THREE.Object3D | null = null;
   private cup = new THREE.Group();
   private cupFill!: THREE.MeshToonMaterial;
   private cupTop!: THREE.MeshToonMaterial;
@@ -156,7 +160,7 @@ export class Chick {
     this.bodyG.position.y = BODY_Y;
     this.rig.add(this.bodyG);
     this.build();
-    this.tag = nameTag(opts.name, !!opts.isMe);
+    this.tag = nameTag(opts.npc ? `★ ${opts.name}` : opts.name, !!opts.isMe, !!opts.npc);
     this.tag.position.y = 2.95;
     this.root.add(this.tag);
   }
@@ -164,6 +168,7 @@ export class Chick {
   private build() {
     const { look, color, acc } = this.opts;
     const fluffy = look === 'fluffy';
+    const animal = ANIMAL_LOOKS.includes(look);
     const base = new THREE.Color(color);
     const darker = base.clone().offsetHSL(0, 0.02, -0.07);
     const YEL = toon(fluffy ? darker : base), YEL2 = toon(darker);
@@ -221,35 +226,42 @@ export class Chick {
     for (const s of [-1, 1]) {
       const b = new THREE.Mesh(circle, BLUSH); b.scale.set(0.15, 0.09, 1);
       decal(b, V(s * 0.68, -0.1, 0.74), 0.012);
+      if (animal) continue;
       for (const [dx, dy] of [[-0.07, 0.02], [0, -0.03], [0.07, 0.02], [0.03, 0.05]]) {
         const d = new THREE.Mesh(circle, DOT); d.scale.setScalar(0.018);
         decal(d, V(s * (0.68 + dx), -0.1 + dy, 0.74), 0.018);
       }
     }
-    // tiny beak
-    const bk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), BEAK);
-    bk.scale.set(1.1, 0.75, 1.25);
-    bk.position.copy(surf(V(0, -0.04, 1), 0).p).add(V(0, 0, 0.04));
-    this.bodyG.add(outline(bk, 1.12));
-    // comb
-    this.combG.position.copy(surf(V(0, 1, 0.12), -0.04).p);
-    this.bodyG.add(this.combG);
-    for (const [z, h, r] of [[0.16, 0.46, 0.3], [0, 0.58, 0], [-0.16, 0.44, -0.3]]) {
-      const m = leaf(h, 0.27, 0.55, RED);
-      m.position.z = z; m.rotation.x = r - 0.15;
-      this.combG.add(m);
+    if (!animal) {
+      // tiny beak
+      const bk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), BEAK);
+      bk.scale.set(1.1, 0.75, 1.25);
+      bk.position.copy(surf(V(0, -0.04, 1), 0).p).add(V(0, 0, 0.04));
+      this.bodyG.add(outline(bk, 1.12));
+      // comb
+      this.combG.position.copy(surf(V(0, 1, 0.12), -0.04).p);
+      this.bodyG.add(this.combG);
+      for (const [z, h, r] of [[0.16, 0.46, 0.3], [0, 0.58, 0], [-0.16, 0.44, -0.3]]) {
+        const m = leaf(h, 0.27, 0.55, RED);
+        m.position.z = z; m.rotation.x = r - 0.15;
+        this.combG.add(m);
+      }
+    } else {
+      this.buildAnimalHead(look, base, surf, decal);
     }
     // mitten wings
     for (const side of [-1, 1]) {
       const s = surf(V(side, -0.05, 0.05), -0.03);
       const pv = new THREE.Group(); pv.position.copy(s.p); this.bodyG.add(pv);
-      const m = leaf(0.5, 0.42, 0.32, fluffy ? toon(base.clone().lerp(new THREE.Color('#ffffff'), 0.2)) : YEL2);
+      const armM = look === 'panda' ? DARK : fluffy ? toon(base.clone().lerp(new THREE.Color('#ffffff'), 0.2)) : YEL2;
+      const m = leaf(animal ? 0.44 : 0.5, animal ? 0.38 : 0.42, animal ? 0.45 : 0.32, armM);
       orient(m, V(side * 0.35, -1, -0.25), V(side, 0, 0));
       pv.add(m);
       this.wings.push(pv);
     }
-    // tail tuft
-    for (const s of [-1, 1]) {
+    // tail
+    if (animal) this.buildAnimalTail(look, YEL2, YEL, surf);
+    else for (const s of [-1, 1]) {
       const sf = surf(V(0, 0.05, -1), -0.06);
       const m = leaf(0.26, 0.22, 0.5, YEL2);
       m.position.copy(sf.p);
@@ -259,6 +271,16 @@ export class Chick {
     // legs
     for (const s of [-1, 1]) {
       const hip = new THREE.Group(); hip.position.set(s * 0.28, 0.55, 0.05); this.rig.add(hip);
+      if (animal) {
+        // stubby paws instead of chick legs
+        const pawM = look === 'panda' ? DARK : YEL2;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.48, 12), pawM); leg.position.y = -0.24; hip.add(outline(leg, 1.1));
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), pawM); foot.scale.set(1, 0.55, 1.25); foot.position.set(0, -0.48, 0.05);
+        hip.add(outline(foot, 1.1));
+        hip.visible = true;
+        this.legs.push(hip);
+        continue;
+      }
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.52, 8), INK); leg.position.y = -0.27; hip.add(leg);
       for (const a of [-0.55, 0, 0.55]) {
         const toe = new THREE.Group(); toe.position.y = -0.52; toe.rotation.y = a; hip.add(toe);
@@ -365,6 +387,83 @@ export class Chick {
         cush.position.y = 0.09; cup.add(cush);
       }
     }
+  }
+
+  private buildAnimalHead(
+    look: Look, base: THREE.Color,
+    surf: (d: THREE.Vector3, lift?: number) => { p: THREE.Vector3; n: THREE.Vector3 },
+    decal: (m: THREE.Object3D, d: THREE.Vector3, lift: number) => THREE.Object3D,
+  ) {
+    const body = toon(base), inner = toon('#ffb3c4');
+    const earM = look === 'panda' ? DARK : body;
+    this.combG.position.copy(surf(V(0, 1, 0), -0.05).p);
+    this.bodyG.add(this.combG);
+    for (const s of [-1, 1]) {
+      const at = surf(V(s * 0.62, 0.8, 0.02), -0.08).p.sub(this.combG.position);
+      if (look === 'cat') {
+        const e = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.56, 4), earM);
+        e.scale.z = 0.55; e.rotation.y = Math.PI / 4; e.position.copy(at).add(V(0, 0.12, 0)); e.rotation.z = -s * 0.3;
+        this.combG.add(outline(e, 1.1));
+        const i = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.38, 4), inner);
+        i.scale.z = 0.4; i.rotation.y = Math.PI / 4; i.position.copy(e.position).add(V(-s * 0.01, -0.03, 0.08)); i.rotation.z = -s * 0.3;
+        this.combG.add(i);
+      } else if (look === 'dog') {
+        // floppy ears hanging down the sides of the face
+        const e = leaf(0.62, 0.42, 0.4, toon(base.clone().offsetHSL(0, 0.05, -0.14)));
+        e.position.copy(surf(V(s * 0.75, 0.7, 0.3), 0.12).p).sub(this.combG.position);
+        orient(e, V(s * 0.55, -1, 0.25), V(s, 0.2, 0.45));
+        this.combG.add(e);
+      } else {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 12), earM);
+        e.scale.z = 0.6; e.position.copy(at).add(V(0, 0.06, 0));
+        this.combG.add(outline(e, 1.1));
+        if (look === 'bear') {
+          const i = new THREE.Mesh(circle, toon(base.clone().lerp(new THREE.Color('#fff4e6'), 0.55)));
+          i.scale.setScalar(0.13); i.position.copy(e.position).add(V(0, 0, 0.15)); this.combG.add(i);
+        }
+      }
+    }
+    if (look === 'panda') {
+      // eye patches sit under the heart eyes
+      for (const s of [-1, 1]) {
+        const p = new THREE.Mesh(circle, PATCH); p.scale.set(0.24, 0.18, 1);
+        decal(p, V(s * 0.4, 0.12, 0.9), 0.012).rotateZ(s * 0.55);
+      }
+    }
+    // muzzle, nose and a little "ω" mouth
+    const muzzleCol = look === 'panda' ? new THREE.Color('#ffffff') : base.clone().lerp(new THREE.Color('#fff8ee'), 0.65);
+    const mz = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), toon(muzzleCol));
+    const mp = surf(V(0, -0.16, 1), -0.12);
+    mz.scale.set(1.15, 0.72, 0.6); mz.position.copy(mp.p);
+    this.bodyG.add(outline(mz, 1.06));
+    const front = mp.p.clone().add(V(0, 0, 0.2));
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), look === 'cat' ? toon('#ff8fa3') : DARK);
+    nose.scale.set(1.3, 0.85, 0.8); nose.position.copy(front).add(V(0, 0.07, 0.02));
+    this.bodyG.add(nose);
+    const pts = [[-0.1, 0.0], [-0.05, -0.05], [0, -0.01], [0.05, -0.05], [0.1, 0.0]].map(([x, y]) => front.clone().add(V(x, y - 0.03, Math.cos(x * 6) * 0.01)));
+    this.bodyG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.012, 6), INK));
+    if (look === 'cat') {
+      for (const s of [-1, 1]) for (const k of [-1, 0, 1]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.34, 4), INK);
+        w.position.copy(front).add(V(s * 0.3, -0.02 + k * 0.05, -0.05)); w.rotation.z = Math.PI / 2 + s * k * 0.18;
+        this.bodyG.add(w);
+      }
+    }
+  }
+
+  private buildAnimalTail(look: Look, dark: THREE.Material, body: THREE.Material, surf: (d: THREE.Vector3, lift?: number) => { p: THREE.Vector3; n: THREE.Vector3 }) {
+    const at = surf(V(0, -0.35, -1), -0.05).p;
+    const g = new THREE.Group(); g.position.copy(at); this.bodyG.add(g);
+    if (look === 'cat') {
+      const pts = [V(0, 0, 0), V(0, 0.15, -0.25), V(0.05, 0.5, -0.35), V(0.2, 0.75, -0.25), V(0.3, 0.8, -0.05)];
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.07, 10), body));
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), body); tip.position.copy(pts[4]); g.add(tip);
+    } else if (look === 'dog') {
+      const m = leaf(0.42, 0.22, 0.6, dark); m.rotation.x = -0.7; g.add(m);
+    } else {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), look === 'panda' ? DARK : dark); g.add(outline(m, 1.12));
+    }
+    this.tail = g;
   }
 
   setItem(item: string | null) {
@@ -491,6 +590,7 @@ export class Chick {
       o.scale.setScalar(v * s); o.visible = v > 0.01;
     };
     for (const p of this.sticks) show(p, act === 'drum');
+    if (this.tail) this.tail.rotation.z = Math.sin(t * (this.moving || this.emote ? 14 : 5)) * 0.4;
     this.hands.forEach((h) => {
       const on = act === 'massage';
       const ph = Math.max(0, Math.sin(t * 5 + (h.userData.s > 0 ? Math.PI : 0)));

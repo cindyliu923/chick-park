@@ -1,4 +1,4 @@
-import type { Accessory, Activity, Look } from './constants';
+import type { Accessory, Activity, Look, Stroke } from './constants';
 
 export interface PublicPlayer {
   id: string;
@@ -22,7 +22,10 @@ export type ClientMsg =
   | { t: 'emote'; e: string }
   | { t: 'chat'; text: string }
   | { t: 'quick'; q: number }
-  | { t: 'report'; id: string; reason: number };
+  | { t: 'report'; id: string; reason: number }
+  | { t: 'board' }
+  | { t: 'stroke'; c: number; w: number; p: number[] }
+  | { t: 'clearboard' };
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; island: string; players: PublicPlayer[] }
@@ -35,4 +38,6 @@ export type ServerMsg =
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
   | { t: 'deny'; what: 'act' | 'item'; msg: string }
-  | { t: 'err'; code: 'name' | 'full' | 'bad'; msg: string };
+  | { t: 'err'; code: 'name' | 'full' | 'bad'; msg: string }
+  | { t: 'board'; strokes: Stroke[] }
+  | { t: 'stroke'; st: Stroke };

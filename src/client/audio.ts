@@ -1,6 +1,6 @@
 // Tiny synthesized drum kit. Audio only starts after the player taps something.
 export class Drums {
-  private ctx: AudioContext | null = null;
+  ctx: AudioContext | null = null;
   enabled = true;
 
   unlock() {
@@ -42,4 +42,88 @@ export class Drums {
     this.hit(b % 4 === 0 ? 'kick' : b % 4 === 2 ? 'snare' : 'hat', vol);
     if (b === 0) this.hit('ride', vol);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Background music: an original music-box tune over soft chords, synthesized
+// live (no audio files). C – Am – F – G, about 100 bpm, loops every ~19 s.
+// ---------------------------------------------------------------------------
+const _ = null;
+const MELODY: (number | null)[][] = [
+  [76, 79, 84, 79, 81, 79, 76, _],
+  [72, 76, 81, _, 79, 76, 74, _],
+  [77, 81, 84, 81, 79, 77, 76, _],
+  [74, 79, 83, _, 86, 83, 79, _],
+  [84, _, 83, 84, 88, 86, 84, _],
+  [81, _, 79, 81, 84, 81, 76, _],
+  [77, 81, 84, 86, 84, 81, 79, 77],
+  [79, _, 74, 76, 72, _, _, _],
+];
+const CHORDS = [[48, 60, 64, 67], [45, 57, 60, 64], [41, 53, 57, 60], [43, 55, 59, 62]];
+const STEP = 0.3; // seconds per eighth note
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+
+export class Music {
+  private ctx: AudioContext | null = null;
+  private out: GainNode | null = null;
+  private timer = 0;
+  private next = 0;
+  private step = 0;
+  enabled = true;
+
+  start(ctx: AudioContext | null) {
+    if (!ctx || this.ctx) return;
+    this.ctx = ctx;
+    const out = ctx.createGain();
+    out.gain.value = 0.0001;
+    // a little echo makes it feel like a music box in a big room
+    const delay = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain();
+    delay.delayTime.value = STEP * 1.5; fb.gain.value = 0.28; wet.gain.value = 0.35;
+    out.connect(ctx.destination); out.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(ctx.destination);
+    this.out = out;
+    this.setEnabled(this.enabled);
+    this.next = ctx.currentTime + 0.2;
+    this.timer = window.setInterval(() => this.schedule(), 50);
+  }
+
+  setEnabled(on: boolean) {
+    this.enabled = on;
+    if (!this.ctx || !this.out) return;
+    const t = this.ctx.currentTime;
+    this.out.gain.cancelScheduledValues(t);
+    this.out.gain.setTargetAtTime(on ? 0.16 : 0.0001, t, 0.4);
+  }
+
+  private note(freq: number, t: number, dur: number, vol: number, type: OscillatorType) {
+    const a = this.ctx!, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.out!);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  private schedule() {
+    const a = this.ctx;
+    if (!a || a.state !== 'running') return;
+    while (this.next < a.currentTime + 0.4) {
+      const bar = Math.floor(this.step / 8) % MELODY.length, i = this.step % 8, t = this.next;
+      const m = MELODY[bar][i];
+      if (m !== null) {
+        this.note(hz(m), t, 1.1, 0.5, 'sine');
+        this.note(hz(m + 12), t, 0.5, 0.12, 'triangle'); // bell-like shimmer
+      }
+      const chord = CHORDS[bar % 4];
+      if (i === 0) {
+        this.note(hz(chord[0]), t, STEP * 7.5, 0.35, 'sine');
+        for (const c of chord.slice(1)) this.note(hz(c), t, STEP * 7.8, 0.07, 'triangle');
+      }
+      if (i === 4) this.note(hz(chord[0] + 7), t, STEP * 3.5, 0.18, 'sine');
+      this.next += STEP;
+      this.step++;
+    }
+  }
+
+  stop() { clearInterval(this.timer); }
 }

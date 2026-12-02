@@ -2,17 +2,20 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
-  ACCESSORIES, ACC_LABEL, COLORS, COLOR_LABEL, DRINKS, EMOTES, LOOKS, LOOK_LABEL, OBSTACLES, QUICK_PHRASES,
+  ACCESSORIES, ACC_LABEL, COLORS, DRINKS, LOOK_COLORS, colorFor, EMOTES, LOOKS, LOOK_LABEL, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
+  BOARD_COLORS, BOARD_SIZES, WHITEBOARD,
   type Accessory, type Activity, type Look, type Spot,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { PublicPlayer, ServerMsg } from '../shared/protocol';
-import { Drums } from './audio';
+import { Drums, Music } from './audio';
 import { Chick } from './chick';
 import { FX } from './fx';
 import { Input } from './input';
 import { Minimap } from './minimap';
+import { Npcs, type Npc } from './npc';
+import { Whiteboard } from './whiteboard';
 import { Net } from './net';
 import { buildWorld } from './world';
 
@@ -52,7 +55,14 @@ scene.add(sun, sun.target);
 
 const world = buildWorld(scene);
 const fx = new FX(scene);
+const npcs = new Npcs(scene);
+const board = new Whiteboard();
+board.attach(world.whiteboard);
+$('boardHost').appendChild(board.canvas);
+board.onStroke = (s) => net?.send({ t: 'stroke', ...s });
+let boardLoaded = false;
 const drums = new Drums();
+const music = new Music();
 const input = new Input($('joy'), $('knob'));
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'));
 
@@ -100,8 +110,18 @@ function pills<T extends string>(el: HTMLElement, values: readonly T[], label: (
     el.appendChild(b);
   });
 }
-pills($('lookPick'), LOOKS, (v) => LOOK_LABEL[v], () => profile.look, (v) => (profile.look = v));
-pills($('colorPick'), COLORS, (_v, i) => COLOR_LABEL[i], () => profile.color as (typeof COLORS)[number], (v) => (profile.color = v), true);
+if (!(LOOKS as readonly string[]).includes(profile.look)) profile.look = 'mochi';
+profile.color = colorFor(profile.look, profile.color || COLORS[0]);
+function renderColors() {
+  const list = LOOK_COLORS[profile.look];
+  pills($('colorPick'), list.map(([c]) => c), (_v, i) => list[i][1], () => profile.color, (v) => (profile.color = v), true);
+}
+pills($('lookPick'), LOOKS, (v) => LOOK_LABEL[v], () => profile.look, (v) => {
+  profile.look = v;
+  profile.color = colorFor(v, profile.color);
+  renderColors();
+});
+renderColors();
 pills($('accPick'), ACCESSORIES, (v) => ACC_LABEL[v], () => profile.acc, (v) => (profile.acc = v));
 const nameInput = $<HTMLInputElement>('name');
 nameInput.value = profile.name;
@@ -151,7 +171,7 @@ function islandLabel(island: string) {
 }
 function updateBadge() {
   if (!net) return;
-  $('islandBadge').textContent = `${islandLabel(net.island)} · ${remotes.size + 1} 隻小雞`;
+  $('islandBadge').textContent = `${islandLabel(net.island)} · ${remotes.size + 1} 位朋友`;
 }
 
 function addRemote(p: PublicPlayer) {
@@ -191,6 +211,7 @@ function onMessage(m: ServerMsg) {
         me.chick.setItem(null);
       }
       m.players.filter((p) => p.id !== m.id).forEach(addRemote);
+      boardLoaded = false;
       const url = new URL(location.href);
       url.searchParams.set('island', m.island);
       history.replaceState(null, '', url);
@@ -243,6 +264,8 @@ function onMessage(m: ServerMsg) {
       break;
     }
     case 'sys': logChat(null, m.text); break;
+    case 'board': board.setStrokes(m.strokes); break;
+    case 'stroke': board.add(m.st); break;
     case 'deny': {
       toast(m.msg);
       if (me && m.what === 'act') { me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle'; }
@@ -267,6 +290,7 @@ function showStart(err = '') {
 
 $('enter').addEventListener('click', () => {
   drums.unlock();
+  music.start(drums.ctx);
   profile.name = nameInput.value;
   const name = cleanName(profile.name);
   if (!name) return showStart(profile.name.trim() ? '這個名字不能用，換一個吧' : '先幫小雞取個名字吧');
@@ -289,10 +313,10 @@ nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter')
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel'];
+const sheets = ['emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
-  input.enabled = id !== 'chatPanel';
+  input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
 }
 document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = () => openSheet(null)));
 addEventListener('keydown', (e) => {
@@ -332,13 +356,41 @@ DRINKS.forEach((d) => {
   b.append(i, document.createTextNode(d.label));
 });
 
+BOARD_COLORS.forEach((c, i) => {
+  const b = button($('boardColors'), '', () => {
+    board.color = i;
+    $('boardColors').querySelectorAll('button').forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
+  });
+  b.style.background = c; b.setAttribute('aria-label', i === BOARD_COLORS.length - 1 ? '橡皮擦' : `顏色 ${i + 1}`);
+  b.setAttribute('aria-pressed', String(i === 0));
+});
+['細', '中', '粗'].forEach((label, i) => {
+  const b = button($('boardSizes'), label, () => {
+    board.size = i;
+    $('boardSizes').querySelectorAll('button').forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
+  });
+  b.setAttribute('aria-pressed', String(i === 1));
+});
+void BOARD_SIZES;
+$('boardClear').onclick = () => net?.send({ t: 'clearboard' });
+
 $('btnEmote').onclick = () => openSheet($('emotePanel').hidden ? 'emotePanel' : null);
 $('btnChat').onclick = () => { openSheet($('chatPanel').hidden ? 'chatPanel' : null); };
 $('btnHelp').onclick = () => openSheet($('helpPanel').hidden ? 'helpPanel' : null);
 $('btnSound').onclick = () => {
   drums.enabled = !drums.enabled; drums.unlock();
-  $('btnSound').textContent = `聲音：${drums.enabled ? '開' : '關'}`;
+  $('btnSound').textContent = `音效：${drums.enabled ? '開' : '關'}`;
   $('btnSound').setAttribute('aria-pressed', String(drums.enabled));
+};
+music.enabled = store.get('chick.music', true);
+function showMusic() {
+  $('btnMusic').textContent = `音樂：${music.enabled ? '開' : '關'}`;
+  $('btnMusic').setAttribute('aria-pressed', String(music.enabled));
+}
+showMusic();
+$('btnMusic').onclick = () => {
+  drums.unlock(); music.start(drums.ctx);
+  music.setEnabled(!music.enabled); store.set('chick.music', music.enabled); showMusic();
 };
 $('btnInvite').onclick = async () => {
   const link = `${location.origin}/?island=${net?.island ?? ''}`;
@@ -383,8 +435,12 @@ canvas.addEventListener('pointerup', (e) => {
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   const targets = [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.hitTarget);
-  const hit = ray.intersectObjects(targets, false)[0];
-  if (hit) openPlayerCard(hit.object.userData.playerId);
+  const hit = ray.intersectObjects([...targets, ...npcs.list.map((n) => n.chick.hitTarget)], false)[0];
+  if (hit?.object.userData.npcId) {
+    const n = npcs.byId(hit.object.userData.npcId);
+    if (n && Math.hypot(n.chick.root.position.x - me.x, n.chick.root.position.z - me.z) < 8) npcs.talk(n, t, fx);
+    else if (n) toast(`走近一點，就能跟${n.def.name}聊天`);
+  } else if (hit) openPlayerCard(hit.object.userData.playerId);
 });
 
 // ---------------------------------------------------------------------------
@@ -393,6 +449,8 @@ canvas.addEventListener('pointerup', (e) => {
 const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', drink: '點飲料', ride: '搭乘' };
 const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬' };
 let nearSpot: Spot | null = null;
+let nearNpc: Npc | null = null;
+let nearBoard = false;
 let camTurn: { ry: number; t: number; dist?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
 
@@ -417,6 +475,8 @@ function primaryAction() {
   if (!me) return;
   drums.unlock();
   if (me.activity !== 'idle') return standUp();
+  if (nearBoard) return openSheet('boardPanel');
+  if (!nearSpot && nearNpc) return npcs.talk(nearNpc, t, fx);
   if (nearSpot) {
     if (nearSpot.kind === 'drink') return openSheet('drinkPanel');
     if (occupied(nearSpot)) return toast('有小雞在用了，等一下喔');
@@ -442,14 +502,20 @@ function updateActionButton() {
   const btn = $<HTMLButtonElement>('btnAction');
   let label = '';
   nearSpot = null;
+  nearNpc = null;
+  nearBoard = false;
+  const dBoard = Math.hypot(WHITEBOARD.x - me.x, WHITEBOARD.z - me.z);
+  if (!boardLoaded && dBoard < 25 && net) { boardLoaded = true; net.send({ t: 'board' }); }
   if (me.activity !== 'idle') label = '起來';
-  else {
+  else if (dBoard < 2.8) { nearBoard = true; label = '畫白板'; }
+  if (me.activity === 'idle' && !nearBoard) {
     let best = SPOT_REACH;
     for (const s of SPOTS) {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
       if (d < best && !(s.kind !== 'drink' && occupied(s))) { best = d; nearSpot = s; }
     }
     if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? ACTION_LABEL[nearSpot.kind];
+    else if ((nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (me.item) label = '喝一口';
   }
   if (btn.textContent !== label) btn.textContent = label;
@@ -472,7 +538,7 @@ function angleLerp(a: number, b: number, k: number) {
 }
 
 function collide(x: number, z: number) {
-  for (const o of OBSTACLES) {
+  for (const o of [...OBSTACLES, ...npcs.circles()]) {
     const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), min = o.r + 0.55;
     if (d < min && d > 1e-4) { x = o.x + (dx / d) * min; z = o.z + (dz / d) * min; }
   }
@@ -575,6 +641,7 @@ function frame() {
   }
 
   world.update(rideNow(), drummerDist < Infinity, camera.position);
+  npcs.update(dt, t, rideNow(), me, fx, camDir);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();
