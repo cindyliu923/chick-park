@@ -1,0 +1,332 @@
+import * as THREE from 'three';
+import { NIGHT_MARKET, ROADS, SHOPS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
+import { INK, outline, toon } from './chick';
+import { FONT } from './fx';
+import type { Colliders } from './world';
+
+// 啾啾夜市 (night market) and 啾啾老街 (a Taiwanese street with arcaded shophouses).
+
+function add<T extends THREE.Mesh>(parent: THREE.Object3D, mesh: T, ol = 0): T {
+  if (ol) outline(mesh, ol);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+
+function label(text: string, w: number, h: number, bg: string, fg: string, vertical = false, border = '#4a3426') {
+  const c = document.createElement('canvas');
+  c.width = vertical ? 128 : 512; c.height = vertical ? 512 : 128;
+  const x = c.getContext('2d')!;
+  x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
+  x.strokeStyle = border; x.lineWidth = 10; x.strokeRect(5, 5, c.width - 10, c.height - 10);
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  if (vertical) {
+    const chars = [...text], size = Math.min(92, 440 / chars.length);
+    x.font = `900 ${size}px ${FONT}`;
+    chars.forEach((ch, i) => x.fillText(ch, 64, 256 + (i - (chars.length - 1) / 2) * size * 1.05));
+  } else {
+    x.font = `900 ${Math.min(84, 900 / [...text].length)}px ${FONT}`;
+    x.fillText(text, 256, 68, 480);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.MeshBasicMaterial({ map: t });
+  const side = toon(bg);
+  return new THREE.Mesh(box(w, h, 0.1), [side, side, side, side, m, m]);
+}
+
+/** Place a child built in local space (front faces +z) into the world. */
+function placed(g: THREE.Object3D, x: number, z: number, ry: number) {
+  g.position.set(x, 0, z); g.rotation.y = ry;
+  return g;
+}
+
+export interface Town { update(t: number, night: number): void }
+
+export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]): Town {
+  const wall = (cx: number, cz: number, ry: number, half: number, r: number, lz = 0) => {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const at = (lx: number) => ({ x: cx + lx * c + lz * s, z: cz - lx * s + lz * c });
+    const a = at(-half), b = at(half);
+    col.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r });
+  };
+  const solid = (x: number, z: number, r: number) => col.circles.push({ x, z, r });
+  const spin: THREE.Object3D[] = [];
+  const lights: { mesh: THREE.Mesh; phase: number }[] = [];
+
+  // =========================== night market ===========================
+  const red = toon('#e8473f'), gold = toon('#ffd447'), white = toon('#ffffff'), wood = toon('#c08d58');
+  {
+    // entrance arch
+    const arch = new THREE.Group();
+    for (const s of [-1, 1]) add(arch, new THREE.Mesh(box(0.6, 5.2, 0.6), red), 1.06).position.set(0, 2.6, s * 4.4);
+    add(arch, new THREE.Mesh(box(0.7, 0.5, 10), red), 1.04).position.set(0, 5.3, 0);
+    const sign = label('啾啾夜市', 6.4, 1.6, '#e8473f', '#ffd447');
+    sign.rotation.y = -Math.PI / 2; sign.position.set(-0.4, 4.3, 0); arch.add(sign);
+    const sign2 = sign.clone(); sign2.rotation.y = Math.PI / 2; sign2.position.x = 0.4; arch.add(sign2);
+    arch.position.set(NIGHT_MARKET.x0 + 0.5, 0, 0);
+    scene.add(arch);
+    for (const s of [-1, 1]) solid(NIGHT_MARKET.x0 + 0.5, s * 4.4, 0.45);
+    // red-brick street
+    const street = new THREE.Mesh(new THREE.PlaneGeometry(NIGHT_MARKET.x1 - NIGHT_MARKET.x0, NIGHT_MARKET.w + 4), toon('#e9b49a'));
+    street.rotation.x = -Math.PI / 2; street.position.set((NIGHT_MARKET.x0 + NIGHT_MARKET.x1) / 2, 0.012, 0); street.receiveShadow = true;
+    scene.add(street);
+    // lantern strings across the street
+    const lanternM = toon('#ff4d3d'), capM = toon('#ffd447');
+    const wire: number[] = [];
+    for (let x = NIGHT_MARKET.x0 + 3; x < NIGHT_MARKET.x1; x += 3.5) {
+      wire.push(x, 4.8, -5, x, 4.4, 0, x, 4.4, 0, x, 4.8, 5);
+      for (const z of [-2.8, 0, 2.8]) {
+        const l = add(scene, new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), lanternM), 1.08);
+        l.scale.y = 1.25; l.position.set(x, 3.95, z);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 10), capM); cap.position.set(x, 4.38, z); scene.add(cap);
+        glow.push(new THREE.Vector3(x, 3.95, z));
+        lights.push({ mesh: l, phase: x + z });
+      }
+    }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+    scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x4a3426 })));
+    for (let x = NIGHT_MARKET.x0 + 3; x < NIGHT_MARKET.x1; x += 7) for (const s of [-1, 1]) {
+      add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 4.9, 8), wood)).position.set(x, 2.45, s * 5.2);
+    }
+  }
+  for (const st of STALLS) {
+    const g = new THREE.Group();
+    const c = toon(st.color);
+    add(g, new THREE.Mesh(box(3.4, 1.0, 1.2), white), 1.03).position.set(0, 0.5, 0.2);
+    add(g, new THREE.Mesh(box(3.6, 0.12, 1.5), c), 1.03).position.set(0, 1.06, 0.25);
+    add(g, new THREE.Mesh(box(3.4, 2.4, 0.15), toon('#fff4d6'))).position.set(0, 1.2, -0.65);
+    for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), wood)).position.set(s * 1.65, 1.3, 0.9);
+    for (let i = 0; i < 6; i++) { // striped canopy
+      const sp = add(g, new THREE.Mesh(box(3.8 / 6, 0.07, 2.0), i % 2 ? white : c));
+      sp.position.set(-1.9 + (i + 0.5) * (3.8 / 6), 2.7, 0.15); sp.rotation.x = 0.18;
+    }
+    const sign = label(st.name, 2.6, 0.62, '#fff6df', '#4a3426');
+    sign.position.set(0, 3.15, 1.05); g.add(sign);
+    // what the stall shows on its counter
+    if (st.id === 'nm-balloon') {
+      const cols = ['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#c9a7ff'];
+      for (let i = 0; i < 15; i++) {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), toon(cols[i % 5]));
+        b.position.set(-1.2 + (i % 5) * 0.6, 1.45 + Math.floor(i / 5) * 0.4, -0.55); g.add(b);
+      }
+    } else if (st.id === 'nm-fish') {
+      const tub = add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.0, 0.35, 24), toon('#5b8def')), 1.04);
+      tub.position.set(0, 1.25, 0.2);
+      const water = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.02, 24), toon('#9fd8ff')); water.position.set(0, 1.42, 0.2); g.add(water);
+      for (let i = 0; i < 5; i++) {
+        const f = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), toon('#ff9f1c')); f.scale.set(1.6, 0.7, 0.8);
+        f.position.set(Math.cos(i * 1.3) * 0.6, 1.45, 0.2 + Math.sin(i * 1.3) * 0.5); f.userData.i = i; g.add(f); spin.push(f);
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const p = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), c), 1.1);
+        p.position.set(-0.9 + i * 0.6, 1.25, 0.5);
+      }
+    }
+    scene.add(placed(g, st.x, st.z, st.ry));
+    wall(st.x, st.z, st.ry, 1.7, 0.75, 0);
+  }
+
+  // =========================== 啾啾老街 ===========================
+  const asphalt = toon('#868d99'), lineM = new THREE.MeshBasicMaterial({ color: 0xffffff }), tile = toon('#e6dccd');
+  for (const [ax, az, bx, bz, w] of ROADS) {
+    const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(w, len), asphalt);
+    road.rotation.x = -Math.PI / 2; road.rotation.z = ang; road.position.set((ax + bx) / 2, 0.014, (az + bz) / 2); road.receiveShadow = true;
+    scene.add(road);
+    for (let d = 1.5; d < len - 1; d += 3) { // dashed centre line
+      const k = d / len;
+      if (Math.abs(ax + (bx - ax) * k - TOWN.crossX) < 4 && Math.abs(az + (bz - az) * k) < 4.5) continue;
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 1.4), lineM);
+      dash.rotation.x = -Math.PI / 2; dash.rotation.z = ang; dash.position.set(ax + (bx - ax) * k, 0.02, az + (bz - az) * k);
+      scene.add(dash);
+    }
+  }
+  // arcade floor strips along the main road
+  for (const s of [-1, 1]) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(TOWN.x0 - TOWN.x1, TOWN.front + TOWN.arcade - TOWN.road / 2), tile);
+    strip.rotation.x = -Math.PI / 2; strip.position.set((TOWN.x0 + TOWN.x1) / 2, 0.013, s * (TOWN.road / 2 + (TOWN.front + TOWN.arcade - TOWN.road / 2) / 2));
+    strip.receiveShadow = true; scene.add(strip);
+  }
+  // zebra crossings on each side of the intersection
+  for (const s of [-1, 1]) for (let i = -3; i <= 3; i++) {
+    const z1 = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 2.6), lineM);
+    z1.rotation.x = -Math.PI / 2; z1.position.set(TOWN.crossX + s * 4.6, 0.021, i * 0.95); scene.add(z1);
+  }
+
+  // shophouses: local +z is the street side, the arcade runs behind the front pillars
+  const facades = ['#bfe3d0', '#fff0d6', '#ffd6dc', '#cfe3ff', '#ffe0c2', '#e6d8ff', '#fff6b8'];
+  const vSigns = ['啾啾冰果室', '小雞理髮', '蛋黃補習班', '啾啾茶行', '黃金眼鏡行', '羽毛旅社', '啾啾牙醫', '玉米當鋪', '雞仔書局'];
+  const shopAt = new Map(TOWN_SHOPS.map((t) => [`${t.side}:${t.x}`, t]));
+  let n = 0;
+  const glass = toon('#9fd8ff'), winM = toon('#5b7fb8'), frameM = toon('#ffffff'), pillarM = toon('#efe6da'), steel = toon('#d7dde6');
+  const house = (shopId: string | null) => {
+    const g = new THREE.Group();
+    const i = n++;
+    const floors = 2 + (i % 3 === 0 ? 1 : 0);
+    const W = 5, D = 5.5, A = TOWN.arcade, H1 = 2.9, HF = 2.5;
+    const face = toon(facades[i % facades.length]);
+    // upper floors overhang the arcade
+    add(g, new THREE.Mesh(box(W, HF * floors, D), face), 1.01).position.set(0, H1 + (HF * floors) / 2, -D / 2);
+    add(g, new THREE.Mesh(box(W, 0.25, D + 0.1), pillarM)).position.set(0, H1 + 0.12, -D / 2 + 0.05);
+    // shop front at the back of the arcade
+    const front = shopId ? glass : toon(['#e8473f', '#5b8def', '#3fae5a', '#f2a541'][i % 4]);
+    add(g, new THREE.Mesh(box(W - 0.2, H1, 0.2), shopId ? toon('#ffffff') : face)).position.set(0, H1 / 2, -A - 0.1);
+    const door = add(g, new THREE.Mesh(box(W * 0.62, H1 * 0.78, 0.05), front));
+    door.position.set(0, H1 * 0.39, -A + 0.02);
+    // pillars of the arcade (騎樓)
+    for (const x of [-W / 2 + 0.2, W / 2 - 0.2]) add(g, new THREE.Mesh(box(0.38, H1, 0.38), pillarM), 1.04).position.set(x, H1 / 2, -0.2);
+    // windows with white frames and an iron grille
+    for (let f = 0; f < floors; f++) for (const x of [-1.25, 1.25]) {
+      const y = H1 + HF * f + HF * 0.55;
+      add(g, new THREE.Mesh(box(1.5, 1.2, 0.08), frameM)).position.set(x, y, 0.02);
+      add(g, new THREE.Mesh(box(1.3, 1.0, 0.06), winM)).position.set(x, y, 0.05);
+      for (let k = -2; k <= 2; k++) {
+        const bar = new THREE.Mesh(box(0.035, 1.05, 0.04), INK); bar.position.set(x + k * 0.26, y, 0.12); g.add(bar);
+      }
+      if ((i + f) % 3 === 0) add(g, new THREE.Mesh(box(0.7, 0.45, 0.45), white)).position.set(x + 0.4, y - 0.85, 0.25); // AC unit
+    }
+    // rooftop water tower — a very Taiwanese skyline
+    const roofY = H1 + HF * floors;
+    if (i % 2 === 0) {
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.2, 16), steel), 1.05).position.set(1.2, roofY + 1.2, -D + 1.3);
+      for (const [x, z] of [[0.7, -D + 0.8], [1.7, -D + 0.8], [0.7, -D + 1.8], [1.7, -D + 1.8]]) {
+        const leg = new THREE.Mesh(box(0.08, 0.6, 0.08), INK); leg.position.set(x, roofY + 0.3, z); g.add(leg);
+      }
+    }
+    // vertical sign sticking out over the arcade
+    if (!shopId && i % 2 === 1) {
+      const vs = label(vSigns[i % vSigns.length], 0.8, 3.0, ['#e8473f', '#5b8def', '#3fae5a', '#ffd447'][i % 4], i % 4 === 3 ? '#4a3426' : '#ffffff', true);
+      vs.rotation.y = Math.PI / 2; vs.position.set(W / 2 - 0.35, H1 + 1.8, 0.45); g.add(vs);
+    }
+    if (shopId) {
+      const sign = label(SHOPS[shopId].name, W - 0.4, 0.75, '#fff6df', '#4a3426');
+      sign.position.set(0, H1 - 0.35, 0.21); g.add(sign);
+      if (shopId === 'store') add(g, new THREE.Mesh(box(W, 0.25, 0.1), toon('#3fae5a'))).position.set(0, H1 - 0.85, -A + 0.06);
+    }
+    return { g, W, D, A };
+  };
+  const row = (centres: number[], along: 'x' | 'z', side: number, line: number) => {
+    for (const c of centres) {
+      const shop = along === 'x' ? shopAt.get(`${side}:${c}`)?.id ?? null : null;
+      const { g, W, A } = house(shop);
+      // face the street: north row (side -1) faces +z, south row faces -z; cross street rows face ±x
+      const ry = along === 'x' ? (side < 0 ? 0 : Math.PI) : side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      const x = along === 'x' ? c : line + side * 0;
+      const z = along === 'x' ? line : c;
+      scene.add(placed(g, x, z, ry));
+      wall(x, z, ry, W / 2, 0.3, -A - 0.1); // shop front
+      for (const px of [-W / 2 + 0.2, W / 2 - 0.2]) {
+        const cs = Math.cos(ry), sn = Math.sin(ry);
+        solid(x + px * cs - 0.2 * sn, z - px * sn - 0.2 * cs, 0.28);
+      }
+    }
+  };
+  row(TOWN_ROW, 'x', -1, -TOWN.front);
+  row(TOWN_ROW, 'x', 1, TOWN.front);
+  for (const zs of [1, -1]) {
+    const cz = TOWN_CROSS_ROW.map((z) => z * zs);
+    row(cz, 'z', -1, TOWN.crossX - 4); // west of the cross street, facing east
+    row(cz, 'z', 1, TOWN.crossX + 4);
+  }
+
+  // street furniture
+  const scooterCols = ['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#ffffff'];
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.Group();
+    const c = toon(scooterCols[i % 5]);
+    const body = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), c), 1.06); body.scale.set(0.6, 0.55, 1.3); body.position.y = 0.55;
+    add(g, new THREE.Mesh(box(0.35, 0.12, 0.6), toon('#3b2a20'))).position.set(0, 0.85, -0.15);
+    const stem = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), steel)); stem.position.set(0, 1.0, 0.5); stem.rotation.x = -0.3;
+    add(g, new THREE.Mesh(box(0.6, 0.06, 0.06), steel)).position.set(0, 1.33, 0.6);
+    for (const z of [-0.5, 0.55]) {
+      const w = add(g, new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.08, 8, 16), INK)); w.rotation.y = Math.PI / 2; w.position.set(0, 0.22, z);
+    }
+    const side = i % 2 ? 1 : -1;
+    const x = TOWN.x0 - 3 - i * 4.4;
+    if (Math.abs(x - TOWN.crossX) < 4.5) continue;
+    g.position.set(x, 0, side * (TOWN.road / 2 + 0.7)); g.rotation.y = Math.PI / 2 + (i % 3) * 0.12;
+    scene.add(g); solid(g.position.x, g.position.z, 0.6);
+  }
+  // utility poles and drooping wires
+  const wires: number[] = [];
+  let prev: [number, number][] | null = null;
+  for (let x = TOWN.x0 - 2; x > TOWN.x1; x -= 9) {
+    const tops: [number, number][] = [];
+    for (const s of [-1, 1]) {
+      const z = s * (TOWN.road / 2 + 0.35);
+      add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 6.5, 8), toon('#b9b4aa'))).position.set(x, 3.25, z);
+      add(scene, new THREE.Mesh(box(0.08, 0.08, 1.2), INK)).position.set(x, 6.0, z);
+      solid(x, z, 0.22);
+      tops.push([x, z]);
+    }
+    if (prev) for (let k = 0; k < 2; k++) for (const off of [-0.45, 0.45]) {
+      const [x0, z0] = prev[k], [x1] = tops[k];
+      for (let j = 0; j < 6; j++) { // a slight sag
+        const a = j / 6, b = (j + 1) / 6, sag = (u: number) => 6.0 - Math.sin(u * Math.PI) * 0.45;
+        wires.push(x0 + (x1 - x0) * a, sag(a), z0 + off, x0 + (x1 - x0) * b, sag(b), z0 + off);
+      }
+    }
+    prev = tops;
+  }
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
+  scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x3b2a20 })));
+  // traffic lights at the crossing
+  const lamps: THREE.Mesh[][] = [];
+  for (const [sx, sz] of [[1, 1], [-1, -1]]) {
+    const g = new THREE.Group();
+    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.4, 8), toon('#5b6f8a'))).position.y = 1.7;
+    add(g, new THREE.Mesh(box(0.4, 1.2, 0.35), toon('#3b3b40')), 1.06).position.y = 3.6;
+    const ls = ['#ff4d3d', '#ffd447', '#3fdc6a'].map((c, k) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.13, 16), new THREE.MeshBasicMaterial({ color: c }));
+      m.position.set(0, 3.95 - k * 0.36, 0.18); g.add(m); return m;
+    });
+    lamps.push(ls);
+    g.position.set(TOWN.crossX + sx * 4, 0, sz * (TOWN.road / 2 + 0.6)); g.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    scene.add(g); solid(g.position.x, g.position.z, 0.2);
+  }
+  // bus stop and mailboxes
+  {
+    const g = new THREE.Group();
+    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 8), steel)).position.y = 1.4;
+    const s = label('啾啾老街站', 1.6, 0.5, '#3fae5a', '#ffffff'); s.position.y = 2.7; g.add(s);
+    add(g, new THREE.Mesh(box(2.2, 0.12, 0.6), wood), 1.06).position.set(1.6, 0.5, -0.3);
+    g.position.set(TOWN.x0 - 2, 0, TOWN.road / 2 + 1.3);
+    scene.add(g); solid(g.position.x, g.position.z, 0.2); solid(g.position.x + 1.6, g.position.z - 0.3, 0.5);
+    for (const [c, dx] of [['#3fae5a', 0], ['#e8473f', 0.8]] as const) {
+      const mb = new THREE.Group();
+      add(mb, new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.1, 16), toon(c)), 1.06).position.y = 0.55;
+      add(mb, new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(c)), 1.06).position.y = 1.1;
+      add(mb, new THREE.Mesh(box(0.35, 0.06, 0.02), INK)).position.set(0, 0.85, 0.31);
+      mb.position.set(TOWN.crossX + 5 + dx, 0, -(TOWN.road / 2 + 1.0));
+      scene.add(mb); solid(mb.position.x, mb.position.z, 0.35);
+    }
+  }
+  // barber pole outside 小雞理髮
+  {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+    const x = c.getContext('2d')!;
+    for (let i = -8; i < 16; i++) { x.fillStyle = ['#e8473f', '#ffffff', '#5b8def', '#ffffff'][((i % 4) + 4) % 4]; x.beginPath(); x.moveTo(0, i * 24); x.lineTo(64, i * 24 + 40); x.lineTo(64, i * 24 + 64); x.lineTo(0, i * 24 + 24); x.fill(); }
+    const tex = new THREE.CanvasTexture(c); tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.2, 20), new THREE.MeshBasicMaterial({ map: tex }));
+    pole.position.set(TOWN_ROW[2] + 2.1, 1.5, TOWN.front - 0.55);
+    scene.add(pole); spin.push(pole);
+  }
+
+  return {
+    update(t: number, night: number) {
+      for (const o of spin) {
+        if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.map) o.material.map.offset.y = (t * 0.4) % 1;
+        else if (o.userData.i !== undefined) {
+          const k = o.userData.i, a = t * 0.8 + k * 1.3;
+          o.position.x = Math.cos(a) * 0.6; o.position.z = 0.2 + Math.sin(a) * 0.5; o.rotation.y = -a;
+        }
+      }
+      // traffic lights cycle green → yellow → red
+      const phase = Math.floor(t / 4) % 3;
+      for (const ls of lamps) ls.forEach((m, k) => ((m.material as THREE.MeshBasicMaterial).color.set(k === 2 - phase ? ['#3fdc6a', '#ffd447', '#ff4d3d'][phase] : '#555560')));
+      if (lights.length) (lights[0].mesh.material as THREE.MeshToonMaterial).emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05));
+    },
+  };
+}

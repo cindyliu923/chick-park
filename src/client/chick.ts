@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
-import { DRINKS } from '../shared/constants';
+import { ITEMS } from '../shared/constants';
+import { buildItem } from './items';
 import { FX, chatBubble, nameTag } from './fx';
 
 // ---------------------------------------------------------------------------
@@ -53,7 +54,7 @@ const leafGeo = new THREE.LatheGeometry(
   16,
 );
 
-const heartGeo = (() => {
+export const heartGeo = (() => {
   const s = new THREE.Shape();
   s.moveTo(0, -0.5);
   s.bezierCurveTo(-0.15, -0.3, -0.55, -0.1, -0.5, 0.2);
@@ -102,17 +103,19 @@ const isMobile = matchMedia('(pointer: coarse)').matches;
 // ---------------------------------------------------------------------------
 const GLASS = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
 const CUP_H = 0.5, CUP_R1 = 0.18, CUP_R0 = 0.14;
-const DRINK_LOOK: Record<string, { tea: string; straw: string; topping: 'pearls' | 'mango' | 'corn' | 'pudding' | 'marshmallow'; film: string }> = {
+const DRINK_LOOK: Record<string, { tea: string; straw: string; topping: 'pearls' | 'mango' | 'corn' | 'pudding' | 'marshmallow' | 'none'; film: string }> = {
   boba: { tea: '#d6ad84', straw: '#ff7aa8', topping: 'pearls', film: '#fff0f5' },
   mango: { tea: '#ffc65c', straw: '#7ec8ff', topping: 'mango', film: '#fff8e6' },
   corn: { tea: '#f6e2a0', straw: '#a8e48a', topping: 'corn', film: '#fffbe8' },
   pudding: { tea: '#fff6e6', straw: '#ffd447', topping: 'pudding', film: '#fff8e6' },
   cloud: { tea: '#8a5a3b', straw: '#ff7aa8', topping: 'marshmallow', film: '#ffffff' },
+  blacktea: { tea: '#b5652b', straw: '#ffd447', topping: 'pearls', film: '#fff6e6' },
+  soymilk: { tea: '#fff4dc', straw: '#7ec8ff', topping: 'none', film: '#ffffff' },
 };
 const pearlGeo = new THREE.SphereGeometry(0.036, 10, 8);
 const cubeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
 
-function buildCup(id: string) {
+export function buildCup(id: string) {
   const look = DRINK_LOOK[id] ?? DRINK_LOOK.boba;
   const g = new THREE.Group();
   const bottom = -CUP_H / 2;
@@ -547,10 +550,10 @@ export class Chick {
 
   setItem(item: string | null) {
     this.item = item;
-    const d = DRINKS.find((x) => x.id === item);
+    const d = item ? ITEMS[item] : undefined;
     this.cup.visible = !!d;
     this.cup.clear();
-    if (d) this.cup.add(buildCup(d.id));
+    if (d && item) this.cup.add(buildItem(item));
   }
 
   playEmote(id: string) {

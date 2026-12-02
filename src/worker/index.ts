@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  ACCESSORIES, ACTIVITIES, COLORS, DRINK_IDS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
+  ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose,
   BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, WHITEBOARD, type Stroke,
   type Accessory, type Activity, type Species, type Style,
@@ -265,11 +265,10 @@ export class Island extends DurableObject<Env> {
       case 'item': {
         const item = msg.item === null ? null : String(msg.item);
         if (item !== null) {
-          if (!DRINK_IDS.includes(item)) return;
-          const shop = SPOT_BY_ID.drink;
-          if (Math.hypot(a.x - shop.x, a.z - shop.z) > SPOT_REACH + 1) {
-            return this.send(ws, { t: 'deny', what: 'item', msg: '要到飲料店才能點喔' });
-          }
+          if (!ITEM_IDS.includes(item)) return;
+          // you must be at a shop that sells it
+          const ok = SPOTS.some((sp) => sp.kind === 'shop' && SHOPS[sp.id]?.items.includes(item) && Math.hypot(a.x - sp.x, a.z - sp.z) <= SPOT_REACH + 1);
+          if (!ok) return this.send(ws, { t: 'deny', what: 'item', msg: '要到店裡才能買喔' });
         }
         a.item = item;
         ws.serializeAttachment(a);

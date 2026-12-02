@@ -159,7 +159,7 @@ export function buildWorld(scene: THREE.Scene): World {
   // zone floors and walkways
   const pathM = toon('#f6e8c0');
   for (const zn of ZONES) {
-    if (zn.id === 'beach' || zn.id === 'castle') continue;
+    if (zn.id === 'beach' || zn.id === 'castle' || zn.id === 'town' || zn.id === 'nightmarket') continue;
     const f = new THREE.Mesh(new THREE.CircleGeometry(zn.r, 64), zn.id === 'plaza' || zn.id === 'gate' ? pathM : toon(zn.floor));
     f.rotation.x = -Math.PI / 2; f.position.set(zn.x, 0.008, zn.z); f.receiveShadow = true; scene.add(f);
   }
@@ -176,10 +176,10 @@ export function buildWorld(scene: THREE.Scene): World {
   const fGeo = new THREE.SphereGeometry(0.08, 8, 6);
   const m4 = new THREE.Matrix4();
   for (const c of ['#ff8fb1', '#ffffff', '#ffd84d', '#9ec9ff', '#c9a7ff']) {
-    const per = 260, inst = new THREE.InstancedMesh(fGeo, toon(c), per);
+    const per = 520, inst = new THREE.InstancedMesh(fGeo, toon(c), per);
     let n = 0;
     for (let tries = 0; n < per && tries < per * 8; tries++) {
-      const a = rnd() * Math.PI * 2, r = 3 + rnd() * 43;
+      const a = rnd() * Math.PI * 2, r = 3 + rnd() * (ISLAND_RADIUS - 9);
       const x = Math.sin(a) * r, z = Math.cos(a) * r;
       const bed = Math.abs(Math.hypot(x, z) - (PLAZA.r - 1.8)) < 0.35;
       if (!bed && (inZone(x, z, 0.5) || onPath(x, z, 0.4))) continue;
@@ -412,11 +412,11 @@ export function buildWorld(scene: THREE.Scene): World {
     });
     const shells = [toon('#ffd1dc'), toon('#ffffff')];
     for (let i = 0; i < 14; i++) {
-      const a = 0.15 + rnd() * 0.9, r = 47 + rnd() * 3.5;
+      const a = 0.15 + rnd() * 0.9, r = ISLAND_RADIUS - 5 + rnd() * 3.5;
       const shell = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), shells[i % 2]);
       shell.scale.y = 0.5; shell.position.set(Math.sin(a) * r, 0.05, Math.cos(a) * r); scene.add(shell);
     }
-    placeSign(scene, '貝殼海灘', 9.5, 37.5, 2.2);
+    placeSign(scene, '貝殼海灘', 24, 62, 2.2);
   }
 
   // ferris wheel (north-east)

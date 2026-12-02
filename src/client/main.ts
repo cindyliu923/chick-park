@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
-  ACCESSORIES, ACC_LABEL, COLORS, DRINKS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
+  ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, WHITEBOARD,
@@ -18,6 +18,7 @@ import { Minimap } from './minimap';
 import { Npcs, type Npc } from './npc';
 import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
+import { buildTown } from './town';
 import { Net } from './net';
 import { buildWorld } from './world';
 
@@ -37,7 +38,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog('#cdeaff', 70, 170);
+scene.fog = new THREE.Fog('#cdeaff', 90, 230);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
@@ -56,6 +57,7 @@ Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, n
 scene.add(sun, sun.target);
 
 const world = buildWorld(scene);
+const town = buildTown(scene, world.colliders, world.glowPoints);
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -358,17 +360,32 @@ $('chatForm').addEventListener('submit', (e) => {
   openSheet(null);
   inp.blur();
 });
-DRINKS.forEach((d) => {
-  const b = button($('drinkGrid'), '', () => {
-    if (!me) return;
-    me.item = d.id; me.chick.setItem(d.id); sips = 0;
-    net?.send({ t: 'item', item: d.id });
-    openSheet(null);
-    toast(`拿到「${d.label}」！按「喝一口」或在表情裡喝`);
-  });
-  const i = document.createElement('i'); i.style.background = d.color;
-  b.append(i, document.createTextNode(d.label));
-});
+const USE_LABEL = { drink: '喝一口', food: '吃一口', keep: '揮一揮' } as const;
+function openShop(shopId: string) {
+  const shop = SHOPS[shopId];
+  if (!shop) return;
+  $('shopTitle').textContent = shop.name;
+  const grid = $('drinkGrid');
+  grid.innerHTML = '';
+  const game = shopId === 'nm-balloon' || shopId === 'nm-fish';
+  for (const id of shop.items) {
+    const it = ITEMS[id];
+    const b = button(grid, '', () => {
+      if (!me) return;
+      me.item = id; me.chick.setItem(id); sips = 0;
+      net?.send({ t: 'item', item: id });
+      openSheet(null);
+      if (game) {
+        const p = me.chick.root.position;
+        for (let i = 0; i < 8; i++) fx.spawn(['★', '✨', '♥'][i % 3], ['#ffd447', '#ff7aa8', '#7ec8ff'][i % 3], new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(i) * 1.2, 1.4, Math.sin(i) * 1.2), 1.4, 0.8);
+        toast(id === 'balloon' ? '射中了！得到一顆氣球 🎈' : '撈到了！得到一隻小金魚 🐟');
+      } else toast(`拿到「${it.label}」！按「${USE_LABEL[it.kind]}」`);
+    });
+    const i = document.createElement('i'); i.style.background = it.color;
+    b.append(i, document.createTextNode(game ? `玩一次（獎品：${it.label}）` : it.label));
+  }
+  openSheet('drinkPanel');
+}
 
 BOARD_COLORS.forEach((c, i) => {
   const b = button($('boardColors'), '', () => {
@@ -460,7 +477,7 @@ canvas.addEventListener('pointerup', (e) => {
 // ---------------------------------------------------------------------------
 // Interactions
 // ---------------------------------------------------------------------------
-const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', drink: '點飲料', ride: '搭乘' };
+const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘' };
 const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬' };
 let nearSpot: Spot | null = null;
 let nearNpc: Npc | null = null;
@@ -492,7 +509,7 @@ function primaryAction() {
   if (nearBoard) return openSheet('boardPanel');
   if (!nearSpot && nearNpc) return npcs.talk(nearNpc, t, fx);
   if (nearSpot) {
-    if (nearSpot.kind === 'drink') return openSheet('drinkPanel');
+    if (nearSpot.kind === 'shop') return openShop(nearSpot.id);
     if (occupied(nearSpot)) return toast('有小雞在用了，等一下喔');
     const s = nearSpot;
     me.activity = s.kind as Activity; me.spot = s.seats ? null : s.id; me.x = s.x; me.z = s.z; me.ry = s.ry;
@@ -502,9 +519,15 @@ function primaryAction() {
     return;
   }
   if (me.item) {
+    const kind = ITEMS[me.item]?.kind ?? 'food';
+    if (kind === 'keep') return doEmote('wave');
     doEmote('sip');
     if (++sips >= 5) {
-      setTimeout(() => { if (!me) return; me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null }); toast('喝完了，好滿足！'); }, 1400);
+      setTimeout(() => {
+        if (!me) return;
+        me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null });
+        toast(kind === 'drink' ? '喝完了，好滿足！' : '吃完了，好好吃！');
+      }, 1400);
     }
   }
 }
@@ -526,11 +549,11 @@ function updateActionButton() {
     let best = SPOT_REACH;
     for (const s of SPOTS) {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
-      if (d < best && !(s.kind !== 'drink' && occupied(s))) { best = d; nearSpot = s; }
+      if (d < best && !(s.kind !== 'shop' && occupied(s))) { best = d; nearSpot = s; }
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     else if ((nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
-    else if (me.item) label = '喝一口';
+    else if (me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
   }
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
@@ -684,6 +707,7 @@ function frame() {
   world.update(rideNow(), drummerDist < Infinity, camera.position);
   npcs.update(dt, t, rideNow(), me, fx, camDir);
   sky.update(t, controls.target);
+  town.update(t, sky.night);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();

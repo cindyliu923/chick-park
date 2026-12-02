@@ -1,8 +1,8 @@
 // World layout and game constants shared by the client and the server.
 // Facing: a chick with rotation `ry` looks along (sin ry, 0, cos ry).
 
-export const ISLAND_RADIUS = 52;
-export const WALK_RADIUS = 50;
+export const ISLAND_RADIUS = 84;
+export const WALK_RADIUS = 81;
 export const ISLAND_CAPACITY = 40;
 export const SPOT_REACH = 2.4; // how close you must be to use a spot
 
@@ -56,14 +56,38 @@ export const EMOTES = [
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip';
 export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip'];
 
-export const DRINKS = [
-  { id: 'boba', label: '珍珠奶茶', color: '#c99a6b', top: '#c99a6b' },
-  { id: 'mango', label: '芒果冰沙', color: '#ffb347', top: '#ffd27f' },
-  { id: 'corn', label: '玉米濃湯奶茶', color: '#f6d77a', top: '#fff1b8' },
-  { id: 'pudding', label: '布丁蛋蛋鮮奶', color: '#fff4dc', top: '#f5c04a' },
-  { id: 'cloud', label: '雲朵棉花糖可可', color: '#8a5a3b', top: '#ffffff' },
-] as const;
-export const DRINK_IDS: readonly string[] = DRINKS.map((d) => d.id);
+// ---------------------------------------------------------------------------
+// Things you can buy and hold. kind: drink/food get used up; keep stays with you.
+// ---------------------------------------------------------------------------
+export type ItemKind = 'drink' | 'food' | 'keep';
+export const ITEMS: Record<string, { label: string; kind: ItemKind; color: string }> = {
+  boba: { label: '珍珠奶茶', kind: 'drink', color: '#c99a6b' },
+  mango: { label: '芒果冰沙', kind: 'drink', color: '#ffb347' },
+  corn: { label: '玉米濃湯奶茶', kind: 'drink', color: '#f6d77a' },
+  pudding: { label: '布丁蛋蛋鮮奶', kind: 'drink', color: '#fff4dc' },
+  cloud: { label: '雲朵棉花糖可可', kind: 'drink', color: '#8a5a3b' },
+  waffle: { label: '草莓鬆餅', kind: 'food', color: '#f2c14e' },
+  chocowaffle: { label: '巧克力鬆餅', kind: 'food', color: '#8a5a3b' },
+  chickcake: { label: '小雞蛋糕', kind: 'food', color: '#ffd447' },
+  flan: { label: '焦糖布丁', kind: 'food', color: '#ffd166' },
+  qqballs: { label: '地瓜球', kind: 'food', color: '#f2a541' },
+  grilledcorn: { label: '烤玉米', kind: 'food', color: '#e9b44c' },
+  tanghulu: { label: '糖葫蘆', kind: 'food', color: '#ff4d4d' },
+  cottoncandy: { label: '棉花糖', kind: 'food', color: '#ffc6d9' },
+  scallion: { label: '蔥抓餅', kind: 'food', color: '#f6d58e' },
+  blacktea: { label: '珍珠紅茶', kind: 'drink', color: '#b5652b' },
+  balloon: { label: '氣球', kind: 'keep', color: '#ff7aa8' },
+  goldfish: { label: '金魚', kind: 'keep', color: '#ff9f1c' },
+  icecream: { label: '霜淇淋', kind: 'food', color: '#fff6e6' },
+  onigiri: { label: '三角飯糰', kind: 'food', color: '#ffffff' },
+  toast: { label: '果醬吐司', kind: 'food', color: '#f6d58e' },
+  soymilk: { label: '豆漿', kind: 'drink', color: '#fff4dc' },
+  pineapplebun: { label: '菠蘿麵包', kind: 'food', color: '#f2c14e' },
+  bouquet: { label: '小花束', kind: 'keep', color: '#ff8fb1' },
+};
+export const ITEM_IDS: readonly string[] = Object.keys(ITEMS);
+/** kept for older code paths: the drink shop menu */
+export const DRINKS = ['boba', 'mango', 'corn', 'pudding', 'cloud'].map((id) => ({ id, ...ITEMS[id] }));
 
 export const QUICK_PHRASES = [
   '哈囉！', '你好可愛 💛', '一起喝飲料嗎？', '來打鼓！', '好睏喔 😴', '謝謝你！', '跟我來！', '掰掰～',
@@ -71,7 +95,7 @@ export const QUICK_PHRASES = [
 
 export const REPORT_REASONS = ['不雅言語', '騷擾別人', '洗頻', '其他'];
 
-export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'drink' | 'ride';
+export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride';
 /** A place you can use. Rides have several seats: the server hands out `${id}-${n}`. */
 export interface Spot { id: string; kind: SpotKind; x: number; z: number; ry: number; seats?: number }
 
@@ -98,7 +122,58 @@ export const CAROUSEL = { x: -25, z: -25, r: 5.2, period: 24 };
 export const CAFE_TABLES = [{ x: 21.5, z: 4.0 }, { x: 24.5, z: 6.8 }, { x: 21.5, z: 8.5 }];
 export const NESTS = [{ x: -24, z: 19 }, { x: -20.5, z: 22.5 }, { x: -18, z: 18 }, { x: -22.5, z: 15.5 }];
 export const CUSHIONS = [{ x: 20, z: 20 }, { x: 23.5, z: 18.5 }, { x: 22.5, z: 22.5 }];
-export const LOUNGERS = [{ x: 12, z: 43.5 }, { x: 16.5, z: 41.8 }, { x: 21, z: 39.5 }, { x: 25, z: 36.8 }];
+export const LOUNGERS = [{ x: 20, z: 73.5 }, { x: 28, z: 70.5 }, { x: 36, z: 67 }, { x: 43, z: 62.5 }];
+
+// 啾啾夜市: a lantern-lit street running east from the food street
+export const NIGHT_MARKET = { x0: 41, x1: 74, z: 0, w: 7 };
+const NM_STALLS = [
+  { id: 'nm-qq', name: '地瓜球', color: '#f2a541', game: false },
+  { id: 'nm-corn', name: '烤玉米', color: '#e9b44c', game: false },
+  { id: 'nm-tang', name: '糖葫蘆', color: '#ff4d4d', game: false },
+  { id: 'nm-cotton', name: '棉花糖', color: '#ff9bb8', game: false },
+  { id: 'nm-scallion', name: '蔥抓餅', color: '#7fcf6a', game: false },
+  { id: 'nm-tea', name: '珍珠紅茶', color: '#b5652b', game: false },
+  { id: 'nm-balloon', name: '射氣球', color: '#7ec8ff', game: true },
+  { id: 'nm-fish', name: '撈金魚', color: '#5b8def', game: true },
+];
+/** stalls alternate sides of the street and face it (ry) */
+export const STALLS = NM_STALLS.map((s, i) => ({
+  ...s, x: 45 + Math.floor(i / 2) * 7.5, z: (i % 2 ? 1 : -1) * (NIGHT_MARKET.w / 2 + 1.6), ry: i % 2 ? Math.PI : 0,
+}));
+
+// 啾啾老街: a Taiwanese street with arcaded shophouses, west of the music area
+export const TOWN = { x0: -37, x1: -80, z: 0, road: 7, crossX: -58, crossZ: 30, front: 6, arcade: 2.2 };
+/** shophouse centres along the main road (both sides) and along the cross street (both sides) */
+export const TOWN_ROW = [-42.5, -47.5, -52.5, -63.5, -68.5, -73.5];
+export const TOWN_CROSS_ROW = [16.5, 21.5, 26.5];
+/** shops you can walk into from the arcade; `side` -1 is the north row */
+export const TOWN_SHOPS = [
+  { id: 'store', side: -1, x: -42.5 }, { id: 'breakfast', side: 1, x: -47.5 },
+  { id: 'bakery', side: -1, x: -63.5 }, { id: 'florist', side: 1, x: -68.5 },
+].map((t) => ({ ...t, z: t.side * (TOWN.front + 0.9), ry: t.side < 0 ? Math.PI : 0 }));
+/** asphalt roads in the town: [ax, az, bx, bz, width] */
+export const ROADS: [number, number, number, number, number][] = [
+  [TOWN.x0, 0, TOWN.x1, 0, TOWN.road],
+  [TOWN.crossX, -TOWN.crossZ, TOWN.crossX, TOWN.crossZ, 6],
+];
+
+export interface Shop { name: string; verb: string; items: string[] }
+export const SHOPS: Record<string, Shop> = {
+  drink: { name: '啾啾茶飲', verb: '點飲料', items: ['boba', 'mango', 'corn', 'pudding', 'cloud'] },
+  waffle: { name: '啾啾鬆餅', verb: '點鬆餅', items: ['waffle', 'chocowaffle', 'chickcake', 'flan'] },
+  'nm-qq': { name: '地瓜球攤', verb: '買地瓜球', items: ['qqballs'] },
+  'nm-corn': { name: '烤玉米攤', verb: '買烤玉米', items: ['grilledcorn'] },
+  'nm-tang': { name: '糖葫蘆攤', verb: '買糖葫蘆', items: ['tanghulu'] },
+  'nm-cotton': { name: '棉花糖攤', verb: '買棉花糖', items: ['cottoncandy'] },
+  'nm-scallion': { name: '蔥抓餅攤', verb: '買蔥抓餅', items: ['scallion'] },
+  'nm-tea': { name: '珍珠紅茶攤', verb: '買紅茶', items: ['blacktea'] },
+  'nm-balloon': { name: '射氣球', verb: '玩射氣球', items: ['balloon'] },
+  'nm-fish': { name: '撈金魚', verb: '玩撈金魚', items: ['goldfish'] },
+  store: { name: '啾啾便利商店', verb: '逛便利商店', items: ['icecream', 'onigiri', 'soymilk'] },
+  breakfast: { name: '啾早餐', verb: '買早餐', items: ['toast', 'soymilk'] },
+  bakery: { name: '雞仔麵包店', verb: '買麵包', items: ['pineapplebun', 'chickcake'] },
+  florist: { name: '小花花店', verb: '買花', items: ['bouquet'] },
+};
 
 // Meeting-room whiteboard: sits 3.4 units from the table, on the plaza side.
 export const WHITEBOARD = (() => {
@@ -123,7 +198,9 @@ export const ZONES: Zone[] = [
   { id: 'wheel', name: '摩天輪', x: WHEEL.x, z: WHEEL.z, r: 8, floor: '#d9ecff' },
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
-  { id: 'beach', name: '貝殼海灘', x: 18.5, z: 40.5, r: 6, floor: '#f6e3b0' },
+  { id: 'beach', name: '貝殼海灘', x: 32, z: 69, r: 9, floor: '#f6e3b0' },
+  { id: 'nightmarket', name: '啾啾夜市', x: 57.5, z: 0, r: 15, floor: '#ffd1a8' },
+  { id: 'town', name: '啾啾老街', x: -58, z: 0, r: 26, floor: '#c9ccd6' },
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
 ];
 
@@ -134,7 +211,9 @@ export const PATHS: [number, number, number, number, number][] = [
   [-8, 0, -21, 0, 3.6], [8, 0, 17, 0, 3.6],
   [-6, -6, -19.5, -19.5, 3.2], [6, -6, 19.5, -19.5, 3.2],
   [-6, 6, -16.5, 15, 3.2], [6, 6, 17.5, 16.5, 3.2],
-  [24.5, 13, 22.5, 16, 2.6], [23.5, 26, 19.5, 37.5, 2.8],
+  [24.5, 13, 22.5, 16, 2.6], [23.5, 26, 30, 61, 2.8],
+  [33, 0, 41, 0, 4], [NIGHT_MARKET.x0, 0, NIGHT_MARKET.x1, 0, NIGHT_MARKET.w],
+  [-34, 0, -37, 0, 4],
   [-9, -9, -11, -11, 3.0],
 ];
 
@@ -144,7 +223,10 @@ const wheelFront = toward(WHEEL, ORIGIN, 3.2);
 
 export const SPOTS: Spot[] = [
   { id: 'drum', kind: 'drum', x: STAGE.x - 0.4, z: STAGE.z, ry: Math.PI / 2 },
-  { id: 'drink', kind: 'drink', x: DRINK_SHOP.x - 2.1, z: DRINK_SHOP.z, ry: Math.PI / 2 },
+  { id: 'drink', kind: 'shop', x: DRINK_SHOP.x - 2.1, z: DRINK_SHOP.z, ry: Math.PI / 2 },
+  { id: 'waffle', kind: 'shop', x: WAFFLE_STAND.x - 2.1, z: WAFFLE_STAND.z, ry: Math.PI / 2 },
+  ...STALLS.map((st) => ({ id: st.id, kind: 'shop' as const, x: st.x, z: st.z + (st.z < 0 ? 1.9 : -1.9), ry: st.ry + Math.PI })),
+  ...TOWN_SHOPS.map((t) => ({ id: t.id, kind: 'shop' as const, x: t.x, z: t.z, ry: t.ry })),
   { id: 'wheel', kind: 'ride', x: wheelFront.x, z: wheelFront.z, ry: wheelFace, seats: 8 },
   { id: 'carousel', kind: 'ride', x: carouselEdge.x, z: carouselEdge.z, ry: face(carouselEdge.x, carouselEdge.z, CAROUSEL.x, CAROUSEL.z), seats: 8 },
   ...NESTS.map((n, i) => ({ id: `nest${i}`, kind: 'sleep' as const, x: n.x, z: n.z, ry: face(n.x, n.z, 0, 0) })),
@@ -201,7 +283,7 @@ function distToSegment(px: number, pz: number, ax: number, az: number, bx: numbe
   return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 export function onPath(x: number, z: number, pad = 0) {
-  return PATHS.some(([ax, az, bx, bz, w]) => distToSegment(x, z, ax, az, bx, bz) < w / 2 + pad);
+  return [...PATHS, ...ROADS].some(([ax, az, bx, bz, w]) => distToSegment(x, z, ax, az, bx, bz) < w / 2 + pad);
 }
 export function inZone(x: number, z: number, pad = 0) {
   return ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r + pad);
@@ -211,8 +293,8 @@ export const TREES: { x: number; z: number; s: number }[] = (() => {
   let seed = 20251;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const out: { x: number; z: number; s: number }[] = [];
-  for (let tries = 0; out.length < 70 && tries < 4000; tries++) {
-    const a = rnd() * Math.PI * 2, r = 8 + rnd() * 37;
+  for (let tries = 0; out.length < 150 && tries < 9000; tries++) {
+    const a = rnd() * Math.PI * 2, r = 8 + rnd() * (ISLAND_RADIUS - 12);
     const x = Math.sin(a) * r, z = Math.cos(a) * r;
     if (inZone(x, z, 2) || onPath(x, z, 2)) continue;
     if (out.some((t) => Math.hypot(t.x - x, t.z - z) < 4)) continue;
