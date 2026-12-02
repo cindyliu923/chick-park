@@ -5,7 +5,7 @@ import {
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
-  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, TRAM, tramPoint, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
+  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, TRAM, tramPoint, SCOOTERS, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -18,7 +18,7 @@ import { Minimap } from './minimap';
 import { Npcs, type Npc } from './npc';
 import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
-import { buildTown } from './town';
+import { buildTown, scooterModel, setParked } from './town';
 import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram } from './tram';
@@ -251,7 +251,7 @@ function onMessage(m: ServerMsg) {
       if (Math.hypot(m.x - r.tx, m.z - r.tz) > 20) r.chick.root.position.set(m.x, 0, m.z);
       r.tx = m.x; r.tz = m.z; r.try = m.ry; r.lastMove = performance.now();
       if (r.p.a === 'ride') r.chick.blend = 0.9;
-      r.p.a = 'idle'; r.p.spot = null; r.chick.activity = 'idle';
+      if (r.p.a !== 'drive') { r.p.a = 'idle'; r.p.spot = null; r.chick.activity = 'idle'; }
       break;
     }
     case 'a': {
@@ -551,7 +551,7 @@ canvas.addEventListener('pointerup', (e) => {
 // ---------------------------------------------------------------------------
 // Interactions
 // ---------------------------------------------------------------------------
-const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘' };
+const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘', drive: '騎機車' };
 const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
 /** is the train at this station right now? (its middle car lines up with the platform) */
 const tramHere = (s: Spot) => { const p = tramPoint(Date.now() / 1000, 1); return Math.hypot(p.x - s.x, p.z - s.z) < 6; };
@@ -657,7 +657,7 @@ function updateActionButton() {
   nearDoor = null;
   const dBoard = Math.hypot(WHITEBOARD.x - me.x, WHITEBOARD.z - me.z);
   if (!boardLoaded && dBoard < 25 && net) { boardLoaded = true; net.send({ t: 'board' }); }
-  if (me.activity !== 'idle') label = '起來';
+  if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
   else if (dBoard < 2.8) { nearBoard = true; label = '畫白板'; }
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
@@ -706,6 +706,15 @@ function place(c: Chick, x: number, y: number, z: number, ry: number, dt: number
   }
 }
 
+/** Put a scooter under a chick when it is driving one, take it away otherwise. */
+function syncVehicle(c: Chick, activity: Activity, spot: string | null) {
+  const sc = activity === 'drive' ? SCOOTERS.find((s) => s.id === spot) : undefined;
+  const key = sc?.id ?? '';
+  if ((c as unknown as { _veh?: string })._veh === key) return;
+  (c as unknown as { _veh?: string })._veh = key;
+  c.setVehicle(sc ? scooterModel(sc.color) : null);
+}
+
 const BODY_R = 0.55; // how wide a chick is
 function collide(x: number, z: number) {
   const push = (cx: number, cz: number, r: number) => {
@@ -742,9 +751,9 @@ function frame() {
     // movement relative to the camera
     const mv = input.move();
     const moving = Math.hypot(mv.x, mv.y) > 0.1;
-    const SPEED = mv.run ? RUN : WALK;
+    const SPEED = me.activity === 'drive' ? (mv.run ? 13 : 10) : mv.run ? RUN : WALK;
     if (moving) {
-      if (me.activity !== 'idle') standUp();
+      if (me.activity !== 'idle' && me.activity !== 'drive') standUp();
       const fwd = camDir.clone().negate();
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
       const dir = fwd.multiplyScalar(mv.y).add(right.multiplyScalar(mv.x));
@@ -753,6 +762,7 @@ function frame() {
       me.ry = angleLerp(me.ry, Math.atan2(dir.x, dir.z), 1 - Math.exp(-12 * dt));
     }
     me.chick.moving = moving;
+    syncVehicle(me.chick, me.activity, me.spot);
     me.chick.running = moving && mv.run;
     let my = groundHeight(me.x, me.z);
     if (me.activity === 'ride' && me.spot) {
@@ -764,7 +774,7 @@ function frame() {
 
     sendT += dt;
     const changed = Math.abs(me.x - lastSent.x) + Math.abs(me.z - lastSent.z) > 0.02 || Math.abs(me.ry - lastSent.ry) > 0.05;
-    if (changed && me.activity === 'idle' && (sendT > 0.11 || !moving)) {
+    if (changed && (me.activity === 'idle' || me.activity === 'drive') && (sendT > 0.11 || !moving)) {
       sendT = 0;
       lastSent = { x: me.x, z: me.z, ry: me.ry };
       net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
@@ -808,7 +818,8 @@ function frame() {
       pos.x += (r.tx - pos.x) * k; pos.z += (r.tz - pos.z) * k;
       pos.y = groundHeight(pos.x, pos.z);
       c.root.rotation.y = angleLerp(c.root.rotation.y, r.try, k);
-      c.moving = c.activity === 'idle' && (gap > 0.05 || now - r.lastMove < 180);
+      c.moving = (c.activity === 'idle' || c.activity === 'drive') && (gap > 0.05 || now - r.lastMove < 180);
+      syncVehicle(c, c.activity, r.p.spot);
       c.running = c.moving && gap > 0.6;
     }
     c.update(dt, t, fx, camDir);
@@ -825,6 +836,7 @@ function frame() {
 
   world.update(rideNow(), drummerDist < Infinity, camera.position);
   tram.update(rideNow(), dt, fx);
+  for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
   npcs.update(dt, t, rideNow(), me, fx, camDir);
   sky.update(t, controls.target);
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);

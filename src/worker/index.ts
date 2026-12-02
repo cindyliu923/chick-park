@@ -222,7 +222,7 @@ export class Island extends DurableObject<Env> {
         const d = Math.hypot(x, z);
         if (inHall(x, z)) { /* inside the castle hall */ } else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
-        if (a.a !== 'idle') { a.a = 'idle'; a.spot = null; }
+        if (a.a !== 'idle' && a.a !== 'drive') { a.a = 'idle'; a.spot = null; } // riding a scooter keeps going
         ws.serializeAttachment(a);
         this.broadcast({ t: 'm', id: a.id, x: a.x, z: a.z, ry: a.ry }, ws);
         return;

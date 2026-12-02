@@ -44,7 +44,7 @@ export const ACC_LABEL: Record<Accessory, string> = {
   none: '不戴', bow: '蝴蝶結', hat: '草帽', glasses: '眼鏡', headphones: '耳機',
 };
 
-export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride'] as const;
+export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride', 'drive'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 export const EMOTES = [
@@ -96,7 +96,7 @@ export const QUICK_PHRASES = [
 
 export const REPORT_REASONS = ['不雅言語', '騷擾別人', '洗頻', '其他'];
 
-export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride';
+export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride' | 'drive';
 /** A place you can use. Rides have several seats: the server hands out `${id}-${n}`. */
 export interface Spot { id: string; kind: SpotKind; x: number; z: number; ry: number; seats?: number; pool?: string }
 
@@ -194,6 +194,15 @@ export function inHall(x: number, z: number, pad = 0) {
   return Math.abs(x - HALL.x) <= HALL.w / 2 + pad && Math.abs(z - HALL.z) <= HALL.d / 2 + pad;
 }
 
+// Scooters you can ride: parked along the old street, at the gate and by the night market.
+const SCOOTER_COLS = ['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#ffffff'];
+export const SCOOTERS = [
+  ...Array.from({ length: 9 }, (_, i) => ({ x: TOWN.x0 - 3 - i * 4.4, z: (i % 2 ? 1 : -1) * (TOWN.road / 2 + 0.7), ry: Math.PI / 2 + (i % 3) * 0.12 }))
+    .filter((s) => Math.abs(s.x - TOWN.crossX) >= 4.5),
+  { x: 5.5, z: 41, ry: 0.2 }, { x: 7.2, z: 41.3, ry: -0.15 },
+  { x: 38.5, z: 5.2, ry: Math.PI / 2 }, { x: 38.5, z: 6.8, ry: Math.PI / 2 },
+].map((s, i) => ({ ...s, id: `scooter${i}`, color: SCOOTER_COLS[i % SCOOTER_COLS.length] }));
+
 export interface Shop { name: string; verb: string; items: string[] }
 export const SHOPS: Record<string, Shop> = {
   drink: { name: '啾啾茶飲', verb: '點飲料', items: ['boba', 'mango', 'corn', 'pudding', 'cloud'] },
@@ -282,6 +291,7 @@ export const SPOTS: Spot[] = [
   ]),
   ...LOUNGERS.map((l, i) => ({ id: `beach${i}`, kind: 'sit' as const, x: l.x, z: l.z, ry: Math.atan2(l.x, l.z) })),
   { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },
+  ...SCOOTERS.map((sc) => ({ id: sc.id, kind: 'drive' as const, x: sc.x, z: sc.z, ry: sc.ry })),
   ...TRAM_STATIONS.map((st) => ({ id: st.id, kind: 'ride' as const, x: st.x, z: st.z, ry: st.a + Math.PI, seats: TRAM.cars * TRAM.seatsPerCar - TRAM.seatsPerCar, pool: 'tram' })),
 ];
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((s) => [s.id, s]));

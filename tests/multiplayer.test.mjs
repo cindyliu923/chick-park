@@ -58,6 +58,21 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   const mv = await b.wait((m) => m.t === 'm' && m.id === wa.id);
   assert.ok(mv.x <= WALK_RADIUS + 1e-9);
 
+  // scooters: riding keeps going when you move, and the scooter is yours until you get off
+  const sc = SPOT_BY_ID.scooter0;
+  a.send({ t: 'move', x: sc.x + 1, z: sc.z, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'act', a: 'drive', spot: 'scooter0' });
+  await b.wait((m) => m.t === 'a' && m.id === wa.id && m.a === 'drive');
+  a.send({ t: 'move', x: sc.x + 8, z: sc.z, ry: 0 });
+  await b.wait((m) => m.t === 'm' && m.id === wa.id && m.x > sc.x + 7);
+  b.send({ t: 'move', x: sc.x, z: sc.z, ry: 0 });
+  await sleep(60);
+  b.send({ t: 'act', a: 'drive', spot: 'scooter0' });
+  await b.wait((m) => m.t === 'deny');
+  a.send({ t: 'act', a: 'idle' });
+  await b.wait((m) => m.t === 'a' && m.id === wa.id && m.a === 'idle');
+
   // far corners of the bigger island and the castle hall keep their coordinates
   a.send({ t: 'move', x: TOWN.x1 + 2, z: 0, ry: 0 });
   const far = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.x < -60);

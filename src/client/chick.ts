@@ -233,6 +233,7 @@ export class Chick {
   private sticks: THREE.Group[] = [];
   private hands: THREE.Mesh[] = [];
   private tail: THREE.Object3D | null = null;
+  private vehicle: THREE.Object3D | null = null;
   private cup = new THREE.Group();
   private tag: THREE.Sprite;
   private bubble: THREE.Sprite | null = null;
@@ -564,6 +565,13 @@ export class Chick {
     this.tail = g;
   }
 
+  /** Something the chick sits on and moves with (a scooter). */
+  setVehicle(v: THREE.Object3D | null) {
+    if (this.vehicle) this.root.remove(this.vehicle);
+    this.vehicle = v;
+    if (v) this.root.add(v);
+  }
+
   setItem(item: string | null) {
     this.item = item;
     const d = item ? ITEMS[item] : undefined;
@@ -624,6 +632,10 @@ export class Chick {
       ty = 0.12; const p = Math.max(0, Math.sin(t * 5));
       tsy = 1 - p * 0.08; tsx = 1 + p * 0.05; eyeY = 0.45; combRot = Math.sin(t * 5) * 0.25; wingL = wingR = 0.12 + p * 0.3;
       if (this.spawnT > 0.8) { this.spawnT = 0; fx.spawn(Math.random() < 0.5 ? '♥' : '~', Math.random() < 0.5 ? '#ff6f91' : '#ff9f43', this.worldPoint((Math.random() - 0.5) * 1.2, 0.7, 0), V((Math.random() - 0.5) * 0.3, 0.6, 0), 1.6, 0.7); }
+    } else if (act === 'drive') {
+      // sitting on the scooter seat, wings on the handlebars
+      ty = 0.33; legSit = -1.0; wingFwd = -0.95; wingL = wingR = 0.45; tlean = this.moving ? 0.12 : 0.04;
+      bob = this.moving ? Math.abs(Math.sin(t * 14)) * 0.025 : 0; combRot = this.moving ? -0.3 + Math.sin(t * 14) * 0.1 : 0;
     } else if (act === 'ride') {
       ty = this.egg ? 0 : -0.22; legSit = -1.25; eyeY = 0.55; combRot = Math.sin(t * 3) * 0.15;
       wingL = wingR = 0.4 + Math.abs(Math.sin(t * 3)) * 0.5;
