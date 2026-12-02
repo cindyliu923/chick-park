@@ -147,6 +147,7 @@ export class Chick {
   readonly egg: boolean;
   activity: Activity = 'idle';
   moving = false;
+  running = false;
   item: string | null = null;
 
   constructor(readonly opts: ChickOpts) {
@@ -399,8 +400,9 @@ export class Chick {
     if (act === 'idle') {
       if (this.moving) {
         if (this.egg) { const h = Math.abs(Math.sin(t * 7)); bob = h * 0.22; tsy = 1 + (h - 0.5) * 0.08; tsx = 1 - (h - 0.5) * 0.05; }
-        else { legSwing = Math.sin(t * 11) * 0.6; bob = Math.abs(Math.sin(t * 11)) * 0.07; }
-        combRot = Math.sin(t * 11) * 0.15; tlean = 0.08; wingL = wingR = 0.3 + Math.abs(Math.sin(t * 11)) * 0.3;
+        else { const f = this.running ? 17 : 11; legSwing = Math.sin(t * f) * (this.running ? 0.9 : 0.6); bob = Math.abs(Math.sin(t * f)) * (this.running ? 0.12 : 0.07); }
+        combRot = Math.sin(t * 11) * 0.15; tlean = this.running ? 0.2 : 0.08;
+        wingL = wingR = (this.running ? 0.7 : 0.3) + Math.abs(Math.sin(t * (this.running ? 17 : 11))) * 0.3;
       } else {
         bob = Math.abs(Math.sin(t * 2.2)) * 0.04; combRot = Math.sin(t * 2.2) * 0.08;
         tsy = 1 + Math.sin(t * 4.4) * 0.02; tsx = 1 - Math.sin(t * 4.4) * 0.01; wingL = wingR = 0.1 + Math.sin(t * 2.2) * 0.06;
@@ -424,6 +426,10 @@ export class Chick {
       ty = 0.12; const p = Math.max(0, Math.sin(t * 5));
       tsy = 1 - p * 0.08; tsx = 1 + p * 0.05; eyeY = 0.45; combRot = Math.sin(t * 5) * 0.25; wingL = wingR = 0.12 + p * 0.3;
       if (this.spawnT > 0.8) { this.spawnT = 0; fx.spawn(Math.random() < 0.5 ? '♥' : '~', Math.random() < 0.5 ? '#ff6f91' : '#ff9f43', this.worldPoint((Math.random() - 0.5) * 1.2, 0.7, 0), V((Math.random() - 0.5) * 0.3, 0.6, 0), 1.6, 0.7); }
+    } else if (act === 'ride') {
+      ty = this.egg ? 0 : -0.22; legSit = -1.25; eyeY = 0.55; combRot = Math.sin(t * 3) * 0.15;
+      wingL = wingR = 0.4 + Math.abs(Math.sin(t * 3)) * 0.5;
+      if (this.spawnT > 1.6) { this.spawnT = 0; fx.spawn(Math.random() < 0.5 ? '♪' : '✨', '#ff8a80', this.worldPoint(0, 1.0, 0.2), V(0, 0.7, 0), 1.6, 0.8); }
     } else if (act === 'sit') {
       ty = this.egg ? 0 : -0.22; legSit = -1.25; bob = Math.abs(Math.sin(t * 1.8)) * 0.02; combRot = Math.sin(t * 1.8) * 0.06;
       wingL = wingR = 0.08;

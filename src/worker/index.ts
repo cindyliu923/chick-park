@@ -232,10 +232,16 @@ export class Island extends DurableObject<Env> {
           if (Math.hypot(a.x - spot.x, a.z - spot.z) > SPOT_REACH + 1) {
             return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
           }
-          if (this.joined(ws).some(([, p]) => p.spot === spot.id)) {
+          const taken = new Set(this.joined(ws).map(([, p]) => p.spot));
+          let seat: string | null = spot.id;
+          if (spot.seats) {
+            seat = null;
+            for (let i = 0; i < spot.seats && !seat; i++) if (!taken.has(`${spot.id}-${i}`)) seat = `${spot.id}-${i}`;
+            if (!seat) return this.send(ws, { t: 'deny', what: 'act', msg: '客滿了，等下一輪喔' });
+          } else if (taken.has(spot.id)) {
             return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞在用了，等一下喔' });
           }
-          a.a = act; a.spot = spot.id; a.x = spot.x; a.z = spot.z; a.ry = spot.ry;
+          a.a = act; a.spot = seat; a.x = spot.x; a.z = spot.z; a.ry = spot.ry;
         }
         ws.serializeAttachment(a);
         this.broadcast({ t: 'a', id: a.id, a: a.a, spot: a.spot, x: a.x, z: a.z, ry: a.ry });

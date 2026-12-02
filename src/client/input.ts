@@ -39,15 +39,16 @@ export class Input {
     return !this.enabled || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'));
   }
 
-  /** x: right, y: forward, length ≤ 1 */
-  move(): { x: number; y: number } {
-    if (!this.enabled) return { x: 0, y: 0 };
+  /** x: right, y: forward (length ≤ 1); run: Shift held or joystick pushed to the edge */
+  move(): { x: number; y: number; run: boolean } {
+    if (!this.enabled) return { x: 0, y: 0, run: false };
     const k = this.keys;
     let x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     let y = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     x += this.joy.x; y += this.joy.y;
+    const run = k.has('ShiftLeft') || k.has('ShiftRight') || Math.hypot(this.joy.x, this.joy.y) > 0.92;
     const d = Math.hypot(x, y);
     if (d > 1) { x /= d; y /= d; }
-    return { x, y };
+    return { x, y, run };
   }
 }

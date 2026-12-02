@@ -1,6 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { SPOT_BY_ID, WALK_RADIUS } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -54,13 +55,14 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   // movement is relayed and clamped to the island
   a.send({ t: 'move', x: 99, z: 0, ry: 1 });
   const mv = await b.wait((m) => m.t === 'm' && m.id === wa.id);
-  assert.ok(mv.x <= 14.6 + 1e-9);
+  assert.ok(mv.x <= WALK_RADIUS + 1e-9);
 
   // spots: too far is denied, then one chick at a time
   a.send({ t: 'act', a: 'drum', spot: 'drum' });
   await a.wait((m) => m.t === 'deny');
-  a.send({ t: 'move', x: -9.0, z: -1.5, ry: 0 });
-  b.send({ t: 'move', x: -9.2, z: -1.2, ry: 0 });
+  const drum = SPOT_BY_ID.drum, shop = SPOT_BY_ID.drink, wheel = SPOT_BY_ID.wheel;
+  a.send({ t: 'move', x: drum.x + 1.5, z: drum.z, ry: 0 });
+  b.send({ t: 'move', x: drum.x + 1.5, z: drum.z + 0.5, ry: 0 });
   await sleep(100);
   a.send({ t: 'act', a: 'drum', spot: 'drum' });
   await b.wait((m) => m.t === 'a' && m.id === wa.id && m.a === 'drum');
@@ -71,10 +73,24 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   // drinks only at the shop
   b.send({ t: 'item', item: 'boba' });
   await b.wait((m) => m.t === 'deny' && m.what === 'item');
-  b.send({ t: 'move', x: 8.0, z: -1.5, ry: 0 });
+  b.send({ t: 'move', x: shop.x, z: shop.z, ry: 0 });
   await sleep(50);
   b.send({ t: 'item', item: 'boba' });
   await a.wait((m) => m.t === 'i' && m.item === 'boba');
+
+  // rides hand out one seat per chick
+  c.send({ t: 'hello', name: '小藍', look: 'fluffy', color: '#c4e4ff', acc: 'none', guest: 'gc' });
+  d.send({ t: 'hello', name: '小可', look: 'mochi', color: '#e2bf98', acc: 'none', guest: 'gd' });
+  await c.wait((m) => m.t === 'welcome');
+  await d.wait((m) => m.t === 'welcome');
+  for (const x of [c, d]) x.send({ t: 'move', x: wheel.x, z: wheel.z, ry: 0 });
+  await sleep(80);
+  c.send({ t: 'act', a: 'ride', spot: 'wheel' });
+  const rc = await c.wait((m) => m.t === 'a' && m.a === 'ride');
+  d.send({ t: 'act', a: 'ride', spot: 'wheel' });
+  const rd = await d.wait((m) => m.t === 'a' && m.a === 'ride' && m.spot !== rc.spot);
+  assert.match(rc.spot, /^wheel-\d$/);
+  assert.notEqual(rc.spot, rd.spot);
 
   // chat is filtered and relayed; spam is slowed down
   a.send({ t: 'chat', text: '靠北 打 0912345678' });
@@ -84,10 +100,6 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   await a.wait((m) => m.t === 'sys' && /慢/.test(m.text));
 
   // three different reporters mute the chick
-  c.send({ t: 'hello', name: '小藍', look: 'fluffy', color: '#c4e4ff', acc: 'none', guest: 'gc' });
-  d.send({ t: 'hello', name: '小可', look: 'mochi', color: '#e2bf98', acc: 'none', guest: 'gd' });
-  await c.wait((m) => m.t === 'welcome');
-  await d.wait((m) => m.t === 'welcome');
   for (const r of [b, c, d]) r.send({ t: 'report', id: wa.id, reason: 0 });
   await a.wait((m) => m.t === 'sys' && /禁言/.test(m.text));
   await sleep(1300);

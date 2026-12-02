@@ -38,6 +38,7 @@
         <button id="btnInvite" class="chip">邀請朋友</button>
         <button id="btnSound" class="chip" aria-pressed="true">聲音：開</button>
         <button id="btnHelp" class="chip" aria-label="操作說明">?</button>
+        <canvas id="minimap" aria-label="小地圖，點一下放大"></canvas>
       </div>
     </div>
     <ol id="chatLog" aria-live="polite"></ol>
@@ -71,7 +72,9 @@
     <div id="helpPanel" class="card sheet" hidden>
       <div class="sheet-head"><h2>怎麼玩</h2><button class="close" data-close aria-label="關閉">×</button></div>
       <ul class="help">
-        <li><b>移動</b>：電腦用 WASD 或方向鍵；手機用左下角搖桿</li>
+        <li><b>移動</b>：電腦用 WASD 或方向鍵，按住 Shift 跑步；手機用左下角搖桿，推到底就會跑</li>
+        <li><b>小地圖</b>：點右上角的地圖可以放大，看各區在哪裡</li>
+        <li><b>遊樂設施</b>：摩天輪和旋轉木馬，走到入口按「搭乘」</li>
         <li><b>轉鏡頭</b>：拖曳畫面；滾輪或雙指縮放</li>
         <li><b>互動</b>：走近鼓、鳥巢、SPA、椅子或飲料店，按右下角的大按鈕（電腦也可以按 E）</li>
         <li><b>點別的小雞</b>：可以封鎖或檢舉</li>

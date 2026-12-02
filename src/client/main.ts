@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
   ACCESSORIES, ACC_LABEL, COLORS, COLOR_LABEL, DRINKS, EMOTES, LOOKS, LOOK_LABEL, OBSTACLES, QUICK_PHRASES,
-  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight,
+  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
   type Accessory, type Activity, type Look, type Spot,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -12,6 +12,7 @@ import { Drums } from './audio';
 import { Chick } from './chick';
 import { FX } from './fx';
 import { Input } from './input';
+import { Minimap } from './minimap';
 import { Net } from './net';
 import { buildWorld } from './world';
 
@@ -32,13 +33,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#cdeaff');
-scene.fog = new THREE.Fog('#cdeaff', 34, 70);
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+scene.fog = new THREE.Fog('#cdeaff', 70, 170);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.enablePan = false;
 controls.minDistance = 4;
-controls.maxDistance = 16;
+controls.maxDistance = 22;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minPolarAngle = Math.PI * 0.12;
 
@@ -53,6 +54,7 @@ const world = buildWorld(scene);
 const fx = new FX(scene);
 const drums = new Drums();
 const input = new Input($('joy'), $('knob'));
+const minimap = new Minimap($<HTMLCanvasElement>('minimap'));
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -177,8 +179,9 @@ function onMessage(m: ServerMsg) {
         const chick = new Chick({ ...profile, isMe: true });
         scene.add(chick.root);
         me = { id: m.id, chick, x: self.x, z: self.z, ry: self.ry, activity: 'idle', spot: null, item: null };
-        // start in front of the chick, looking back at it with the plaza behind
-        camera.position.set(self.x + Math.sin(self.ry) * 7, 4.2, self.z + Math.cos(self.ry) * 7);
+        // start just behind the chick so the castle is in view down the main street
+        const ca = self.ry + Math.PI - 0.55;
+        camera.position.set(self.x + Math.sin(ca) * 8, 4.6, self.z + Math.cos(ca) * 8);
         controls.target.set(self.x, 1.2, self.z);
         logChat(null, `歡迎來到小雞遊樂園！走近設施就能互動。`);
       } else {
@@ -208,7 +211,11 @@ function onMessage(m: ServerMsg) {
       break;
     }
     case 'a': {
-      if (me && m.id === me.id) break; // already applied locally
+      if (me && m.id === me.id) {
+        // applied locally already; rides only learn their seat from the server
+        if (m.a === 'ride' && me.activity === 'ride') me.spot = m.spot;
+        break;
+      }
       const r = remotes.get(m.id);
       if (!r) break;
       r.p.a = m.a; r.p.spot = m.spot; r.chick.activity = m.a;
@@ -383,18 +390,25 @@ canvas.addEventListener('pointerup', (e) => {
 // ---------------------------------------------------------------------------
 // Interactions
 // ---------------------------------------------------------------------------
-const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', drink: '點飲料' };
+const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', drink: '點飲料', ride: '搭乘' };
+const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬' };
 let nearSpot: Spot | null = null;
-let camTurn: { ry: number; t: number } | null = null; // swing the camera round to the chick's face
+let camTurn: { ry: number; t: number; dist?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
 
 function occupied(spot: Spot) {
+  if (spot.seats) {
+    let n = 0;
+    for (const r of remotes.values()) if (r.p.spot?.startsWith(`${spot.id}-`)) n++;
+    return n >= spot.seats;
+  }
   for (const r of remotes.values()) if (r.p.spot === spot.id) return true;
   return false;
 }
 
 function standUp() {
   if (!me || me.activity === 'idle') return;
+  if (me.activity === 'ride') { const s = spotOf(me.spot) ?? nearSpot; if (s) { me.x = s.x; me.z = s.z; } }
   me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle';
   net?.send({ t: 'act', a: 'idle' });
 }
@@ -407,9 +421,9 @@ function primaryAction() {
     if (nearSpot.kind === 'drink') return openSheet('drinkPanel');
     if (occupied(nearSpot)) return toast('有小雞在用了，等一下喔');
     const s = nearSpot;
-    me.activity = s.kind as Activity; me.spot = s.id; me.x = s.x; me.z = s.z; me.ry = s.ry;
+    me.activity = s.kind as Activity; me.spot = s.seats ? null : s.id; me.x = s.x; me.z = s.z; me.ry = s.ry;
     me.chick.activity = me.activity;
-    camTurn = { ry: s.ry + 0.35, t: 1.2 };
+    camTurn = { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
     net?.send({ t: 'act', a: s.kind, spot: s.id });
     return;
   }
@@ -435,7 +449,7 @@ function updateActionButton() {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
       if (d < best && !(s.kind !== 'drink' && occupied(s))) { best = d; nearSpot = s; }
     }
-    if (nearSpot) label = ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? ACTION_LABEL[nearSpot.kind];
     else if (me.item) label = '喝一口';
   }
   if (btn.textContent !== label) btn.textContent = label;
@@ -448,7 +462,8 @@ function updateActionButton() {
 const clock = new THREE.Clock();
 let t = 0, sendT = 0, lastSent = { x: 0, z: 0, ry: 0 }, lastBeat = -1;
 const lastTarget = new THREE.Vector3();
-const SPEED = 3.6;
+const WALK = 4.6, RUN = 9;
+const rideNow = () => Date.now() / 1000; // shared clock so everyone sees rides in the same place
 
 function angleLerp(a: number, b: number, k: number) {
   let d = b - a;
@@ -480,6 +495,7 @@ function frame() {
     // movement relative to the camera
     const mv = input.move();
     const moving = Math.hypot(mv.x, mv.y) > 0.1;
+    const SPEED = mv.run ? RUN : WALK;
     if (moving) {
       if (me.activity !== 'idle') standUp();
       const fwd = camDir.clone().negate();
@@ -490,7 +506,13 @@ function frame() {
       me.ry = angleLerp(me.ry, Math.atan2(dir.x, dir.z), 1 - Math.exp(-12 * dt));
     }
     me.chick.moving = moving;
-    me.chick.root.position.set(me.x, groundHeight(me.x, me.z), me.z);
+    me.chick.running = moving && mv.run;
+    let my = groundHeight(me.x, me.z);
+    if (me.activity === 'ride' && me.spot) {
+      const p = ridePose(me.spot, rideNow());
+      if (p) { me.x = p.x; me.z = p.z; me.ry = p.ry; my = p.y; }
+    }
+    me.chick.root.position.set(me.x, my, me.z);
     me.chick.root.rotation.y = me.ry;
     me.chick.update(dt, t, fx, camDir);
 
@@ -503,7 +525,7 @@ function frame() {
     }
 
     // camera follows the player
-    const target = new THREE.Vector3(me.x, 1.2, me.z);
+    const target = new THREE.Vector3(me.x, 1.2 + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
     const nt = controls.target.clone().lerp(target, 1 - Math.exp(-8 * dt));
     camera.position.add(nt.clone().sub(controls.target));
@@ -512,7 +534,8 @@ function frame() {
     if (camTurn) {
       camTurn.t -= dt;
       const off = camera.position.clone().sub(controls.target);
-      const r = Math.hypot(off.x, off.z);
+      let r = Math.hypot(off.x, off.z);
+      if (camTurn.dist) r += (camTurn.dist - r) * (1 - Math.exp(-3 * dt));
       const a = angleLerp(Math.atan2(off.x, off.z), camTurn.ry, 1 - Math.exp(-5 * dt));
       camera.position.set(controls.target.x + Math.sin(a) * r, controls.target.y + off.y, controls.target.z + Math.cos(a) * r);
       if (camTurn.t <= 0) camTurn = null;
@@ -528,10 +551,17 @@ function frame() {
   for (const r of remotes.values()) {
     const c = r.chick, pos = c.root.position;
     const k = 1 - Math.exp(-10 * dt);
-    pos.x += (r.tx - pos.x) * k; pos.z += (r.tz - pos.z) * k;
-    pos.y = groundHeight(pos.x, pos.z);
-    c.root.rotation.y = angleLerp(c.root.rotation.y, r.try, k);
-    c.moving = c.activity === 'idle' && (Math.hypot(r.tx - pos.x, r.tz - pos.z) > 0.05 || now - r.lastMove < 180);
+    const pose = c.activity === 'ride' && r.p.spot ? ridePose(r.p.spot, rideNow()) : null;
+    if (pose) {
+      pos.set(pose.x, pose.y, pose.z); c.root.rotation.y = pose.ry; c.moving = false;
+    } else {
+      const gap = Math.hypot(r.tx - pos.x, r.tz - pos.z);
+      pos.x += (r.tx - pos.x) * k; pos.z += (r.tz - pos.z) * k;
+      pos.y = groundHeight(pos.x, pos.z);
+      c.root.rotation.y = angleLerp(c.root.rotation.y, r.try, k);
+      c.moving = c.activity === 'idle' && (gap > 0.05 || now - r.lastMove < 180);
+      c.running = c.moving && gap > 0.6;
+    }
     c.update(dt, t, fx, camDir);
     if (c.activity === 'drum' && c.root.visible && me) drummerDist = Math.min(drummerDist, Math.hypot(pos.x - me.x, pos.z - me.z));
   }
@@ -544,7 +574,8 @@ function frame() {
     if (drummerDist < 16) drums.step(beat, Math.max(0, 1 - drummerDist / 16) ** 1.5);
   }
 
-  world.update(t, drummerDist < Infinity);
+  world.update(rideNow(), drummerDist < Infinity, camera.position);
+  minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();
   renderer.render(scene, camera);

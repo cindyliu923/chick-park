@@ -69,6 +69,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outli
   box-shadow: 3px 3px 0 var(--ink); white-space: nowrap;
 }
 .top-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#minimap {
+  position: fixed; top: calc(var(--safe-t) + 58px); right: max(12px, var(--safe-r));
+  width: 132px; height: 132px; border-radius: 50%; cursor: pointer;
+  box-shadow: 3px 3px 0 var(--ink); background: #8fd3f0; transition: width .2s, height .2s;
+}
+#minimap.big { width: min(320px, 80vw); height: min(320px, 80vw); }
+@media (max-width: 720px) { #minimap { width: 96px; height: 96px; } }
 .chip {
   font-weight: 900; font-size: 13px; background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; padding: 6px 12px;
 }
