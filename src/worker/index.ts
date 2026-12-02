@@ -1,0 +1,323 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  ACCESSORIES, ACTIVITIES, COLORS, DRINK_IDS, EMOTE_IDS, ISLAND_CAPACITY, LOOKS, QUICK_PHRASES,
+  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn,
+  type Accessory, type Activity, type Look,
+} from '../shared/constants';
+import { cleanChat, cleanName } from '../shared/filter';
+import type { ClientMsg, PublicPlayer, ServerMsg } from '../shared/protocol';
+
+export interface Env {
+  ISLAND: DurableObjectNamespace<Island>;
+  LOBBY: DurableObjectNamespace<Lobby>;
+  ASSETS: Fetcher;
+}
+
+const ISLAND_NAME = /^[a-z0-9-]{1,24}$/;
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const lobby = () => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+
+    if (url.pathname === '/api/join') {
+      const want = url.searchParams.get('island') ?? '';
+      return lobby().fetch(`https://lobby/assign?want=${encodeURIComponent(want)}`);
+    }
+    if (url.pathname === '/api/islands') return lobby().fetch('https://lobby/list');
+
+    const m = url.pathname.match(/^\/ws\/([a-z0-9-]{1,24})$/);
+    if (m) {
+      if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
+      const stub = env.ISLAND.get(env.ISLAND.idFromName(m[1]));
+      const fwd = new Request(req);
+      fwd.headers.set('x-island', m[1]);
+      return stub.fetch(fwd);
+    }
+    return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;
+
+// ---------------------------------------------------------------------------
+// Lobby: one instance, keeps a rough head count per island and picks one for
+// new players. The island itself enforces the hard cap.
+// ---------------------------------------------------------------------------
+type Counts = Record<string, { n: number; t: number }>;
+
+export class Lobby extends DurableObject<Env> {
+  private async counts(): Promise<Counts> {
+    const c = (await this.ctx.storage.get<Counts>('counts')) ?? {};
+    const now = Date.now();
+    for (const [k, v] of Object.entries(c)) if (v.n === 0 && now - v.t > 3600_000) delete c[k];
+    return c;
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/report' && req.method === 'POST') {
+      const { island, n } = (await req.json()) as { island: string; n: number };
+      if (!ISLAND_NAME.test(island)) return new Response('bad', { status: 400 });
+      const c = await this.counts();
+      c[island] = { n: Math.max(0, n | 0), t: Date.now() };
+      await this.ctx.storage.put('counts', c);
+      return new Response('ok');
+    }
+    if (url.pathname === '/list') {
+      const c = await this.counts();
+      return json(Object.entries(c).map(([island, v]) => ({ island, players: v.n })).sort((a, b) => a.island.localeCompare(b.island, 'en', { numeric: true })));
+    }
+    if (url.pathname === '/assign') {
+      const c = await this.counts();
+      const want = url.searchParams.get('want') ?? '';
+      if (want && ISLAND_NAME.test(want) && (c[want]?.n ?? 0) < ISLAND_CAPACITY) return json({ island: want });
+      // fill islands in order, leaving a little room for friends joining by link
+      for (let i = 1; i < 500; i++) {
+        const name = `island-${i}`;
+        if ((c[name]?.n ?? 0) < ISLAND_CAPACITY - 4) return json({ island: name });
+      }
+      return json({ island: `island-${Math.floor(Math.random() * 1e6)}` });
+    }
+    return new Response('Not found', { status: 404 });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Island: one Durable Object per island. Uses the WebSocket Hibernation API, so
+// all per-player state lives in the socket attachment and survives hibernation.
+// ---------------------------------------------------------------------------
+interface Att {
+  id: string;
+  island: string;
+  joined: boolean;
+  guest: string;
+  name: string;
+  look: Look;
+  color: string;
+  acc: Accessory;
+  x: number;
+  z: number;
+  ry: number;
+  a: Activity;
+  spot: string | null;
+  item: string | null;
+  lastChat: number;
+  lastEmote: number;
+  moveWin: number; // start of the current 1s rate window
+  moveN: number;
+  chats: string[];
+  reportedBy: string[];
+  mutedUntil: number;
+}
+
+const rid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+const num = (v: unknown, lo: number, hi: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+function pub(a: Att): PublicPlayer {
+  return { id: a.id, name: a.name, look: a.look, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item };
+}
+
+export class Island extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // keep-alive pings are answered without waking the object (and are not billed)
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const island = req.headers.get('x-island') ?? 'island-1';
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    const att: Att = {
+      id: rid(), island, joined: false, guest: '', name: '', look: 'mochi', color: COLORS[0], acc: 'none',
+      x: 0, z: 0, ry: 0, a: 'idle', spot: null, item: null, lastChat: 0, lastEmote: 0, moveWin: 0, moveN: 0,
+      chats: [], reportedBy: [], mutedUntil: 0,
+    };
+    server.serializeAttachment(att);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private att(ws: WebSocket): Att {
+    return ws.deserializeAttachment() as Att;
+  }
+
+  private joined(except?: WebSocket): [WebSocket, Att][] {
+    const out: [WebSocket, Att][] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === except || ws.readyState !== WebSocket.OPEN) continue;
+      const a = this.att(ws);
+      if (a.joined) out.push([ws, a]);
+    }
+    return out;
+  }
+
+  private send(ws: WebSocket, msg: ServerMsg) {
+    try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
+  }
+
+  private broadcast(msg: ServerMsg, except?: WebSocket) {
+    const s = JSON.stringify(msg);
+    for (const [ws] of this.joined(except)) {
+      try { ws.send(s); } catch { /* ignore */ }
+    }
+  }
+
+  private async reportCount(island: string, except?: WebSocket) {
+    const n = this.joined(except).length;
+    try {
+      const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby'));
+      await lobby.fetch('https://lobby/report', { method: 'POST', body: JSON.stringify({ island, n }) });
+    } catch { /* lobby counts are best effort */ }
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    if (typeof raw !== 'string' || raw.length > 1024) return;
+    let msg: ClientMsg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
+    const a = this.att(ws);
+    const now = Date.now();
+
+    if (msg.t === 'hello') {
+      if (a.joined) return;
+      const name = cleanName(String(msg.name ?? ''));
+      if (!name) return this.send(ws, { t: 'err', code: 'name', msg: '這個名字不能用，換一個吧' });
+      if (this.joined().length >= ISLAND_CAPACITY + 6) {
+        this.send(ws, { t: 'err', code: 'full', msg: '這座島客滿了' });
+        ws.close(4001, 'full');
+        return;
+      }
+      a.name = name;
+      a.look = (LOOKS as readonly string[]).includes(msg.look) ? (msg.look as Look) : 'mochi';
+      a.color = (COLORS as readonly string[]).includes(msg.color) ? msg.color : COLORS[0];
+      a.acc = (ACCESSORIES as readonly string[]).includes(msg.acc) ? (msg.acc as Accessory) : 'none';
+      a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
+      Object.assign(a, randomSpawn());
+      a.joined = true;
+      ws.serializeAttachment(a);
+      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)) });
+      this.broadcast({ t: 'join', p: pub(a) }, ws);
+      await this.reportCount(a.island);
+      return;
+    }
+    if (!a.joined) return;
+
+    switch (msg.t) {
+      case 'move': {
+        if (now - a.moveWin > 1000) { a.moveWin = now; a.moveN = 0; }
+        if (++a.moveN > 20) return; // more than 20 updates a second: drop
+        let x = num(msg.x, -50, 50), z = num(msg.z, -50, 50);
+        const ry = num(msg.ry, -100, 100);
+        if (x === null || z === null || ry === null) return;
+        const d = Math.hypot(x, z);
+        if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+        a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
+        if (a.a !== 'idle') { a.a = 'idle'; a.spot = null; }
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'm', id: a.id, x: a.x, z: a.z, ry: a.ry }, ws);
+        return;
+      }
+      case 'act': {
+        const act = String(msg.a) as Activity;
+        if (!(ACTIVITIES as readonly string[]).includes(act)) return;
+        if (act === 'idle') {
+          a.a = 'idle'; a.spot = null;
+        } else {
+          const spot = SPOT_BY_ID[String(msg.spot ?? '')];
+          if (!spot || spot.kind !== act) return;
+          if (Math.hypot(a.x - spot.x, a.z - spot.z) > SPOT_REACH + 1) {
+            return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
+          }
+          if (this.joined(ws).some(([, p]) => p.spot === spot.id)) {
+            return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞在用了，等一下喔' });
+          }
+          a.a = act; a.spot = spot.id; a.x = spot.x; a.z = spot.z; a.ry = spot.ry;
+        }
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'a', id: a.id, a: a.a, spot: a.spot, x: a.x, z: a.z, ry: a.ry });
+        return;
+      }
+      case 'item': {
+        const item = msg.item === null ? null : String(msg.item);
+        if (item !== null) {
+          if (!DRINK_IDS.includes(item)) return;
+          const shop = SPOT_BY_ID.drink;
+          if (Math.hypot(a.x - shop.x, a.z - shop.z) > SPOT_REACH + 1) {
+            return this.send(ws, { t: 'deny', what: 'item', msg: '要到飲料店才能點喔' });
+          }
+        }
+        a.item = item;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'i', id: a.id, item });
+        return;
+      }
+      case 'emote': {
+        const e = String(msg.e);
+        if (!EMOTE_IDS.includes(e) || now - a.lastEmote < 700) return;
+        if (e === 'sip' && !a.item) return;
+        a.lastEmote = now;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'e', id: a.id, e });
+        return;
+      }
+      case 'chat':
+      case 'quick': {
+        if (a.mutedUntil > now) {
+          const min = Math.ceil((a.mutedUntil - now) / 60000);
+          return this.send(ws, { t: 'sys', text: `你被暫時禁言，${min} 分鐘後才能說話` });
+        }
+        if (now - a.lastChat < 1200) return this.send(ws, { t: 'sys', text: '說慢一點喔' });
+        const text = msg.t === 'quick' ? QUICK_PHRASES[msg.q | 0] : cleanChat(String(msg.text ?? ''));
+        if (!text) return;
+        a.lastChat = now;
+        a.chats = [...a.chats, text].slice(-5);
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'c', id: a.id, text });
+        return;
+      }
+      case 'report': {
+        const target = this.joined(ws).find(([, p]) => p.id === msg.id);
+        if (!target) return;
+        const [tws, t] = target;
+        const reason = REPORT_REASONS[msg.reason | 0] ?? REPORT_REASONS[REPORT_REASONS.length - 1];
+        if (!t.reportedBy.includes(a.guest)) {
+          t.reportedBy = [...t.reportedBy, a.guest].slice(-20);
+          await this.ctx.storage.put(`report:${now}:${rid()}`, {
+            at: new Date(now).toISOString(), island: a.island, reason,
+            target: { name: t.name, guest: t.guest, recentChats: t.chats },
+            reporter: { name: a.name, guest: a.guest },
+          });
+          // three different players reporting the same chick mutes it for 10 minutes
+          if (t.reportedBy.length >= 3 && t.mutedUntil < now) {
+            t.mutedUntil = now + 10 * 60_000;
+            this.send(tws, { t: 'sys', text: '有好幾位玩家檢舉你，暫時禁言 10 分鐘' });
+          }
+          tws.serializeAttachment(t);
+        }
+        this.send(ws, { t: 'sys', text: `已收到你對「${t.name}」的檢舉，謝謝你` });
+        return;
+      }
+    }
+  }
+
+  private async gone(ws: WebSocket) {
+    const a = this.att(ws);
+    if (a.joined) {
+      this.broadcast({ t: 'leave', id: a.id }, ws);
+      await this.reportCount(a.island, ws);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number) {
+    try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch { /* already closed */ }
+    await this.gone(ws);
+  }
+
+  async webSocketError(ws: WebSocket) {
+    await this.gone(ws);
+  }
+}

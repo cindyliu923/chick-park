@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#cdeaff">
+  <meta name="description" content="小雞遊樂園：選一隻可愛小雞，和大家一起在線上打鼓、睡午覺、按摩、喝飲料。">
+  <title>小雞遊樂園</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <!-- character creator -->
+  <section id="start" class="card start" aria-labelledby="start-title">
+    <h1 id="start-title">小雞遊樂園</h1>
+    <p class="sub">選一隻小雞，跟大家一起玩吧！</p>
+    <label class="field" for="name">名字
+      <input id="name" maxlength="12" autocomplete="off" placeholder="幫小雞取名字">
+    </label>
+    <div class="field"><span>造型</span><div class="pills" id="lookPick"></div></div>
+    <div class="field"><span>顏色</span><div class="swatches" id="colorPick"></div></div>
+    <div class="field"><span>配件</span><div class="pills" id="accPick"></div></div>
+    <p class="err" id="startErr" role="alert" hidden></p>
+    <button id="enter" class="big">進入遊樂園</button>
+    <p class="rules">友善規則：不罵人、不洗頻、不留電話或地址。違規的小雞會被檢舉禁言。</p>
+  </section>
+
+  <!-- in-game HUD -->
+  <div id="hud" hidden>
+    <div class="topbar">
+      <div class="badge" id="islandBadge">連線中…</div>
+      <div class="top-actions">
+        <button id="btnInvite" class="chip">邀請朋友</button>
+        <button id="btnSound" class="chip" aria-pressed="true">聲音：開</button>
+        <button id="btnHelp" class="chip" aria-label="操作說明">?</button>
+      </div>
+    </div>
+    <ol id="chatLog" aria-live="polite"></ol>
+    <div id="joy" aria-hidden="true"><div id="knob"></div></div>
+    <div class="actions">
+      <button id="btnAction" class="act main" hidden></button>
+      <button id="btnEmote" class="act">表情</button>
+      <button id="btnChat" class="act">聊天</button>
+    </div>
+
+    <div id="emotePanel" class="card sheet" hidden>
+      <div class="sheet-head"><h2>表情</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div class="grid" id="emoteGrid"></div>
+    </div>
+    <div id="chatPanel" class="card sheet" hidden>
+      <div class="sheet-head"><h2>聊天</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div class="grid" id="quickGrid"></div>
+      <form id="chatForm" class="chat-form">
+        <input id="chatInput" maxlength="60" autocomplete="off" placeholder="輸入訊息…" enterkeyhint="send">
+        <button type="submit" class="chip">送出</button>
+      </form>
+    </div>
+    <div id="drinkPanel" class="card sheet" hidden>
+      <div class="sheet-head"><h2>啾啾茶飲・菜單</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div class="grid drinks" id="drinkGrid"></div>
+    </div>
+    <div id="playerCard" class="card sheet" hidden>
+      <div class="sheet-head"><h2 id="pcName"></h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div class="grid" id="pcBody"></div>
+    </div>
+    <div id="helpPanel" class="card sheet" hidden>
+      <div class="sheet-head"><h2>怎麼玩</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <ul class="help">
+        <li><b>移動</b>：電腦用 WASD 或方向鍵；手機用左下角搖桿</li>
+        <li><b>轉鏡頭</b>：拖曳畫面；滾輪或雙指縮放</li>
+        <li><b>互動</b>：走近鼓、鳥巢、SPA、椅子或飲料店，按右下角的大按鈕（電腦也可以按 E）</li>
+        <li><b>點別的小雞</b>：可以封鎖或檢舉</li>
+        <li><b>聊天</b>：按「聊天」，或電腦按 Enter</li>
+      </ul>
+    </div>
+  </div>
+
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>

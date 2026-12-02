@@ -1,0 +1,9 @@
+{
+  "name": "小雞遊樂園",
+  "short_name": "小雞遊樂園",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#cdeaff",
+  "theme_color": "#cdeaff",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

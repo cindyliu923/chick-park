@@ -1,0 +1,542 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import './style.css';
+import {
+  ACCESSORIES, ACC_LABEL, COLORS, COLOR_LABEL, DRINKS, EMOTES, LOOKS, LOOK_LABEL, OBSTACLES, QUICK_PHRASES,
+  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight,
+  type Accessory, type Activity, type Look, type Spot,
+} from '../shared/constants';
+import { cleanName } from '../shared/filter';
+import type { PublicPlayer, ServerMsg } from '../shared/protocol';
+import { Drums } from './audio';
+import { Chick } from './chick';
+import { FX } from './fx';
+import { Input } from './input';
+import { Net } from './net';
+import { buildWorld } from './world';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const store = {
+  get<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } },
+  set(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+const isTouch = matchMedia('(pointer: coarse)').matches;
+
+// ---------------------------------------------------------------------------
+// Renderer / scene
+// ---------------------------------------------------------------------------
+const canvas = $<HTMLCanvasElement>('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch || devicePixelRatio < 2 });
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#cdeaff');
+scene.fog = new THREE.Fog('#cdeaff', 34, 70);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.enablePan = false;
+controls.minDistance = 4;
+controls.maxDistance = 16;
+controls.maxPolarAngle = Math.PI * 0.47;
+controls.minPolarAngle = Math.PI * 0.12;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xbfe3a8, 0.95));
+const sun = new THREE.DirectionalLight(0xfff6e8, 0.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
+scene.add(sun, sun.target);
+
+const world = buildWorld(scene);
+const fx = new FX(scene);
+const drums = new Drums();
+const input = new Input($('joy'), $('knob'));
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w < h ? 58 : 45;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------------------------------------------------------------------------
+// Profile + character creator
+// ---------------------------------------------------------------------------
+interface Profile { name: string; look: Look; color: string; acc: Accessory }
+const profile: Profile = { name: '', look: 'mochi', color: COLORS[0], acc: 'none', ...store.get<Partial<Profile>>('chick.profile', {}) };
+const guest = store.get<string>('chick.guest', '') || crypto.randomUUID();
+store.set('chick.guest', guest);
+const blocked = new Set<string>(store.get<string[]>('chick.blocked', []));
+
+let preview: Chick | null = null;
+const PREVIEW_POS = new THREE.Vector3(0, 0, 4.4);
+function rebuildPreview() {
+  preview?.dispose();
+  preview = new Chick({ ...profile, name: profile.name || '小雞', isMe: true });
+  preview.root.position.copy(PREVIEW_POS);
+  scene.add(preview.root);
+}
+
+function pills<T extends string>(el: HTMLElement, values: readonly T[], label: (v: T, i: number) => string, get: () => T, set: (v: T) => void, swatch = false) {
+  el.innerHTML = '';
+  values.forEach((v, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = `${el.id}-${i}`;
+    if (swatch) { b.style.background = v; b.setAttribute('aria-label', label(v, i)); b.title = label(v, i); } else b.textContent = label(v, i);
+    b.setAttribute('aria-pressed', String(get() === v));
+    b.onclick = () => {
+      set(v);
+      el.querySelectorAll('button').forEach((x, j) => x.setAttribute('aria-pressed', String(values[j] === v)));
+      rebuildPreview();
+    };
+    el.appendChild(b);
+  });
+}
+pills($('lookPick'), LOOKS, (v) => LOOK_LABEL[v], () => profile.look, (v) => (profile.look = v));
+pills($('colorPick'), COLORS, (_v, i) => COLOR_LABEL[i], () => profile.color as (typeof COLORS)[number], (v) => (profile.color = v), true);
+pills($('accPick'), ACCESSORIES, (v) => ACC_LABEL[v], () => profile.acc, (v) => (profile.acc = v));
+const nameInput = $<HTMLInputElement>('name');
+nameInput.value = profile.name;
+nameInput.addEventListener('change', () => { profile.name = nameInput.value; rebuildPreview(); });
+rebuildPreview();
+function framePreview() {
+  // keep the chick clear of the creator panel: panel on the right (desktop) or bottom (phone)
+  const narrow = innerWidth <= 720;
+  const tx = narrow ? 0 : 2.0, ty = narrow ? -2.6 : 1.25;
+  camera.position.set(tx, narrow ? 2.4 : 2.6, PREVIEW_POS.z + (narrow ? 10 : 6.5));
+  controls.target.set(tx, ty, PREVIEW_POS.z);
+}
+framePreview();
+addEventListener('resize', () => { if (preview) framePreview(); });
+controls.enabled = false;
+
+// ---------------------------------------------------------------------------
+// Game state
+// ---------------------------------------------------------------------------
+interface Remote { p: PublicPlayer; chick: Chick; tx: number; tz: number; try: number; lastMove: number }
+const remotes = new Map<string, Remote>();
+let me: { id: string; chick: Chick; x: number; z: number; ry: number; activity: Activity; spot: string | null; item: string | null } | null = null;
+let net: Net | null = null;
+let sips = 0;
+
+function toast(text: string, ms = 2600) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout((t as unknown as { _t: number })._t);
+  (t as unknown as { _t: number })._t = window.setTimeout(() => (t.hidden = true), ms);
+}
+
+function logChat(name: string | null, text: string) {
+  const ol = $('chatLog');
+  const li = document.createElement('li');
+  if (name === null) { li.className = 'sys'; li.textContent = text; }
+  else { const b = document.createElement('b'); b.textContent = name; li.append(b, document.createTextNode(text)); }
+  ol.appendChild(li);
+  while (ol.children.length > 6) ol.firstElementChild!.remove();
+  setTimeout(() => li.classList.add('old'), 12000);
+}
+
+function islandLabel(island: string) {
+  const n = island.match(/^island-(\d+)$/)?.[1];
+  return n ? `第 ${n} 島` : island;
+}
+function updateBadge() {
+  if (!net) return;
+  $('islandBadge').textContent = `${islandLabel(net.island)} · ${remotes.size + 1} 隻小雞`;
+}
+
+function addRemote(p: PublicPlayer) {
+  if (remotes.has(p.id) || p.id === me?.id) return;
+  const chick = new Chick({ look: p.look, color: p.color, acc: p.acc, name: p.name });
+  chick.root.position.set(p.x, groundHeight(p.x, p.z), p.z);
+  chick.root.rotation.y = p.ry;
+  chick.activity = p.a;
+  chick.setItem(p.item);
+  chick.root.visible = !blocked.has(p.name);
+  chick.hitTarget.userData.playerId = p.id;
+  scene.add(chick.root);
+  remotes.set(p.id, { p, chick, tx: p.x, tz: p.z, try: p.ry, lastMove: 0 });
+  updateBadge();
+}
+
+function onMessage(m: ServerMsg) {
+  switch (m.t) {
+    case 'welcome': {
+      for (const r of remotes.values()) r.chick.dispose();
+      remotes.clear();
+      const self = m.players.find((p) => p.id === m.id)!;
+      if (!me) {
+        preview?.dispose(); preview = null;
+        const chick = new Chick({ ...profile, isMe: true });
+        scene.add(chick.root);
+        me = { id: m.id, chick, x: self.x, z: self.z, ry: self.ry, activity: 'idle', spot: null, item: null };
+        // start in front of the chick, looking back at it with the plaza behind
+        camera.position.set(self.x + Math.sin(self.ry) * 7, 4.2, self.z + Math.cos(self.ry) * 7);
+        controls.target.set(self.x, 1.2, self.z);
+        logChat(null, `歡迎來到小雞遊樂園！走近設施就能互動。`);
+      } else {
+        // reconnected: keep our chick, take the new id and position
+        Object.assign(me, { id: m.id, x: self.x, z: self.z, ry: self.ry, activity: 'idle', spot: null, item: null });
+        me.chick.activity = 'idle';
+        me.chick.setItem(null);
+      }
+      m.players.filter((p) => p.id !== m.id).forEach(addRemote);
+      const url = new URL(location.href);
+      url.searchParams.set('island', m.island);
+      history.replaceState(null, '', url);
+      updateBadge();
+      break;
+    }
+    case 'join': addRemote(m.p); break;
+    case 'leave': {
+      const r = remotes.get(m.id);
+      if (r) { r.chick.dispose(); remotes.delete(m.id); updateBadge(); }
+      break;
+    }
+    case 'm': {
+      const r = remotes.get(m.id);
+      if (!r) break;
+      r.tx = m.x; r.tz = m.z; r.try = m.ry; r.lastMove = performance.now();
+      r.p.a = 'idle'; r.p.spot = null; r.chick.activity = 'idle';
+      break;
+    }
+    case 'a': {
+      if (me && m.id === me.id) break; // already applied locally
+      const r = remotes.get(m.id);
+      if (!r) break;
+      r.p.a = m.a; r.p.spot = m.spot; r.chick.activity = m.a;
+      r.tx = m.x; r.tz = m.z; r.try = m.ry;
+      break;
+    }
+    case 'i': {
+      if (me && m.id === me.id) break;
+      const r = remotes.get(m.id);
+      if (r) { r.p.item = m.item; r.chick.setItem(m.item); }
+      break;
+    }
+    case 'e': {
+      if (me && m.id === me.id) break;
+      const r = remotes.get(m.id);
+      if (r && !blocked.has(r.p.name)) r.chick.playEmote(m.e);
+      break;
+    }
+    case 'c': {
+      if (me && m.id === me.id) { me.chick.say(m.text); logChat(profile.name, m.text); break; }
+      const r = remotes.get(m.id);
+      if (!r || blocked.has(r.p.name)) break;
+      r.chick.say(m.text);
+      logChat(r.p.name, m.text);
+      break;
+    }
+    case 'sys': logChat(null, m.text); break;
+    case 'deny': {
+      toast(m.msg);
+      if (me && m.what === 'act') { me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle'; }
+      if (me && m.what === 'item') { me.item = null; me.chick.setItem(null); }
+      break;
+    }
+    case 'err': {
+      if (m.code === 'name') { net?.close(); net = null; showStart(m.msg); }
+      else toast(m.msg);
+      break;
+    }
+  }
+}
+
+function showStart(err = '') {
+  $('start').hidden = false;
+  $('hud').hidden = true;
+  const e = $('startErr');
+  e.textContent = err; e.hidden = !err;
+  ($('enter') as HTMLButtonElement).disabled = false;
+}
+
+$('enter').addEventListener('click', () => {
+  drums.unlock();
+  profile.name = nameInput.value;
+  const name = cleanName(profile.name);
+  if (!name) return showStart(profile.name.trim() ? '這個名字不能用，換一個吧' : '先幫小雞取個名字吧');
+  profile.name = name;
+  store.set('chick.profile', profile);
+  ($('enter') as HTMLButtonElement).disabled = true;
+  $('start').hidden = true;
+  $('hud').hidden = false;
+  controls.enabled = true;
+  net = new Net({ t: 'hello', name, look: profile.look, color: profile.color, acc: profile.acc, guest });
+  net.onMessage = onMessage;
+  net.onStatus = (s) => {
+    if (s === 'online') updateBadge();
+    else $('islandBadge').textContent = s === 'connecting' ? '連線中…' : '連線中斷，重新連線中…';
+  };
+  void net.connect(new URLSearchParams(location.search).get('island') ?? '');
+});
+nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter').click(); });
+
+// ---------------------------------------------------------------------------
+// Sheets (emote / chat / drinks / player card / help)
+// ---------------------------------------------------------------------------
+const sheets = ['emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel'];
+function openSheet(id: string | null) {
+  for (const s of sheets) $(s).hidden = s !== id;
+  input.enabled = id !== 'chatPanel';
+}
+document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = () => openSheet(null)));
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') openSheet(null);
+  if (e.key === 'Enter' && !$('hud').hidden && $('chatPanel').hidden && document.activeElement?.tagName !== 'INPUT') {
+    openSheet('chatPanel'); $('chatInput').focus(); e.preventDefault();
+  }
+});
+
+function button(parent: HTMLElement, label: string, onClick: () => void, cls = '') {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label; if (cls) b.className = cls; b.onclick = onClick;
+  parent.appendChild(b);
+  return b;
+}
+
+EMOTES.forEach((e) => button($('emoteGrid'), e.label, () => { doEmote(e.id); openSheet(null); }));
+QUICK_PHRASES.forEach((q, i) => button($('quickGrid'), q, () => { net?.send({ t: 'quick', q: i }); openSheet(null); }));
+$('chatForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = $<HTMLInputElement>('chatInput');
+  const text = inp.value.trim();
+  if (text) net?.send({ t: 'chat', text });
+  inp.value = '';
+  openSheet(null);
+  inp.blur();
+});
+DRINKS.forEach((d) => {
+  const b = button($('drinkGrid'), '', () => {
+    if (!me) return;
+    me.item = d.id; me.chick.setItem(d.id); sips = 0;
+    net?.send({ t: 'item', item: d.id });
+    openSheet(null);
+    toast(`拿到「${d.label}」！按「喝一口」或在表情裡喝`);
+  });
+  const i = document.createElement('i'); i.style.background = d.color;
+  b.append(i, document.createTextNode(d.label));
+});
+
+$('btnEmote').onclick = () => openSheet($('emotePanel').hidden ? 'emotePanel' : null);
+$('btnChat').onclick = () => { openSheet($('chatPanel').hidden ? 'chatPanel' : null); };
+$('btnHelp').onclick = () => openSheet($('helpPanel').hidden ? 'helpPanel' : null);
+$('btnSound').onclick = () => {
+  drums.enabled = !drums.enabled; drums.unlock();
+  $('btnSound').textContent = `聲音：${drums.enabled ? '開' : '關'}`;
+  $('btnSound').setAttribute('aria-pressed', String(drums.enabled));
+};
+$('btnInvite').onclick = async () => {
+  const link = `${location.origin}/?island=${net?.island ?? ''}`;
+  try { await navigator.clipboard.writeText(link); toast('已複製邀請連結，傳給朋友就能來同一座島'); }
+  catch { toast(link, 6000); }
+};
+
+function doEmote(id: string) {
+  if (!me) return;
+  me.chick.playEmote(id);
+  net?.send({ t: 'emote', e: id });
+}
+
+function openPlayerCard(id: string) {
+  const r = remotes.get(id);
+  if (!r) return;
+  $('pcName').textContent = r.p.name;
+  const body = $('pcBody');
+  body.innerHTML = '';
+  const isBlocked = blocked.has(r.p.name);
+  button(body, isBlocked ? '解除封鎖' : '封鎖', () => {
+    if (isBlocked) blocked.delete(r.p.name); else blocked.add(r.p.name);
+    store.set('chick.blocked', [...blocked]);
+    for (const x of remotes.values()) x.chick.root.visible = !blocked.has(x.p.name);
+    toast(isBlocked ? `已解除封鎖「${r.p.name}」` : `已封鎖「${r.p.name}」，你不會再看到牠和牠的訊息`);
+    openSheet(null);
+  }, 'warn');
+  button(body, '檢舉', () => {
+    body.innerHTML = '';
+    const p = document.createElement('p'); p.className = 'note'; p.textContent = `為什麼要檢舉「${r.p.name}」？`;
+    body.appendChild(p);
+    REPORT_REASONS.forEach((reason, i) => button(body, reason, () => { net?.send({ t: 'report', id, reason: i }); openSheet(null); }));
+  });
+  openSheet('playerCard');
+}
+
+// tap another chick to open its card
+let downAt = { x: 0, y: 0, t: 0 };
+canvas.addEventListener('pointerdown', (e) => (downAt = { x: e.clientX, y: e.clientY, t: performance.now() }));
+canvas.addEventListener('pointerup', (e) => {
+  if (!me || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8 || performance.now() - downAt.t > 400) return;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const targets = [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.hitTarget);
+  const hit = ray.intersectObjects(targets, false)[0];
+  if (hit) openPlayerCard(hit.object.userData.playerId);
+});
+
+// ---------------------------------------------------------------------------
+// Interactions
+// ---------------------------------------------------------------------------
+const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', drink: '點飲料' };
+let nearSpot: Spot | null = null;
+
+function occupied(spot: Spot) {
+  for (const r of remotes.values()) if (r.p.spot === spot.id) return true;
+  return false;
+}
+
+function standUp() {
+  if (!me || me.activity === 'idle') return;
+  me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle';
+  net?.send({ t: 'act', a: 'idle' });
+}
+
+function primaryAction() {
+  if (!me) return;
+  drums.unlock();
+  if (me.activity !== 'idle') return standUp();
+  if (nearSpot) {
+    if (nearSpot.kind === 'drink') return openSheet('drinkPanel');
+    if (occupied(nearSpot)) return toast('有小雞在用了，等一下喔');
+    const s = nearSpot;
+    me.activity = s.kind as Activity; me.spot = s.id; me.x = s.x; me.z = s.z; me.ry = s.ry;
+    me.chick.activity = me.activity;
+    net?.send({ t: 'act', a: s.kind, spot: s.id });
+    return;
+  }
+  if (me.item) {
+    doEmote('sip');
+    if (++sips >= 5) {
+      setTimeout(() => { if (!me) return; me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null }); toast('喝完了，好滿足！'); }, 1400);
+    }
+  }
+}
+$('btnAction').onclick = primaryAction;
+input.onAction = primaryAction;
+
+function updateActionButton() {
+  if (!me) return;
+  const btn = $<HTMLButtonElement>('btnAction');
+  let label = '';
+  nearSpot = null;
+  if (me.activity !== 'idle') label = '起來';
+  else {
+    let best = SPOT_REACH;
+    for (const s of SPOTS) {
+      const d = Math.hypot(s.x - me.x, s.z - me.z);
+      if (d < best && !(s.kind !== 'drink' && occupied(s))) { best = d; nearSpot = s; }
+    }
+    if (nearSpot) label = ACTION_LABEL[nearSpot.kind];
+    else if (me.item) label = '喝一口';
+  }
+  if (btn.textContent !== label) btn.textContent = label;
+  btn.hidden = !label;
+}
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+const clock = new THREE.Clock();
+let t = 0, sendT = 0, lastSent = { x: 0, z: 0, ry: 0 }, lastBeat = -1;
+const lastTarget = new THREE.Vector3();
+const SPEED = 3.6;
+
+function angleLerp(a: number, b: number, k: number) {
+  let d = b - a;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  return a + d * k;
+}
+
+function collide(x: number, z: number) {
+  for (const o of OBSTACLES) {
+    const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), min = o.r + 0.55;
+    if (d < min && d > 1e-4) { x = o.x + (dx / d) * min; z = o.z + (dz / d) * min; }
+  }
+  const d = Math.hypot(x, z);
+  if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+  return { x, z };
+}
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  t += dt;
+  const camDir = camera.position.clone().sub(controls.target).setY(0).normalize();
+
+  if (preview) {
+    preview.root.rotation.y = Math.sin(t * 0.6) * 0.5;
+    preview.update(dt, t, fx, camDir);
+  }
+
+  if (me) {
+    // movement relative to the camera
+    const mv = input.move();
+    const moving = Math.hypot(mv.x, mv.y) > 0.1;
+    if (moving) {
+      if (me.activity !== 'idle') standUp();
+      const fwd = camDir.clone().negate();
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const dir = fwd.multiplyScalar(mv.y).add(right.multiplyScalar(mv.x));
+      const p = collide(me.x + dir.x * SPEED * dt, me.z + dir.z * SPEED * dt);
+      me.x = p.x; me.z = p.z;
+      me.ry = angleLerp(me.ry, Math.atan2(dir.x, dir.z), 1 - Math.exp(-12 * dt));
+    }
+    me.chick.moving = moving;
+    me.chick.root.position.set(me.x, groundHeight(me.x, me.z), me.z);
+    me.chick.root.rotation.y = me.ry;
+    me.chick.update(dt, t, fx, camDir);
+
+    sendT += dt;
+    const changed = Math.abs(me.x - lastSent.x) + Math.abs(me.z - lastSent.z) > 0.02 || Math.abs(me.ry - lastSent.ry) > 0.05;
+    if (changed && me.activity === 'idle' && (sendT > 0.11 || !moving)) {
+      sendT = 0;
+      lastSent = { x: me.x, z: me.z, ry: me.ry };
+      net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
+    }
+
+    // camera follows the player
+    const target = new THREE.Vector3(me.x, 1.2, me.z);
+    if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
+    const nt = controls.target.clone().lerp(target, 1 - Math.exp(-8 * dt));
+    camera.position.add(nt.clone().sub(controls.target));
+    controls.target.copy(nt);
+    lastTarget.copy(target);
+    sun.position.set(me.x + 6, 14, me.z + 8);
+    sun.target.position.set(me.x, 0, me.z);
+    updateActionButton();
+  }
+
+  // remote players
+  const now = performance.now();
+  let drummerDist = Infinity;
+  for (const r of remotes.values()) {
+    const c = r.chick, pos = c.root.position;
+    const k = 1 - Math.exp(-10 * dt);
+    pos.x += (r.tx - pos.x) * k; pos.z += (r.tz - pos.z) * k;
+    pos.y = groundHeight(pos.x, pos.z);
+    c.root.rotation.y = angleLerp(c.root.rotation.y, r.try, k);
+    c.moving = c.activity === 'idle' && (Math.hypot(r.tx - pos.x, r.tz - pos.z) > 0.05 || now - r.lastMove < 180);
+    c.update(dt, t, fx, camDir);
+    if (c.activity === 'drum' && c.root.visible && me) drummerDist = Math.min(drummerDist, Math.hypot(pos.x - me.x, pos.z - me.z));
+  }
+  if (me?.activity === 'drum') drummerDist = 0;
+
+  // shared drum groove, louder the closer you are
+  const beat = Math.floor(t * 4);
+  if (beat !== lastBeat) {
+    lastBeat = beat;
+    if (drummerDist < 16) drums.step(beat, Math.max(0, 1 - drummerDist / 16) ** 1.5);
+  }
+
+  world.update(t, drummerDist < Infinity);
+  fx.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();

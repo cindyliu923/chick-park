@@ -1,0 +1,517 @@
+import * as THREE from 'three';
+import type { Accessory, Activity, Look } from '../shared/constants';
+import { DRINKS } from '../shared/constants';
+import { FX, chatBubble, nameTag } from './fx';
+
+// ---------------------------------------------------------------------------
+// Shared materials and geometry
+// ---------------------------------------------------------------------------
+const ramp = new THREE.DataTexture(new Uint8Array([165, 215, 255]), 3, 1, THREE.RedFormat);
+ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
+ramp.needsUpdate = true;
+export const toon = (c: THREE.ColorRepresentation, o: THREE.MeshToonMaterialParameters = {}) =>
+  new THREE.MeshToonMaterial({ color: c, gradientMap: ramp, ...o });
+export const INK = new THREE.MeshBasicMaterial({ color: 0x3b2a20 });
+export const OUT = new THREE.MeshBasicMaterial({ color: 0x4a3426, side: THREE.BackSide });
+const WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const EYE = new THREE.MeshBasicMaterial({ color: 0x2b1d14 });
+const BLUSH = new THREE.MeshBasicMaterial({ color: 0xff8fa3, transparent: true, opacity: 0.6, depthWrite: false });
+const DOT = new THREE.MeshBasicMaterial({ color: 0xff4d4d });
+const RED = toon('#ff5a4f');
+const BEAK = toon('#ff8a3d');
+
+export function outline<T extends THREE.Mesh>(mesh: T, s: number): T {
+  const o = new THREE.Mesh(mesh.geometry, OUT);
+  o.scale.setScalar(s);
+  mesh.add(o);
+  return mesh;
+}
+
+export const BODY_Y = 1.1;
+
+const bodyGeo = (() => {
+  const g = new THREE.SphereGeometry(1, 48, 36), P = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i);
+    const k = 1 - 0.07 * v.y;
+    let y = v.y * 0.86;
+    if (v.y < -0.35) y = -0.35 * 0.86 + (v.y + 0.35) * 0.86 * 0.55; // soft flat bottom
+    P.setXYZ(i, v.x * k, y, v.z * 0.94 * k);
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+
+// rounded leaf / flame shape with a round tip
+const leafGeo = new THREE.LatheGeometry(
+  Array.from({ length: 14 }, (_, i) => {
+    const t = i / 13;
+    return new THREE.Vector2(Math.max(0.001, 0.5 * Math.pow(Math.sin(Math.PI * t), 0.6) * (1 - 0.25 * t)), t);
+  }),
+  16,
+);
+
+const heartGeo = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.5);
+  s.bezierCurveTo(-0.15, -0.3, -0.55, -0.1, -0.5, 0.2);
+  s.bezierCurveTo(-0.45, 0.5, -0.08, 0.52, 0, 0.25);
+  s.bezierCurveTo(0.08, 0.52, 0.45, 0.5, 0.5, 0.2);
+  s.bezierCurveTo(0.55, -0.1, 0.15, -0.3, 0, -0.5);
+  return new THREE.ShapeGeometry(s, 16);
+})();
+const circle = new THREE.CircleGeometry(1, 24);
+
+const furTex = (() => {
+  const n = 64, d = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const v = (Math.random() * 255) | 0;
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+    d[i * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 3);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+})();
+
+const shellGeo = (() => {
+  const prof: THREE.Vector2[] = [];
+  for (let j = 0; j <= 12; j++) {
+    const a = (j / 12) * Math.PI / 2;
+    prof.push(new THREE.Vector2(Math.max(0.001, 1.1 * Math.sin(a)), -0.85 * Math.cos(a)));
+  }
+  const g = new THREE.LatheGeometry(prof, 24), P = g.attributes.position, per = prof.length;
+  for (let s = 0; s <= 24; s++) {
+    const i = s * per + per - 1;
+    P.setY(i, P.getY(i) + (s % 2 ? 0.16 : 0));
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+
+const isMobile = matchMedia('(pointer: coarse)').matches;
+
+function orient(m: THREE.Object3D, dir: THREE.Vector3, normal: THREE.Vector3) {
+  const y = dir.clone().normalize();
+  const z = normal.clone().sub(y.clone().multiplyScalar(normal.dot(y))).normalize();
+  const x = new THREE.Vector3().crossVectors(y, z);
+  m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+
+function leaf(len: number, wid: number, flat: number, mat: THREE.Material, ol = 1.08) {
+  const m = new THREE.Mesh(leafGeo, mat);
+  m.scale.set(wid, len, wid * flat);
+  m.castShadow = true;
+  return ol ? outline(m, ol) : m;
+}
+
+const damp = (cur: number, target: number, k: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-k * dt));
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+export interface ChickOpts {
+  look: Look;
+  color: string;
+  acc: Accessory;
+  name: string;
+  isMe?: boolean;
+}
+
+const EMOTE_DUR: Record<string, number> = { wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
+
+// ---------------------------------------------------------------------------
+// Chick
+// ---------------------------------------------------------------------------
+export class Chick {
+  readonly root = new THREE.Group(); // positioned by the game
+  private rig = new THREE.Group(); // bob / squash / emote motion
+  private bodyG = new THREE.Group();
+  private body!: THREE.Mesh;
+  private eyes: THREE.Object3D[] = [];
+  private combG = new THREE.Group();
+  private wings: THREE.Group[] = [];
+  private legs: THREE.Group[] = [];
+  private sticks: THREE.Group[] = [];
+  private hands: THREE.Mesh[] = [];
+  private cup = new THREE.Group();
+  private cupFill!: THREE.MeshToonMaterial;
+  private cupTop!: THREE.MeshToonMaterial;
+  private tag: THREE.Sprite;
+  private bubble: THREE.Sprite | null = null;
+  private bubbleT = 0;
+  private emote: { id: string; t: number; fired: boolean } | null = null;
+  private blinkT = 2 + Math.random() * 3;
+  private spawnT = 0;
+  readonly egg: boolean;
+  activity: Activity = 'idle';
+  moving = false;
+  item: string | null = null;
+
+  constructor(readonly opts: ChickOpts) {
+    this.egg = opts.look === 'egg';
+    this.root.add(this.rig);
+    this.bodyG.position.y = BODY_Y;
+    this.rig.add(this.bodyG);
+    this.build();
+    this.tag = nameTag(opts.name, !!opts.isMe);
+    this.tag.position.y = 2.95;
+    this.root.add(this.tag);
+  }
+
+  private build() {
+    const { look, color, acc } = this.opts;
+    const fluffy = look === 'fluffy';
+    const base = new THREE.Color(color);
+    const darker = base.clone().offsetHSL(0, 0.02, -0.07);
+    const YEL = toon(fluffy ? darker : base), YEL2 = toon(darker);
+
+    this.body = new THREE.Mesh(bodyGeo, YEL);
+    this.body.castShadow = true;
+    this.bodyG.add(this.body);
+    if (!fluffy) {
+      const o = new THREE.Mesh(bodyGeo, OUT);
+      o.scale.setScalar(1.028);
+      this.bodyG.add(o);
+    } else {
+      const N = isMobile ? 8 : 14;
+      const tip = base.clone().lerp(new THREE.Color('#ffffff'), 0.45);
+      for (let i = 1; i <= N; i++) {
+        const f = i / N;
+        const m = new THREE.Mesh(bodyGeo, toon(darker.clone().lerp(tip, f), { alphaMap: furTex, alphaTest: 0.18 + 0.75 * f }));
+        m.scale.setScalar(1 + 0.12 * f);
+        m.position.y = -0.02 * f;
+        this.bodyG.add(m);
+      }
+    }
+    this.root.updateMatrixWorld(true);
+
+    const ray = new THREE.Raycaster();
+    const lift0 = fluffy ? 0.1 : 0;
+    const surf = (d: THREE.Vector3, lift = 0.015) => {
+      const v = d.clone().normalize();
+      const o = this.bodyG.localToWorld(v.clone().multiplyScalar(3));
+      const c = this.bodyG.localToWorld(V(0, 0, 0));
+      ray.set(o, c.sub(o).normalize());
+      const h = ray.intersectObject(this.body, false)[0];
+      const n = h.face!.normal.clone().normalize();
+      const p = this.bodyG.worldToLocal(h.point.clone());
+      return { p: p.add(n.clone().multiplyScalar(lift + lift0)), n };
+    };
+    const decal = (mesh: THREE.Object3D, d: THREE.Vector3, lift: number) => {
+      const s = surf(d, lift);
+      mesh.position.copy(s.p);
+      mesh.quaternion.setFromUnitVectors(V(0, 0, 1), s.n);
+      this.bodyG.add(mesh);
+      return mesh;
+    };
+
+    // big heart eyes with sparkles
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(heartGeo, EYE));
+      const h1 = new THREE.Mesh(circle, WHITE); h1.scale.setScalar(0.13); h1.position.set(-0.2, 0.14, 0.01); g.add(h1);
+      const h2 = new THREE.Mesh(circle, WHITE); h2.scale.setScalar(0.06); h2.position.set(0.17, -0.04, 0.01); g.add(h2);
+      g.scale.setScalar(0.3);
+      this.eyes.push(decal(g, V(s * 0.4, 0.14, 0.9), 0.02));
+    }
+    // blush with the red dots from the original drawing
+    for (const s of [-1, 1]) {
+      const b = new THREE.Mesh(circle, BLUSH); b.scale.set(0.15, 0.09, 1);
+      decal(b, V(s * 0.68, -0.1, 0.74), 0.012);
+      for (const [dx, dy] of [[-0.07, 0.02], [0, -0.03], [0.07, 0.02], [0.03, 0.05]]) {
+        const d = new THREE.Mesh(circle, DOT); d.scale.setScalar(0.018);
+        decal(d, V(s * (0.68 + dx), -0.1 + dy, 0.74), 0.018);
+      }
+    }
+    // tiny beak
+    const bk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), BEAK);
+    bk.scale.set(1.1, 0.75, 1.25);
+    bk.position.copy(surf(V(0, -0.04, 1), 0).p).add(V(0, 0, 0.04));
+    this.bodyG.add(outline(bk, 1.12));
+    // comb
+    this.combG.position.copy(surf(V(0, 1, 0.12), -0.04).p);
+    this.bodyG.add(this.combG);
+    for (const [z, h, r] of [[0.16, 0.46, 0.3], [0, 0.58, 0], [-0.16, 0.44, -0.3]]) {
+      const m = leaf(h, 0.27, 0.55, RED);
+      m.position.z = z; m.rotation.x = r - 0.15;
+      this.combG.add(m);
+    }
+    // mitten wings
+    for (const side of [-1, 1]) {
+      const s = surf(V(side, -0.05, 0.05), -0.03);
+      const pv = new THREE.Group(); pv.position.copy(s.p); this.bodyG.add(pv);
+      const m = leaf(0.5, 0.42, 0.32, fluffy ? toon(base.clone().lerp(new THREE.Color('#ffffff'), 0.2)) : YEL2);
+      orient(m, V(side * 0.35, -1, -0.25), V(side, 0, 0));
+      pv.add(m);
+      this.wings.push(pv);
+    }
+    // tail tuft
+    for (const s of [-1, 1]) {
+      const sf = surf(V(0, 0.05, -1), -0.06);
+      const m = leaf(0.26, 0.22, 0.5, YEL2);
+      m.position.copy(sf.p);
+      orient(m, V(s * 0.35, 0.7, -0.6), sf.n);
+      this.bodyG.add(m);
+    }
+    // legs
+    for (const s of [-1, 1]) {
+      const hip = new THREE.Group(); hip.position.set(s * 0.28, 0.55, 0.05); this.rig.add(hip);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.52, 8), INK); leg.position.y = -0.27; hip.add(leg);
+      for (const a of [-0.55, 0, 0.55]) {
+        const toe = new THREE.Group(); toe.position.y = -0.52; toe.rotation.y = a; hip.add(toe);
+        const tm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.16, 8), INK);
+        tm.rotation.x = Math.PI / 2; tm.position.z = 0.08; toe.add(tm);
+        const tp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), INK); tp.position.z = 0.16; toe.add(tp);
+      }
+      hip.visible = !this.egg;
+      this.legs.push(hip);
+    }
+    if (this.egg) {
+      const sh = new THREE.Mesh(shellGeo, toon('#fffaf0', { side: THREE.DoubleSide }));
+      sh.position.y = 0.86; sh.castShadow = true; this.rig.add(sh);
+      const spotMat = toon('#f3d9a8', { side: THREE.DoubleSide });
+      for (let i = 0; i < 9; i++) {
+        const a = Math.random() * Math.PI * 2, yy = -0.15 - Math.random() * 0.5;
+        const sp = new THREE.Mesh(circle, spotMat);
+        sp.scale.setScalar(0.05 + Math.random() * 0.04);
+        const r = 1.1 * Math.sin(Math.acos(-yy / 0.85)) + 0.006;
+        sp.position.set(Math.cos(a) * r, 0.86 + yy, Math.sin(a) * r);
+        sp.lookAt(sp.position.clone().add(V(Math.cos(a), 0, Math.sin(a))));
+        this.rig.add(sp);
+      }
+    }
+    // drum sticks (shown while drumming)
+    for (const s of [-1, 1]) {
+      const p = new THREE.Group(); p.position.set(s * 0.82, -0.15, 0.25); this.bodyG.add(p);
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.75, 8), toon('#e0b07a'));
+      st.rotation.x = Math.PI / 2.4; st.position.set(0, -0.08, 0.3); p.add(outline(st, 1.2));
+      p.scale.setScalar(0.001); p.visible = false;
+      this.sticks.push(p);
+    }
+    // massage hands
+    for (const s of [-1, 1]) {
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), toon('#fffaf0'));
+      outline(h, 1.1); h.userData.s = s; h.visible = false; h.scale.setScalar(0.001);
+      this.rig.add(h);
+      this.hands.push(h);
+    }
+    // drink cup
+    {
+      this.cupFill = toon('#c99a6b');
+      this.cupTop = toon('#c99a6b');
+      const cupG = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.4, 16), this.cupFill);
+      outline(cupG, 1.08); this.cup.add(cupG);
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), this.cupTop);
+      lid.position.y = 0.2; outline(lid, 1.08); this.cup.add(lid);
+      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.45, 8), toon('#ff7aa8'));
+      straw.position.set(0.04, 0.42, 0); straw.rotation.z = -0.2; this.cup.add(straw);
+      for (let i = 0; i < 6; i++) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), INK);
+        p.position.set(Math.cos(i) * 0.08, -0.14, Math.sin(i) * 0.08); this.cup.add(p);
+      }
+      this.cup.position.set(0.72, -0.3, 0.42);
+      this.cup.visible = false;
+      this.bodyG.add(this.cup);
+    }
+
+    // accessories
+    const top = surf(V(0, 1, 0), 0).p;
+    if (acc === 'bow') {
+      const g = new THREE.Group();
+      const pink = toon('#ff7aa8');
+      for (const s of [-1, 1]) {
+        const m = leaf(0.32, 0.3, 0.45, pink);
+        m.rotation.z = s * (Math.PI / 2 + 0.25); g.add(m);
+      }
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), pink); g.add(outline(knot, 1.15));
+      const s = surf(V(-0.5, 0.8, 0.25), 0.02);
+      g.position.copy(s.p); g.quaternion.setFromUnitVectors(V(0, 0, 1), s.n); g.rotateZ(0.4);
+      this.bodyG.add(g);
+    } else if (acc === 'hat') {
+      const g = new THREE.Group();
+      const straw = toon('#f2d38b');
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.05, 32), straw); g.add(outline(brim, 1.03));
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.32, 24), straw); crown.position.y = 0.17; g.add(outline(crown, 1.05));
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.485, 0.49, 0.09, 24), toon('#ff5a4f')); band.position.y = 0.07; g.add(band);
+      g.position.copy(top).add(V(0, -0.08, -0.05)); g.rotation.x = -0.12;
+      this.bodyG.add(g);
+      this.combG.scale.setScalar(0.6); this.combG.position.y += 0.22;
+    } else if (acc === 'glasses') {
+      const frame = toon('#3b2a20');
+      for (const s of [-1, 1]) {
+        const e = surf(V(s * 0.4, 0.14, 0.9), 0.1);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 8, 24), frame);
+        ring.position.copy(e.p); ring.quaternion.setFromUnitVectors(V(0, 0, 1), e.n);
+        this.bodyG.add(ring);
+      }
+      const l = surf(V(-0.4, 0.14, 0.9), 0.1).p, r = surf(V(0.4, 0.14, 0.9), 0.1).p;
+      const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, l.distanceTo(r) - 0.34, 6), frame);
+      bridge.position.copy(l).add(r).multiplyScalar(0.5); bridge.rotation.z = Math.PI / 2;
+      this.bodyG.add(bridge);
+    } else if (acc === 'headphones') {
+      const mat = toon('#7ec8ff'), pad = toon('#ffffff');
+      const band = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 8, 32, Math.PI), mat);
+      band.position.y = 0.02; band.rotation.y = 0; this.bodyG.add(band);
+      for (const s of [-1, 1]) {
+        const e = surf(V(s, 0.15, -0.02), 0.04);
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 20), mat);
+        cup.position.copy(e.p); cup.quaternion.setFromUnitVectors(V(0, 1, 0), e.n);
+        this.bodyG.add(outline(cup, 1.08));
+        const cush = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 16), pad);
+        cush.position.y = 0.09; cup.add(cush);
+      }
+    }
+  }
+
+  setItem(item: string | null) {
+    this.item = item;
+    const d = DRINKS.find((x) => x.id === item);
+    this.cup.visible = !!d;
+    if (d) { this.cupFill.color.set(d.color); this.cupTop.color.set(d.top); }
+  }
+
+  playEmote(id: string) {
+    this.emote = { id, t: 0, fired: false };
+  }
+
+  say(text: string) {
+    if (this.bubble) { this.root.remove(this.bubble); this.bubble.material.map?.dispose(); this.bubble.material.dispose(); }
+    this.bubble = chatBubble(text);
+    this.bubble.center.set(0.5, 0);
+    this.bubble.position.y = 3.2;
+    this.root.add(this.bubble);
+    this.bubbleT = 5 + [...text].length * 0.08;
+  }
+
+  worldPoint(x: number, y: number, z: number) {
+    return this.bodyG.localToWorld(V(x, y, z));
+  }
+
+  update(dt: number, t: number, fx: FX, camDir: THREE.Vector3) {
+    const act = this.activity;
+    this.spawnT += dt;
+    let ty = 0, tsx = 1, tsy = 1, tlean = 0, eyeY = 1, combRot = 0, legSwing = 0, legSit = 0, bob = 0;
+    let wingL = 0.06, wingR = 0.06, wingFwd = 0, spin = 0;
+
+    if (act === 'idle') {
+      if (this.moving) {
+        if (this.egg) { const h = Math.abs(Math.sin(t * 7)); bob = h * 0.22; tsy = 1 + (h - 0.5) * 0.08; tsx = 1 - (h - 0.5) * 0.05; }
+        else { legSwing = Math.sin(t * 11) * 0.6; bob = Math.abs(Math.sin(t * 11)) * 0.07; }
+        combRot = Math.sin(t * 11) * 0.15; tlean = 0.08; wingL = wingR = 0.3 + Math.abs(Math.sin(t * 11)) * 0.3;
+      } else {
+        bob = Math.abs(Math.sin(t * 2.2)) * 0.04; combRot = Math.sin(t * 2.2) * 0.08;
+        tsy = 1 + Math.sin(t * 4.4) * 0.02; tsx = 1 - Math.sin(t * 4.4) * 0.01; wingL = wingR = 0.1 + Math.sin(t * 2.2) * 0.06;
+      }
+    } else if (act === 'drum') {
+      const ph = (t * 4) % 1, beat = Math.floor(t * 4);
+      this.sticks.forEach((p, i) => { const sw = (beat + i) % 2 === 0 ? Math.sin(ph * Math.PI) : 0; p.rotation.x = -0.9 + sw * 1.1; });
+      wingFwd = -0.7 - Math.sin(ph * Math.PI) * 0.25; wingL = wingR = 0.35;
+      bob = Math.pow(1 - ph, 3) * 0.08; tsy = 1 - Math.pow(1 - ph, 4) * 0.05; tsx = 1 + Math.pow(1 - ph, 4) * 0.03;
+      combRot = Math.sin(t * Math.PI * 2) * 0.2; eyeY = 0.6;
+      if (this.spawnT > 0.5) {
+        this.spawnT = 0;
+        const s = Math.random() < 0.5 ? -1 : 1;
+        fx.spawn('♪', ['#5b8def', '#ff5a4f', '#4a3426'][(Math.random() * 3) | 0], this.worldPoint(s * 0.6, 0.6, 0.3), V(s * 0.25, 0.9, 0.2), 1.4, 0.9);
+      }
+    } else if (act === 'sleep') {
+      ty = this.egg ? -0.1 : -0.3; tsy = 1 + Math.sin(t * 1.6) * 0.04; tsx = 1 - Math.sin(t * 1.6) * 0.02;
+      eyeY = 0.1; combRot = -0.35; tlean = -0.05; wingL = wingR = 0;
+      if (this.spawnT > 1.1) { this.spawnT = 0; fx.spawn(['Z', 'z', 'Z'][Math.floor(t) % 3], '#5a5fb8', this.worldPoint(0.3, 0.75, 0.2), V(0.25, 0.45, 0.05), 2.6, 0.8 + Math.random() * 0.4); }
+    } else if (act === 'massage') {
+      ty = 0.12; const p = Math.max(0, Math.sin(t * 5));
+      tsy = 1 - p * 0.08; tsx = 1 + p * 0.05; eyeY = 0.45; combRot = Math.sin(t * 5) * 0.25; wingL = wingR = 0.12 + p * 0.3;
+      if (this.spawnT > 0.8) { this.spawnT = 0; fx.spawn(Math.random() < 0.5 ? '♥' : '~', Math.random() < 0.5 ? '#ff6f91' : '#ff9f43', this.worldPoint((Math.random() - 0.5) * 1.2, 0.7, 0), V((Math.random() - 0.5) * 0.3, 0.6, 0), 1.6, 0.7); }
+    } else if (act === 'sit') {
+      ty = this.egg ? 0 : -0.22; legSit = -1.25; bob = Math.abs(Math.sin(t * 1.8)) * 0.02; combRot = Math.sin(t * 1.8) * 0.06;
+      wingL = wingR = 0.08;
+    }
+
+    // emotes play on top of the activity
+    const e = this.emote;
+    if (e) {
+      e.t += dt;
+      const k = e.t;
+      switch (e.id) {
+        case 'wave': wingR = 1.6 + Math.sin(k * 16) * 0.45; tlean = -0.05; break;
+        case 'heart':
+          tsy *= 1 + Math.sin(k * 8) * 0.04; eyeY = 0.5;
+          if (!e.fired || (k > 0.5 && k - dt <= 0.5)) {
+            e.fired = true;
+            for (let i = 0; i < 3; i++) fx.spawn('♥', '#ff4d6d', this.worldPoint((i - 1) * 0.5, 1.0, 0.3), V((i - 1) * 0.3, 0.9, 0.1), 1.6, 0.9);
+          }
+          break;
+        case 'dance': spin = Math.sin(k * 4) * 0.9; bob += Math.abs(Math.sin(k * 10)) * 0.12; wingL = wingR = 0.4 + Math.abs(Math.sin(k * 10)) * 0.6; combRot = Math.sin(k * 10) * 0.3; break;
+        case 'kiss': {
+          tlean = k < 0.5 ? Math.sin((k / 0.5) * Math.PI) * 0.3 : 0; combRot = tlean;
+          wingL = wingR = k < 0.7 ? 0.4 + Math.sin(t * 22) * 0.35 : 0.1;
+          if (!e.fired && k > 0.2) {
+            e.fired = true;
+            const bp = this.worldPoint(0, -0.05, 1.2);
+            fx.spawn('chu~', '#ff4d6d', bp, camDir.clone().multiplyScalar(0.9).add(V(0, 0.35, 0)), 1.8, 1.1);
+            fx.spawn('♥', '#ff4d6d', bp.clone().add(V(0.2, 0.15, 0)), camDir.clone().multiplyScalar(0.7).add(V(0.3, 0.6, 0)), 2.0, 0.8);
+          }
+          break;
+        }
+        case 'jump': bob += Math.sin(Math.min(k / 0.6, 1) * Math.PI) * 0.7; wingL = wingR = 0.9; tsy *= k < 0.1 ? 0.9 : 1.05; break;
+        case 'sip': tlean = -0.18; eyeY = 0.45; break;
+      }
+      if (k > (EMOTE_DUR[e.id] ?? 1.5)) this.emote = null;
+    }
+
+    this.blinkT -= dt;
+    if (this.blinkT < 0) this.blinkT = 2.5 + Math.random() * 2.5;
+    if (act !== 'sleep' && this.blinkT < 0.12) eyeY = 0.1;
+
+    // apply
+    this.rig.position.y = damp(this.rig.position.y - (this.rig.userData.bob ?? 0), ty, 6, dt) + bob;
+    this.rig.userData.bob = bob;
+    this.rig.rotation.y = damp(this.rig.rotation.y, spin, 10, dt);
+    const bg = this.bodyG;
+    bg.scale.set(damp(bg.scale.x, tsx, 12, dt), damp(bg.scale.y, tsy, 12, dt), damp(bg.scale.z, tsx, 12, dt));
+    bg.rotation.x = damp(bg.rotation.x, tlean, 8, dt);
+    this.combG.rotation.x = damp(this.combG.rotation.x, combRot, 10, dt);
+    for (const eye of this.eyes) eye.scale.y = damp(eye.scale.y, 0.3 * eyeY, 25, dt);
+    this.wings.forEach((w, i) => {
+      const sd = i ? 1 : -1, up = i ? wingR : wingL;
+      w.rotation.z = damp(w.rotation.z, sd * up, 14, dt);
+      w.rotation.x = damp(w.rotation.x, wingFwd, 10, dt);
+    });
+    this.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, legSit || legSwing * (i ? 1 : -1), 15, dt); });
+    const show = (o: THREE.Object3D, on: boolean, s = 1) => {
+      const v = damp(o.scale.x / s, on ? 1 : 0.001, 10, dt);
+      o.scale.setScalar(v * s); o.visible = v > 0.01;
+    };
+    for (const p of this.sticks) show(p, act === 'drum');
+    this.hands.forEach((h) => {
+      const on = act === 'massage';
+      const ph = Math.max(0, Math.sin(t * 5 + (h.userData.s > 0 ? Math.PI : 0)));
+      h.position.set(h.userData.s * 0.42, BODY_Y + 1.05 - ph * 0.18 + (on ? 0 : 0.6), -0.15);
+      show(h, on);
+      if (h.visible) h.scale.y *= 0.7 * (1 - ph * 0.2);
+    });
+    // cup: held at the side, raised to the beak while sipping
+    if (this.cup.visible) {
+      const sipping = this.emote?.id === 'sip';
+      const tp = sipping ? V(0.28, -0.12, 1.0) : V(0.72, -0.3, 0.42);
+      this.cup.position.lerp(tp, 1 - Math.exp(-10 * dt));
+      this.cup.rotation.x = damp(this.cup.rotation.x, sipping ? -0.6 : 0, 10, dt);
+    }
+    if (this.bubble) {
+      this.bubbleT -= dt;
+      this.bubble.material.opacity = Math.min(1, this.bubbleT * 2);
+      if (this.bubbleT <= 0) { this.root.remove(this.bubble); this.bubble.material.map?.dispose(); this.bubble.material.dispose(); this.bubble = null; }
+    }
+  }
+
+  /** The object raycasts should hit when someone taps this chick. */
+  get hitTarget() { return this.body; }
+
+  dispose() {
+    this.root.removeFromParent();
+    this.tag.material.map?.dispose();
+    this.tag.material.dispose();
+    if (this.bubble) { this.bubble.material.map?.dispose(); this.bubble.material.dispose(); }
+  }
+}
