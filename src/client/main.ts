@@ -331,7 +331,7 @@ nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter')
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel'];
+const sheets = ['emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
@@ -425,6 +425,72 @@ $('btnMusic').onclick = () => {
   drums.unlock(); music.start(drums.ctx);
   music.setEnabled(!music.enabled); store.set('chick.music', music.enabled); showMusic();
 };
+// ---------------------------------------------------------------------------
+// Photo mode: render a clean frame, put it in a polaroid frame, save or share
+// ---------------------------------------------------------------------------
+let photoUrl = '';
+function shutter() {
+  try {
+    const a = drums.ctx; if (!a || !drums.enabled) return;
+    const t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(300, t + 0.08);
+    g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.12);
+  } catch { /* no audio */ }
+}
+function takePhoto() {
+  openSheet(null);
+  document.body.classList.add('shooting');
+  renderer.render(scene, camera); // draw now so the buffer still holds the frame
+  const shot = canvas.toDataURL('image/png');
+  document.body.classList.remove('shooting');
+  shutter();
+  const fl = $('flash'); fl.hidden = false; fl.style.animation = 'none'; void fl.offsetWidth; fl.style.animation = ''; setTimeout(() => (fl.hidden = true), 500);
+  const img = new Image();
+  img.onload = () => {
+    // polaroid: white border, a thicker strip at the bottom with the caption
+    const maxW = 1600, k = Math.min(1, maxW / img.width);
+    const w = Math.round(img.width * k), h = Math.round(img.height * k), pad = Math.round(w * 0.035), foot = Math.round(w * 0.11);
+    const c = document.createElement('canvas'); c.width = w + pad * 2; c.height = h + pad + foot;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#fffaf0'; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, pad, pad, w, h);
+    x.strokeStyle = '#4a3426'; x.lineWidth = Math.max(2, w / 300); x.strokeRect(pad, pad, w, h);
+    const d = new Date(), pad2 = (n: number) => String(n).padStart(2, '0');
+    const when = `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    x.fillStyle = '#4a3426'; x.textBaseline = 'middle';
+    x.font = `900 ${Math.round(foot * 0.36)}px "Noto Sans TC", sans-serif`;
+    x.fillText('🐣 小雞遊樂園', pad, h + pad + foot / 2);
+    x.textAlign = 'right'; x.font = `700 ${Math.round(foot * 0.22)}px "Noto Sans TC", sans-serif`;
+    x.fillText(`${profile.name} · ${net ? islandLabel(net.island) : ''} · ${when}`, c.width - pad, h + pad + foot / 2);
+    c.toBlob((blob) => {
+      if (!blob) return;
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+      photoUrl = URL.createObjectURL(blob);
+      ($('photoImg') as HTMLImageElement).src = photoUrl;
+      const save = $('photoSave') as HTMLAnchorElement;
+      save.href = photoUrl; save.download = `chick-park-${d.getTime()}.png`;
+      $('photoShare').hidden = !(navigator.canShare?.({ files: [new File([blob], 'chick-park.png', { type: 'image/png' })] }));
+      $('photoShare').onclick = async () => {
+        try { await navigator.share({ files: [new File([blob], 'chick-park.png', { type: 'image/png' })], title: '小雞遊樂園' }); } catch { /* cancelled */ }
+      };
+      openSheet('photoPanel');
+    }, 'image/png');
+  };
+  img.src = shot;
+}
+function selfie() {
+  if (!me) return takePhoto();
+  openSheet(null);
+  camTurn = { ry: me.ry + 0.25, t: 1.4, dist: 6 };
+  me.chick.playEmote(['heart', 'wave', 'kiss', 'dance'][Math.floor(Math.random() * 4)]);
+  toast('3、2、1……笑一個！', 1300);
+  setTimeout(takePhoto, 1400);
+}
+$('btnPhoto').onclick = () => { drums.unlock(); takePhoto(); };
+$('photoAgain').onclick = takePhoto;
+$('photoSelfie').onclick = selfie;
+
 $('btnInvite').onclick = async () => {
   const link = `${location.origin}/?island=${net?.island ?? ''}`;
   try { await navigator.clipboard.writeText(link); toast('已複製邀請連結，傳給朋友就能來同一座島'); }

@@ -159,6 +159,15 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outli
 .fortune dd { margin: 0; font-weight: 700; display: flex; align-items: center; gap: 6px; }
 .fortune dd i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); display: inline-block; }
 
+/* photo mode */
+body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidden; }
+#flash { position: fixed; inset: 0; z-index: 9; background: #fff; pointer-events: none; animation: flash .45s ease-out forwards; }
+@keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+.photo-sheet { width: min(560px, calc(100% - 24px)); max-height: calc(100% - 24px); }
+.photo-sheet img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 2px 2px 0 var(--ink); }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: center; }
+.photo-actions a { text-decoration: none; color: var(--ink); }
+
 #toast {
   position: fixed; z-index: 6; left: 50%; top: calc(var(--safe-t) + 64px); transform: translateX(-50%);
   background: var(--ink); color: #fff; font-weight: 700; font-size: 14px; padding: 8px 16px; border-radius: 999px; max-width: calc(100% - 32px);
