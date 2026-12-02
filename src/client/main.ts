@@ -5,7 +5,7 @@ import {
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
-  BOARD_COLORS, BOARD_SIZES, WHITEBOARD,
+  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, SHRINE_OMIKUJI, SHRINE_PRAY,
   type Accessory, type Activity, type Species, type Spot, type Style,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -19,6 +19,7 @@ import { Npcs, type Npc } from './npc';
 import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
 import { buildTown } from './town';
+import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { Net } from './net';
 import { buildWorld } from './world';
 
@@ -58,6 +59,7 @@ scene.add(sun, sun.target);
 
 const world = buildWorld(scene);
 const town = buildTown(scene, world.colliders, world.glowPoints);
+buildShrine(scene, world.colliders, world.glowPoints);
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -329,7 +331,7 @@ nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter')
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel'];
+const sheets = ['emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
@@ -482,6 +484,7 @@ const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '�
 let nearSpot: Spot | null = null;
 let nearNpc: Npc | null = null;
 let nearBoard = false;
+let nearShrine: 'pray' | 'omikuji' | null = null;
 let camTurn: { ry: number; t: number; dist?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
 
@@ -507,6 +510,20 @@ function primaryAction() {
   drums.unlock();
   if (me.activity !== 'idle') return standUp();
   if (nearBoard) return openSheet('boardPanel');
+  if (nearShrine === 'pray') {
+    me.chick.playEmote('bow'); net?.send({ t: 'emote', e: 'bow' }); drums.bell();
+    const p = me.chick.root.position;
+    setTimeout(() => { for (let i = 0; i < 6; i++) fx.spawn(i % 2 ? '✨' : '🌸', '#ff8fb1', new THREE.Vector3(p.x, 2.5, p.z), new THREE.Vector3(Math.cos(i) * 0.8, 1.1, Math.sin(i) * 0.8), 1.8, 0.8); }, 600);
+    toast(BLESSINGS[Math.floor(Math.random() * BLESSINGS.length)]);
+    return;
+  }
+  if (nearShrine === 'omikuji') {
+    const f = todaysFortune(guest);
+    $('fLevel').textContent = f.level; $('fMsg').textContent = f.message; $('fItem').textContent = f.item;
+    $('fPlace').textContent = f.place; $('fColor').textContent = f.color; $('fSwatch').style.background = f.colorHex;
+    drums.bell();
+    return openSheet('fortunePanel');
+  }
   if (!nearSpot && nearNpc) return npcs.talk(nearNpc, t, fx);
   if (nearSpot) {
     if (nearSpot.kind === 'shop') return openShop(nearSpot.id);
@@ -541,11 +558,14 @@ function updateActionButton() {
   nearSpot = null;
   nearNpc = null;
   nearBoard = false;
+  nearShrine = null;
   const dBoard = Math.hypot(WHITEBOARD.x - me.x, WHITEBOARD.z - me.z);
   if (!boardLoaded && dBoard < 25 && net) { boardLoaded = true; net.send({ t: 'board' }); }
   if (me.activity !== 'idle') label = '起來';
   else if (dBoard < 2.8) { nearBoard = true; label = '畫白板'; }
-  if (me.activity === 'idle' && !nearBoard) {
+  else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
+  else if (Math.hypot(SHRINE_OMIKUJI.x - me.x, SHRINE_OMIKUJI.z - me.z) < 2.6) { nearShrine = 'omikuji'; label = '抽籤'; }
+  if (me.activity === 'idle' && !nearBoard && !nearShrine) {
     let best = SPOT_REACH;
     for (const s of SPOTS) {
       const d = Math.hypot(s.x - me.x, s.z - me.z);

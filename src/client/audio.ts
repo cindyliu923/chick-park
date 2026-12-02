@@ -36,6 +36,17 @@ export class Drums {
     }
   }
 
+  /** A shrine bell: a few bright partials that ring out. */
+  bell() {
+    if (!this.enabled || !this.ctx) return;
+    const a = this.ctx, t = a.currentTime;
+    for (const [f, v] of [[880, 0.25], [1320, 0.12], [1760, 0.08], [2640, 0.04]] as const) {
+      const o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+      o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 1.9);
+    }
+  }
+
   /** Play one eighth-note step of the jazz-ish groove. */
   step(beat: number, vol: number) {
     const b = beat % 8;

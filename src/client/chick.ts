@@ -216,7 +216,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
+const EMOTE_DUR: Record<string, number> = { bow: 1.6, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -645,6 +645,7 @@ export class Chick {
         }
         case 'jump': bob += Math.sin(Math.min(k / 0.6, 1) * Math.PI) * 0.7; wingL = wingR = 0.9; tsy *= k < 0.1 ? 0.9 : 1.05; break;
         case 'sip': tlean = -0.18; eyeY = 0.45; break;
+        case 'bow': tlean = Math.sin(Math.min(1, k / 1.4) * Math.PI) * 0.55; eyeY = 0.15; wingL = wingR = 0.05; break;
       }
       if (k > (EMOTE_DUR[e.id] ?? 1.5)) this.emote = null;
     }

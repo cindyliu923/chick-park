@@ -53,8 +53,8 @@ export const EMOTES = [
   { id: 'kiss', label: '飛吻' },
   { id: 'jump', label: '跳跳' },
 ] as const;
-export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip';
-export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip'];
+export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
+export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow'];
 
 // ---------------------------------------------------------------------------
 // Things you can buy and hold. kind: drink/food get used up; keep stays with you.
@@ -157,6 +157,12 @@ export const ROADS: [number, number, number, number, number][] = [
   [TOWN.crossX, -TOWN.crossZ, TOWN.crossX, TOWN.crossZ, 6],
 ];
 
+// 啾啾神社: north-west, reached through a tunnel of torii gates
+export const SHRINE = { x: -30, z: -55 };
+/** where you pray (in front of the hall) and where you draw a fortune */
+export const SHRINE_PRAY = { x: SHRINE.x, z: SHRINE.z + 1.4 };
+export const SHRINE_OMIKUJI = { x: SHRINE.x - 6, z: SHRINE.z + 4 };
+
 export interface Shop { name: string; verb: string; items: string[] }
 export const SHOPS: Record<string, Shop> = {
   drink: { name: '啾啾茶飲', verb: '點飲料', items: ['boba', 'mango', 'corn', 'pudding', 'cloud'] },
@@ -201,6 +207,7 @@ export const ZONES: Zone[] = [
   { id: 'beach', name: '貝殼海灘', x: 32, z: 69, r: 9, floor: '#f6e3b0' },
   { id: 'nightmarket', name: '啾啾夜市', x: 57.5, z: 0, r: 15, floor: '#ffd1a8' },
   { id: 'town', name: '啾啾老街', x: -58, z: 0, r: 26, floor: '#c9ccd6' },
+  { id: 'shrine', name: '啾啾神社', x: SHRINE.x, z: SHRINE.z + 2, r: 10, floor: '#e9e2d4' },
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
 ];
 
@@ -214,6 +221,7 @@ export const PATHS: [number, number, number, number, number][] = [
   [24.5, 13, 22.5, 16, 2.6], [23.5, 26, 30, 61, 2.8],
   [33, 0, 41, 0, 4], [NIGHT_MARKET.x0, 0, NIGHT_MARKET.x1, 0, NIGHT_MARKET.w],
   [-34, 0, -37, 0, 4],
+  [-27.5, -31, -30, -45, 3.4],
   [-9, -9, -11, -11, 3.0],
 ];
 
