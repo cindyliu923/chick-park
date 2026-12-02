@@ -482,7 +482,18 @@ export class Chick {
     this.bodyG.add(this.combG);
     for (const s of [-1, 1]) {
       const at = surf(V(s * 0.62, 0.8, 0.02), -0.08).p.sub(this.combG.position);
-      if (look === 'cat') {
+      if (look === 'fox') {
+        // tall pointed ears with a pale inside and darker tips
+        const e = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 4), earM);
+        e.scale.z = 0.5; e.rotation.y = Math.PI / 4; e.position.copy(at).add(V(s * 0.02, 0.2, 0)); e.rotation.z = -s * 0.22;
+        this.combG.add(outline(e, 1.1));
+        const i = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.44, 4), toon('#fff4e6'));
+        i.scale.z = 0.35; i.rotation.y = Math.PI / 4; i.position.copy(e.position).add(V(0, -0.05, 0.07)); i.rotation.z = -s * 0.22;
+        this.combG.add(i);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 4), toon(base.clone().offsetHSL(0, 0, -0.35)));
+        tip.scale.z = 0.55; tip.rotation.y = Math.PI / 4; tip.position.copy(e.position).add(V(-s * 0.06, 0.27, 0)); tip.rotation.z = -s * 0.22;
+        this.combG.add(tip);
+      } else if (look === 'cat') {
         const e = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.56, 4), earM);
         e.scale.z = 0.55; e.rotation.y = Math.PI / 4; e.position.copy(at).add(V(0, 0.12, 0)); e.rotation.z = -s * 0.3;
         this.combG.add(outline(e, 1.1));
@@ -513,7 +524,7 @@ export class Chick {
       }
     }
     // muzzle, nose and a little "ω" mouth
-    const muzzleCol = look === 'panda' ? new THREE.Color('#ffffff') : base.clone().lerp(new THREE.Color('#fff8ee'), 0.65);
+    const muzzleCol = look === 'panda' || look === 'fox' ? new THREE.Color('#ffffff') : base.clone().lerp(new THREE.Color('#fff8ee'), 0.65);
     const mz = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), toon(muzzleCol));
     const mp = surf(V(0, -0.16, 1), -0.12);
     mz.scale.set(1.15, 0.72, 0.6); mz.position.copy(mp.p);
@@ -542,6 +553,11 @@ export class Chick {
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), body); tip.position.copy(pts[4]); g.add(tip);
     } else if (look === 'dog') {
       const m = leaf(0.42, 0.22, 0.6, dark); m.rotation.x = -0.7; g.add(m);
+    } else if (look === 'fox') {
+      // big fluffy tail with a white tip
+      const m = leaf(0.85, 0.5, 0.75, body); m.rotation.x = -0.95; g.add(m);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), toon('#ffffff'));
+      tip.position.set(0, Math.cos(0.95) * 0.78, -Math.sin(0.95) * 0.78); g.add(outline(tip, 1.08));
     } else {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), look === 'panda' ? DARK : dark); g.add(outline(m, 1.12));
     }
