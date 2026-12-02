@@ -22,7 +22,7 @@ import { buildTown } from './town';
 import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { Net } from './net';
-import { buildWorld } from './world';
+import { buildWorld, windowGlass } from './world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -817,6 +817,7 @@ function frame() {
   world.update(rideNow(), drummerDist < Infinity, camera.position);
   npcs.update(dt, t, rideNow(), me, fx, camDir);
   sky.update(t, controls.target);
+  windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   if (me && inHall(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright
   town.update(t, sky.night);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));

@@ -137,6 +137,32 @@ function waffle() {
   return g;
 }
 
+// Castle windows: an arch with a white frame, a cross bar, a glint and a sill.
+// The glass glows warm at night.
+export const windowGlass = new THREE.MeshToonMaterial({ color: '#8fd3f5', emissive: '#000000' });
+function archWindow(w: number, h: number) {
+  const g = new THREE.Group();
+  const arch = (ww: number, hh: number) => {
+    const s = new THREE.Shape(), r = ww / 2;
+    s.moveTo(-r, 0); s.lineTo(-r, hh - r); s.absarc(0, hh - r, r, Math.PI, 0, true); s.lineTo(r, 0); s.lineTo(-r, 0);
+    return new THREE.ShapeGeometry(s, 16);
+  };
+  const frame = new THREE.Mesh(arch(w + 0.1, h + 0.08), toon('#fffaf0'));
+  frame.position.set(0, -0.04 - h / 2, 0); g.add(frame);
+  const edge = new THREE.Mesh(arch(w + 0.16, h + 0.12), new THREE.MeshBasicMaterial({ color: 0x4a3426 }));
+  edge.position.set(0, -0.06 - h / 2, -0.005); g.add(edge);
+  const glass = new THREE.Mesh(arch(w, h), windowGlass);
+  glass.position.set(0, -h / 2, 0.006); g.add(glass);
+  const bar = new THREE.MeshBasicMaterial({ color: 0xfffaf0 });
+  const v = new THREE.Mesh(new THREE.PlaneGeometry(0.035, h), bar); v.position.set(0, 0, 0.01); g.add(v);
+  const hz = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.035), bar); hz.position.set(0, -h * 0.12, 0.01); g.add(hz);
+  const glint = new THREE.Mesh(new THREE.PlaneGeometry(0.035, h * 0.35), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+  glint.position.set(-w * 0.22, h * 0.12, 0.012); glint.rotation.z = -0.5; g.add(glint);
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.06, 0.08), toon('#ffd447'));
+  sill.position.set(0, -h / 2 - 0.06, 0.03); g.add(sill);
+  return g;
+}
+
 export interface World {
   update(now: number, drumming: boolean, cam: THREE.Vector3): void;
   /** where the meeting whiteboard sits, for the drawing feature */
@@ -266,11 +292,21 @@ export function buildWorld(scene: THREE.Scene): World {
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, h, 16), cream), 1.04).position.set(x, h / 2 + lift, z);
       add(g, new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.1, 16), roof), 1.04).position.set(x, h + 0.55 + lift, z);
     }
-    const glass = toon('#7cc9f2');
-    for (const [x, y] of [[-0.8, 3.4], [0.8, 3.4], [0, 4.4]]) {
-      const w = new THREE.Mesh(new THREE.CircleGeometry(0.28, 20), glass);
-      w.position.set(x, y, 1.62); w.rotation.x = -0.25; g.add(w);
+    // arched windows sitting on the egg's curved front, plus small ones on the towers
+    const eggAt = (x: number, y: number) => {
+      const ny = (y - 2.6) / 2.7, nx = x / 2;
+      const z = 2 * Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+      const n = new THREE.Vector3(x / 4, (y - 2.6) / 7.29, z / 4).normalize();
+      return { p: new THREE.Vector3(x, y, z).addScaledVector(n, 0.02), n };
+    };
+    const put = (w: THREE.Object3D, p: THREE.Vector3, n: THREE.Vector3) => {
+      w.position.copy(p); w.lookAt(p.clone().add(n)); g.add(w);
+    };
+    for (const [x, y, s] of [[-0.85, 3.3, 1], [0.85, 3.3, 1], [0, 4.5, 0.85], [-0.75, 1.9, 0.8], [0.75, 1.9, 0.8]] as const) {
+      const { p, n } = eggAt(x, y);
+      put(archWindow(s * 0.42, s * 0.62), p, n);
     }
+    for (const x of [-2.1, 2.1]) put(archWindow(0.26, 0.42), new THREE.Vector3(x, 1.7, 0.95), new THREE.Vector3(0, 0, 1));
     g.position.set(CASTLE.x, 0, CASTLE.z);
     g.scale.setScalar(2.3);
     scene.add(g);
