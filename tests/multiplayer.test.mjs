@@ -71,7 +71,15 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   b.send({ t: 'act', a: 'drive', spot: 'scooter0' });
   await b.wait((m) => m.t === 'deny');
   a.send({ t: 'act', a: 'idle' });
+  const parked = await b.wait((m) => m.t === 'park' && m.id === 'scooter0');
+  assert.ok(parked.x > sc.x + 7); // left where it was ridden to
   await b.wait((m) => m.t === 'a' && m.id === wa.id && m.a === 'idle');
+  b.send({ t: 'move', x: parked.x + 1, z: parked.z, ry: 0 });
+  await sleep(60);
+  b.send({ t: 'act', a: 'drive', spot: 'scooter0' });
+  await b.wait((m) => m.t === 'a' && m.id === wb.id && m.a === 'drive');
+  b.send({ t: 'act', a: 'idle' });
+  await b.wait((m) => m.t === 'park');
 
   // far corners of the bigger island and the castle hall keep their coordinates
   a.send({ t: 'move', x: TOWN.x1 + 2, z: 0, ry: 0 });

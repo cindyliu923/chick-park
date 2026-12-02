@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRAM, TRAM_STATIONS, tramPoint } from '../shared/constants';
+import { TRAM, TRAM_STATIONS, tramNext, tramPoint } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import type { FX } from './fx';
 import { FONT } from './fx';
@@ -82,6 +82,34 @@ function stationSign(name: string) {
 
 export interface Tram { update(now: number, dt: number, fx: FX): void }
 
+const boards: { k: number; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; last: string }[] = [];
+const hhmmss = (s: number) => new Date(s * 1000).toLocaleTimeString('zh-TW', { hour12: false });
+
+function drawBoard(b: (typeof boards)[number], now: number) {
+  const next = tramNext(b.k, now), wait = Math.ceil(next - now);
+  const head = wait <= 0 ? '電車停靠中！快上車' : `下一班 ${wait} 秒後到`;
+  const times = [0, 1, 2].map((i) => hhmmss(tramNext(b.k, now) + i * TRAM.period + (wait <= 0 && i === 0 ? 0 : 0)));
+  const key = head + times[0];
+  if (key === b.last) return;
+  b.last = key;
+  const x = b.canvas.getContext('2d')!;
+  x.fillStyle = '#fffaf0'; x.fillRect(0, 0, 512, 384);
+  x.fillStyle = '#3fae5a'; x.fillRect(0, 0, 512, 80);
+  x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 44px ${FONT}`;
+  x.fillText(`${TRAM_STATIONS[b.k].name}・時刻表`, 256, 42);
+  x.fillStyle = wait <= 0 ? '#e8473f' : '#4a3426'; x.font = `900 50px ${FONT}`; x.fillText(head, 256, 135);
+  x.fillStyle = '#4a3426'; x.font = `700 34px ${FONT}`;
+  times.forEach((tm, i) => x.fillText(`${i === 0 ? '本班' : '下一班'}　${tm}`, 256, 210 + i * 52));
+  x.fillStyle = '#8a7466'; x.font = `700 24px ${FONT}`; x.fillText(`每 ${TRAM.period / 60} 分鐘一班・停靠 ${TRAM.dwell} 秒`, 256, 360);
+  b.tex.needsUpdate = true;
+}
+
+/** seconds until the tram stands at this station (0 if it is there now) */
+export function tramWait(stationId: string, now: number) {
+  const k = TRAM_STATIONS.findIndex((s) => s.id === stationId);
+  return k < 0 ? Infinity : Math.max(0, Math.ceil(tramNext(k, now) - now));
+}
+
 export function buildTram(scene: THREE.Scene, col: Colliders): Tram {
   // rails and sleepers
   const railM = toon('#9aa3ad');
@@ -107,6 +135,14 @@ export function buildTram(scene: THREE.Scene, col: Colliders): Tram {
     const sign = stationSign(st.name); sign.position.set(-2.2, 2.2, -0.6); g.add(sign);
     for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.0, 8), toon('#5b6f8a'))).position.set(-2.2 + s * 1.05, 1.0, -0.6);
     add(g, new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.5), toon('#c08d58')), 1.06).position.set(2.0, 0.55, -0.6);
+    // timetable board, redrawn every second
+    const tc = document.createElement('canvas'); tc.width = 512; tc.height = 384;
+    const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: tt }));
+    board.position.set(0.3, 1.5, -0.62); board.rotation.y = Math.PI; g.add(board);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.3, 0.05), toon('#3fae5a')); back.position.set(0.3, 1.5, -0.58); g.add(back);
+    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 8), toon('#5b6f8a'))).position.set(0.3, 0.45, -0.58);
+    boards.push({ k: TRAM_STATIONS.indexOf(st), canvas: tc, tex: tt, last: '' });
     // platform runs along the track: local x is the direction of travel, +z faces the rails
     g.position.set(st.x, 0, st.z); g.rotation.y = st.a;
     scene.add(g);
@@ -122,6 +158,7 @@ export function buildTram(scene: THREE.Scene, col: Colliders): Tram {
   let puff = 0;
   return {
     update(now: number, dt: number, fx: FX) {
+      for (const b of boards) drawBoard(b, now);
       cars.forEach((c, k) => {
         const p = tramPoint(now, k);
         c.position.set(p.x, 0, p.z); c.rotation.y = p.ry;

@@ -1,5 +1,8 @@
 import type { Accessory, Activity, Species, Stroke, Style } from './constants';
 
+/** where a scooter was last left */
+export interface Parked { x: number; z: number; ry: number }
+
 export interface PublicPlayer {
   id: string;
   name: string;
@@ -29,7 +32,8 @@ export type ClientMsg =
   | { t: 'clearboard' };
 
 export type ServerMsg =
-  | { t: 'welcome'; id: string; island: string; players: PublicPlayer[] }
+  | { t: 'welcome'; id: string; island: string; players: PublicPlayer[]; parked: Record<string, Parked> }
+  | { t: 'park'; id: string; x: number; z: number; ry: number }
   | { t: 'join'; p: PublicPlayer }
   | { t: 'leave'; id: string }
   | { t: 'm'; id: string; x: number; z: number; ry: number }

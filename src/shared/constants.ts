@@ -140,6 +140,14 @@ export function tramAngle(t: number) {
   const ease = f * f * (3 - 2 * f);
   return TRAM_STATIONS[k].a + (Math.PI / 2) * ease + TRAM.gap; // the middle car lines up with the platform
 }
+/** When does the tram next stop at station k (index in TRAM_STATIONS)? Returns the arrival time in
+ *  seconds on the shared clock; if it is standing there now, the arrival that is in progress. */
+export function tramNext(k: number, t: number) {
+  const seg = TRAM.period / 4;
+  let a = Math.floor(t / TRAM.period) * TRAM.period + k * seg;
+  while (a + TRAM.dwell < t) a += TRAM.period;
+  return a;
+}
 /** position and heading of a point `back` cars behind the front car, `along` units along the car */
 export function tramPoint(t: number, back: number, along = 0) {
   const a = tramAngle(t) - back * TRAM.gap + along / TRAM.r;
@@ -170,9 +178,12 @@ export const TOWN_ROW = [-42.5, -47.5, -52.5, -63.5, -68.5, -73.5];
 export const TOWN_CROSS_ROW = [16.5, 21.5, 26.5];
 /** shops you can walk into from the arcade; `side` -1 is the north row */
 export const TOWN_SHOPS = [
-  { id: 'store', side: -1, x: -42.5 }, { id: 'breakfast', side: 1, x: -47.5 },
+  { id: 'store', side: -1, x: -45 }, { id: 'breakfast', side: 1, x: -47.5 },
   { id: 'bakery', side: -1, x: -63.5 }, { id: 'florist', side: 1, x: -68.5 },
-].map((t) => ({ ...t, z: t.side * (TOWN.front + 3.5), ry: t.side < 0 ? Math.PI : 0 })); // stand inside, at the counter
+].map((t) => t.id === 'store'
+  // the convenience store is a big two-lot shop: you order at the counter by the left wall
+  ? { ...t, x: t.x - 2.4, z: -(TOWN.front + 4.6), ry: -Math.PI / 2 }
+  : { ...t, z: t.side * (TOWN.front + 3.5), ry: t.side < 0 ? Math.PI : 0 }); // stand inside, at the counter
 /** asphalt roads in the town: [ax, az, bx, bz, width] */
 export const ROADS: [number, number, number, number, number][] = [
   [TOWN.x0, 0, TOWN.x1, 0, TOWN.road],

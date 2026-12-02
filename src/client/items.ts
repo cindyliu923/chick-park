@@ -124,10 +124,24 @@ function iceCream() {
 }
 
 function onigiri() {
+  // a soft triangle: rounded corners and bevelled edges, with a strip of nori at the bottom
   const g = new THREE.Group();
-  const rice = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 3), toon('#ffffff')), 1.06);
-  rice.rotation.x = Math.PI / 2; rice.rotation.y = Math.PI / 2; rice.position.y = 0.06; g.add(rice);
-  const nori = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.13), toon('#2f3a2f')); nori.position.y = -0.06; g.add(nori);
+  const pts = [V(0, 0.19, 0), V(-0.18, -0.12, 0), V(0.18, -0.12, 0)];
+  const sh = new THREE.Shape(), r = 0.075;
+  for (let i = 0; i < 3; i++) {
+    const p = pts[i], prev = pts[(i + 2) % 3], next = pts[(i + 1) % 3];
+    const a = p.clone().lerp(prev, r / p.distanceTo(prev)), b = p.clone().lerp(next, r / p.distanceTo(next));
+    if (i === 0) sh.moveTo(a.x, a.y); else sh.lineTo(a.x, a.y);
+    sh.quadraticCurveTo(p.x, p.y, b.x, b.y);
+  }
+  sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.03, bevelSegments: 5, curveSegments: 10 });
+  geo.translate(0, 0, -0.04);
+  const rice = outline(new THREE.Mesh(geo, toon('#ffffff')), 1.05);
+  rice.position.y = 0.06; g.add(rice);
+  const nori = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.15, 0.17), toon('#2f3a2f'));
+  nori.position.y = -0.01; g.add(nori);
+  for (const s of [-1, 1]) { const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), toon('#2b1d14')); dot.position.set(s * 0.05, 0.12, 0.085); g.add(dot); }
   return g;
 }
 

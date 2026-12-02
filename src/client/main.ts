@@ -5,11 +5,11 @@ import {
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
-  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, TRAM, tramPoint, SCOOTERS, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
+  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
-import type { PublicPlayer, ServerMsg } from '../shared/protocol';
+import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Drums, Music } from './audio';
 import { Chick } from './chick';
 import { FX } from './fx';
@@ -18,10 +18,10 @@ import { Minimap } from './minimap';
 import { Npcs, type Npc } from './npc';
 import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
-import { buildTown, scooterModel, setParked, shopRoomAt } from './town';
+import { buildTown, cameraBlockers, moveParked, scooterModel, setParked, shopRoomAt, townEvents } from './town';
 import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
-import { buildTram } from './tram';
+import { buildTram, tramWait } from './tram';
 import { Net } from './net';
 import { buildWorld, windowGlass } from './world';
 
@@ -61,6 +61,7 @@ scene.add(sun, sun.target);
 
 const world = buildWorld(scene);
 const town = buildTown(scene, world.colliders, world.glowPoints);
+townEvents.onEnter = (id) => { if (id === 'store') drums.chime(); };
 buildShrine(scene, world.colliders, world.glowPoints);
 const hallRoom = buildHall(scene, world.colliders, world.glowPoints);
 const tram = buildTram(scene, world.colliders);
@@ -231,6 +232,7 @@ function onMessage(m: ServerMsg) {
         me.chick.setItem(null);
       }
       m.players.filter((p) => p.id !== m.id).forEach(addRemote);
+      for (const [id, p] of Object.entries(m.parked ?? {})) parkScooter(id, p);
       boardLoaded = false;
       const url = new URL(location.href);
       url.searchParams.set('island', m.island);
@@ -288,6 +290,7 @@ function onMessage(m: ServerMsg) {
       break;
     }
     case 'sys': logChat(null, m.text); break;
+    case 'park': parkScooter(m.id, m); break;
     case 'board': board.setStrokes(m.strokes); break;
     case 'stroke': board.add(m.st); break;
     case 'deny': {
@@ -587,6 +590,7 @@ function occupied(spot: Spot) {
 
 function standUp() {
   if (!me || me.activity === 'idle') return;
+  if (me.activity === 'drive' && me.spot) parkScooter(me.spot, { x: me.x, z: me.z, ry: me.ry }); // park right here
   if (me.activity === 'ride') {
     if (me.spot?.startsWith('tram-')) { const k = (TRAM.r - 3) / TRAM.r; me.x *= k; me.z *= k; } // step off towards the island
     else { const s = spotOf(me.spot) ?? nearSpot; if (s) { me.x = s.x; me.z = s.z; } }
@@ -682,6 +686,7 @@ function updateActionButton() {
       if (d < best && !(s.kind !== 'shop' && occupied(s))) { best = d; nearSpot = s; }
     }
     if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, Date.now() / 1000)} 秒後到`;
     else if ((nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
   }
@@ -698,6 +703,8 @@ let t = 0, sendT = 0, lastSent = { x: 0, z: 0, ry: 0 }, lastBeat = -1;
 const lastTarget = new THREE.Vector3();
 const WALK = 4.6, RUN = 9;
 let skyView = 0; // 0 = normal camera, 1 = looking up at the sky while lying down
+let wasLying = false;
+const camRay = new THREE.Raycaster();
 const rideNow = () => Date.now() / 1000; // shared clock so everyone sees rides in the same place
 
 function angleLerp(a: number, b: number, k: number) {
@@ -727,6 +734,13 @@ function syncVehicle(c: Chick, activity: Activity, spot: string | null) {
   if ((c as unknown as { _veh?: string })._veh === key) return;
   (c as unknown as { _veh?: string })._veh = key;
   c.setVehicle(sc ? scooterModel(sc.color) : null);
+}
+
+/** A scooter was left somewhere: move the model and the spot you walk up to. */
+function parkScooter(id: string, p: Parked) {
+  moveParked(id, p.x, p.z, p.ry);
+  const spot = SPOT_BY_ID[id];
+  if (spot) { spot.x = p.x; spot.z = p.z; spot.ry = p.ry; }
 }
 
 const BODY_R = 0.55; // how wide a chick is
@@ -796,7 +810,7 @@ function frame() {
 
     // camera follows the player
     const inShop = shopRoomAt(me.x, me.z) !== null;
-    controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? 5 : 22;
+    controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? (shopRoomAt(me.x, me.z) === 'store' ? 2.8 : 2.6) : 22; // stay inside the room
     controls.minPolarAngle = inShop ? Math.PI * 0.46 : Math.PI * 0.12; // nearly level, to look in under the shop sign
     const target = new THREE.Vector3(me.x, 1.2 + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
@@ -862,22 +876,44 @@ function frame() {
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();
-  // lying down: glide the camera to the chick's head and look up at the sky
-  skyView += ((me?.activity === 'lie' ? 1 : 0) - skyView) * (1 - Math.exp(-2.2 * dt));
-  let saved: THREE.Vector3 | null = null;
+  // The orbit camera is left untouched between frames; what we render may differ:
+  // pulled in front of walls, or (lying down) looking up from the chick's head.
+  const saved = camera.position.clone();
+  if (me) {
+    // don't let walls or pillars come between you and the camera
+    const dir = camera.position.clone().sub(controls.target), dist = dir.length();
+    dir.normalize();
+    camRay.set(controls.target, dir); camRay.far = dist;
+    const hit = camRay.intersectObjects(cameraBlockers, false)[0];
+    if (hit) camera.position.copy(controls.target).addScaledVector(dir, Math.max(0.5, hit.distance - 0.3));
+  }
+  const lying = me?.activity === 'lie';
+  if (lying && !wasLying) {
+    // start the drag-to-look view straight up, toward your feet
+    const fwd = new THREE.Vector3(Math.sin(me!.ry), 0, Math.cos(me!.ry));
+    camera.position.copy(controls.target).addScaledVector(fwd, -1).add(new THREE.Vector3(0, 8, 0));
+    saved.copy(camera.position);
+  }
+  wasLying = lying;
+  skyView += ((lying ? 1 : 0) - skyView) * (1 - Math.exp(-2.2 * dt));
   if (me && skyView > 0.002) {
+    // dragging still works: the orbit angles become where you look
+    const off = saved.clone().sub(controls.target);
+    const az = Math.atan2(off.x, off.z) + Math.PI;
+    const polar = Math.acos(Math.min(1, Math.max(-1, off.y / off.length())));
+    const f = (polar - controls.minPolarAngle) / (controls.maxPolarAngle - controls.minPolarAngle);
+    const el = 1.45 - Math.min(1, Math.max(0, f)) * 1.25; // from almost straight up down to the horizon
+    const lookDir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     const fwd = new THREE.Vector3(Math.sin(me.ry), 0, Math.cos(me.ry));
     const head = new THREE.Vector3(me.x, 0.86, me.z).addScaledVector(fwd, -1.07); // where the head ends up when lying back
     const eye = head.clone().add(new THREE.Vector3(0, 1.1, 0));
-    const look = eye.clone().add(new THREE.Vector3(0, 10, 0)).addScaledVector(fwd, 2.5 + Math.sin(t * 0.15) * 0.8);
-    saved = camera.position.clone();
     const k = skyView * skyView * (3 - 2 * skyView);
     camera.position.lerp(eye, k);
-    camera.lookAt(controls.target.clone().lerp(look, k));
+    camera.lookAt(controls.target.clone().lerp(eye.clone().addScaledVector(lookDir, 10), k));
   }
   me?.chick.setTagVisible(skyView < 0.5);
   renderer.render(scene, camera);
-  if (saved) { camera.position.copy(saved); camera.lookAt(controls.target); } // hand the orbit camera back untouched
+  camera.position.copy(saved); camera.lookAt(controls.target); // hand the orbit camera back untouched
   requestAnimationFrame(frame);
 }
 frame();

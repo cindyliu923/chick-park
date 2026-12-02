@@ -6,7 +6,7 @@ import {
   type Accessory, type Activity, type Species, type Style,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
-import type { ClientMsg, PublicPlayer, ServerMsg } from '../shared/protocol';
+import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 
 export interface Env {
   ISLAND: DurableObjectNamespace<Island>;
@@ -142,6 +142,13 @@ export class Island extends DurableObject<Env> {
   }
 
   private lastCount = 0;
+  private parked: Record<string, Parked> | null = null;
+
+  /** where each scooter has been left on this island (kept in storage so it survives sleep) */
+  private async scooters(): Promise<Record<string, Parked>> {
+    if (!this.parked) this.parked = (await this.ctx.storage.get<Record<string, Parked>>('parked')) ?? {};
+    return this.parked;
+  }
 
   async fetch(req: Request): Promise<Response> {
     const island = req.headers.get('x-island') ?? 'island-1';
@@ -226,7 +233,7 @@ export class Island extends DurableObject<Env> {
       Object.assign(a, randomSpawn());
       a.joined = true;
       ws.serializeAttachment(a);
-      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)) });
+      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters() });
       this.broadcast({ t: 'join', p: pub(a) }, ws);
       await this.reportCount(a.island);
       return;
@@ -252,12 +259,22 @@ export class Island extends DurableObject<Env> {
         const act = String(msg.a) as Activity;
         if (!(ACTIVITIES as readonly string[]).includes(act)) return;
         if (act === 'idle') {
+          if (a.a === 'drive' && a.spot) {
+            // leave the scooter where you got off
+            const p = await this.scooters();
+            p[a.spot] = { x: a.x, z: a.z, ry: a.ry };
+            await this.ctx.storage.put('parked', p);
+            this.broadcast({ t: 'park', id: a.spot, x: a.x, z: a.z, ry: a.ry });
+          }
           a.a = 'idle'; a.spot = null;
         } else if (act === 'lie') {
           a.a = 'lie'; a.spot = null; // lie down right where you are
         } else {
-          const spot = SPOT_BY_ID[String(msg.spot ?? '')];
-          if (!spot || spot.kind !== act) return;
+          const base = SPOT_BY_ID[String(msg.spot ?? '')];
+          if (!base || base.kind !== act) return;
+          // a scooter may have been parked somewhere else
+          const moved = act === 'drive' ? (await this.scooters())[base.id] : undefined;
+          const spot = moved ? { ...base, ...moved } : base;
           if (Math.hypot(a.x - spot.x, a.z - spot.z) > SPOT_REACH + 1) {
             return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
           }

@@ -243,9 +243,19 @@ export function buildWorld(scene: THREE.Scene): World {
   add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.1, 16), toon('#fff4d6')), 1.05).position.y = 0.9;
   const eggTop = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 16), toon('#ffe066')), 1.04);
   eggTop.scale.set(1, 1.3, 1); eggTop.position.y = 1.75;
-  const drops: THREE.Mesh[] = [];
-  const dropMat = toon('#bfe8ff');
-  for (let i = 0; i < 12; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), dropMat); fountain.add(d); drops.push(d); }
+  // water: fine droplets arcing out of the egg and falling into the pool, plus ripples
+  const N_DROPS = 220;
+  const dropGeo = new THREE.BufferGeometry();
+  dropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N_DROPS * 3), 3));
+  const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xdff4ff, size: 0.09, transparent: true, opacity: 0.8, depthWrite: false }));
+  const dropSeed = Array.from({ length: N_DROPS }, (_, i) => ({ a: (i / N_DROPS) * Math.PI * 2 * 7 + Math.random(), sp: 0.75 + Math.random() * 0.35, ph: Math.random() }));
+  fountain.add(drops);
+  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.5, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.5, depthWrite: false }));
+  spout.position.y = 2.55; fountain.add(spout);
+  const ripples = Array.from({ length: 3 }, () => {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
+    r.rotation.x = -Math.PI / 2; r.position.y = 0.47; fountain.add(r); return r;
+  });
   fountain.scale.setScalar(1.45);
   scene.add(fountain);
   // direction signs at the plaza
@@ -547,9 +557,18 @@ export function buildWorld(scene: THREE.Scene): World {
       // see-through roof when the camera is up against the carousel
       const near = Math.hypot(cam.x - CAROUSEL.x, cam.z - CAROUSEL.z) < CAROUSEL.r + 3 && cam.y > 3;
       for (const m of roofMats) m.opacity += ((near ? 0.25 : 1) - m.opacity) * 0.15;
-      drops.forEach((d, i) => {
-        const ph = (now * 0.8 + i / drops.length) % 1, a = (i / drops.length) * Math.PI * 2;
-        d.position.set(Math.cos(a) * ph * 1.2, 2.2 + Math.sin(ph * Math.PI) * 0.6 - ph * 1.6, Math.sin(a) * ph * 1.2);
+      // each droplet follows a little parabola from the top of the egg into the pool
+      const pos = drops.geometry.attributes.position as THREE.BufferAttribute;
+      dropSeed.forEach((d, i) => {
+        const u = (now * d.sp + d.ph) % 1, tt = u * 1.25; // lands in the pool at tt ≈ 1.24
+        const r = 0.15 + tt * 1.0, y = 2.6 + tt * 1.6 - 2.695 * tt * tt;
+        pos.setXYZ(i, Math.cos(d.a) * r, Math.max(0.45, y), Math.sin(d.a) * r);
+      });
+      pos.needsUpdate = true;
+      ripples.forEach((rp, i) => {
+        const u = (now * 0.5 + i / ripples.length) % 1;
+        rp.scale.setScalar(0.35 + u * 1.1);
+        (rp.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - u);
       });
       cymbal.rotation.x = drumming ? Math.sin(now * 12) * 0.08 : 0;
       rim.rotation.z = -(now / WHEEL.period) * Math.PI * 2;

@@ -44,6 +44,8 @@ function placed(g: THREE.Object3D, x: number, z: number, ry: number) {
 const parked = new Map<string, THREE.Object3D>();
 /** hide a parked scooter while somebody is riding it */
 export function setParked(id: string, there: boolean) { const g = parked.get(id); if (g) g.visible = there; }
+/** move a parked scooter to where its rider left it */
+export function moveParked(id: string, x: number, z: number, ry: number) { const g = parked.get(id); if (g) { g.position.set(x, 0, z); g.rotation.y = ry; } }
 
 /** A cute round scooter; front is +z. */
 export function scooterModel(color: string) {
@@ -69,7 +71,20 @@ const KEEPERS: Record<string, { name: string; species: 'dog' | 'bear' | 'cat' | 
   bakery: { name: '貓咪麵包師', species: 'cat', style: 'fluffy', color: '#f6b26b', acc: 'hat', greet: ['剛出爐的喔，香不香？', '菠蘿麵包是招牌喵', '小雞蛋糕今天也很可愛'] },
   florist: { name: '小雞花店員', species: 'chick', style: 'mochi', color: '#ffc6d9', acc: 'bow', greet: ['要送給誰的花呢？', '今天的花開得特別好', '送花給自己也很棒喔'] },
 };
-const shopRooms: { id: string; x: number; z: number; ry: number; W: number; A: number }[] = [];
+const shopRooms: { id: string; x: number; z: number; ry: number; W: number; A: number; D?: number }[] = [];
+const doors: { l: THREE.Object3D; r: THREE.Object3D; x: number; z: number; open: number }[] = [];
+/** called when you step inside a shop (for the door chime) */
+export const townEvents = { onEnter: (_id: string) => {} };
+/** solid building pieces the camera should not see through */
+export const cameraBlockers: THREE.Object3D[] = [];
+/** walls, pillars and building blocks only: small trim isn't worth a raycast */
+function blocksCamera(o: THREE.Object3D) {
+  const m = o as THREE.Mesh;
+  if (!m.isMesh || m.geometry.type !== 'BoxGeometry') return false;
+  const p = (m.geometry as THREE.BoxGeometry).parameters;
+  return Math.max(p.width, p.height, p.depth) >= 1.2 && !(m.material as THREE.Material & { transparent?: boolean }).transparent;
+}
+let lastInside: string | null = null;
 const keepers: { id: string; chick: Chick; greeted: number }[] = [];
 
 function buildInterior(g: THREE.Group, id: string, W: number, D: number, A: number, H: number) {
@@ -135,9 +150,93 @@ export function shopRoomAt(x: number, z: number) {
   for (const r of shopRooms) {
     const dx = x - r.x, dz = z - r.z, c = Math.cos(r.ry), s = Math.sin(r.ry);
     const lx = dx * c - dz * s, lz = dx * s + dz * c;
-    if (Math.abs(lx) < r.W / 2 && lz < -r.A && lz > -5.6) return r.id;
+    if (Math.abs(lx) < r.W / 2 && lz < -r.A && lz > -(r.D ?? 5.6)) return r.id;
   }
   return null;
+}
+
+/** 啾啾便利商店: a wide, bright store with sliding doors, aisles, a drinks wall and a counter. */
+function bigStore(scene: THREE.Scene, cx: number, line: number, col: Colliders) {
+  const g = new THREE.Group();
+  const W = 10, A = TOWN.arcade, D = 10, H = 3.6;
+  const white = toon('#ffffff'), green = toon('#3fae5a'), orange = toon('#ff9f1c'), steel = toon('#d7dde6');
+  // the floor above and the roof
+  add(g, new THREE.Mesh(box(W, 2.6, D), toon('#e8f4ee')), 1.01).position.set(0, H + 1.3, -D / 2);
+  add(g, new THREE.Mesh(box(W, 0.25, D + 0.1), white)).position.set(0, H + 0.12, -D / 2 + 0.05);
+  for (const x of [-W / 2 + 0.2, W / 2 - 0.2, -1.6, 1.6]) add(g, new THREE.Mesh(box(0.38, H, 0.38), white), 1.04).position.set(x, H / 2, -0.2);
+  // stripe band and sign over the glass front
+  for (const [y, m] of [[H - 0.25, green], [H - 0.5, orange], [H - 0.75, green]] as const) add(g, new THREE.Mesh(box(W, 0.22, 0.12), m)).position.set(0, y, -A + 0.08);
+  const sign = label('啾啾便利商店', 6, 0.9, '#ffffff', '#3fae5a', false, '#3fae5a'); sign.position.set(0, H + 0.6, 0.25); g.add(sign);
+  // glass front either side of the sliding doors
+  const glassM = new THREE.MeshToonMaterial({ color: '#cdeeff', transparent: true, opacity: 0.35, depthWrite: false });
+  for (const s of [-1, 1]) {
+    const pane = new THREE.Mesh(box((W - 2.4) / 2, H - 0.9, 0.06), glassM);
+    pane.position.set(s * (1.2 + (W - 2.4) / 4), (H - 0.9) / 2, -A); g.add(pane);
+    add(g, new THREE.Mesh(box(0.1, H - 0.9, 0.12), white)).position.set(s * 1.2, (H - 0.9) / 2, -A);
+  }
+  const door = () => { const d = new THREE.Mesh(box(1.1, H - 1.0, 0.05), glassM); d.position.y = (H - 1.0) / 2; return d; };
+  const dl = door(), dr = door(); dl.position.set(-0.55, dl.position.y, -A + 0.05); dr.position.set(0.55, dr.position.y, -A + 0.05);
+  g.add(dl, dr);
+  // inside: floor, walls, ceiling lights
+  const tiles = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#ffffff' : '#eef6fb'; x.fillRect(i * 32, j * 32, 32, 32); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(W, D - A); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.2, D - A), new THREE.MeshToonMaterial({ map: tiles }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.02, -(A + D) / 2); g.add(floor);
+  for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, H, D - A), white)).position.set(s * (W / 2 - 0.06), H / 2, -(A + D) / 2);
+  add(g, new THREE.Mesh(box(W, H, 0.12), white)).position.set(0, H / 2, -D + 0.06);
+  const ceil = new THREE.Mesh(box(W, 0.08, D - A), white); ceil.position.set(0, H - 0.04, -(A + D) / 2); g.add(ceil);
+  for (let i = 0; i < 3; i++) for (const x of [-2.5, 2.5]) {
+    const l = new THREE.Mesh(box(1.8, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff })); l.position.set(x, H - 0.1, -A - 1.6 - i * 2.4); g.add(l);
+  }
+  // drinks wall along the back
+  for (let i = 0; i < 6; i++) {
+    const x = -W / 2 + 0.95 + i * 1.62;
+    add(g, new THREE.Mesh(box(1.5, 2.4, 0.7), steel), 1.02).position.set(x, 1.2, -D + 0.5);
+    const glass = new THREE.Mesh(box(1.4, 2.1, 0.04), new THREE.MeshToonMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.45 }));
+    glass.position.set(x, 1.25, -D + 0.87); g.add(glass);
+    for (let k = 0; k < 12; k++) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.32, 8), toon(['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#ffffff', '#ff9f1c'][(k + i) % 6]));
+      b.position.set(x - 0.5 + (k % 4) * 0.33, 0.55 + Math.floor(k / 4) * 0.65, -D + 0.7); g.add(b);
+    }
+  }
+  // two aisles of shelves running front to back
+  const goodsCols = ['#ff7aa8', '#ffd447', '#7ec8ff', '#a8e48a', '#ffffff', '#c9a7ff', '#ff9f1c'];
+  for (const x of [0.4, 3.2]) {
+    add(g, new THREE.Mesh(box(0.8, 1.5, 4.0), toon('#f0ede6')), 1.02).position.set(x, 0.75, -6.0);
+    for (const s of [-1, 1]) for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 8; k++) {
+      const item = new THREE.Mesh(box(0.12, 0.22, 0.32), toon(goodsCols[(k + lv + (s > 0 ? 3 : 0)) % goodsCols.length]));
+      item.position.set(x + s * 0.47, 0.35 + lv * 0.45, -7.7 + k * 0.48); g.add(item);
+    }
+  }
+  // counter along the left wall, with a register and a soft-serve machine
+  add(g, new THREE.Mesh(box(0.9, 1.05, 3.2), green), 1.03).position.set(-3.5, 0.53, -4.6);
+  add(g, new THREE.Mesh(box(1.0, 0.08, 3.3), white)).position.set(-3.5, 1.08, -4.6);
+  add(g, new THREE.Mesh(box(0.45, 0.35, 0.4), toon('#5a5a62')), 1.06).position.set(-3.5, 1.3, -5.6);
+  const ice = new THREE.Group();
+  add(ice, new THREE.Mesh(box(0.55, 0.8, 0.5), white), 1.05).position.y = 0.4;
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 12), toon('#e0a95a')); cone.rotation.x = Math.PI; cone.position.set(0, 0.95, 0.2); ice.add(cone);
+  const swirl = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.25, 12), toon('#fff6e6')); swirl.position.set(0, 1.18, 0.2); ice.add(swirl);
+  ice.position.set(-3.5, 1.1, -3.4); g.add(ice);
+  // the clerk behind the counter, facing the shop
+  const kp = KEEPERS.store;
+  const clerk = new Chick({ species: kp.species, style: kp.style, color: kp.color, acc: kp.acc, name: kp.name, npc: true });
+  clerk.root.position.set(-4.4, 0, -4.6); clerk.root.rotation.y = Math.PI / 2; clerk.root.scale.setScalar(0.85); g.add(clerk.root);
+  keepers.push({ id: 'store', chick: clerk, greeted: -1e9 });
+  g.traverse((o) => { o.castShadow = false; });
+  for (const o of g.children) if (blocksCamera(o)) cameraBlockers.push(o);
+  g.position.set(cx, 0, line);
+  scene.add(g);
+  // walls you bump into (local = world offsets here, the store faces +z)
+  const seg = (ax: number, az: number, bx: number, bz: number, r: number) => col.segs.push({ ax: cx + ax, az: line + az, bx: cx + bx, bz: line + bz, r });
+  seg(-W / 2, -A, -1.15, -A, 0.2); seg(1.15, -A, W / 2, -A, 0.2);
+  seg(-W / 2 + 0.1, -A, -W / 2 + 0.1, -D, 0.2); seg(W / 2 - 0.1, -A, W / 2 - 0.1, -D, 0.2);
+  seg(-W / 2, -D + 0.9, W / 2, -D + 0.9, 0.2);
+  seg(-3.5, -3.0, -3.5, -6.2, 0.5); // counter
+  for (const x of [0.4, 3.2]) seg(x, -4.0, x, -8.0, 0.45); // aisles
+  for (const x of [-W / 2 + 0.2, W / 2 - 0.2, -1.6, 1.6]) col.circles.push({ x: cx + x, z: line - 0.2, r: 0.28 });
+  shopRooms.push({ id: 'store', x: cx, z: line, ry: 0, W, A, D });
+  doors.push({ l: dl, r: dr, x: cx, z: line - A, open: 0 });
 }
 
 export interface Town { update(t: number, night: number, dt: number, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null): void }
@@ -321,6 +420,9 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   };
   const row = (centres: number[], along: 'x' | 'z', side: number, line: number) => {
     for (const c of centres) {
+      // the convenience store takes the first two lots of the north row
+      if (along === 'x' && side < 0 && c === TOWN_ROW[1]) continue;
+      if (along === 'x' && side < 0 && c === TOWN_ROW[0]) { bigStore(scene, (TOWN_ROW[0] + TOWN_ROW[1]) / 2, line, col); continue; }
       const shop = along === 'x' ? shopAt.get(`${side}:${c}`)?.id ?? null : null;
       const { g, W, A } = house(shop);
       // face the street: north row (side -1) faces +z, south row faces -z; cross street rows face ±x
@@ -328,6 +430,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const x = along === 'x' ? c : line + side * 0;
       const z = along === 'x' ? line : c;
       scene.add(placed(g, x, z, ry));
+      for (const o of g.children) if (blocksCamera(o)) cameraBlockers.push(o);
       if (shop) {
         const cs = Math.cos(ry), sn = Math.sin(ry);
         const seg = (l1x: number, l1z: number, l2x: number, l2z: number, r: number) => col.segs.push({
@@ -427,6 +530,14 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   return {
     update(t: number, night: number, dt: number, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null) {
       const inside = me ? shopRoomAt(me.x, me.z) : null;
+      if (inside && inside !== lastInside) townEvents.onEnter(inside);
+      lastInside = inside;
+      // automatic sliding doors open when you come near
+      for (const d of doors) {
+        const near = me ? Math.hypot(me.x - d.x, me.z - d.z) < 3.2 : false;
+        d.open += ((near ? 1 : 0) - d.open) * Math.min(1, dt * 6);
+        d.l.position.x = -0.55 - d.open * 1.05; d.r.position.x = 0.55 + d.open * 1.05;
+      }
       for (const k of keepers) {
         if (inside === k.id && t - k.greeted > 40) {
           k.greeted = t;

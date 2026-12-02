@@ -36,6 +36,18 @@ export class Drums {
     }
   }
 
+  /** The convenience-store door chime: ding-dong. */
+  chime() {
+    if (!this.enabled || !this.ctx) return;
+    const a = this.ctx, t = a.currentTime;
+    [[1318.5, 0], [1046.5, 0.32]].forEach(([f, d]) => {
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.18, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.9);
+      o.connect(g); g.connect(a.destination); o.start(t + d); o.stop(t + d + 1);
+    });
+  }
+
   /** A shrine bell: a few bright partials that ring out. */
   bell() {
     if (!this.enabled || !this.ctx) return;
