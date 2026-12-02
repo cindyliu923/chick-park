@@ -163,6 +163,15 @@ export const SHRINE = { x: -30, z: -55 };
 export const SHRINE_PRAY = { x: SHRINE.x, z: SHRINE.z + 1.4 };
 export const SHRINE_OMIKUJI = { x: SHRINE.x - 6, z: SHRINE.z + 4 };
 
+// The castle's great hall is its own room, built out over the sea north of the
+// island; the castle door and the hall door move you between them.
+export const HALL = { x: 0, z: -175, w: 20, d: 28 };
+export const CASTLE_DOOR = { x: CASTLE.x, z: CASTLE.z + 6.4 };
+export const HALL_DOOR = { x: HALL.x, z: HALL.z + HALL.d / 2 - 2 };
+export function inHall(x: number, z: number, pad = 0) {
+  return Math.abs(x - HALL.x) <= HALL.w / 2 + pad && Math.abs(z - HALL.z) <= HALL.d / 2 + pad;
+}
+
 export interface Shop { name: string; verb: string; items: string[] }
 export const SHOPS: Record<string, Shop> = {
   drink: { name: '啾啾茶飲', verb: '點飲料', items: ['boba', 'mango', 'corn', 'pudding', 'cloud'] },
@@ -249,6 +258,7 @@ export const SPOTS: Spot[] = [
     { id: `cafe${i}b`, kind: 'sit' as const, x: t.x + 0.95, z: t.z, ry: -Math.PI / 2 },
   ]),
   ...LOUNGERS.map((l, i) => ({ id: `beach${i}`, kind: 'sit' as const, x: l.x, z: l.z, ry: Math.atan2(l.x, l.z) })),
+  { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },
 ];
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((s) => [s.id, s]));
 

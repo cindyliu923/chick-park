@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
-  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose,
+  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, inHall,
   BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, WHITEBOARD, type Stroke,
   type Accessory, type Activity, type Species, type Style,
 } from '../shared/constants';
@@ -220,7 +220,7 @@ export class Island extends DurableObject<Env> {
         const ry = num(msg.ry, -100, 100);
         if (x === null || z === null || ry === null) return;
         const d = Math.hypot(x, z);
-        if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+        if (inHall(x, z)) { /* inside the castle hall */ } else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
         if (a.a !== 'idle') { a.a = 'idle'; a.spot = null; }
         ws.serializeAttachment(a);

@@ -5,7 +5,7 @@ import {
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
-  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, SHRINE_OMIKUJI, SHRINE_PRAY,
+  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -20,6 +20,7 @@ import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
 import { buildTown } from './town';
 import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
+import { buildHall } from './hall';
 import { Net } from './net';
 import { buildWorld } from './world';
 
@@ -40,7 +41,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#cdeaff', 90, 230);
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.enablePan = false;
@@ -60,6 +61,7 @@ scene.add(sun, sun.target);
 const world = buildWorld(scene);
 const town = buildTown(scene, world.colliders, world.glowPoints);
 buildShrine(scene, world.colliders, world.glowPoints);
+buildHall(scene, world.colliders, world.glowPoints);
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -243,6 +245,8 @@ function onMessage(m: ServerMsg) {
     case 'm': {
       const r = remotes.get(m.id);
       if (!r) break;
+      // a long jump means they went through the castle door: snap instead of sliding over the sea
+      if (Math.hypot(m.x - r.tx, m.z - r.tz) > 20) r.chick.root.position.set(m.x, 0, m.z);
       r.tx = m.x; r.tz = m.z; r.try = m.ry; r.lastMove = performance.now();
       if (r.p.a === 'ride') r.chick.blend = 0.9;
       r.p.a = 'idle'; r.p.spot = null; r.chick.activity = 'idle';
@@ -551,6 +555,7 @@ let nearSpot: Spot | null = null;
 let nearNpc: Npc | null = null;
 let nearBoard = false;
 let nearShrine: 'pray' | 'omikuji' | null = null;
+let nearDoor: 'in' | 'out' | null = null;
 let camTurn: { ry: number; t: number; dist?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
 
@@ -576,6 +581,21 @@ function primaryAction() {
   drums.unlock();
   if (me.activity !== 'idle') return standUp();
   if (nearBoard) return openSheet('boardPanel');
+  if (nearDoor) {
+    // fade, then step through the castle door
+    const fl = $('flash'); fl.classList.add('dark'); fl.hidden = false; fl.style.animation = 'none'; void fl.offsetWidth; fl.style.animation = '';
+    setTimeout(() => { fl.hidden = true; fl.classList.remove('dark'); }, 800);
+    const into = nearDoor === 'in';
+    const to = into ? { x: HALL_DOOR.x, z: HALL_DOOR.z - 0.5, ry: Math.PI } : { x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 1.2, ry: 0 };
+    me.x = to.x; me.z = to.z; me.ry = to.ry;
+    me.chick.root.position.set(to.x, 0, to.z);
+    controls.target.set(to.x, 1.2, to.z);
+    camera.position.set(to.x - Math.sin(to.ry) * 7, 4.2, to.z - Math.cos(to.ry) * 7);
+    lastTarget.set(to.x, 1.2, to.z);
+    net?.send({ t: 'move', x: to.x, z: to.z, ry: to.ry });
+    toast(into ? '歡迎來到蛋殼城堡大廳 👑' : '回到遊樂園囉！');
+    return;
+  }
   if (nearShrine === 'pray') {
     me.chick.playEmote('bow'); net?.send({ t: 'emote', e: 'bow' }); drums.bell();
     const p = me.chick.root.position;
@@ -625,13 +645,16 @@ function updateActionButton() {
   nearNpc = null;
   nearBoard = false;
   nearShrine = null;
+  nearDoor = null;
   const dBoard = Math.hypot(WHITEBOARD.x - me.x, WHITEBOARD.z - me.z);
   if (!boardLoaded && dBoard < 25 && net) { boardLoaded = true; net.send({ t: 'board' }); }
   if (me.activity !== 'idle') label = '起來';
   else if (dBoard < 2.8) { nearBoard = true; label = '畫白板'; }
+  else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
+  else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
   else if (Math.hypot(SHRINE_OMIKUJI.x - me.x, SHRINE_OMIKUJI.z - me.z) < 2.6) { nearShrine = 'omikuji'; label = '抽籤'; }
-  if (me.activity === 'idle' && !nearBoard && !nearShrine) {
+  if (me.activity === 'idle' && !nearBoard && !nearShrine && !nearDoor) {
     let best = SPOT_REACH;
     for (const s of SPOTS) {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
@@ -692,7 +715,7 @@ function collide(x: number, z: number) {
     }
   }
   const d = Math.hypot(x, z);
-  if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+  if (!inHall(x, z, 0.5) && d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
   return { x, z };
 }
 
@@ -739,6 +762,7 @@ function frame() {
     }
 
     // camera follows the player
+    controls.maxDistance = inHall(me.x, me.z) ? 9 : 22;
     const target = new THREE.Vector3(me.x, 1.2 + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
     const nt = controls.target.clone().lerp(target, 1 - Math.exp(-8 * dt));
@@ -793,6 +817,7 @@ function frame() {
   world.update(rideNow(), drummerDist < Infinity, camera.position);
   npcs.update(dt, t, rideNow(), me, fx, camDir);
   sky.update(t, controls.target);
+  if (me && inHall(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright
   town.update(t, sky.night);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);

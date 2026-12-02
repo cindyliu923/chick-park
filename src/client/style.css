@@ -161,6 +161,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outli
 
 /* photo mode */
 body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidden; }
+#flash.dark { background: #2b1d14; animation-duration: .8s; }
 #flash { position: fixed; inset: 0; z-index: 9; background: #fff; pointer-events: none; animation: flash .45s ease-out forwards; }
 @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
 .photo-sheet { width: min(560px, calc(100% - 24px)); max-height: calc(100% - 24px); }

@@ -46,6 +46,7 @@ function glowTexture() {
 
 export class Sky {
   private uniforms = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() } };
+  private dome: THREE.Mesh;
   private sunMesh: THREE.Mesh;
   private moon: THREE.Mesh;
   private stars: THREE.Points;
@@ -63,11 +64,11 @@ export class Sky {
 
   constructor(private scene: THREE.Scene, private hemi: THREE.HemisphereLight, private sunLight: THREE.DirectionalLight) {
     // gradient dome
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), new THREE.ShaderMaterial({
+    const dome = (this.dome = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), new THREE.ShaderMaterial({
       uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 horizon; varying vec3 vP; void main(){ float k = smoothstep(-0.05, 0.55, vP.y); gl_FragColor = vec4(mix(horizon, top, k), 1.0); }',
-    }));
+    })));
     dome.renderOrder = -10;
     scene.add(dome);
     scene.background = null;
@@ -134,6 +135,9 @@ export class Sky {
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
     this.sparkles = new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.5, transparent: true, depthWrite: false }));
     scene.add(this.sparkles);
+    // open sea all the way to the horizon, under the wavy near-shore ring
+    const farSea = new THREE.Mesh(new THREE.CircleGeometry(900, 64), toon('#2f8fd8'));
+    farSea.rotation.x = -Math.PI / 2; farSea.position.y = -0.62; scene.add(farSea);
     // far-away islands
     const isl = new THREE.MeshToonMaterial({ color: '#8fd47a' }), sand = new THREE.MeshToonMaterial({ color: '#f6e3b0' });
     for (let i = 0; i < 6; i++) {
@@ -161,6 +165,9 @@ export class Sky {
     this.hour = this.override ?? d.getHours() + d.getMinutes() / 60;
     const s = sample(this.hour);
     this.night = nightness(this.hour);
+    // the sky travels with the camera so its far side is never cut off
+    this.dome.position.copy(center);
+    this.stars.position.set(center.x, 0, center.z);
     this.uniforms.top.value.copy(s.top);
     this.uniforms.horizon.value.copy(s.horizon);
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(s.horizon);
