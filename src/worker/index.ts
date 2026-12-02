@@ -232,6 +232,8 @@ export class Island extends DurableObject<Env> {
         if (!(ACTIVITIES as readonly string[]).includes(act)) return;
         if (act === 'idle') {
           a.a = 'idle'; a.spot = null;
+        } else if (act === 'lie') {
+          a.a = 'lie'; a.spot = null; // lie down right where you are
         } else {
           const spot = SPOT_BY_ID[String(msg.spot ?? '')];
           if (!spot || spot.kind !== act) return;

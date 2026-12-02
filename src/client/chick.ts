@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
 import { ITEMS } from '../shared/constants';
-import { buildItem } from './items';
+import { buildItem, mouthPoint } from './items';
 import { FX, chatBubble, nameTag } from './fx';
 
 // ---------------------------------------------------------------------------
@@ -234,6 +234,10 @@ export class Chick {
   private hands: THREE.Mesh[] = [];
   private tail: THREE.Object3D | null = null;
   private vehicle: THREE.Object3D | null = null;
+  /** where food meets the face: the beak tip, or the front of the muzzle */
+  private mouth = new THREE.Vector3(0, -0.04, 1.05);
+  private beak: THREE.Mesh | null = null;
+  private biteT = 0;
   private cup = new THREE.Group();
   private tag: THREE.Sprite;
   private bubble: THREE.Sprite | null = null;
@@ -332,6 +336,8 @@ export class Chick {
       const bk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), BEAK);
       bk.scale.set(1.1, 0.75, 1.25);
       bk.position.copy(surf(V(0, -0.04, 1), 0).p).add(V(0, 0, 0.04));
+      this.mouth.copy(bk.position).add(V(0, -0.03, 0.1));
+      this.beak = bk;
       this.bodyG.add(outline(bk, 1.12));
       // comb
       this.combG.position.copy(surf(V(0, 1, 0.12), -0.04).p);
@@ -531,6 +537,7 @@ export class Chick {
     mz.scale.set(1.15, 0.72, 0.6); mz.position.copy(mp.p);
     this.bodyG.add(outline(mz, 1.06));
     const front = mp.p.clone().add(V(0, 0, 0.2));
+    this.mouth.copy(front).add(V(0, -0.05, 0.04));
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), look === 'cat' ? toon('#ff8fa3') : DARK);
     nose.scale.set(1.3, 0.85, 0.8); nose.position.copy(front).add(V(0, 0.07, 0.02));
     this.bodyG.add(nose);
@@ -601,7 +608,7 @@ export class Chick {
     const act = this.activity;
     this.spawnT += dt;
     let ty = 0, tsx = 1, tsy = 1, tlean = 0, eyeY = 1, combRot = 0, legSwing = 0, legSit = 0, bob = 0;
-    let wingL = 0.06, wingR = 0.06, wingFwd = 0, spin = 0;
+    let wingL = 0.06, wingR = 0.06, wingFwd = 0, spin = 0, tilt = 0;
 
     if (act === 'idle') {
       if (this.moving) {
@@ -632,6 +639,10 @@ export class Chick {
       ty = 0.12; const p = Math.max(0, Math.sin(t * 5));
       tsy = 1 - p * 0.08; tsx = 1 + p * 0.05; eyeY = 0.45; combRot = Math.sin(t * 5) * 0.25; wingL = wingR = 0.12 + p * 0.3;
       if (this.spawnT > 0.8) { this.spawnT = 0; fx.spawn(Math.random() < 0.5 ? '♥' : '~', Math.random() < 0.5 ? '#ff6f91' : '#ff9f43', this.worldPoint((Math.random() - 0.5) * 1.2, 0.7, 0), V((Math.random() - 0.5) * 0.3, 0.6, 0), 1.6, 0.7); }
+    } else if (act === 'lie') {
+      // flat on its back, feet kicking, looking at the sky
+      tilt = -1.35; ty = 0.62; legSwing = Math.sin(t * 3) * 0.25; eyeY = 0.5 + Math.sin(t * 0.7) * 0.1;
+      wingL = wingR = 0.9 + Math.sin(t * 1.5) * 0.1; tsy = 1 + Math.sin(t * 1.6) * 0.02;
     } else if (act === 'drive') {
       // sitting on the scooter seat, wings on the handlebars
       ty = 0.33; legSit = -1.0; wingFwd = -0.95; wingL = wingR = 0.45; tlean = this.moving ? 0.12 : 0.04;
@@ -686,6 +697,7 @@ export class Chick {
     this.rig.position.y = damp(this.rig.position.y - (this.rig.userData.bob ?? 0), ty, 6, dt) + bob;
     this.rig.userData.bob = bob;
     this.rig.rotation.y = damp(this.rig.rotation.y, spin, 10, dt);
+    this.rig.rotation.x = damp(this.rig.rotation.x, tilt, 6, dt);
     const bg = this.bodyG;
     bg.scale.set(damp(bg.scale.x, tsx, 12, dt), damp(bg.scale.y, tsy, 12, dt), damp(bg.scale.z, tsx, 12, dt));
     bg.rotation.x = damp(bg.rotation.x, tlean, 8, dt);
@@ -711,11 +723,26 @@ export class Chick {
       if (h.visible) h.scale.y *= 0.7 * (1 - ph * 0.2);
     });
     // cup: held at the side, raised to the beak while sipping
-    if (this.cup.visible) {
+    if (this.cup.visible && this.item) {
       const sipping = this.emote?.id === 'sip';
-      const tp = sipping ? V(0.3, -0.12, 1.2) : V(0.9, -0.32, 0.8);
-      this.cup.position.lerp(tp, 1 - Math.exp(-10 * dt));
-      this.cup.rotation.x = damp(this.cup.rotation.x, sipping ? -0.6 : 0, 10, dt);
+      let tp = V(0.9, -0.32, 0.8);
+      let open = 0;
+      if (sipping) {
+        // bring the item's mouth point right up to the beak, then take two bites
+        const k = this.emote!.t, bite = k > 0.3 ? Math.max(0, Math.sin((k - 0.3) * 9)) : 0;
+        tp = this.mouth.clone().sub(mouthPoint(this.item).multiplyScalar(this.cup.scale.x)).add(V(0, 0, 0.04 - bite * 0.07));
+        open = bite;
+        this.biteT -= dt;
+        if (bite > 0.95 && this.biteT <= 0) {
+          this.biteT = 0.3;
+          const drink = !!this.item && ['boba', 'mango', 'corn', 'pudding', 'cloud', 'blacktea', 'soymilk'].includes(this.item);
+          const at = this.bodyG.localToWorld(this.mouth.clone());
+          for (let i = 0; i < 3; i++) fx.spawn(drink ? '°' : '✦', drink ? '#9fd8ff' : '#e0a95a', at, V((Math.random() - 0.5) * 0.6, drink ? 0.8 : -0.3, (Math.random() - 0.5) * 0.6), 0.7, 0.35);
+        }
+      }
+      this.cup.position.lerp(tp, 1 - Math.exp(-14 * dt));
+      this.cup.rotation.x = damp(this.cup.rotation.x, 0, 10, dt);
+      if (this.beak) this.beak.scale.y = 0.75 * (1 + open * 0.45);
     }
     if (this.bubble) {
       this.bubbleT -= dt;

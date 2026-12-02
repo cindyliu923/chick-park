@@ -44,7 +44,7 @@ export const ACC_LABEL: Record<Accessory, string> = {
   none: '不戴', bow: '蝴蝶結', hat: '草帽', glasses: '眼鏡', headphones: '耳機',
 };
 
-export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride', 'drive'] as const;
+export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride', 'drive', 'lie'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 export const EMOTES = [

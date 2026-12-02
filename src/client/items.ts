@@ -164,6 +164,17 @@ function bouquet() {
   return g;
 }
 
+/** The part of each item that touches the mouth (in the item's own space, before scaling). */
+const STRAW_TIP = V(0.129, 0.661, -0.02);
+const MOUTH: Record<string, THREE.Vector3> = {
+  waffle: V(0, 0.22, 0.05), chocowaffle: V(0, 0.22, 0.05), chickcake: V(0, 0.24, 0), flan: V(0, 0.26, 0),
+  qqballs: V(0, 0.54, 0), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
+  scallion: V(0, 0.24, 0.03), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
+};
+export function mouthPoint(id: string): THREE.Vector3 {
+  return (MOUTH[id] ?? (ITEMS[id]?.kind === 'drink' ? STRAW_TIP : V(0, 0.2, 0))).clone(); // callers scale it
+}
+
 export function buildItem(id: string): THREE.Object3D {
   const kind = ITEMS[id]?.kind;
   switch (id) {

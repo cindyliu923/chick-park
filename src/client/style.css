@@ -74,7 +74,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outli
   width: 132px; height: 132px; border-radius: 50%; cursor: pointer;
   box-shadow: 3px 3px 0 var(--ink); background: #8fd3f0; transition: width .2s, height .2s;
 }
-#minimap.big { width: min(320px, 80vw); height: min(320px, 80vw); }
+#minimap.big { width: min(620px, 92vw, 80vh); height: min(620px, 92vw, 80vh); z-index: 5; }
 @media (max-width: 720px) {
   #minimap { width: 92px; height: 92px; top: calc(var(--safe-t) + 104px); }
   .chip { font-size: 12px; padding: 5px 10px; }

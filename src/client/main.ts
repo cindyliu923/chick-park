@@ -251,7 +251,7 @@ function onMessage(m: ServerMsg) {
       if (Math.hypot(m.x - r.tx, m.z - r.tz) > 20) r.chick.root.position.set(m.x, 0, m.z);
       r.tx = m.x; r.tz = m.z; r.try = m.ry; r.lastMove = performance.now();
       if (r.p.a === 'ride') r.chick.blend = 0.9;
-      if (r.p.a !== 'drive') { r.p.a = 'idle'; r.p.spot = null; r.chick.activity = 'idle'; }
+      if (r.p.a !== 'drive') { r.p.a = 'idle'; r.p.spot = null; r.chick.activity = 'idle'; } // walking gets you up
       break;
     }
     case 'a': {
@@ -358,6 +358,12 @@ function button(parent: HTMLElement, label: string, onClick: () => void, cls = '
 }
 
 EMOTES.forEach((e) => button($('emoteGrid'), e.label, () => { doEmote(e.id); openSheet(null); }));
+button($('emoteGrid'), '躺下', () => {
+  openSheet(null);
+  if (!me || me.activity !== 'idle') return;
+  me.activity = 'lie'; me.chick.activity = 'lie';
+  net?.send({ t: 'act', a: 'lie' });
+});
 QUICK_PHRASES.forEach((q, i) => button($('quickGrid'), q, () => { net?.send({ t: 'quick', q: i }); openSheet(null); }));
 $('chatForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -855,5 +861,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id) } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip') } });
 }

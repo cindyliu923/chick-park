@@ -43,7 +43,7 @@ export class Minimap {
       g.fillStyle = z.floor; g.beginPath(); g.arc(...P(z.x, z.z), Math.max(3, z.r * s), 0, Math.PI * 2); g.fill();
     }
     if (this.big) {
-      g.font = `900 ${Math.round(px / 22)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `900 ${Math.max(11, Math.round(px / 34))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = px / 90; g.strokeStyle = '#ffffff'; g.fillStyle = '#4a3426'; g.lineJoin = 'round';
       for (const z of ZONES) { const [x, y] = P(z.x, z.z); g.strokeText(z.name, x, y); g.fillText(z.name, x, y); }
     }
