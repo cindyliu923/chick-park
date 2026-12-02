@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPOT_BY_ID, WALK_RADIUS, WHITEBOARD } from '../src/shared/constants.ts';
+import { HALL, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -57,6 +57,14 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   a.send({ t: 'move', x: 99, z: 0, ry: 1 });
   const mv = await b.wait((m) => m.t === 'm' && m.id === wa.id);
   assert.ok(mv.x <= WALK_RADIUS + 1e-9);
+
+  // far corners of the bigger island and the castle hall keep their coordinates
+  a.send({ t: 'move', x: TOWN.x1 + 2, z: 0, ry: 0 });
+  const far = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.x < -60);
+  assert.equal(far.x, TOWN.x1 + 2);
+  a.send({ t: 'move', x: HALL.x, z: HALL.z, ry: 0 });
+  const hall = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.z < -100);
+  assert.equal(hall.z, HALL.z);
 
   // spots: too far is denied, then one chick at a time
   a.send({ t: 'act', a: 'drum', spot: 'drum' });

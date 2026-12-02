@@ -97,7 +97,7 @@ export const REPORT_REASONS = ['不雅言語', '騷擾別人', '洗頻', '其他
 
 export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride';
 /** A place you can use. Rides have several seats: the server hands out `${id}-${n}`. */
-export interface Spot { id: string; kind: SpotKind; x: number; z: number; ry: number; seats?: number }
+export interface Spot { id: string; kind: SpotKind; x: number; z: number; ry: number; seats?: number; pool?: string }
 
 const face = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z);
 const toward = (from: { x: number; z: number }, to: { x: number; z: number }, d: number) => {
@@ -122,7 +122,28 @@ export const CAROUSEL = { x: -25, z: -25, r: 5.2, period: 24 };
 export const CAFE_TABLES = [{ x: 21.5, z: 4.0 }, { x: 24.5, z: 6.8 }, { x: 21.5, z: 8.5 }];
 export const NESTS = [{ x: -24, z: 19 }, { x: -20.5, z: 22.5 }, { x: -18, z: 18 }, { x: -22.5, z: 15.5 }];
 export const CUSHIONS = [{ x: 20, z: 20 }, { x: 23.5, z: 18.5 }, { x: 22.5, z: 22.5 }];
-export const LOUNGERS = [{ x: 20, z: 73.5 }, { x: 28, z: 70.5 }, { x: 36, z: 67 }, { x: 43, z: 62.5 }];
+export const LOUNGERS = [{ x: 18.8, z: 78.8 }, { x: 28.2, z: 75.9 }, { x: 37.2, z: 71.9 }, { x: 45.5, z: 66.9 }];
+
+// 啾啾小電車: a little train looping the island on a ring of track.
+// It stops 8 s at each of four stations, then glides to the next.
+export const TRAM = { r: 78.6, period: 120, dwell: 8, cars: 3, seatsPerCar: 3, gap: 0.068 };
+export const TRAM_STATIONS = [
+  { id: 'tramS', name: '海灘站', a: 0 }, { id: 'tramE', name: '夜市站', a: Math.PI / 2 },
+  { id: 'tramN', name: '城堡站', a: Math.PI }, { id: 'tramW', name: '老街站', a: Math.PI * 1.5 },
+].map((s) => ({ ...s, x: Math.sin(s.a) * (TRAM.r - 2.6), z: Math.cos(s.a) * (TRAM.r - 2.6) }));
+/** angle of the tram's front car along the loop at time t */
+export function tramAngle(t: number) {
+  const seg = TRAM.period / 4, u = ((t % TRAM.period) + TRAM.period) % TRAM.period;
+  const k = Math.floor(u / seg), v = u - k * seg;
+  const f = v < TRAM.dwell ? 0 : (v - TRAM.dwell) / (seg - TRAM.dwell);
+  const ease = f * f * (3 - 2 * f);
+  return TRAM_STATIONS[k].a + (Math.PI / 2) * ease + TRAM.gap; // the middle car lines up with the platform
+}
+/** position and heading of a point `back` cars behind the front car, `along` units along the car */
+export function tramPoint(t: number, back: number, along = 0) {
+  const a = tramAngle(t) - back * TRAM.gap + along / TRAM.r;
+  return { x: Math.sin(a) * TRAM.r, z: Math.cos(a) * TRAM.r, ry: Math.atan2(Math.cos(a), -Math.sin(a)) };
+}
 
 // 啾啾夜市: a lantern-lit street running east from the food street
 export const NIGHT_MARKET = { x0: 41, x1: 74, z: 0, w: 7 };
@@ -213,7 +234,7 @@ export const ZONES: Zone[] = [
   { id: 'wheel', name: '摩天輪', x: WHEEL.x, z: WHEEL.z, r: 8, floor: '#d9ecff' },
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
-  { id: 'beach', name: '貝殼海灘', x: 32, z: 69, r: 9, floor: '#f6e3b0' },
+  { id: 'beach', name: '貝殼海灘', x: 30, z: 71, r: 6, floor: '#f6e3b0' },
   { id: 'nightmarket', name: '啾啾夜市', x: 57.5, z: 0, r: 15, floor: '#ffd1a8' },
   { id: 'town', name: '啾啾老街', x: -58, z: 0, r: 26, floor: '#c9ccd6' },
   { id: 'shrine', name: '啾啾神社', x: SHRINE.x, z: SHRINE.z + 2, r: 10, floor: '#e9e2d4' },
@@ -231,6 +252,7 @@ export const PATHS: [number, number, number, number, number][] = [
   [33, 0, 41, 0, 4], [NIGHT_MARKET.x0, 0, NIGHT_MARKET.x1, 0, NIGHT_MARKET.w],
   [-34, 0, -37, 0, 4],
   [-27.5, -31, -30, -45, 3.4],
+  [0, 40, 0, TRAM.r - 4, 3], [0, -28, 0, -(TRAM.r - 4), 3],
   [-9, -9, -11, -11, 3.0],
 ];
 
@@ -259,6 +281,7 @@ export const SPOTS: Spot[] = [
   ]),
   ...LOUNGERS.map((l, i) => ({ id: `beach${i}`, kind: 'sit' as const, x: l.x, z: l.z, ry: Math.atan2(l.x, l.z) })),
   { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },
+  ...TRAM_STATIONS.map((st) => ({ id: st.id, kind: 'ride' as const, x: st.x, z: st.z, ry: st.a + Math.PI, seats: TRAM.cars * TRAM.seatsPerCar - TRAM.seatsPerCar, pool: 'tram' })),
 ];
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((s) => [s.id, s]));
 
@@ -280,6 +303,12 @@ export function ridePose(seat: string, t: number): { x: number; y: number; z: nu
     // the wheel's plane is perpendicular to the direction it faces
     const rx = Math.cos(wheelFace), rz = -Math.sin(wheelFace);
     return { x: WHEEL.x + rx * lx, y, z: WHEEL.z + rz * lx, ry: wheelFace };
+  }
+  if (ride === 'tram') {
+    // passenger cars are 1 and 2 (car 0 is the chick engine); three seats each
+    const car = 1 + Math.floor(i / TRAM.seatsPerCar), slot = (i % TRAM.seatsPerCar) - 1;
+    const p = tramPoint(t, car, slot * 1.15);
+    return { x: p.x, y: 0.55, z: p.z, ry: p.ry };
   }
   if (ride === 'carousel') {
     const a = (i / 8) * Math.PI * 2 + (t / CAROUSEL.period) * Math.PI * 2;
@@ -315,6 +344,7 @@ export const TREES: { x: number; z: number; s: number }[] = (() => {
     const a = rnd() * Math.PI * 2, r = 8 + rnd() * (ISLAND_RADIUS - 12);
     const x = Math.sin(a) * r, z = Math.cos(a) * r;
     if (inZone(x, z, 2) || onPath(x, z, 2)) continue;
+    if (Math.abs(Math.hypot(x, z) - TRAM.r) < 4) continue; // keep the track clear
     if (out.some((t) => Math.hypot(t.x - x, t.z - z) < 4)) continue;
     out.push({ x, z, s: 0.9 + rnd() * 0.7 });
   }

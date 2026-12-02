@@ -1,4 +1,4 @@
-import { ISLAND_RADIUS, PATHS, ROADS, ZONES } from '../shared/constants';
+import { ISLAND_RADIUS, PATHS, ROADS, TRAM, ZONES } from '../shared/constants';
 import { FONT } from './fx';
 
 // Corner map: tap to enlarge. The island is drawn once; players are drawn ~8 times a second.
@@ -31,6 +31,8 @@ export class Minimap {
       g.lineWidth = Math.max(2, w * s);
       g.beginPath(); g.moveTo(...P(ax, az)); g.lineTo(...P(bx, bz)); g.stroke();
     }
+    g.strokeStyle = '#a8784a'; g.lineWidth = Math.max(1.5, px / 160);
+    g.beginPath(); g.arc(c, c, TRAM.r * s, 0, Math.PI * 2); g.stroke();
     g.strokeStyle = '#868d99';
     for (const [ax, az, bx, bz, w] of ROADS) {
       g.lineWidth = Math.max(2, w * s);

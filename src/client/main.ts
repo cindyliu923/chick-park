@@ -5,7 +5,7 @@ import {
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
-  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
+  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, TRAM, tramPoint, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -21,6 +21,7 @@ import { Sky } from './sky';
 import { buildTown } from './town';
 import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
+import { buildTram } from './tram';
 import { Net } from './net';
 import { buildWorld, windowGlass } from './world';
 
@@ -62,6 +63,7 @@ const world = buildWorld(scene);
 const town = buildTown(scene, world.colliders, world.glowPoints);
 buildShrine(scene, world.colliders, world.glowPoints);
 buildHall(scene, world.colliders, world.glowPoints);
+const tram = buildTram(scene, world.colliders);
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -550,7 +552,9 @@ canvas.addEventListener('pointerup', (e) => {
 // Interactions
 // ---------------------------------------------------------------------------
 const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘' };
-const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬' };
+const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
+/** is the train at this station right now? (its middle car lines up with the platform) */
+const tramHere = (s: Spot) => { const p = tramPoint(Date.now() / 1000, 1); return Math.hypot(p.x - s.x, p.z - s.z) < 6; };
 let nearSpot: Spot | null = null;
 let nearNpc: Npc | null = null;
 let nearBoard = false;
@@ -571,7 +575,11 @@ function occupied(spot: Spot) {
 
 function standUp() {
   if (!me || me.activity === 'idle') return;
-  if (me.activity === 'ride') { const s = spotOf(me.spot) ?? nearSpot; if (s) { me.x = s.x; me.z = s.z; } me.chick.blend = 0.9; }
+  if (me.activity === 'ride') {
+    if (me.spot?.startsWith('tram-')) { const k = (TRAM.r - 3) / TRAM.r; me.x *= k; me.z *= k; } // step off towards the island
+    else { const s = spotOf(me.spot) ?? nearSpot; if (s) { me.x = s.x; me.z = s.z; } }
+    me.chick.blend = 0.9;
+  }
   me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle';
   net?.send({ t: 'act', a: 'idle' });
 }
@@ -614,6 +622,7 @@ function primaryAction() {
   if (nearSpot) {
     if (nearSpot.kind === 'shop') return openShop(nearSpot.id);
     if (occupied(nearSpot)) return toast('有小雞在用了，等一下喔');
+    if (nearSpot.pool === 'tram' && !tramHere(nearSpot)) return toast('電車還沒到站，等一下喔 🚃');
     const s = nearSpot;
     me.activity = s.kind as Activity; me.spot = s.seats ? null : s.id; me.x = s.x; me.z = s.z; me.ry = s.ry;
     me.chick.activity = me.activity;
@@ -815,6 +824,7 @@ function frame() {
   }
 
   world.update(rideNow(), drummerDist < Infinity, camera.position);
+  tram.update(rideNow(), dt, fx);
   npcs.update(dt, t, rideNow(), me, fx, camDir);
   sky.update(t, controls.target);
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);

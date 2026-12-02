@@ -216,7 +216,7 @@ export class Island extends DurableObject<Env> {
       case 'move': {
         if (now - a.moveWin > 1000) { a.moveWin = now; a.moveN = 0; }
         if (++a.moveN > 20) return; // more than 20 updates a second: drop
-        let x = num(msg.x, -50, 50), z = num(msg.z, -50, 50);
+        let x = num(msg.x, -400, 400), z = num(msg.z, -400, 400); // radius / hall checks below
         const ry = num(msg.ry, -100, 100);
         if (x === null || z === null || ry === null) return;
         const d = Math.hypot(x, z);
@@ -245,14 +245,16 @@ export class Island extends DurableObject<Env> {
             seat = null;
             let best = Infinity;
             const now = Date.now() / 1000;
+            const pool = spot.pool ?? spot.id;
             for (let i = 0; i < spot.seats; i++) {
-              const id = `${spot.id}-${i}`;
+              const id = `${pool}-${i}`;
               const p = ridePose(id, now);
               if (taken.has(id) || !p) continue;
               const score = Math.hypot(p.x - spot.x, p.z - spot.z) + Math.abs(p.y) * 2;
               if (score < best) { best = score; seat = id; }
             }
             if (!seat) return this.send(ws, { t: 'deny', what: 'act', msg: '客滿了，等下一輪喔' });
+            if (spot.pool && best > 9) return this.send(ws, { t: 'deny', what: 'act', msg: '電車還沒到站喔，等一下' });
           } else if (taken.has(spot.id)) {
             return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞在用了，等一下喔' });
           }
