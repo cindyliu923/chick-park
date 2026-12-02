@@ -172,7 +172,7 @@ export const TOWN_CROSS_ROW = [16.5, 21.5, 26.5];
 export const TOWN_SHOPS = [
   { id: 'store', side: -1, x: -42.5 }, { id: 'breakfast', side: 1, x: -47.5 },
   { id: 'bakery', side: -1, x: -63.5 }, { id: 'florist', side: 1, x: -68.5 },
-].map((t) => ({ ...t, z: t.side * (TOWN.front + 0.9), ry: t.side < 0 ? Math.PI : 0 }));
+].map((t) => ({ ...t, z: t.side * (TOWN.front + 3.5), ry: t.side < 0 ? Math.PI : 0 })); // stand inside, at the counter
 /** asphalt roads in the town: [ax, az, bx, bz, width] */
 export const ROADS: [number, number, number, number, number][] = [
   [TOWN.x0, 0, TOWN.x1, 0, TOWN.road],

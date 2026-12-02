@@ -175,7 +175,7 @@ export interface World {
 export function buildWorld(scene: THREE.Scene): World {
   // sea, island, beach
   const ground = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS - 1, 1.2, 160), toon('#a8e48a'));
-  ground.position.y = -0.6; ground.receiveShadow = true; scene.add(outline(ground, 1.002));
+  ground.position.y = -0.6; ground.receiveShadow = true; scene.add(ground); // no ink outline: on something this big it shows as a dark band at the shore
   const sandM = toon('#f6e3b0');
   const sandRing = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS - 5.5, ISLAND_RADIUS, 160), sandM);
   sandRing.rotation.x = -Math.PI / 2; sandRing.position.y = 0.004; sandRing.receiveShadow = true; scene.add(sandRing);

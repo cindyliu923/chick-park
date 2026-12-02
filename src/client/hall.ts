@@ -113,6 +113,7 @@ export function buildHall(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   ch.position.y = 6; g.add(ch);
 
   g.position.set(HALL.x, 0, HALL.z);
+  g.visible = false; // only drawn while you are inside (it sits out over the sea)
   scene.add(g);
 
   // walls you bump into (with the doorway gap)
@@ -122,4 +123,5 @@ export function buildHall(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   col.segs.push({ ax: HALL.x - 1.6, az: F + 0.3, bx: HALL.x + 1.6, bz: F + 0.3, r: 0.3 }); // the doorway itself (leave by the door button)
   col.segs.push({ ax: sp.x - 2.4, az: sp.z - 1.6, bx: sp.x + 2.4, bz: sp.z - 1.6, r: 0.4 }); // behind the throne
   void HALL_DOOR;
+  return g;
 }

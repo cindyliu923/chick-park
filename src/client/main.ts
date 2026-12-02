@@ -18,7 +18,7 @@ import { Minimap } from './minimap';
 import { Npcs, type Npc } from './npc';
 import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
-import { buildTown, scooterModel, setParked } from './town';
+import { buildTown, scooterModel, setParked, shopRoomAt } from './town';
 import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram } from './tram';
@@ -62,7 +62,7 @@ scene.add(sun, sun.target);
 const world = buildWorld(scene);
 const town = buildTown(scene, world.colliders, world.glowPoints);
 buildShrine(scene, world.colliders, world.glowPoints);
-buildHall(scene, world.colliders, world.glowPoints);
+const hallRoom = buildHall(scene, world.colliders, world.glowPoints);
 const tram = buildTram(scene, world.colliders);
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
@@ -781,7 +781,9 @@ function frame() {
     }
 
     // camera follows the player
-    controls.maxDistance = inHall(me.x, me.z) ? 9 : 22;
+    const inShop = shopRoomAt(me.x, me.z) !== null;
+    controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? 5 : 22;
+    controls.minPolarAngle = inShop ? Math.PI * 0.46 : Math.PI * 0.12; // nearly level, to look in under the shop sign
     const target = new THREE.Vector3(me.x, 1.2 + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
     const nt = controls.target.clone().lerp(target, 1 - Math.exp(-8 * dt));
@@ -836,12 +838,13 @@ function frame() {
 
   world.update(rideNow(), drummerDist < Infinity, camera.position);
   tram.update(rideNow(), dt, fx);
+  hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
   npcs.update(dt, t, rideNow(), me, fx, camDir);
   sky.update(t, controls.target);
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   if (me && inHall(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright
-  town.update(t, sky.night);
+  town.update(t, sky.night, dt, fx, camDir, me);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();
