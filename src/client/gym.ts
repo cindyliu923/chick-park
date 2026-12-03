@@ -3,6 +3,7 @@ import { GYM, GYM_FLOORS, GYM_RY, HOOPS, hoopSpot, liftOf, type Room } from '../
 import { INK, outline, toon } from './chick';
 import { FONT } from './fx';
 import type { Colliders } from './world';
+import { cutaway, decor } from './town';
 
 // 小雞運動中心: the building on the island, and its three floors, which are rooms
 // built far away from the island and shown only while you are inside one.
@@ -97,24 +98,28 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   floor.position.y = -0.2; floor.receiveShadow = true; g.add(floor);
   // walls with a coloured band, windows of sky and a ceiling with lights
   const wallM = toon('#f6f8fb'), band = toon(['#5b8def', '#5bd18b', '#ff8a3c'][i]);
-  add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)).position.set(0, H / 2, -D / 2 - 0.25);
-  add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)).position.set(0, H / 2, D / 2 + 0.25);
-  for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.5, H, D + 1), wallM)).position.set(s * (W / 2 + 0.25), H / 2, 0);
-  for (const [px, pz, rw, ry] of [[0, -D / 2, W, 0], [0, D / 2, W, Math.PI], [-W / 2, 0, D, Math.PI / 2], [W / 2, 0, D, -Math.PI / 2]] as const) {
+  // walls (the camera bumps into them rather than slipping outside)
+  const back = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); back.position.set(0, H / 2, -D / 2 - 0.25);
+  const front = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); front.position.set(0, H / 2, D / 2 + 0.25);
+  const sides = [-1, 1].map((s) => { const w = add(g, new THREE.Mesh(box(0.5, H, D + 1), wallM)); w.position.set(s * (W / 2 + 0.25), H / 2, 0); return w; });
+  const walls = [back, front, ...sides];
+  for (const w of walls) cutaway(w);
+  ([[0, -D / 2, W, 0], [0, D / 2, W, Math.PI], [-W / 2, 0, D, Math.PI / 2], [W / 2, 0, D, -Math.PI / 2]] as const).forEach(([px, pz, rw, ry], k) => {
     const st = new THREE.Mesh(new THREE.PlaneGeometry(rw, 0.6), band); st.position.set(px, 1.2, pz); st.rotation.y = ry;
-    st.position.add(new THREE.Vector3(0, 0, 0.02).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry)); g.add(st);
-  }
+    st.position.add(new THREE.Vector3(0, 0, 0.02).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry)); g.add(st); decor(walls[k], st);
+  });
   const skyM = new THREE.MeshBasicMaterial({ color: 0xbfe6ff });
-  for (let k = -2; k <= 2; k++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.6), skyM); win.position.set(k * 4.6, 4.6, -D / 2 + 0.02); g.add(win); }
-  const ceil = new THREE.Mesh(box(W + 1, 0.3, D + 1), toon('#ffffff')); ceil.position.y = H; g.add(ceil);
+  for (let k = -2; k <= 2; k++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.6), skyM); win.position.set(k * 4.6, 4.6, -D / 2 + 0.02); g.add(win); decor(back, win); }
+  // the ceiling and lamps only show from below, so the camera can look in from above
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), toon('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; g.add(ceil);
   const lampM = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
-  for (let a = -1; a <= 1; a++) for (let b2 = -1; b2 <= 1; b2 += 2) { const l = new THREE.Mesh(box(3, 0.08, 0.6), lampM); l.position.set(a * 7, H - 0.2, b2 * 4); g.add(l); }
+  for (let a = -1; a <= 1; a++) for (let b2 = -1; b2 <= 1; b2 += 2) { const l = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.6), lampM); l.rotation.x = Math.PI / 2; l.position.set(a * 7, H - 0.05, b2 * 4); g.add(l); }
   // floor name on the back wall
-  const name = label(room.name, 6, 1.1, '#ffffff', '#3b5bb5', 96); name.position.set(0, 6.0, -D / 2 + 0.03); g.add(name);
+  const name = label(room.name, 6, 1.1, '#ffffff', '#3b5bb5', 96); name.position.set(0, 6.0, -D / 2 + 0.03); g.add(name); decor(back, name);
   // the lift: steel doors with buttons and a floor display
   const lift = liftOf(room);
   const lx = lift.x - room.x, lz = D / 2;
-  const liftG = new THREE.Group(); liftG.position.set(lx, 0, lz - 0.02); liftG.rotation.y = Math.PI; g.add(liftG);
+  const liftG = new THREE.Group(); liftG.position.set(lx, 0, lz - 0.02); liftG.rotation.y = Math.PI; g.add(liftG); decor(front, liftG);
   add(liftG, new THREE.Mesh(box(2.6, 3.0, 0.08), toon('#9aa3ad')), 1.02).position.y = 1.5;
   const seam = new THREE.Mesh(box(0.04, 2.9, 0.1), INK); seam.position.y = 1.5; liftG.add(seam);
   const disp = label(`${i + 1}F`, 0.8, 0.4, '#1d2433', '#ff8a3c', 40); disp.position.set(0, 3.3, 0.06); liftG.add(disp);

@@ -242,6 +242,10 @@ const EMOTE_DUR: Record<string, number> = { shoot: 0.9, bow: 1.6, wave: 1.6, hea
 let festiveWear: 'santa' | 'witch' | null = null;
 export function setFestiveWear(w: 'santa' | 'witch' | null) { festiveWear = w; }
 
+/** where the camera is, so name tags and speech bubbles can keep a readable size */
+export const labelCam = new THREE.Vector3();
+const _wp = new THREE.Vector3();
+
 export class Chick {
   readonly root = new THREE.Group(); // positioned by the game
   private rig = new THREE.Group(); // bob / squash / emote motion
@@ -284,7 +288,8 @@ export class Chick {
     this.rig.add(this.bodyG);
     this.build();
     this.tag = nameTag(opts.npc ? `★ ${opts.name}` : opts.name, !!opts.isMe, !!opts.npc);
-    this.tag.position.y = 2.95;
+    this.tag.center.set(0.5, 0); this.tag.position.y = 2.75;
+    this.tag.userData.base = this.tag.scale.clone();
     this.root.add(this.tag);
   }
 
@@ -722,6 +727,7 @@ export class Chick {
     this.bubble = chatBubble(text);
     this.bubble.center.set(0.5, 0);
     this.bubble.position.y = 3.2;
+    this.bubble.userData.base = this.bubble.scale.clone();
     this.root.add(this.bubble);
     this.bubbleT = 5 + [...text].length * 0.08;
   }
@@ -899,6 +905,13 @@ export class Chick {
       this.cup.position.lerp(tp, 1 - Math.exp(-14 * dt));
       this.cup.rotation.x = damp(this.cup.rotation.x, 0, 10, dt);
       if (this.beak) this.beak.scale.y = 0.75 * (1 + open * 0.45);
+    }
+    // names and speech grow with distance so they stay readable when the camera is far away
+    const far = Math.min(3.2, Math.max(1.15, this.root.getWorldPosition(_wp).distanceTo(labelCam) / 8));
+    this.tag.scale.copy(this.tag.userData.base).multiplyScalar(far);
+    if (this.bubble) {
+      this.bubble.scale.copy(this.bubble.userData.base).multiplyScalar(far);
+      this.bubble.position.y = 2.75 + this.tag.scale.y + 0.1;
     }
     if (this.bubble) {
       this.bubbleT -= dt;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
+  SHOP_ROOMS, TOWN_SHOPS, shopDoor, shopEntry, shopExit, shopStreet,
   BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_FLOORS, GYM_RY, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
@@ -12,7 +13,7 @@ import {
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Band, Drums, Music, type BandVolumes } from './audio';
-import { Chick, setFestiveWear } from './chick';
+import { Chick, labelCam, setFestiveWear } from './chick';
 import { FX } from './fx';
 import { Input } from './input';
 import { Minimap } from './minimap';
@@ -131,9 +132,13 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.fov = w < h ? 58 : 45;
+  baseFov = w < h ? 58 : 45;
+  camera.fov = baseFov; // the main loop widens it indoors
   camera.updateProjectionMatrix();
 }
+let baseFov = 45;
+/** a wider lens indoors, so the whole room fits on screen */
+const INDOOR_WIDE = 1.3;
 addEventListener('resize', resize);
 resize();
 
@@ -675,6 +680,8 @@ let nearNpc: Npc | null = null;
 let nearBoard = false;
 let nearShrine: 'pray' | 'omikuji' | null = null;
 let nearDoor: 'in' | 'out' | 'gym' | 'lift' | null = null;
+/** a shop door: into the shop from the street, or back out */
+let nearPortal: { shop: string; to: { x: number; z: number; ry: number }; msg: string } | null = null;
 let camTurn: { ry: number; t: number; dist?: number; h?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
 
@@ -719,6 +726,7 @@ function primaryAction() {
     return;
   }
   if (nearBoard) return openBoard(nearBoardId);
+  if (nearPortal) return goTo(nearPortal.to, nearPortal.msg);
   if (nearDoor === 'lift') return openSheet('liftPanel');
   if (nearDoor === 'gym') return goTo({ ...liftArrive(GYM_FLOORS[0]), ry: Math.PI }, '歡迎來到小雞運動中心！1F 羽毛球館 🏸 搭電梯可以上樓');
   if (nearDoor) {
@@ -775,6 +783,16 @@ function useItem() {
 $('btnAction').onclick = primaryAction;
 input.onAction = primaryAction;
 
+/** the shop door you're standing at, if any: from the street in, or from inside back out */
+function shopPortal(x: number, z: number) {
+  for (const t of TOWN_SHOPS) {
+    const room = SHOP_ROOMS.find((r) => r.id === t.id)!, d = shopDoor(t), e = shopExit(room);
+    if (Math.hypot(d.x - x, d.z - z) < 1.9) return { shop: t.id, to: shopEntry(room), msg: `歡迎光臨${SHOPS[t.id].name}！` };
+    if (Math.hypot(e.x - x, e.z - z) < 2.2) return { shop: t.id, to: shopStreet(t), msg: '回到老街囉！' };
+  }
+  return null;
+}
+
 /** fade to black and step somewhere else (through a door, or out of the lift) */
 function goTo(to: { x: number; z: number; ry: number }, msg: string) {
   if (!me) return;
@@ -784,7 +802,9 @@ function goTo(to: { x: number; z: number; ry: number }, msg: string) {
   me.x = to.x; me.z = to.z; me.ry = to.ry;
   me.chick.root.position.set(to.x, 0, to.z);
   controls.target.set(to.x, 1.2, to.z);
-  camera.position.set(to.x - Math.sin(to.ry) * 7, 4.2, to.z - Math.cos(to.ry) * 7);
+  // indoors the camera sits closer, so it stays inside the room
+  const back = roomAt(to.x, to.z) ? 6.5 : 7, up = roomAt(to.x, to.z) ? 6 : 4.2;
+  camera.position.set(to.x - Math.sin(to.ry) * back, up, to.z - Math.cos(to.ry) * back);
   lastTarget.set(to.x, 1.2, to.z);
   net?.send({ t: 'move', x: to.x, z: to.z, ry: to.ry });
   toast(msg);
@@ -878,6 +898,7 @@ function updateActionButton() {
   nearBoard = false;
   nearShrine = null;
   nearDoor = null;
+  nearPortal = null;
   // load a whiteboard's drawing once you're close enough to see it (asking again if the answer got lost)
   let dBoard = Infinity;
   for (const b of BOARDS) {
@@ -892,6 +913,7 @@ function updateActionButton() {
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
   else if (Math.hypot(GYM_DOOR.x - me.x, GYM_DOOR.z - me.z) < 2.8) { nearDoor = 'gym'; label = '進入運動中心'; }
+  else if ((nearPortal = shopPortal(me.x, me.z))) { nearDoor = 'gym'; label = nearPortal.msg.startsWith('回') ? '離開商店' : `進入${SHOPS[nearPortal.shop].name}`; }
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
   else if (Math.hypot(SHRINE_OMIKUJI.x - me.x, SHRINE_OMIKUJI.z - me.z) < 2.6) { nearShrine = 'omikuji'; label = '抽籤'; }
@@ -949,6 +971,7 @@ const WALK = 4.6, RUN = 9;
 let skyView = 0; // 0 = normal camera, 1 = looking up at the sky while lying down
 let wasLying = false;
 const camRay = new THREE.Raycaster();
+const cutAway: THREE.Object3D[] = [];
 const rideNow = () => Date.now() / 1000; // shared clock so everyone sees rides in the same place
 
 function angleLerp(a: number, b: number, k: number) {
@@ -1055,8 +1078,10 @@ function frame() {
 
     // camera follows the player
     const inShop = shopRoomAt(me.x, me.z) !== null;
-    controls.maxDistance = inHall(me.x, me.z) ? 9 : roomAt(me.x, me.z) ? 11 : inShop ? (shopRoomAt(me.x, me.z) === 'store' ? 2.8 : 2.6) : 22; // stay inside the room
-    controls.minPolarAngle = inShop ? Math.PI * 0.46 : Math.PI * 0.12; // nearly level, to look in under the shop sign
+    // indoors: stay inside the room, and below its ceiling
+    const inGym = !inShop && !inHall(me.x, me.z) && roomAt(me.x, me.z) !== null;
+    controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? 10 : inGym ? 14 : 22;
+    controls.minPolarAngle = Math.PI * 0.12;
     const atMovie = me.activity === 'sit' && !!me.spot?.startsWith('cine'); // look up at the screen
     const target = new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
@@ -1144,6 +1169,9 @@ function frame() {
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();
+  labelCam.copy(camera.position);
+  const wantFov = baseFov * (me && roomAt(me.x, me.z) ? INDOOR_WIDE : 1);
+  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
   // The orbit camera is left untouched between frames; what we render may differ:
   // pulled in front of walls, or (lying down) looking up from the chick's head.
   const saved = camera.position.clone();
@@ -1152,8 +1180,19 @@ function frame() {
     const dir = camera.position.clone().sub(controls.target), dist = dir.length();
     dir.normalize();
     camRay.set(controls.target, dir); camRay.far = dist;
-    const hit = camRay.intersectObjects(cameraBlockers, false)[0];
-    if (hit) camera.position.copy(controls.target).addScaledVector(dir, Math.max(0.5, hit.distance - 0.3));
+    // indoors, the camera never leaves the room (walls in the way are cut away instead)
+    const room = roomAt(controls.target.x, controls.target.z);
+    if (room) {
+      camera.position.x = Math.min(room.x + room.w / 2 - 0.4, Math.max(room.x - room.w / 2 + 0.4, camera.position.x));
+      camera.position.z = Math.min(room.z + room.d / 2 - 0.4, Math.max(room.z - room.d / 2 + 0.4, camera.position.z));
+      camera.lookAt(controls.target);
+    }
+    for (const h of camRay.intersectObjects(cameraBlockers, false)) {
+      // indoor walls are cut away for this frame; anything else pulls the camera in front of it
+      if (h.object.userData.cutaway) { for (const o of [h.object, ...h.object.userData.decor]) { o.visible = false; cutAway.push(o); } continue; }
+      camera.position.copy(controls.target).addScaledVector(dir, Math.max(0.5, h.distance - 0.3));
+      break;
+    }
   }
   const lying = me?.activity === 'lie';
   if (lying && !wasLying) {
@@ -1182,11 +1221,13 @@ function frame() {
   me?.chick.setTagVisible(skyView < 0.5);
   renderer.render(scene, camera);
   camera.position.copy(saved); camera.lookAt(controls.target); // hand the orbit camera back untouched
+  for (const o of cutAway) o.visible = true;
+  cutAway.length = 0;
   requestAnimationFrame(frame);
 }
 frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
 }

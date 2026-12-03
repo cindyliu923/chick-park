@@ -210,14 +210,30 @@ export const TOWN = { x0: -37, x1: -80, z: 0, road: 7, crossX: -58, crossZ: 30, 
 /** shophouse centres along the main road (both sides) and along the cross street (both sides) */
 export const TOWN_ROW = [-42.5, -47.5, -52.5, -63.5, -68.5, -73.5];
 export const TOWN_CROSS_ROW = [16.5, 21.5, 26.5];
-/** shops you can walk into from the arcade; `side` -1 is the north row */
+/**
+ * Shops you can go into. Their insides are roomy rooms built far off the island (like the
+ * castle hall): the door on the street takes you in, the door inside brings you back.
+ */
+export const SHOP_ROOMS = [
+  { id: 'store', name: '啾啾便利商店', x: -60, z: -240, w: 18, d: 14 },
+  { id: 'breakfast', name: '啾早餐', x: -30, z: -240, w: 14, d: 11 },
+  { id: 'bakery', name: '雞仔麵包店', x: 0, z: -240, w: 14, d: 11 },
+  { id: 'florist', name: '小花花店', x: 30, z: -240, w: 14, d: 11 },
+];
+/** `side` -1 is the north row; `street` is the shop's lot along the road; x/z/ry is where you order, at the counter inside */
 export const TOWN_SHOPS = [
-  { id: 'store', side: -1, x: -45 }, { id: 'breakfast', side: 1, x: -47.5 },
-  { id: 'bakery', side: -1, x: -63.5 }, { id: 'florist', side: 1, x: -68.5 },
-].map((t) => t.id === 'store'
-  // the convenience store is a big two-lot shop: you order at the counter by the left wall
-  ? { ...t, x: t.x - 2.4, z: -(TOWN.front + 4.6), ry: -Math.PI / 2 }
-  : { ...t, z: t.side * (TOWN.front + 3.5), ry: t.side < 0 ? Math.PI : 0 }); // stand inside, at the counter
+  { id: 'store', side: -1, street: -45 }, { id: 'breakfast', side: 1, street: -47.5 },
+  { id: 'bakery', side: -1, street: -63.5 }, { id: 'florist', side: 1, street: -68.5 },
+].map((t) => {
+  const r = SHOP_ROOMS.find((s) => s.id === t.id)!;
+  return { ...t, x: r.x, z: r.z - r.d / 2 + 4.2, ry: Math.PI };
+});
+/** the shop door in the arcade, and where you come back out onto the street */
+export const shopDoor = (t: (typeof TOWN_SHOPS)[number]) => ({ x: t.street, z: t.side * (TOWN.front + TOWN.arcade - 0.6) });
+export const shopStreet = (t: (typeof TOWN_SHOPS)[number]) => ({ x: t.street, z: t.side * (TOWN.front + 0.6), ry: t.side < 0 ? 0 : Math.PI });
+/** inside: where you arrive, and the way out */
+export const shopEntry = (r: (typeof SHOP_ROOMS)[number]) => ({ x: r.x, z: r.z + r.d / 2 - 4.6, ry: Math.PI });
+export const shopExit = (r: (typeof SHOP_ROOMS)[number]) => ({ x: r.x, z: r.z + r.d / 2 - 0.9 });
 /** asphalt roads in the town: [ax, az, bx, bz, width] */
 export const ROADS: [number, number, number, number, number][] = [
   [TOWN.x0, 0, TOWN.x1, 0, TOWN.road],
@@ -250,14 +266,14 @@ export const GYM_FLOORS: Room[] = [
   { id: 'gym2', name: '2F 桌球室', x: 70, z: 175, w: 26, d: 20 },
   { id: 'gym3', name: '3F 投籃場', x: -70, z: 175, w: 26, d: 20 },
 ];
-export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS];
+export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS];
 /** the indoor room a point is in, if any */
 export function roomAt(x: number, z: number, pad = 0): Room | null {
   return ROOMS.find((r) => Math.abs(x - r.x) <= r.w / 2 + pad && Math.abs(z - r.z) <= r.d / 2 + pad) ?? null;
 }
 /** the lift on each gym floor, by the front-left corner; you step out just in front of it */
 export const liftOf = (r: Room) => ({ x: r.x - r.w / 2 + 2.2, z: r.z + r.d / 2 - 1.6 });
-export const liftArrive = (r: Room) => ({ x: r.x - r.w / 2 + 2.2, z: r.z + r.d / 2 - 4.2 });
+export const liftArrive = (r: Room) => ({ x: r.x - r.w / 2 + 3.2, z: r.z + r.d / 2 - 6 });
 /** basketball hoops on 3F: along the back wall, each with a throwing spot in front */
 export const HOOPS = [-7, 0, 7].map((dx, i) => ({ id: `hoop${i}`, x: GYM_FLOORS[2].x + dx, z: GYM_FLOORS[2].z - GYM_FLOORS[2].d / 2 + 0.8 }));
 export const hoopSpot = (h: { x: number; z: number }) => ({ x: h.x, z: h.z + 5.2 });

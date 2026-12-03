@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
+import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
@@ -71,7 +71,6 @@ const KEEPERS: Record<string, { name: string; species: 'dog' | 'bear' | 'cat' | 
   bakery: { name: '貓咪麵包師', species: 'cat', style: 'fluffy', color: '#f6b26b', acc: 'hat', greet: ['剛出爐的喔，香不香？', '菠蘿麵包是招牌喵', '小雞蛋糕今天也很可愛'] },
   florist: { name: '小雞花店員', species: 'chick', style: 'mochi', color: '#ffc6d9', acc: 'bow', greet: ['要送給誰的花呢？', '今天的花開得特別好', '送花給自己也很棒喔'] },
 };
-const shopRooms: { id: string; x: number; z: number; ry: number; W: number; A: number; D?: number }[] = [];
 const doors: { l: THREE.Object3D; r: THREE.Object3D; x: number; z: number; open: number }[] = [];
 /** called when you step inside a shop (for the door chime) */
 export const townEvents = { onEnter: (_id: string) => {} };
@@ -87,72 +86,153 @@ function blocksCamera(o: THREE.Object3D) {
 let lastInside: string | null = null;
 const keepers: { id: string; chick: Chick; greeted: number }[] = [];
 
-function buildInterior(g: THREE.Group, id: string, W: number, D: number, A: number, H: number) {
-  const floorTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d')!;
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#ffffff' : id === 'store' ? '#dff3ff' : '#fbe7d0'; x.fillRect(i * 32, j * 32, 32, 32); }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(W, D - A); t.colorSpace = THREE.SRGBColorSpace; return t;
-  })();
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.2, D - A), new THREE.MeshToonMaterial({ map: floorTex }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.02, -(A + D) / 2); g.add(floor);
-  const wallM = toon(id === 'florist' ? '#fff0f5' : id === 'bakery' ? '#fff4e0' : '#ffffff');
-  for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, H, D - A), wallM)).position.set(s * (W / 2 - 0.06), H / 2, -(A + D) / 2);
-  add(g, new THREE.Mesh(box(W, H, 0.12), wallM)).position.set(0, H / 2, -D + 0.06);
-  const ceil = new THREE.Mesh(box(W, 0.08, D - A), toon('#ffffff')); ceil.position.set(0, H - 0.04, -(A + D) / 2); g.add(ceil);
-  const light = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: 0xfffbe8 })); light.position.set(0, H - 0.1, -(A + D) / 2); g.add(light);
-  // counter
-  const counterCol = { store: '#3fae5a', breakfast: '#f2a541', bakery: '#c08d58', florist: '#ff9bb8' }[id] ?? '#c08d58';
-  add(g, new THREE.Mesh(box(3, 1, 0.6), toon(counterCol)), 1.03).position.set(0, 0.5, -4.4);
-  add(g, new THREE.Mesh(box(3.1, 0.08, 0.7), toon('#fffaf0'))).position.set(0, 1.04, -4.4);
-  // goods along the back wall
-  const shelf = (y: number) => add(g, new THREE.Mesh(box(W - 0.6, 0.06, 0.4), toon('#c08d58'))).position.set(0, y, -D + 0.3);
-  const goods = (cols: string[], y: number, shape: 'box' | 'ball' | 'loaf') => {
-    for (let k = 0; k < 9; k++) {
-      const c = toon(cols[k % cols.length]);
-      const m = shape === 'box' ? new THREE.Mesh(box(0.25, 0.32, 0.2), c) : new THREE.Mesh(new THREE.SphereGeometry(shape === 'loaf' ? 0.16 : 0.13, 12, 10), c);
-      if (shape === 'loaf') m.scale.set(1.5, 0.8, 1);
-      m.position.set(-1.9 + k * 0.48, y + 0.18, -D + 0.3); g.add(outline(m, 1.08));
-    }
-  };
-  if (id === 'store') {
-    shelf(0.9); shelf(1.6);
-    goods(['#ff7aa8', '#ffd447', '#7ec8ff', '#a8e48a'], 0.9, 'box'); goods(['#ffffff', '#ff9f1c', '#c9a7ff'], 1.6, 'box');
-    const fridge = add(g, new THREE.Mesh(box(0.9, 2.2, 0.7), new THREE.MeshToonMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.7 })), 1.02);
-    fridge.position.set(-W / 2 + 0.6, 1.1, -3.2);
-    for (let k = 0; k < 8; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 8), toon(['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a'][k % 4])); b.position.set(-W / 2 + 0.4 + (k % 4) * 0.13, 0.6 + Math.floor(k / 4) * 0.6, -3.2); g.add(b); }
-  } else if (id === 'breakfast') {
-    add(g, new THREE.Mesh(box(1.4, 0.1, 0.5), toon('#5a5a62'))).position.set(-0.6, 1.1, -4.4); // griddle
-    const menu = label('漢堡・吐司・蛋餅・豆漿', 3.4, 0.7, '#fff6df', '#4a3426'); menu.position.set(0, 2.1, -D + 0.14); g.add(menu);
-  } else if (id === 'bakery') {
-    shelf(0.9); shelf(1.6);
-    goods(['#f2c14e', '#e0a95a', '#c98e5a'], 0.9, 'loaf'); goods(['#f2c14e', '#ffd166', '#fff0cc'], 1.6, 'loaf');
-  } else if (id === 'florist') {
-    for (let k = 0; k < 5; k++) {
-      const bx = -1.8 + k * 0.9;
-      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.45, 12), toon('#9aa3ad')), 1.05).position.set(bx, 0.23, -D + 0.45);
-      for (let f = 0; f < 4; f++) { const fl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), toon(['#ff7aa8', '#ffd447', '#ffffff', '#c9a7ff', '#ff8a80'][(k + f) % 5])); fl.position.set(bx + Math.cos(f * 1.6) * 0.1, 0.62 + (f % 2) * 0.08, -D + 0.45 + Math.sin(f * 1.6) * 0.1); g.add(fl); }
-    }
-  }
-  // the shopkeeper behind the counter
-  const kp = KEEPERS[id];
-  if (kp) {
-    const c = new Chick({ species: kp.species, style: kp.style, color: kp.color, acc: kp.acc, name: kp.name, npc: true });
-    c.root.position.set(0, 0, -5.0);
-    c.root.scale.setScalar(0.85);
-    g.add(c.root);
-    keepers.push({ id, chick: c, greeted: -1e9 });
-  }
+/** a tiled floor texture */
+function tiles(a: string, b: string, rx: number, ry: number) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d')!;
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? a : b; x.fillRect(i * 32, j * 32, 32, 32); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-/** Which shop room (if any) is this point inside? */
-export function shopRoomAt(x: number, z: number) {
-  for (const r of shopRooms) {
-    const dx = x - r.x, dz = z - r.z, c = Math.cos(r.ry), s = Math.sin(r.ry);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c;
-    if (Math.abs(lx) < r.W / 2 && lz < -r.A && lz > -(r.D ?? 5.6)) return r.id;
+const roomGroups = new Map<string, THREE.Group>();
+
+/**
+ * Indoor walls don't push the camera in: when one comes between you and the camera it is
+ * hidden for that frame (a dollhouse cut-away), together with whatever hangs on it.
+ */
+export function cutaway(wall: THREE.Mesh) { wall.userData.cutaway = true; wall.userData.decor ??= []; cameraBlockers.push(wall); }
+export function decor(wall: THREE.Object3D, ...things: THREE.Object3D[]) { (wall.userData.decor ??= []).push(...things); }
+
+/** A shop's inside: a roomy room far off the island, with a counter, a keeper, goods and the way out. */
+function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colliders) {
+  const g = new THREE.Group(); g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g); roomGroups.set(r.id, g);
+  const id = r.id, W = r.w, D = r.d, H = 4.4;
+  const theme = { store: ['#ffffff', '#eef6fb', '#3fae5a'], breakfast: ['#ffffff', '#fdebd3', '#f2a541'], bakery: ['#fff8ee', '#f4e1c6', '#c08d58'], florist: ['#ffffff', '#ffe6ef', '#ff9bb8'] }[id]!;
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 0.4, D + 1), [toon('#e9e2d4'), toon('#e9e2d4'), new THREE.MeshToonMaterial({ map: tiles(theme[0], theme[1], W, D) }), toon('#e9e2d4'), toon('#e9e2d4'), toon('#e9e2d4')]);
+  floor.position.y = -0.2; g.add(floor);
+  const wallM = toon(id === 'florist' ? '#fff3f7' : id === 'bakery' ? '#fff4e0' : '#fbfbf8'), accent = toon(theme[2]);
+  const walls = [
+    add(g, new THREE.Mesh(box(W + 1, H, 0.4), wallM)), add(g, new THREE.Mesh(box(W + 1, H, 0.4), wallM)),
+    add(g, new THREE.Mesh(box(0.4, H, D + 1), wallM)), add(g, new THREE.Mesh(box(0.4, H, D + 1), wallM)),
+  ];
+  walls[0].position.set(0, H / 2, -D / 2 - 0.2); walls[1].position.set(0, H / 2, D / 2 + 0.2);
+  walls[2].position.set(-W / 2 - 0.2, H / 2, 0); walls[3].position.set(W / 2 + 0.2, H / 2, 0);
+  for (const w of walls) cutaway(w);
+  const [backW, frontW] = walls;
+  // a band of the shop colour round the walls, the ceiling and its lights
+  for (const [px, pz, rw, ry] of [[0, -D / 2, W, 0], [0, D / 2, W, Math.PI], [-W / 2, 0, D, Math.PI / 2], [W / 2, 0, D, -Math.PI / 2]] as const) {
+    const st = new THREE.Mesh(new THREE.PlaneGeometry(rw, 0.35), accent); st.rotation.y = ry;
+    st.position.set(px, H - 0.5, pz).add(new THREE.Vector3(0, 0, 0.01).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry)); g.add(st);
+    decor(walls[[0, 1, 2, 3][[0, Math.PI, Math.PI / 2, -Math.PI / 2].indexOf(ry)]], st);
   }
-  return null;
+  // the ceiling and its lights only show from below, so the camera can look in from above
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), toon('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; g.add(ceil);
+  const lightM = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
+  for (let i = -1; i <= 1; i++) for (const lx of [-W / 4, W / 4]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), lightM); l.rotation.x = Math.PI / 2; l.position.set(lx, H - 0.05, i * D / 3.2); g.add(l); }
+  // the way out: glass double doors full of daylight, with the street showing through the windows
+  const day = new THREE.MeshBasicMaterial({ color: 0xcdeeff });
+  const exitDoor = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.7), day); exitDoor.position.set(0, 1.35, D / 2 - 0.01); exitDoor.rotation.y = Math.PI; g.add(exitDoor);
+  const mid = new THREE.Mesh(box(0.06, 2.7, 0.06), INK); mid.position.set(0, 1.35, D / 2 - 0.03); g.add(mid);
+  decor(frontW, exitDoor, mid);
+  for (const sx of [-1, 1]) { const win = new THREE.Mesh(new THREE.PlaneGeometry(W / 2 - 2.6, 1.6), day); win.position.set(sx * (W / 4 + 0.65), 1.9, D / 2 - 0.01); win.rotation.y = Math.PI; g.add(win); decor(frontW, win); }
+  const exitSign = label('出口', 0.9, 0.4, '#3fae5a', '#ffffff', false, '#3fae5a'); exitSign.position.set(0, 3.0, D / 2 - 0.02); exitSign.rotation.y = Math.PI; g.add(exitSign); decor(frontW, exitSign);
+  // the shop's name above the counter
+  const name = label(r.name, 5.2, 0.9, '#ffffff', theme[2] === '#ffffff' ? '#4a3426' : theme[2], false, theme[2]); name.position.set(0, 3.3, -D / 2 + 0.01); g.add(name); decor(backW, name);
+  // the counter at the back, the keeper behind it
+  const cz = -D / 2 + 2.6;
+  add(g, new THREE.Mesh(box(4.2, 1.05, 0.8), accent), 1.03).position.set(0, 0.53, cz);
+  add(g, new THREE.Mesh(box(4.4, 0.08, 0.95), toon('#fffaf0'))).position.set(0, 1.09, cz);
+  add(g, new THREE.Mesh(box(0.5, 0.36, 0.42), toon('#5a5a62')), 1.06).position.set(1.3, 1.32, cz);
+  col.segs.push({ ax: r.x - 2.1, az: r.z + cz, bx: r.x + 2.1, bz: r.z + cz, r: 0.5 });
+  const kp = KEEPERS[id];
+  const keeper = new Chick({ species: kp.species, style: kp.style, color: kp.color, acc: kp.acc, name: kp.name, npc: true });
+  keeper.root.position.set(0, 0, cz - 1.0); g.add(keeper.root);
+  keepers.push({ id, chick: keeper, greeted: -1e9 });
+  const solid = (lx: number, lz: number, rr: number) => col.circles.push({ x: r.x + lx, z: r.z + lz, r: rr });
+  const goodsCols = ['#ff7aa8', '#ffd447', '#7ec8ff', '#a8e48a', '#ffffff', '#c9a7ff', '#ff9f1c'];
+  if (id === 'store') {
+    // a wall of drinks fridges down the left side
+    for (let i = 0; i < 5; i++) {
+      const z = -D / 2 + 2.2 + i * 1.75;
+      add(g, new THREE.Mesh(box(0.8, 2.5, 1.6), toon('#d7dde6')), 1.02).position.set(-W / 2 + 0.45, 1.25, z);
+      const glass = new THREE.Mesh(box(0.04, 2.2, 1.45), new THREE.MeshToonMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.45 })); glass.position.set(-W / 2 + 0.87, 1.3, z); g.add(glass);
+      for (let k = 0; k < 12; k++) {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.34, 8), toon(goodsCols[(k + i) % goodsCols.length]));
+        b.position.set(-W / 2 + 0.7, 0.55 + Math.floor(k / 4) * 0.68, z - 0.55 + (k % 4) * 0.37); g.add(b);
+      }
+    }
+    col.segs.push({ ax: r.x - W / 2 + 0.45, az: r.z - D / 2 + 1.3, bx: r.x - W / 2 + 0.45, bz: r.z - D / 2 + 9.6, r: 0.5 });
+    // three aisles of shelves on the right
+    for (const x of [2.6, 5.0, 7.4]) {
+      add(g, new THREE.Mesh(box(0.9, 1.6, 5.4), toon('#f0ede6')), 1.02).position.set(x, 0.8, 0.3);
+      for (const sd of [-1, 1]) for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 10; k++) {
+        const item = new THREE.Mesh(box(0.12, 0.24, 0.36), toon(goodsCols[(k + lv + (sd > 0 ? 3 : 0)) % goodsCols.length]));
+        item.position.set(x + sd * 0.52, 0.38 + lv * 0.48, -2.0 + k * 0.5); g.add(item);
+      }
+      col.segs.push({ ax: r.x + x, az: r.z - 2.4, bx: r.x + x, bz: r.z + 3.0, r: 0.55 });
+    }
+    // a soft-serve machine on the counter, and a magazine rack by the window
+    const ice = new THREE.Group(); ice.position.set(-1.3, 1.13, cz); g.add(ice);
+    add(ice, new THREE.Mesh(box(0.6, 0.85, 0.55), toon('#ffffff')), 1.05).position.y = 0.42;
+    const swirl = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.28, 12), toon('#fff6e6')); swirl.position.set(0, 1.0, 0.2); ice.add(swirl);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 12), toon('#e0a95a')); cone.rotation.x = Math.PI; cone.position.set(0, 0.75, 0.2); ice.add(cone);
+    const rack = add(g, new THREE.Mesh(box(2.4, 1.2, 0.5), toon('#c08d58')), 1.03); rack.position.set(-4.8, 0.6, D / 2 - 1.0);
+    for (let k = 0; k < 6; k++) { const mag = new THREE.Mesh(box(0.34, 0.46, 0.04), toon(goodsCols[k])); mag.position.set(-5.7 + k * 0.36, 1.0, D / 2 - 1.27); mag.rotation.x = 0.25; g.add(mag); }
+    solid(-4.8, D / 2 - 1.0, 1.1);
+  } else if (id === 'breakfast') {
+    add(g, new THREE.Mesh(box(1.6, 0.1, 0.6), toon('#5a5a62'))).position.set(-0.9, 1.16, cz); // griddle
+    for (let k = 0; k < 3; k++) { const egg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 14), toon('#ffffff')); egg.position.set(-1.3 + k * 0.4, 1.22, cz); g.add(egg); const yolk = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), toon('#ffb52e')); yolk.position.set(-1.3 + k * 0.4, 1.25, cz); yolk.scale.y = 0.5; g.add(yolk); }
+    const menu = label('漢堡・吐司・蛋餅・豆漿', 5, 0.8, '#fff6df', '#4a3426'); menu.position.set(0, 2.3, -D / 2 + 0.02); g.add(menu); decor(backW, menu);
+    // little tables to eat at
+    for (const [tx, tz] of [[-4, 1.2], [4, 1.2], [-4, -1.6], [4, -1.6]]) {
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.08, 20), toon('#ffffff')), 1.04).position.set(tx, 0.78, tz);
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.75, 8), INK)).position.set(tx, 0.38, tz);
+      for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.26, 0.42, 14), toon('#f2a541')), 1.05).position.set(tx + s * 1.1, 0.21, tz);
+      solid(tx, tz, 0.8); solid(tx - 1.1, tz, 0.3); solid(tx + 1.1, tz, 0.3);
+    }
+  } else if (id === 'bakery') {
+    // glass cases of bread along both sides and racks on the back wall
+    for (const sx of [-1, 1]) for (let i = 0; i < 2; i++) {
+      const x = sx * (W / 2 - 1.2), z = -1.4 + i * 2.6;
+      add(g, new THREE.Mesh(box(1.4, 0.9, 2.2), toon('#c08d58')), 1.03).position.set(x, 0.45, z);
+      const glass = new THREE.Mesh(box(1.4, 0.5, 2.2), new THREE.MeshToonMaterial({ color: '#dff3ff', transparent: true, opacity: 0.4 })); glass.position.set(x, 1.15, z); g.add(glass);
+      for (let k = 0; k < 6; k++) { const loaf = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), toon(['#f2c14e', '#e0a95a', '#c98e5a'][k % 3])); loaf.scale.set(1.4, 0.75, 1); loaf.position.set(x + ((k % 2) - 0.5) * 0.6, 1.02, z - 0.7 + Math.floor(k / 2) * 0.7); g.add(outline(loaf, 1.08)); }
+      col.segs.push({ ax: r.x + x, az: r.z + z - 1.1, bx: r.x + x, bz: r.z + z + 1.1, r: 0.75 });
+    }
+    for (const y of [1.5, 2.2]) {
+      add(g, new THREE.Mesh(box(W - 6, 0.07, 0.45), toon('#a8784a'))).position.set(0, y, -D / 2 + 0.3);
+      for (let k = 0; k < 12; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), toon(['#f2c14e', '#ffd166', '#e0a95a'][k % 3])); b.scale.set(1.4, 0.8, 1); b.position.set(-3.6 + k * 0.65, y + 0.15, -D / 2 + 0.3); g.add(b); }
+    }
+  } else if (id === 'florist') {
+    // buckets of flowers down both sides, and pots hanging from the ceiling
+    const flowerCols = ['#ff7aa8', '#ffd447', '#ffffff', '#c9a7ff', '#ff8a80', '#7ec8ff'];
+    for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) {
+      const x = sx * (W / 2 - 0.8), z = -D / 2 + 2.0 + i * 1.3;
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.55, 12), toon('#9aa3ad')), 1.05).position.set(x, 0.28, z);
+      for (let f = 0; f < 6; f++) { const fl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), toon(flowerCols[(i + f) % flowerCols.length])); fl.position.set(x + Math.cos(f) * 0.15, 0.75 + (f % 2) * 0.12, z + Math.sin(f) * 0.15); g.add(fl); }
+      solid(x, z, 0.35);
+    }
+    for (const [hx, hz] of [[-3, -1], [3, -1], [0, 1.5]]) {
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.2, 4), INK); rope.position.set(hx, H - 0.6, hz); g.add(rope);
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.35, 12), toon('#e08a5a')), 1.05).position.set(hx, H - 1.3, hz);
+      for (let k = 0; k < 5; k++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), toon('#5fc46b')); leaf.position.set(hx + Math.cos(k * 1.3) * 0.25, H - 1.5 - (k % 2) * 0.25, hz + Math.sin(k * 1.3) * 0.25); g.add(leaf); }
+    }
+    // a workbench with a bouquet being wrapped
+    add(g, new THREE.Mesh(box(2.4, 0.9, 1.0), toon('#c08d58')), 1.03).position.set(0, 0.45, 0.8);
+    solid(0, 0.8, 1.2);
+  }
+  // the room's walls
+  col.segs.push(
+    { ax: r.x - W / 2, az: r.z - D / 2, bx: r.x + W / 2, bz: r.z - D / 2, r: 0.4 },
+    { ax: r.x - W / 2, az: r.z + D / 2, bx: r.x + W / 2, bz: r.z + D / 2, r: 0.4 },
+    { ax: r.x - W / 2, az: r.z - D / 2, bx: r.x - W / 2, bz: r.z + D / 2, r: 0.4 },
+    { ax: r.x + W / 2, az: r.z - D / 2, bx: r.x + W / 2, bz: r.z + D / 2, r: 0.4 },
+  );
+}
+
+/** Which shop (if any) is this point inside? */
+export function shopRoomAt(x: number, z: number) {
+  return SHOP_ROOMS.find((r) => Math.abs(x - r.x) <= r.w / 2 && Math.abs(z - r.z) <= r.d / 2)?.id ?? null;
 }
 
 /** 啾啾便利商店: a wide, bright store with sliding doors, aisles, a drinks wall and a counter. */
@@ -177,65 +257,16 @@ function bigStore(scene: THREE.Scene, cx: number, line: number, col: Colliders) 
   const door = () => { const d = new THREE.Mesh(box(1.1, H - 1.0, 0.05), glassM); d.position.y = (H - 1.0) / 2; return d; };
   const dl = door(), dr = door(); dl.position.set(-0.55, dl.position.y, -A + 0.05); dr.position.set(0.55, dr.position.y, -A + 0.05);
   g.add(dl, dr);
-  // inside: floor, walls, ceiling lights
-  const tiles = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#ffffff' : '#eef6fb'; x.fillRect(i * 32, j * 32, 32, 32); }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(W, D - A); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.2, D - A), new THREE.MeshToonMaterial({ map: tiles }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.02, -(A + D) / 2); g.add(floor);
-  for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, H, D - A), white)).position.set(s * (W / 2 - 0.06), H / 2, -(A + D) / 2);
-  add(g, new THREE.Mesh(box(W, H, 0.12), white)).position.set(0, H / 2, -D + 0.06);
-  const ceil = new THREE.Mesh(box(W, 0.08, D - A), white); ceil.position.set(0, H - 0.04, -(A + D) / 2); g.add(ceil);
-  for (let i = 0; i < 3; i++) for (const x of [-2.5, 2.5]) {
-    const l = new THREE.Mesh(box(1.8, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff })); l.position.set(x, H - 0.1, -A - 1.6 - i * 2.4); g.add(l);
-  }
-  // drinks wall along the back
-  for (let i = 0; i < 6; i++) {
-    const x = -W / 2 + 0.95 + i * 1.62;
-    add(g, new THREE.Mesh(box(1.5, 2.4, 0.7), steel), 1.02).position.set(x, 1.2, -D + 0.5);
-    const glass = new THREE.Mesh(box(1.4, 2.1, 0.04), new THREE.MeshToonMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.45 }));
-    glass.position.set(x, 1.25, -D + 0.87); g.add(glass);
-    for (let k = 0; k < 12; k++) {
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.32, 8), toon(['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#ffffff', '#ff9f1c'][(k + i) % 6]));
-      b.position.set(x - 0.5 + (k % 4) * 0.33, 0.55 + Math.floor(k / 4) * 0.65, -D + 0.7); g.add(b);
-    }
-  }
-  // two aisles of shelves running front to back
-  const goodsCols = ['#ff7aa8', '#ffd447', '#7ec8ff', '#a8e48a', '#ffffff', '#c9a7ff', '#ff9f1c'];
-  for (const x of [0.4, 3.2]) {
-    add(g, new THREE.Mesh(box(0.8, 1.5, 4.0), toon('#f0ede6')), 1.02).position.set(x, 0.75, -6.0);
-    for (const s of [-1, 1]) for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 8; k++) {
-      const item = new THREE.Mesh(box(0.12, 0.22, 0.32), toon(goodsCols[(k + lv + (s > 0 ? 3 : 0)) % goodsCols.length]));
-      item.position.set(x + s * 0.47, 0.35 + lv * 0.45, -7.7 + k * 0.48); g.add(item);
-    }
-  }
-  // counter along the left wall, with a register and a soft-serve machine
-  add(g, new THREE.Mesh(box(0.9, 1.05, 3.2), green), 1.03).position.set(-3.5, 0.53, -4.6);
-  add(g, new THREE.Mesh(box(1.0, 0.08, 3.3), white)).position.set(-3.5, 1.08, -4.6);
-  add(g, new THREE.Mesh(box(0.45, 0.35, 0.4), toon('#5a5a62')), 1.06).position.set(-3.5, 1.3, -5.6);
-  const ice = new THREE.Group();
-  add(ice, new THREE.Mesh(box(0.55, 0.8, 0.5), white), 1.05).position.y = 0.4;
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 12), toon('#e0a95a')); cone.rotation.x = Math.PI; cone.position.set(0, 0.95, 0.2); ice.add(cone);
-  const swirl = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.25, 12), toon('#fff6e6')); swirl.position.set(0, 1.18, 0.2); ice.add(swirl);
-  ice.position.set(-3.5, 1.1, -3.4); g.add(ice);
-  // the clerk behind the counter, facing the shop
-  const kp = KEEPERS.store;
-  const clerk = new Chick({ species: kp.species, style: kp.style, color: kp.color, acc: kp.acc, name: kp.name, npc: true });
-  clerk.root.position.set(-4.4, 0, -4.6); clerk.root.rotation.y = Math.PI / 2; clerk.root.scale.setScalar(0.85); g.add(clerk.root);
-  keepers.push({ id: 'store', chick: clerk, greeted: -1e9 });
+  // behind the glass: the shop lights, and a wall so you can't see the empty lot
+  add(g, new THREE.Mesh(box(W - 0.4, H, 0.12), toon('#f3fbff'))).position.set(0, H / 2, -A - 0.6);
+  for (const x of [-2.5, 2.5]) { const l = new THREE.Mesh(box(1.8, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff })); l.position.set(x, H - 0.1, -A - 0.3); g.add(l); }
   g.traverse((o) => { o.castShadow = false; });
   for (const o of g.children) if (blocksCamera(o)) cameraBlockers.push(o);
   g.position.set(cx, 0, line);
   scene.add(g);
-  // walls you bump into (local = world offsets here, the store faces +z)
-  const seg = (ax: number, az: number, bx: number, bz: number, r: number) => col.segs.push({ ax: cx + ax, az: line + az, bx: cx + bx, bz: line + bz, r });
-  seg(-W / 2, -A, -1.15, -A, 0.2); seg(1.15, -A, W / 2, -A, 0.2);
-  seg(-W / 2 + 0.1, -A, -W / 2 + 0.1, -D, 0.2); seg(W / 2 - 0.1, -A, W / 2 - 0.1, -D, 0.2);
-  seg(-W / 2, -D + 0.9, W / 2, -D + 0.9, 0.2);
-  seg(-3.5, -3.0, -3.5, -6.2, 0.5); // counter
-  for (const x of [0.4, 3.2]) seg(x, -4.0, x, -8.0, 0.45); // aisles
+  // the front of the store is a wall; the door takes you inside
+  col.segs.push({ ax: cx - W / 2, az: line - A, bx: cx + W / 2, bz: line - A, r: 0.2 });
   for (const x of [-W / 2 + 0.2, W / 2 - 0.2, -1.6, 1.6]) col.circles.push({ x: cx + x, z: line - 0.2, r: 0.28 });
-  shopRooms.push({ id: 'store', x: cx, z: line, ry: 0, W, A, D });
   doors.push({ l: dl, r: dr, x: cx, z: line - A, open: 0 });
 }
 
@@ -356,7 +387,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   // shophouses: local +z is the street side, the arcade runs behind the front pillars
   const facades = ['#bfe3d0', '#fff0d6', '#ffd6dc', '#cfe3ff', '#ffe0c2', '#e6d8ff', '#fff6b8'];
   const vSigns = ['啾啾冰果室', '小雞理髮', '蛋黃補習班', '啾啾茶行', '黃金眼鏡行', '羽毛旅社', '啾啾牙醫', '玉米當鋪', '雞仔書局'];
-  const shopAt = new Map(TOWN_SHOPS.map((t) => [`${t.side}:${t.x}`, t]));
+  const shopAt = new Map(TOWN_SHOPS.map((t) => [`${t.side}:${t.street}`, t]));
   let n = 0;
   const glass = toon('#9fd8ff'), winM = toon('#5b7fb8'), frameM = toon('#ffffff'), pillarM = toon('#efe6da'), steel = toon('#d7dde6');
   const house = (shopId: string | null) => {
@@ -378,7 +409,10 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         gl.position.set(s * (0.9 + pane / 2), H1 * 0.5, -A - 0.02); g.add(gl);
       }
       add(g, new THREE.Mesh(box(1.8, H1 - 2.3, 0.12), toon('#ffffff'))).position.set(0, 2.3 + (H1 - 2.3) / 2, -A - 0.1);
-      buildInterior(g, shopId, W, D, A, H1);
+      // a glass door with a warm shop glow behind it (the inside is its own room)
+      const glow = new THREE.Mesh(box(1.7, 2.3, 0.05), new THREE.MeshBasicMaterial({ color: 0xfff1cf })); glow.position.set(0, 1.15, -A - 0.16); g.add(glow);
+      const frameD = new THREE.Mesh(box(0.06, 2.3, 0.08), INK); frameD.position.set(0, 1.15, -A - 0.1); g.add(frameD);
+      const handle = new THREE.Mesh(box(0.05, 0.4, 0.06), toon('#c9c9d1')); handle.position.set(0.25, 1.1, -A - 0.08); g.add(handle);
     } else {
       const front = toon(['#e8473f', '#5b8def', '#3fae5a', '#f2a541'][i % 4]);
       add(g, new THREE.Mesh(box(W - 0.2, H1, 0.2), face)).position.set(0, H1 / 2, -A - 0.1);
@@ -436,11 +470,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         const seg = (l1x: number, l1z: number, l2x: number, l2z: number, r: number) => col.segs.push({
           ax: x + l1x * cs + l1z * sn, az: z - l1x * sn + l1z * cs, bx: x + l2x * cs + l2z * sn, bz: z - l2x * sn + l2z * cs, r,
         });
-        seg(-W / 2, -A - 0.1, -0.95, -A - 0.1, 0.2); seg(0.95, -A - 0.1, W / 2, -A - 0.1, 0.2); // front, with the doorway
-        seg(-W / 2 + 0.1, -A, -W / 2 + 0.1, -5.4, 0.2); seg(W / 2 - 0.1, -A, W / 2 - 0.1, -5.4, 0.2); // sides
-        seg(-W / 2, -5.35, W / 2, -5.35, 0.2); // back
-        seg(-1.5, -4.4, 1.5, -4.4, 0.35); // counter
-        shopRooms.push({ id: shop, x, z, ry, W, A });
+        seg(-W / 2, -A - 0.1, W / 2, -A - 0.1, 0.2); // the shop front (its door takes you inside)
       } else wall(x, z, ry, W / 2, 0.3, -A - 0.1); // shop front
       for (const px of [-W / 2 + 0.2, W / 2 - 0.2]) {
         const cs = Math.cos(ry), sn = Math.sin(ry);
@@ -527,9 +557,12 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     scene.add(pole); spin.push(pole);
   }
 
+  for (const r of SHOP_ROOMS) shopRoom(scene, r, col);
+
   return {
     update(t: number, night: number, dt: number, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null) {
       const inside = me ? shopRoomAt(me.x, me.z) : null;
+      for (const [id, g] of roomGroups) g.visible = id === inside;
       if (inside && inside !== lastInside) townEvents.onEnter(inside);
       lastInside = inside;
       // automatic sliding doors open when you come near
@@ -545,7 +578,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
           k.chick.say(lines[Math.floor(Math.random() * lines.length)]);
           k.chick.playEmote('wave');
         }
-        k.chick.update(dt, t, fx, camDir);
+        if (inside === k.id) k.chick.update(dt, t, fx, camDir);
       }
       for (const o of spin) {
         if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.map) o.material.map.offset.y = (t * 0.4) % 1;
