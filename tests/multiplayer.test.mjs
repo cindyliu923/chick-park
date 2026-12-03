@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, MAT, VOLLEY, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, matProblem, matSeats } from '../src/shared/constants.ts';
+import { HALL, MAT, VOLLEY, GYM_FLOORS, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, matProblem, matSeats } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -236,12 +236,12 @@ test('beach volleyball: join a side, the penguins serve, hit it back, leave', { 
   await b.wait((m) => m.t === 'welcome');
 
   // too far away to join
-  b.send({ t: 'vb', k: 'join', side: 1 });
+  b.send({ t: 'vb', k: 'join', c: 'volley', side: 1 });
   await b.wait((m) => m.t === 'deny' && m.what === 'vb');
 
   a.send({ t: 'move', x: VOLLEY.x - 3, z: VOLLEY.z, ry: 0 });
   await sleep(60);
-  a.send({ t: 'vb', k: 'join', side: 0 });
+  a.send({ t: 'vb', k: 'join', c: 'volley', side: 0 });
   const st = await b.wait((m) => m.t === 'vb' && m.s.teams[0].includes(wa.id));
   const c = st.s.cur;
   assert.equal(c.to, 0, 'the penguins serve to us');
@@ -261,6 +261,47 @@ test('beach volleyball: join a side, the penguins serve, hit it back, leave', { 
   a.send({ t: 'move', x: 0, z: 40, ry: 0 });
   const done = await b.wait((m) => m.t === 'vb' && !m.s.cur, 4000);
   assert.equal(done.s.teams[0].length, 0);
+  a.ws.close(); b.ws.close();
+});
+
+test('sports centre: walk between floors, play badminton with the foxes, shoot hoops', { skip }, async () => {
+  const a = client('ga'), b = client('gb');
+  await Promise.all([a.open, b.open]);
+  a.send({ t: 'hello', name: '球員雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'gya' });
+  const wa = await a.wait((m) => m.t === 'welcome');
+  b.send({ t: 'hello', name: '看球雞', species: 'dog', style: 'mochi', color: '#e9a15b', acc: 'none', guest: 'gyb' });
+  await b.wait((m) => m.t === 'welcome');
+
+  // inside a gym floor the server keeps your position (it's far off the island)
+  const f1 = liftArrive(GYM_FLOORS[0]);
+  a.send({ t: 'move', x: f1.x, z: f1.z, ry: 0 });
+  const mv = await b.wait((m) => m.t === 'm' && m.id === wa.id);
+  assert.equal(mv.z, f1.z);
+
+  // badminton: join, and the foxes serve to us
+  const bd = { x: GYM_FLOORS[0].x, z: GYM_FLOORS[0].z - 1 }; // the badminton court (see shared/volley.ts)
+  a.send({ t: 'move', x: bd.x + 3, z: bd.z, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'vb', k: 'join', c: 'badminton', side: 1 });
+  const st = await b.wait((m) => m.t === 'vb' && m.c === 'badminton' && m.s.teams[1].includes(wa.id));
+  assert.equal(st.s.cur.to, 1);
+  assert.equal(st.s.cur.by, 'npc');
+  await sleep(300); // court messages are rate limited
+  a.send({ t: 'vb', k: 'leave' });
+  await b.wait((m) => m.t === 'vb' && m.c === 'badminton' && !m.s.cur);
+
+  // 3F: stand on a throwing spot and shoot; only allowed there
+  a.send({ t: 'emote', e: 'shoot' });
+  const hs = hoopSpot(HOOPS[1]);
+  await sleep(800);
+  a.send({ t: 'move', x: hs.x, z: hs.z + 0.5, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'act', a: 'play', spot: HOOPS[1].id });
+  await b.wait((m) => m.t === 'a' && m.id === wa.id && m.spot === HOOPS[1].id);
+  a.send({ t: 'emote', e: 'shoot' });
+  const e = await b.wait((m) => m.t === 'e' && m.id === wa.id);
+  assert.equal(e.e, 'shoot');
+  assert.ok(!b.msgs.some((m) => m.t === 'e' && m.e === 'shoot' && m.id === wa.id), 'the shot from the street was not relayed');
   a.ws.close(); b.ws.close();
 });
 

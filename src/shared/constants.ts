@@ -57,7 +57,7 @@ export const EMOTES = [
   { id: 'jump', label: '跳跳' },
 ] as const;
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
-export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow'];
+export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot'];
 
 // ---------------------------------------------------------------------------
 // Things you can buy and hold. kind: drink/food get used up; keep stays with you.
@@ -231,6 +231,29 @@ export function inHall(x: number, z: number, pad = 0) {
   return Math.abs(x - HALL.x) <= HALL.w / 2 + pad && Math.abs(z - HALL.z) <= HALL.d / 2 + pad;
 }
 
+// 小雞運動中心: a three-storey building on the north-east shore. Its floors are rooms
+// built far off the island (like the castle hall); a lift takes you between them.
+export const GYM = { x: 63, z: -63, w: 15, d: 11, h: 11 };
+export const GYM_RY = Math.atan2(-GYM.x, -GYM.z); // the front faces the middle of the island
+export const GYM_DOOR = { x: GYM.x + Math.sin(GYM_RY) * (GYM.d / 2 + 1.3), z: GYM.z + Math.cos(GYM_RY) * (GYM.d / 2 + 1.3) };
+export interface Room { id: string; name: string; x: number; z: number; w: number; d: number }
+export const GYM_FLOORS: Room[] = [
+  { id: 'gym1', name: '1F 羽毛球館', x: 0, z: 175, w: 26, d: 20 },
+  { id: 'gym2', name: '2F 桌球室', x: 70, z: 175, w: 26, d: 20 },
+  { id: 'gym3', name: '3F 投籃場', x: -70, z: 175, w: 26, d: 20 },
+];
+export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS];
+/** the indoor room a point is in, if any */
+export function roomAt(x: number, z: number, pad = 0): Room | null {
+  return ROOMS.find((r) => Math.abs(x - r.x) <= r.w / 2 + pad && Math.abs(z - r.z) <= r.d / 2 + pad) ?? null;
+}
+/** the lift on each gym floor, by the front-left corner; you step out just in front of it */
+export const liftOf = (r: Room) => ({ x: r.x - r.w / 2 + 2.2, z: r.z + r.d / 2 - 1.6 });
+export const liftArrive = (r: Room) => ({ x: r.x - r.w / 2 + 2.2, z: r.z + r.d / 2 - 4.2 });
+/** basketball hoops on 3F: along the back wall, each with a throwing spot in front */
+export const HOOPS = [-7, 0, 7].map((dx, i) => ({ id: `hoop${i}`, x: GYM_FLOORS[2].x + dx, z: GYM_FLOORS[2].z - GYM_FLOORS[2].d / 2 + 0.8 }));
+export const hoopSpot = (h: { x: number; z: number }) => ({ x: h.x, z: h.z + 5.2 });
+
 // Scooters you can ride: parked along the old street, at the gate and by the night market.
 const SCOOTER_COLS = ['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#ffffff'];
 export const SCOOTERS = [
@@ -283,6 +306,7 @@ export const ZONES: Zone[] = [
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
   { id: 'beach', name: '貝殼海灘', x: 38, z: 88, r: 8, floor: '#f6e3b0' },
+  { id: 'gym', name: '小雞運動中心', x: GYM.x, z: GYM.z, r: 9.5, floor: '#d9e4ef' },
   { id: 'volley', name: '沙灘排球', x: VOLLEY.x, z: VOLLEY.z, r: 11, floor: '#f6e3b0' },
   { id: 'nightmarket', name: '啾啾夜市', x: 57.5, z: 0, r: 15, floor: '#ffd1a8' },
   { id: 'town', name: '啾啾老街', x: -58, z: 0, r: 26, floor: '#c9ccd6' },
@@ -304,6 +328,7 @@ export const PATHS: [number, number, number, number, number][] = [
   [-27.5, -31, -30, -45, 3.4],
   [0, 40, 0, TRAM.r - 4, 3], [0, -28, 0, -(TRAM.r - 4), 3],
   [0, TRAM.r - 4, 0, VOLLEY.z - VOLLEY.w - 2, 3], // across the track to the volleyball court
+  [GYM_DOOR.x, GYM_DOOR.z, 33, -33, 3], // from the ferris wheel to the sports centre
   [-9, -9, -11, -11, 3.0],
   [-4, 39, -24, 42, 3], // to the cinema
 ];
@@ -333,6 +358,7 @@ export const SPOTS: Spot[] = [
   ]),
   ...LOUNGERS.map((l, i) => ({ id: `beach${i}`, kind: 'sit' as const, x: l.x, z: l.z, ry: Math.atan2(l.x, l.z) })),
   ...CINEMA_SEATS.map((s, i) => ({ id: `cine${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z) })),
+  ...HOOPS.map((h) => ({ id: h.id, kind: 'play' as const, ...hoopSpot(h), ry: Math.PI })),
   { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },
   ...SCOOTERS.map((sc) => ({ id: sc.id, kind: 'drive' as const, x: sc.x, z: sc.z, ry: sc.ry })),
   ...TRAM_STATIONS.map((st) => ({ id: st.id, kind: 'ride' as const, x: st.x, z: st.z, ry: st.a + Math.PI, seats: TRAM.cars * TRAM.seatsPerCar - TRAM.seatsPerCar, pool: 'tram' })),

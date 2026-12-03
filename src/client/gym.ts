@@ -1,0 +1,171 @@
+import * as THREE from 'three';
+import { GYM, GYM_FLOORS, GYM_RY, HOOPS, hoopSpot, liftOf, type Room } from '../shared/constants';
+import { INK, outline, toon } from './chick';
+import { FONT } from './fx';
+import type { Colliders } from './world';
+
+// 小雞運動中心: the building on the island, and its three floors, which are rooms
+// built far away from the island and shown only while you are inside one.
+
+function add<T extends THREE.Mesh>(p: THREE.Object3D, m: T, ol = 0, shadow = false): T {
+  if (ol) outline(m, ol);
+  m.castShadow = shadow; m.receiveShadow = true; p.add(m); return m;
+}
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+
+function label(text: string, w: number, h: number, bg: string, fg: string, size: number) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * 128); c.height = Math.round(h * 128);
+  const x = c.getContext('2d')!;
+  x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = fg; x.font = `900 ${size}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, c.width / 2, c.height / 2 + 4, c.width - 24);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
+}
+
+/** wall segments of a rotated rectangle */
+function rectWalls(col: Colliders, cx: number, cz: number, w: number, d: number, ry: number, r = 0.35) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const at = (lx: number, lz: number) => ({ x: cx + lx * c + lz * s, z: cz - lx * s + lz * c });
+  const pts = [at(-w / 2, -d / 2), at(w / 2, -d / 2), at(w / 2, d / 2), at(-w / 2, d / 2)];
+  for (let i = 0; i < 4; i++) { const a = pts[i], b = pts[(i + 1) % 4]; col.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r }); }
+}
+
+export interface Gym { floors: Map<string, THREE.Group>; windows: THREE.MeshToonMaterial; update(t: number, roomId: string | null): void }
+
+export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]): Gym {
+  // ---- the building on the island ----
+  const b = new THREE.Group(); b.position.set(GYM.x, 0, GYM.z); b.rotation.y = GYM_RY; scene.add(b);
+  const { w: W, d: D, h: H } = GYM;
+  add(b, new THREE.Mesh(box(W, H, D), toon('#eef3f8')), 1.01, true).position.y = H / 2;
+  // a stripe per floor and a band of windows on each
+  const windows = new THREE.MeshToonMaterial({ color: 0x9fd3f5, emissive: 0x000000 });
+  const stripes = ['#5b8def', '#5bd18b', '#ff8a3c'];
+  for (let f = 0; f < 3; f++) {
+    const y = 0.4 + f * (H / 3);
+    add(b, new THREE.Mesh(box(W + 0.1, 0.35, D + 0.1), toon(stripes[f])), 0).position.y = y + H / 3 - 0.6;
+    for (let k = -2; k <= 2; k++) {
+      if (f === 0 && k === 0) continue; // the entrance
+      const win = new THREE.Mesh(box(2.1, 1.7, 0.1), windows); win.position.set(k * 2.8, y + 1.7, D / 2 + 0.03); b.add(win);
+      const back = new THREE.Mesh(box(2.1, 1.7, 0.1), windows); back.position.set(k * 2.8, y + 1.7, -D / 2 - 0.03); b.add(back);
+    }
+  }
+  // glass doors and a canopy
+  const doors = new THREE.Mesh(box(3.2, 2.7, 0.12), new THREE.MeshToonMaterial({ color: 0xbfe8ff, emissive: 0x223344 }));
+  doors.position.set(0, 1.35, D / 2 + 0.05); b.add(doors);
+  const frame = new THREE.Mesh(box(0.08, 2.7, 0.14), INK); frame.position.set(0, 1.35, D / 2 + 0.08); b.add(frame);
+  add(b, new THREE.Mesh(box(4.6, 0.25, 1.8), toon('#ff8a3c')), 1.03, true).position.set(0, 3.1, D / 2 + 0.9);
+  const sign = label('小雞運動中心', 7.5, 1.3, '#ffffff', '#3b5bb5', 120); sign.position.set(0, H - 1.1, D / 2 + 0.06); b.add(sign);
+  const floorsSign = label('1F 羽毛球 · 2F 桌球 · 3F 投籃', 4.4, 0.55, '#fff6df', '#4a3426', 46); floorsSign.position.set(0, 3.55, D / 2 + 1.81); b.add(floorsSign);
+  // a giant shuttlecock on the roof
+  const sc = new THREE.Group(); sc.position.set(-W / 2 + 3, H, 0); b.add(sc);
+  add(sc, new THREE.Mesh(new THREE.SphereGeometry(0.8, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff')), 1.05).rotation.x = Math.PI;
+  const skirt = add(sc, new THREE.Mesh(new THREE.CylinderGeometry(2.0, 0.8, 2.6, 20, 1, true), toon('#ffffff', { side: THREE.DoubleSide })), 1.03);
+  skirt.position.y = 1.3;
+  add(sc, new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.3, 18), toon('#ff5a4f')), 0).position.y = 0.05;
+  // a basketball on the other corner
+  const ball = add(b, new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 14), toon('#ff8a3c')), 1.04); ball.position.set(W / 2 - 2.5, H + 1.1, 0);
+  for (const r of [0, Math.PI / 2]) { const seam = new THREE.Mesh(new THREE.TorusGeometry(1.11, 0.04, 6, 32), INK); seam.rotation.y = r; seam.position.copy(ball.position); b.add(seam); }
+  rectWalls(col, GYM.x, GYM.z, W, D, GYM_RY);
+  for (let i = 0; i < 6; i++) glow.push(new THREE.Vector3(GYM.x, H - 1.1, GYM.z).add(new THREE.Vector3((i - 2.5) * 1.2, 0, D / 2 + 0.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), GYM_RY)));
+
+  // ---- the floors ----
+  const floors = new Map<string, THREE.Group>();
+  GYM_FLOORS.forEach((room, i) => {
+    const g = buildFloor(room, i, col);
+    g.visible = false; scene.add(g); floors.set(room.id, g);
+  });
+  return {
+    floors, windows,
+    update(t, roomId) {
+      for (const [id, g] of floors) g.visible = id === roomId;
+      void t;
+    },
+  };
+}
+
+function buildFloor(room: Room, i: number, col: Colliders) {
+  const g = new THREE.Group(); g.position.set(room.x, 0, room.z);
+  const { w: W, d: D } = room, H = 7;
+  // floor: wooden boards
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const x = c.getContext('2d')!;
+  const woods = i === 1 ? ['#c9d6e6', '#bfcde0'] : ['#e6b77e', '#dcae74', '#e9bf88'];
+  for (let k = 0; k < 16; k++) { x.fillStyle = woods[k % woods.length]; x.fillRect(0, k * 16, 256, 16); x.fillStyle = 'rgba(0,0,0,0.06)'; x.fillRect(((k * 97) % 200), k * 16, 2, 16); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(W / 6, D / 6); tex.colorSpace = THREE.SRGBColorSpace;
+  const floor = new THREE.Mesh(box(W + 1, 0.4, D + 1), [toon('#d9c3a0'), toon('#d9c3a0'), new THREE.MeshToonMaterial({ map: tex }), toon('#d9c3a0'), toon('#d9c3a0'), toon('#d9c3a0')]);
+  floor.position.y = -0.2; floor.receiveShadow = true; g.add(floor);
+  // walls with a coloured band, windows of sky and a ceiling with lights
+  const wallM = toon('#f6f8fb'), band = toon(['#5b8def', '#5bd18b', '#ff8a3c'][i]);
+  add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)).position.set(0, H / 2, -D / 2 - 0.25);
+  add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)).position.set(0, H / 2, D / 2 + 0.25);
+  for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.5, H, D + 1), wallM)).position.set(s * (W / 2 + 0.25), H / 2, 0);
+  for (const [px, pz, rw, ry] of [[0, -D / 2, W, 0], [0, D / 2, W, Math.PI], [-W / 2, 0, D, Math.PI / 2], [W / 2, 0, D, -Math.PI / 2]] as const) {
+    const st = new THREE.Mesh(new THREE.PlaneGeometry(rw, 0.6), band); st.position.set(px, 1.2, pz); st.rotation.y = ry;
+    st.position.add(new THREE.Vector3(0, 0, 0.02).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry)); g.add(st);
+  }
+  const skyM = new THREE.MeshBasicMaterial({ color: 0xbfe6ff });
+  for (let k = -2; k <= 2; k++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.6), skyM); win.position.set(k * 4.6, 4.6, -D / 2 + 0.02); g.add(win); }
+  const ceil = new THREE.Mesh(box(W + 1, 0.3, D + 1), toon('#ffffff')); ceil.position.y = H; g.add(ceil);
+  const lampM = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
+  for (let a = -1; a <= 1; a++) for (let b2 = -1; b2 <= 1; b2 += 2) { const l = new THREE.Mesh(box(3, 0.08, 0.6), lampM); l.position.set(a * 7, H - 0.2, b2 * 4); g.add(l); }
+  // floor name on the back wall
+  const name = label(room.name, 6, 1.1, '#ffffff', '#3b5bb5', 96); name.position.set(0, 6.0, -D / 2 + 0.03); g.add(name);
+  // the lift: steel doors with buttons and a floor display
+  const lift = liftOf(room);
+  const lx = lift.x - room.x, lz = D / 2;
+  const liftG = new THREE.Group(); liftG.position.set(lx, 0, lz - 0.02); liftG.rotation.y = Math.PI; g.add(liftG);
+  add(liftG, new THREE.Mesh(box(2.6, 3.0, 0.08), toon('#9aa3ad')), 1.02).position.y = 1.5;
+  const seam = new THREE.Mesh(box(0.04, 2.9, 0.1), INK); seam.position.y = 1.5; liftG.add(seam);
+  const disp = label(`${i + 1}F`, 0.8, 0.4, '#1d2433', '#ff8a3c', 40); disp.position.set(0, 3.3, 0.06); liftG.add(disp);
+  const btn = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), new THREE.MeshBasicMaterial({ color: 0xffd447 })); btn.position.set(1.6, 1.3, 0.05); liftG.add(btn);
+  const liftSign = label('電梯', 1.0, 0.45, '#ffffff', '#4a3426', 44); liftSign.position.set(0, 3.8, 0.06); liftG.add(liftSign);
+  // benches along the back wall for watching (decoration on the ball floors)
+  if (i < 2) for (const s of [-1, 1]) {
+    const bench = add(g, new THREE.Mesh(box(5, 0.45, 0.8), toon('#5b8def')), 1.03); bench.position.set(s * 8, 0.45, -D / 2 + 1);
+    col.circles.push({ x: room.x + s * 8 - 1.6, z: room.z - D / 2 + 1, r: 0.5 }, { x: room.x + s * 8 + 1.6, z: room.z - D / 2 + 1, r: 0.5 }, { x: room.x + s * 8, z: room.z - D / 2 + 1, r: 0.5 });
+  }
+  if (i === 0) {
+    // a green court under the badminton lines
+    const court = new THREE.Mesh(new THREE.PlaneGeometry(14, 7.4), toon('#3fae7a')); court.rotation.x = -Math.PI / 2; court.position.set(0, 0.01, -1); g.add(court);
+  }
+  if (i === 1) {
+    // a drinks machine in the corner
+    const vm = add(g, new THREE.Mesh(box(1.4, 2.4, 0.9), toon('#ff5a4f')), 1.03); vm.position.set(W / 2 - 1.2, 1.2, -D / 2 + 1);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.3), new THREE.MeshBasicMaterial({ color: 0xdff3ff })); glass.position.set(W / 2 - 1.2, 1.5, -D / 2 + 1.46); g.add(glass);
+    col.circles.push({ x: room.x + W / 2 - 1.2, z: room.z - D / 2 + 1, r: 0.9 });
+  }
+  if (i === 2) {
+    // three hoops on the back wall, each with a throwing spot and a key painted on the floor
+    for (const h of HOOPS) {
+      const hx = h.x - room.x, hz = h.z - room.z;
+      const key = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 5.6), toon('#ff8a3c')); key.rotation.x = -Math.PI / 2; key.position.set(hx, 0.01, hz + 2.6); g.add(key);
+      const sp = hoopSpot(h);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 28), new THREE.MeshBasicMaterial({ color: 0xffffff })); ring.rotation.x = -Math.PI / 2; ring.position.set(sp.x - room.x, 0.02, sp.z - room.z); g.add(ring);
+      const pole = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.6, 10), toon('#3a3a40')), 1.05); pole.position.set(hx, 1.8, hz - 0.5);
+      const board = add(g, new THREE.Mesh(box(1.9, 1.2, 0.08), toon('#ffffff')), 1.03); board.position.set(hx, 3.6, hz);
+      const sq = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshBasicMaterial({ color: 0xff5a4f })); sq.position.set(hx, 3.45, hz + 0.05); g.add(sq);
+      const inner = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshBasicMaterial({ color: 0xffffff })); inner.position.set(hx, 3.45, hz + 0.06); g.add(inner);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 24), toon('#ff5a4f')); rim.rotation.x = Math.PI / 2; rim.position.set(hx, 3.1, hz + 0.42); g.add(rim);
+      const net = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.2, 0.45, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true })); net.position.set(hx, 2.85, hz + 0.42); g.add(net);
+      col.circles.push({ x: h.x, z: h.z - 0.5, r: 0.3 });
+    }
+  }
+  // the room's walls
+  col.segs.push(
+    { ax: room.x - W / 2, az: room.z - D / 2, bx: room.x + W / 2, bz: room.z - D / 2, r: 0.4 },
+    { ax: room.x - W / 2, az: room.z + D / 2, bx: room.x + W / 2, bz: room.z + D / 2, r: 0.4 },
+    { ax: room.x - W / 2, az: room.z - D / 2, bx: room.x - W / 2, bz: room.z + D / 2, r: 0.4 },
+    { ax: room.x + W / 2, az: room.z - D / 2, bx: room.x + W / 2, bz: room.z + D / 2, r: 0.4 },
+  );
+  return g;
+}
+
+/** a basketball for the 3F shooting game */
+export function basketball() {
+  const g = new THREE.Group();
+  g.add(outline(new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), toon('#ff8a3c')), 1.06));
+  for (const r of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.012, 6, 24), INK); s.rotation.y = r; g.add(s); }
+  const eq = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.012, 6, 24), INK); eq.rotation.x = Math.PI / 2; g.add(eq);
+  return g;
+}

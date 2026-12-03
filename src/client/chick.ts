@@ -233,7 +233,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { bow: 1.6, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
+const EMOTE_DUR: Record<string, number> = { shoot: 0.9, bow: 1.6, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -761,7 +761,10 @@ export class Chick {
     } else if (act === 'play') {
       const ins = this.instrument, ph = (t / 0.3) % 1, beat = Math.floor(t / 0.3), hit = Math.pow(1 - ph, 3);
       eyeY = 0.55; combRot = Math.sin(t * Math.PI / 0.6) * 0.2;
-      if (ins === 'guitar' || ins === 'bass') {
+      if (ins?.startsWith('hoop')) {
+        // ready to shoot: a little bounce on the spot, wings ready
+        bob = Math.abs(Math.sin(t * 5)) * 0.05; wingFwd = -0.6; wingL = wingR = 0.45; eyeY = 0.8; combRot = Math.sin(t * 5) * 0.1;
+      } else if (ins === 'guitar' || ins === 'bass') {
         // left wing on the neck, right wing strumming
         wingL = 0.9; wingFwd = -0.55; wingR = 0.25 + (beat % 2 ? hit : 1 - hit) * 0.5;
         bob = hit * (ins === 'bass' ? 0.05 : 0.08); tlean = Math.sin(t * 1.3) * 0.06;
@@ -776,7 +779,7 @@ export class Chick {
         spin = Math.sin(t * Math.PI / 1.2) * 0.2; wingR = 1.25 + Math.sin(t * 2) * 0.2; wingL = 0.3 + Math.sin(t * 3) * 0.1;
         tlean = -0.06; eyeY = 0.35; if (this.beak) this.beak.scale.y = 0.75 * (1 + hit * 0.5);
       }
-      if (this.spawnT > 0.7) {
+      if (this.spawnT > 0.7 && !ins?.startsWith('hoop')) {
         this.spawnT = 0;
         const col = ({ guitar: '#ff5a4f', bass: '#5b8def', sax: '#f2b632', keys: '#9b6bff', mic: '#ff6fae' } as Record<string, string>)[ins ?? ''] ?? '#5b8def';
         const s = Math.random() < 0.5 ? -1 : 1;
@@ -835,6 +838,7 @@ export class Chick {
         }
         case 'jump': bob += Math.sin(Math.min(k / 0.6, 1) * Math.PI) * 0.7; wingL = wingR = 0.9; tsy *= k < 0.1 ? 0.9 : 1.05; break;
         case 'sip': tlean = -0.18; eyeY = 0.45; break;
+        case 'shoot': { const u = Math.min(1, k / 0.5); bob += Math.sin(u * Math.PI) * 0.45; wingL = wingR = 0.6 + u * 1.2; wingFwd = -0.9 + u * 0.4; tlean = -0.15; break; }
         case 'bow': tlean = Math.sin(Math.min(1, k / 1.4) * Math.PI) * 0.55; eyeY = 0.15; wingL = wingR = 0.05; break;
       }
       if (k > (EMOTE_DUR[e.id] ?? 1.5)) this.emote = null;

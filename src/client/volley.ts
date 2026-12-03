@@ -1,15 +1,14 @@
 import * as THREE from 'three';
-import { VOLLEY } from '../shared/constants';
 import {
-  HIT_EARLY, HIT_LATE, HIT_REACH, NPC_TEAM, TEAM_COLORS, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
-  type Side, type Traj, type VbState,
+  HIT_EARLY, HIT_LATE, HIT_REACH, TEAM_COLORS, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
+  type CourtDef, type Side, type Traj, type VbState,
 } from '../shared/volley';
 import { Chick, INK, outline, toon } from './chick';
 import type { FX } from './fx';
 import type { Colliders } from './world';
 
-// The beach volleyball court: net, lines, scoreboard, the ball and the penguin team
-// that plays any side nobody has joined.
+// A net-game court (beach volleyball, badminton or table tennis): net or table,
+// lines, scoreboard, the ball and the computer team that plays any empty side.
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -32,14 +31,27 @@ function netTexture() {
   return t;
 }
 
+function shuttlecock() {
+  // a cork with a skirt of feathers, built pointing up (+y = the cork end)
+  const g = new THREE.Group();
+  const cork = outline(new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff')), 1.1);
+  g.add(cork);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 12), toon('#ff5a4f')); band.position.y = -0.02; g.add(band);
+  const skirt = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 0.3, 16, 1, true), toon('#ffffff', { side: THREE.DoubleSide })), 1.05);
+  skirt.position.y = -0.19; g.add(skirt);
+  g.scale.setScalar(1.4);
+  return g;
+}
+
 export class Volley {
+  readonly def: CourtDef;
   state: VbState = emptyVb();
   /** fired when a team scores or wins */
   onPoint: (side: Side, s: VbState) => void = () => {};
   onWin: (side: Side, s: VbState) => void = () => {};
   onHitSound: () => void = () => {};
 
-  private ball: THREE.Mesh;
+  private ball: THREE.Object3D;
   private shadow: THREE.Mesh;
   private marker: THREE.Mesh;
   private rings: THREE.Mesh[] = [];
@@ -49,46 +61,69 @@ export class Volley {
   private lastKey = '';
   private lastStart = -1;
 
-  constructor(scene: THREE.Scene, col: Colliders) {
-    const { x: cx, z: cz, half, w, net } = VOLLEY;
-    // court lines
+  constructor(scene: THREE.Scene, col: Colliders, def: CourtDef) {
+    this.def = def;
+    const { x: cx, z: cz, half, w, net } = def;
     const lineM = toon('#ffffff');
-    const line = (x: number, z: number, lx: number, lz: number) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(lx, 0.02, lz), lineM); m.position.set(x, 0.02, z); scene.add(m);
+    const line = (x: number, z: number, lx: number, lz: number, y = 0.02) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(lx, 0.02, lz), lineM); m.position.set(x, y, z); scene.add(m);
     };
-    line(cx, cz - w, half * 2, 0.12); line(cx, cz + w, half * 2, 0.12);
-    line(cx - half, cz, 0.12, w * 2); line(cx + half, cz, 0.12, w * 2);
-    // net and posts
-    const postM = toon('#ffffff');
-    for (const s of [-1, 1]) {
-      const post = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, net + 0.3, 10), postM), 1.1);
-      post.position.set(cx, (net + 0.3) / 2, cz + s * (w + 0.7)); post.castShadow = true; scene.add(post);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), toon('#ff6b6b')); cap.position.set(cx, net + 0.35, cz + s * (w + 0.7)); scene.add(cap);
+    if (def.ball === 'pingpong') {
+      // a table: blue top with white edge lines, a centre line, legs and a little net
+      const H = 0.9, top = outline(new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.08, w * 2), toon('#2f6fd1')), 1.03);
+      top.position.set(cx, H, cz); top.castShadow = true; scene.add(top);
+      line(cx, cz - w + 0.03, half * 2, 0.05, H + 0.045); line(cx, cz + w - 0.03, half * 2, 0.05, H + 0.045);
+      line(cx - half + 0.03, cz, 0.05, w * 2, H + 0.045); line(cx + half - 0.03, cz, 0.05, w * 2, H + 0.045);
+      line(cx, cz, half * 2, 0.025, H + 0.046);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, H, 8), INK); leg.position.set(cx + sx * (half - 0.3), H / 2, cz + sz * (w - 0.2)); scene.add(leg);
+      }
+      const nm = new THREE.Mesh(new THREE.PlaneGeometry(w * 2 + 0.2, 0.22), new THREE.MeshBasicMaterial({ map: netTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      nm.position.set(cx, H + 0.15, cz); nm.rotation.y = Math.PI / 2; scene.add(nm);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, w * 2 + 0.2), lineM); band.position.set(cx, H + 0.26, cz); scene.add(band);
+      col.segs.push({ ax: cx - half, az: cz, bx: cx + half, bz: cz, r: w + 0.1 });
+    } else {
+      // court lines, net and posts
+      line(cx, cz - w, half * 2, 0.12); line(cx, cz + w, half * 2, 0.12);
+      line(cx - half, cz, 0.12, w * 2); line(cx + half, cz, 0.12, w * 2);
+      if (def.ball === 'shuttle') { line(cx - 2, cz, 0.08, w * 2); line(cx + 2, cz, 0.08, w * 2); line(cx, cz, half * 2, 0.06); }
+      const postM = toon('#ffffff');
+      for (const s of [-1, 1]) {
+        const post = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, net + 0.3, 10), postM), 1.1);
+        post.position.set(cx, (net + 0.3) / 2, cz + s * (w + 0.7)); post.castShadow = true; scene.add(post);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), toon('#ff6b6b')); cap.position.set(cx, net + 0.35, cz + s * (w + 0.7)); scene.add(cap);
+      }
+      const netW = w * 2 + 1.4, netH = def.ball === 'shuttle' ? 0.75 : 0.9;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(netW, netH), new THREE.MeshBasicMaterial({ map: netTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      mesh.position.set(cx, net - netH / 2, cz); mesh.rotation.y = Math.PI / 2; scene.add(mesh);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, netW), toon('#ffffff')); band.position.set(cx, net, cz); scene.add(band);
+      col.segs.push({ ax: cx, az: cz - w - 0.7, bx: cx, bz: cz + w + 0.7, r: 0.2 }); // can't walk through the net
     }
-    const netW = w * 2 + 1.4;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(netW, 0.9), new THREE.MeshBasicMaterial({ map: netTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-    mesh.position.set(cx, net - 0.45, cz); mesh.rotation.y = Math.PI / 2; scene.add(mesh);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, netW), toon('#ffffff')); band.position.set(cx, net, cz); scene.add(band);
-    col.segs.push({ ax: cx, az: cz - w - 0.7, bx: cx, bz: cz + w + 0.7, r: 0.2 }); // can't walk through the net
-    // scoreboard facing the path from the north, readable from both sides
+    // scoreboard, readable from both sides
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192;
     this.board = cv.getContext('2d')!;
     this.boardTex = new THREE.CanvasTexture(cv); this.boardTex.colorSpace = THREE.SRGBColorSpace;
     const face = new THREE.MeshBasicMaterial({ map: this.boardTex });
     const wood = toon('#c08d58');
-    const sb = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 0.12), [wood, wood, wood, wood, face, face]);
-    sb.position.set(cx, 3.1, cz - w - 3.2); sb.castShadow = true; scene.add(sb);
-    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 3.2, 8), INK); p.position.set(cx + s * 1.7, 1.6, cz - w - 3.25); scene.add(p); }
-    col.segs.push({ ax: cx - 1.7, az: cz - w - 3.25, bx: cx + 1.7, bz: cz - w - 3.25, r: 0.15 });
+    const small = def.ball === 'pingpong', bw = small ? 2.2 : 4, bh = small ? 0.82 : 1.5, by = small ? 1.9 : 3.1;
+    const bz = cz - w - (small ? 1.6 : 3.2);
+    const sb = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.12), [wood, wood, wood, wood, face, face]);
+    sb.position.set(cx, by, bz); sb.castShadow = true; scene.add(sb);
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, by + 0.1, 8), INK); p.position.set(cx + s * (bw / 2 - 0.3), (by + 0.1) / 2, bz - 0.05); scene.add(p); }
+    col.segs.push({ ax: cx - bw / 2 + 0.3, az: bz - 0.05, bx: cx + bw / 2 - 0.3, bz: bz - 0.05, r: 0.15 });
     this.drawBoard();
-    // beach umbrellas for the spectators
-    for (const [ux, uz, c] of [[cx - 10, cz - 5.5, '#ff8a80'], [cx + 10, cz - 5.5, '#7ec8ff']] as const) {
-      const u = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.55, 16, 1, true), toon(c, { side: THREE.DoubleSide })); u.position.set(ux, 2.6, uz); scene.add(outline(u, 1.03));
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), INK); p.position.set(ux, 1.3, uz); scene.add(p);
-      col.circles.push({ x: ux, z: uz, r: 0.2 });
+    if (def.id === 'volley') {
+      // beach umbrellas for the spectators
+      for (const [ux, uz, c] of [[cx - 10, cz - 5.5, '#ff8a80'], [cx + 10, cz - 5.5, '#7ec8ff']] as const) {
+        const u = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.55, 16, 1, true), toon(c, { side: THREE.DoubleSide })); u.position.set(ux, 2.6, uz); scene.add(outline(u, 1.03));
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), INK); p.position.set(ux, 1.3, uz); scene.add(p);
+        col.circles.push({ x: ux, z: uz, r: 0.2 });
+      }
     }
     // the ball, its shadow and the landing marker
-    this.ball = outline(new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 14), new THREE.MeshToonMaterial({ map: ballTexture() })), 1.06);
+    this.ball = def.ball === 'volley' ? outline(new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 14), new THREE.MeshToonMaterial({ map: ballTexture() })), 1.06)
+      : def.ball === 'pingpong' ? outline(new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), toon('#ff9f3d')), 1.1)
+      : shuttlecock();
     this.ball.castShadow = true; this.ball.visible = false; scene.add(this.ball);
     this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2; this.shadow.visible = false; scene.add(this.shadow);
@@ -100,22 +135,22 @@ export class Volley {
       r.rotation.x = -Math.PI / 2; r.visible = false; scene.add(r); this.rings.push(r);
     }
     // two penguins per side, standing in when nobody plays that side
-    for (let s = 0; s < 2; s++) for (let k = 0; k < 2; k++) {
-      const c = new Chick({ species: 'penguin', style: 'mochi', color: k ? '#6f9fd8' : '#34406a', acc: k ? 'none' : 'hat', name: `企鵝隊員`, npc: true });
-      const h = npcHome(s as Side, k);
+    for (let s = 0; s < 2; s++) for (let k = 0; k < def.teamMax; k++) {
+      const c = new Chick({ species: def.npc.species, style: 'mochi', color: def.npc.colors[k % def.npc.colors.length], acc: k ? 'none' : 'hat', name: `${def.npc.name.replace('隊', '')}隊員`, npc: true });
+      const h = npcHome(def, s as Side, k);
       c.root.position.set(h.x, 0, h.z); c.root.rotation.y = s === 0 ? Math.PI / 2 : -Math.PI / 2;
       scene.add(c.root); this.npcs.push(c);
     }
   }
 
-  private teamName(s: Side) { return this.state.teams[s].length ? TEAM_NAMES[s] : NPC_TEAM; }
+  private teamName(s: Side) { return this.state.teams[s].length ? TEAM_NAMES[s] : this.def.npc.name; }
 
   private drawBoard() {
     const x = this.board, s = this.state;
     x.fillStyle = '#fff6df'; x.fillRect(0, 0, 512, 192);
     x.strokeStyle = '#4a3426'; x.lineWidth = 12; x.strokeRect(6, 6, 500, 180);
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#4a3426'; x.font = '900 30px sans-serif'; x.fillText('沙灘排球 🏐', 256, 38);
+    x.fillStyle = '#4a3426'; x.font = '900 30px sans-serif'; x.fillText(this.def.label, 256, 38);
     for (const side of [0, 1] as const) {
       const cx = side ? 384 : 128;
       x.fillStyle = TEAM_COLORS[side]; x.beginPath(); x.arc(cx - 70, 88, 12, 0, Math.PI * 2); x.fill();
@@ -170,11 +205,15 @@ export class Volley {
     // the ball
     this.ball.visible = this.shadow.visible = !!tr;
     if (tr) {
-      const p = ballAt(tr, now);
+      const p = ballAt(this.def, tr, now);
       this.ball.position.set(p.x, p.y, p.z);
-      this.ball.rotation.x += dt * 6; this.ball.rotation.z += dt * 4;
+      if (this.def.ball === 'shuttle') {
+        // the cork leads the way
+        const q = ballAt(this.def, tr, now + 0.03), d = V(q.x - p.x, q.y - p.y, q.z - p.z);
+        if (d.lengthSq() > 1e-6) this.ball.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+      } else { this.ball.rotation.x += dt * 6; this.ball.rotation.z += dt * 4; }
       this.shadow.position.set(p.x, 0.03, p.z);
-      this.shadow.scale.setScalar(Math.max(0.4, 1.3 - p.y * 0.12));
+      this.shadow.scale.setScalar(Math.max(0.25, (this.def.ball === 'volley' ? 1.3 : 0.6) - p.y * 0.12));
       // a new flight just started: whoever hit it jumps, with a "pop"
       const key = `${tr.t0}:${tr.by}`;
       if (key !== this.lastKey && now >= tr.t0) {
@@ -206,14 +245,14 @@ export class Volley {
     for (; ri < this.rings.length; ri++) this.rings[ri].visible = false;
     // penguins: play any side nobody has joined, chasing the ball when it comes their way
     this.npcs.forEach((c, i) => {
-      const side = (i >> 1) as Side, k = i & 1;
+      const n = this.def.teamMax, side = Math.floor(i / n) as Side, k = i % n;
       const on = s.teams[side].length === 0;
       c.root.visible = on;
       if (!on) return;
-      let goal = npcHome(side, k);
+      let goal = npcHome(this.def, side, k);
       if (tr && tr.to === side && now > tr.t0 - 0.5) {
-        const mine = this.npcs[side * 2 + (Math.abs(tr.z1 - npcHome(side, 0).z) < Math.abs(tr.z1 - npcHome(side, 1).z) ? 0 : 1)] === c;
-        if (mine) goal = { x: tr.x1, z: tr.z1 };
+        const pick = n === 1 ? 0 : Math.abs(tr.z1 - npcHome(this.def, side, 0).z) < Math.abs(tr.z1 - npcHome(this.def, side, 1).z) ? 0 : 1;
+        if (this.npcs[side * n + pick] === c) goal = { x: tr.x1, z: tr.z1 };
       }
       const pos = c.root.position, dx = goal.x - pos.x, dz = goal.z - pos.z, d = Math.hypot(dx, dz);
       const step = Math.min(d, dt * 5.5);
@@ -224,7 +263,7 @@ export class Volley {
       c.root.rotation.y += a * Math.min(1, dt * 8);
       c.update(dt, t, fx, camDir);
     });
-    void sideSign;
+    void sideSign; void HIT_REACH;
   }
 
   private nearestNpc(x: number, z: number) {

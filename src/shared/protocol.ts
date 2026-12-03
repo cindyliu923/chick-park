@@ -33,7 +33,7 @@ export type ClientMsg =
   | { t: 'stroke'; c: number; w: number; p: number[] }
   | { t: 'clearboard' }
   | { t: 'mat'; on: boolean; c?: number }
-  | { t: 'vb'; k: 'join'; side: number } | { t: 'vb'; k: 'leave' | 'hit' | 'land' };
+  | { t: 'vb'; k: 'join'; c: string; side: number } | { t: 'vb'; k: 'leave' | 'hit' | 'land'; c?: string };
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; island: string; players: PublicPlayer[]; parked: Record<string, Parked> }
@@ -51,4 +51,4 @@ export type ServerMsg =
   | { t: 'board'; strokes: Stroke[] }
   | { t: 'stroke'; st: Stroke }
   | { t: 'mat'; id: string; mat: Mat | null }
-  | { t: 'vb'; s: VbState };
+  | { t: 'vb'; c: string; s: VbState };

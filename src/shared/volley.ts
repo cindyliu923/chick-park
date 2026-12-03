@@ -1,6 +1,8 @@
-import { VOLLEY } from './constants';
+import { GYM_FLOORS, VOLLEY } from './constants';
+import type { Species } from './constants';
 
-// Beach volleyball, shared by the server and the clients.
+// Ball games played over a net: beach volleyball, badminton and table tennis.
+// They share the server and client code; only the court and the feel differ.
 //
 // The ball is never simulated step by step. Every flight is a parabola from one
 // point to another between two moments on the shared clock (seconds since 1970),
@@ -8,25 +10,71 @@ import { VOLLEY } from './constants';
 // changes the flight when somebody hits it, when a point is scored, or when the
 // next serve starts, so an idle court costs nothing.
 
-/** One flight of the ball. `to` is the side it is flying to; `by` is who hit it ('npc' for the penguins). */
+/** One flight of the ball. `to` is the side it is flying to; `by` is who hit it ('npc' for the computer team). */
 export interface Traj { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t0: number; t1: number; to: Side; by: string }
 export type Side = 0 | 1;
 
 export interface VbState {
-  /** player ids on each side; an empty side is played by the penguins */
+  /** player ids on each side; an empty side is played by the computer team */
   teams: [string[], string[]];
   score: [number, number];
   /** the flight in the air (or waiting to be served when t0 is still ahead) */
   cur: Traj | null;
-  /** a penguin's return, already decided, that starts when `cur` lands */
+  /** a computer return, already decided, that starts when `cur` lands */
   next: Traj | null;
   /** when the ball lands with nobody to return it: who gets the point and when */
   pointAt: number;
   pointTo: Side;
-  /** a team reached VOLLEY.toWin; a new game starts a few seconds later */
+  /** a team reached the winning score; a new game starts a few seconds later */
   winner: -1 | Side;
   winAt: number;
 }
+
+export interface CourtDef {
+  id: string;
+  label: string;
+  ball: 'volley' | 'shuttle' | 'pingpong';
+  /** centre; the court runs along x and the net is at x */
+  x: number; z: number;
+  /** half the length and half the width of the playing area */
+  half: number; w: number;
+  net: number;
+  toWin: number;
+  teamMax: number;
+  /** where shots land on a side, measured from the net */
+  aimMin: number; aimMax: number; aimZ: number;
+  /** how the ball flies: arc height and flight time */
+  apex: number; apexPerDist: number; time: number; timePerDist: number;
+  /** the computer team */
+  npc: { name: string; species: Species; colors: string[] };
+  /** how near you must be to join or keep playing */
+  reach: number;
+}
+
+const V = VOLLEY, G1 = GYM_FLOORS[0], G2 = GYM_FLOORS[1];
+export const COURTS: Record<string, CourtDef> = {
+  volley: {
+    id: 'volley', label: '沙灘排球', ball: 'volley', x: V.x, z: V.z, half: V.half, w: V.w, net: V.net, toWin: V.toWin, teamMax: 2,
+    aimMin: 1.3, aimMax: V.half - 0.7, aimZ: V.w - 0.7, apex: 3.6, apexPerDist: 0.08, time: 1.7, timePerDist: 0.05,
+    npc: { name: '企鵝隊', species: 'penguin', colors: ['#34406a', '#6f9fd8'] }, reach: 14,
+  },
+  badminton: {
+    id: 'badminton', label: '羽毛球', ball: 'shuttle', x: G1.x, z: G1.z - 1, half: 6.2, w: 2.8, net: 1.7, toWin: 11, teamMax: 2,
+    aimMin: 1.2, aimMax: 5.6, aimZ: 2.2, apex: 3.2, apexPerDist: 0.06, time: 1.9, timePerDist: 0.06,
+    npc: { name: '狐狸隊', species: 'fox', colors: ['#f28b3c', '#fff6ea'] }, reach: 11,
+  },
+  pp1: {
+    id: 'pp1', label: '桌球', ball: 'pingpong', x: G2.x, z: G2.z - 4, half: 2.0, w: 1.0, net: 1.15, toWin: 11, teamMax: 1,
+    aimMin: 2.9, aimMax: 4.0, aimZ: 0.9, apex: 0.9, apexPerDist: 0.04, time: 1.15, timePerDist: 0.04,
+    npc: { name: '貓熊隊', species: 'panda', colors: ['#ffffff'] }, reach: 6,
+  },
+  pp2: {
+    id: 'pp2', label: '桌球', ball: 'pingpong', x: G2.x, z: G2.z + 3.5, half: 2.0, w: 1.0, net: 1.15, toWin: 11, teamMax: 1,
+    aimMin: 2.9, aimMax: 4.0, aimZ: 0.9, apex: 0.9, apexPerDist: 0.04, time: 1.15, timePerDist: 0.04,
+    npc: { name: '貓熊隊', species: 'panda', colors: ['#ffffff'] }, reach: 6,
+  },
+};
+export const COURT_IDS = Object.keys(COURTS);
 
 export const emptyVb = (): VbState => ({ teams: [[], []], score: [0, 0], cur: null, next: null, pointAt: 0, pointTo: 0, winner: -1, winAt: 0 });
 
@@ -34,6 +82,7 @@ export const emptyVb = (): VbState => ({ teams: [[], []], score: [0, 0], cur: nu
 export const sideSign = (s: Side) => (s === 0 ? -1 : 1);
 export const TEAM_NAMES = ['黃隊', '藍隊'] as const;
 export const TEAM_COLORS = ['#ffd447', '#5b8def'] as const;
+/** kept for older callers: the volleyball penguins */
 export const NPC_TEAM = '企鵝隊';
 export const TEAM_MAX = 2;
 
@@ -42,49 +91,56 @@ export const HIT_HEIGHT = 1.3;
 export const HIT_REACH = 2.3;
 export const HIT_EARLY = 1.2;
 export const HIT_LATE = 0.25;
-/** how often the penguins miss */
+/** how often the computer team misses */
 export const NPC_MISS = 0.2;
 export const SERVE_DELAY = 2.5;
 export const WIN_PAUSE = 5;
 
 /** Which half of the court (with a little run-off) a point is on, or null when off the court. */
-export function courtSide(x: number, z: number, pad = 2.5): Side | null {
-  const dx = x - VOLLEY.x, dz = z - VOLLEY.z;
-  if (Math.abs(dx) > VOLLEY.half + pad || Math.abs(dz) > VOLLEY.w + pad) return null;
+export function courtSide(c: CourtDef, x: number, z: number, pad = 2.5): Side | null {
+  const dx = x - c.x, dz = z - c.z;
+  if (Math.abs(dx) > Math.max(c.half, c.aimMax) + pad || Math.abs(dz) > c.w + pad) return null;
   return dx < 0 ? 0 : 1;
 }
-export const nearCourt = (x: number, z: number) => Math.hypot(x - VOLLEY.x, z - VOLLEY.z) < 14;
+export const nearCourt = (c: CourtDef, x: number, z: number) => Math.hypot(x - c.x, z - c.z) < c.reach;
+/** the court someone is standing at, if any */
+export const courtAt = (x: number, z: number) => Object.values(COURTS).find((c) => nearCourt(c, x, z)) ?? null;
 
 /** a random place to aim for on one side */
-export function aimAt(side: Side, rnd = Math.random) {
-  return {
-    x: VOLLEY.x + sideSign(side) * (1.3 + rnd() * (VOLLEY.half - 2)),
-    z: VOLLEY.z + (rnd() * 2 - 1) * (VOLLEY.w - 0.7),
-  };
+export function aimAt(c: CourtDef, side: Side, rnd = Math.random) {
+  return { x: c.x + sideSign(side) * (c.aimMin + rnd() * (c.aimMax - c.aimMin)), z: c.z + (rnd() * 2 - 1) * c.aimZ };
 }
 
-export function flight(from: { x: number; y: number; z: number }, to: { x: number; z: number }, t0: number, side: Side, by: string): Traj {
+export function flight(c: CourtDef, from: { x: number; y: number; z: number }, to: { x: number; z: number }, t0: number, side: Side, by: string): Traj {
   const d = Math.hypot(to.x - from.x, to.z - from.z);
   const r = (v: number) => Math.round(v * 1000) / 1000;
-  return { x0: r(from.x), y0: r(from.y), z0: r(from.z), x1: r(to.x), y1: HIT_HEIGHT, z1: r(to.z), t0: r(t0), t1: r(t0 + 1.7 + d * 0.05), to: side, by };
+  return { x0: r(from.x), y0: r(from.y), z0: r(from.z), x1: r(to.x), y1: HIT_HEIGHT, z1: r(to.z), t0: r(t0), t1: r(t0 + c.time + d * c.timePerDist), to: side, by };
 }
 
-/** where the ball is at time t: held before the serve, arcing over the net, then dropping to the sand */
-export function ballAt(tr: Traj, t: number) {
+/** where the ball is at time t: held before the serve, arcing over the net, then dropping to the floor */
+export function ballAt(c: CourtDef, tr: Traj, t: number) {
   if (t <= tr.t0) return { x: tr.x0, y: tr.y0, z: tr.z0 };
   const u = Math.min(1, (t - tr.t0) / (tr.t1 - tr.t0));
-  const apex = 3.6 + Math.hypot(tr.x1 - tr.x0, tr.z1 - tr.z0) * 0.08;
+  const apex = c.apex + Math.hypot(tr.x1 - tr.x0, tr.z1 - tr.z0) * c.apexPerDist;
   let y = tr.y0 + (tr.y1 - tr.y0) * u + 4 * apex * u * (1 - u);
+  // table tennis: the ball bounces once on the table on its way down
+  if (c.ball === 'pingpong' && u > 0.55 && u < 1) {
+    const k = (u - 0.55) / 0.45;
+    y = 0.95 + Math.sin(k * Math.PI) * 0.6 + (tr.y1 - 0.95) * k * k;
+  }
   if (t > tr.t1) {
     const k = t - tr.t1; // keep falling after nobody hits it, with a little bounce
-    y = Math.max(0.25, tr.y1 - 6 * k - 4.9 * k * k);
-    if (y <= 0.25) y = 0.25 + Math.max(0, Math.sin((k - 0.15) * 9) * 0.35 * Math.exp(-k * 3));
+    const floor = c.ball === 'shuttle' ? 0.12 : c.ball === 'pingpong' ? 0.06 : 0.25;
+    y = Math.max(floor, tr.y1 - 6 * k - 4.9 * k * k);
+    if (y <= floor && c.ball !== 'shuttle') y = floor + Math.max(0, Math.sin((k - 0.15) * 9) * 0.35 * Math.exp(-k * 3));
   }
   return { x: tr.x0 + (tr.x1 - tr.x0) * u, y, z: tr.z0 + (tr.z1 - tr.z0) * u };
 }
 
-/** the penguins' resting places on a side */
-export function npcHome(side: Side, k: number) {
-  return { x: VOLLEY.x + sideSign(side) * (k ? 4.6 : 2.4), z: VOLLEY.z + (k ? -1.4 : 1.4) };
+/** the computer players' resting places on a side */
+export function npcHome(c: CourtDef, side: Side, k: number) {
+  if (c.teamMax === 1) return { x: c.x + sideSign(side) * (c.aimMin + c.aimMax) / 2, z: c.z };
+  const mid = (c.aimMin + c.aimMax) / 2;
+  return { x: c.x + sideSign(side) * (k ? mid + 1.2 : mid - 1.2), z: c.z + (k ? -c.w * 0.4 : c.w * 0.4) };
 }
-export const serveFrom = (side: Side) => ({ x: VOLLEY.x + sideSign(side) * (VOLLEY.half - 0.6), y: 2.2, z: VOLLEY.z });
+export const serveFrom = (c: CourtDef, side: Side) => ({ x: c.x + sideSign(side) * (c.aimMax - 0.3), y: c.ball === 'pingpong' ? 1.4 : 2.2, z: c.z });
