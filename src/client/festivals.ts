@@ -67,7 +67,12 @@ function banner(text: string, bg: string, fg: string) {
   const c = document.createElement('canvas'); c.width = 768; c.height = 128;
   const x = c.getContext('2d')!;
   x.fillStyle = bg; x.fillRect(0, 0, 768, 128);
-  x.fillStyle = fg; x.font = '900 72px "Noto Sans TC", "PingFang TC", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  // shrink the lettering until it fits on the cloth, with a margin each side
+  let size = 72;
+  const font = (n: number) => `900 ${n}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+  x.font = font(size);
+  while (size > 24 && x.measureText(text).width > 768 - 72) { size -= 2; x.font = font(size); }
   x.fillText(text, 384, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.07), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
