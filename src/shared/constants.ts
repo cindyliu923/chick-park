@@ -116,6 +116,14 @@ const ORIGIN = { x: 0, z: 0 };
 export const PLAZA = { x: 0, z: 0, r: 10 };
 export const CASTLE = { x: 0, z: -21 };
 export const GATE = { x: 0, z: 36 };
+/** Outdoor cinema in the south-west: the screen stands at the far (south) end, seats face it. */
+export const CINEMA = { x: -34, z: 47, screenZ: 56, w: 13, h: 7.3 };
+/** the projector stands off to one side so it never blocks anyone's view */
+export const PROJECTOR = { x: CINEMA.x + 3.9, z: CINEMA.z - 6.4 };
+/** beanbag seats: 3 rows of 5, the back rows a little wider */
+export const CINEMA_SEATS = [0, 1, 2].flatMap((row) =>
+  [-2, -1, 0, 1, 2].map((c) => ({ x: CINEMA.x + c * (2.1 + row * 0.25), z: CINEMA.z - row * 2.4 + 1.5, row })),
+);
 export const STAGE = { x: -27, z: 0, r: 5.4, h: 0.18 };
 /** the band: where each player stands on the stage (relative to its centre); everyone faces the audience (+x) */
 export const BAND = [
@@ -271,6 +279,7 @@ export const ZONES: Zone[] = [
   { id: 'nightmarket', name: '啾啾夜市', x: 57.5, z: 0, r: 15, floor: '#ffd1a8' },
   { id: 'town', name: '啾啾老街', x: -58, z: 0, r: 26, floor: '#c9ccd6' },
   { id: 'shrine', name: '啾啾神社', x: SHRINE.x, z: SHRINE.z + 2, r: 10, floor: '#e9e2d4' },
+  { id: 'cinema', name: '露天電影院', x: CINEMA.x, z: CINEMA.z + 2, r: 11, floor: '#d7ecc6' },
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
 ];
 
@@ -287,6 +296,7 @@ export const PATHS: [number, number, number, number, number][] = [
   [-27.5, -31, -30, -45, 3.4],
   [0, 40, 0, TRAM.r - 4, 3], [0, -28, 0, -(TRAM.r - 4), 3],
   [-9, -9, -11, -11, 3.0],
+  [-4, 39, -24, 42, 3], // to the cinema
 ];
 
 const wheelFace = face(WHEEL.x, WHEEL.z, 0, 0);
@@ -313,6 +323,7 @@ export const SPOTS: Spot[] = [
     { id: `cafe${i}b`, kind: 'sit' as const, x: t.x + 0.95, z: t.z, ry: -Math.PI / 2 },
   ]),
   ...LOUNGERS.map((l, i) => ({ id: `beach${i}`, kind: 'sit' as const, x: l.x, z: l.z, ry: Math.atan2(l.x, l.z) })),
+  ...CINEMA_SEATS.map((s, i) => ({ id: `cine${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z) })),
   { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },
   ...SCOOTERS.map((sc) => ({ id: sc.id, kind: 'drive' as const, x: sc.x, z: sc.z, ry: sc.ry })),
   ...TRAM_STATIONS.map((st) => ({ id: st.id, kind: 'ride' as const, x: st.x, z: st.z, ry: st.a + Math.PI, seats: TRAM.cars * TRAM.seatsPerCar - TRAM.seatsPerCar, pool: 'tram' })),
@@ -400,6 +411,9 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   ...CAFE_TABLES.map((t) => ({ x: t.x, z: t.z, r: 0.45 })),
   ...NESTS.map((n) => ({ x: n.x, z: n.z, r: 0.9 })),
   ...CUSHIONS.map((c) => ({ x: c.x, z: c.z, r: 0.8 })),
+  ...CINEMA_SEATS.map((s) => ({ x: s.x, z: s.z - 0.55, r: 0.45 })),
+  ...[-1, 1].map((s) => ({ x: CINEMA.x + s * (CINEMA.w / 2 + 0.3), z: CINEMA.screenZ, r: 0.6 })), // screen legs
+  { x: PROJECTOR.x, z: PROJECTOR.z, r: 0.6 }, // projector
   ...TREES.map((t) => ({ x: t.x, z: t.z, r: 0.55 * t.s })),
 ];
 

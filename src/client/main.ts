@@ -25,6 +25,7 @@ import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
 import { Net } from './net';
 import { buildWorld, standProps, windowGlass } from './world';
+import { nowShowing } from './films';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -594,7 +595,7 @@ let nearNpc: Npc | null = null;
 let nearBoard = false;
 let nearShrine: 'pray' | 'omikuji' | null = null;
 let nearDoor: 'in' | 'out' | null = null;
-let camTurn: { ry: number; t: number; dist?: number } | null = null; // swing the camera round to the chick's face
+let camTurn: { ry: number; t: number; dist?: number; h?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
 
 function occupied(spot: Spot) {
@@ -661,7 +662,10 @@ function primaryAction() {
     const s = nearSpot;
     me.activity = s.kind as Activity; me.spot = s.seats ? null : s.id; me.x = s.x; me.z = s.z; me.ry = s.ry;
     me.chick.activity = me.activity;
-    camTurn = { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
+    camTurn = s.id.startsWith('cine')
+      ? { ry: s.ry + Math.PI, t: 1.6, dist: 6.5, h: 0.9 } // sit behind your chick, facing the screen
+      : { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
+    if (s.id.startsWith('cine')) { const ns = nowShowing(Date.now() / 1000); toast(`🎬 正在播放《${ns.film.title}》，下一部《${ns.next.title}》`, 3500); }
     net?.send({ t: 'act', a: s.kind, spot: s.id });
     return;
   }
@@ -704,7 +708,7 @@ function updateActionButton() {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
       if (d < best && !(s.kind !== 'shop' && occupied(s))) { best = d; nearSpot = s; }
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id.startsWith('cine') ? '坐下看電影' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, Date.now() / 1000)} 秒後到`;
     else if ((nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
@@ -831,7 +835,8 @@ function frame() {
     const inShop = shopRoomAt(me.x, me.z) !== null;
     controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? (shopRoomAt(me.x, me.z) === 'store' ? 2.8 : 2.6) : 22; // stay inside the room
     controls.minPolarAngle = inShop ? Math.PI * 0.46 : Math.PI * 0.12; // nearly level, to look in under the shop sign
-    const target = new THREE.Vector3(me.x, 1.2 + my, me.z);
+    const atMovie = me.activity === 'sit' && !!me.spot?.startsWith('cine'); // look up at the screen
+    const target = new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
     const nt = controls.target.clone().lerp(target, 1 - Math.exp(-8 * dt));
     camera.position.add(nt.clone().sub(controls.target));
@@ -843,7 +848,8 @@ function frame() {
       let r = Math.hypot(off.x, off.z);
       if (camTurn.dist) r += (camTurn.dist - r) * (1 - Math.exp(-3 * dt));
       const a = angleLerp(Math.atan2(off.x, off.z), camTurn.ry, 1 - Math.exp(-5 * dt));
-      camera.position.set(controls.target.x + Math.sin(a) * r, controls.target.y + off.y, controls.target.z + Math.cos(a) * r);
+      const oy = camTurn.h === undefined ? off.y : off.y + (camTurn.h - off.y) * (1 - Math.exp(-3 * dt));
+      camera.position.set(controls.target.x + Math.sin(a) * r, controls.target.y + oy, controls.target.z + Math.cos(a) * r);
       if (camTurn.t <= 0) camTurn = null;
     }
     sun.position.set(me.x + 6, 14, me.z + 8);
@@ -890,7 +896,7 @@ function frame() {
   for (const [id, prop] of standProps) prop.visible = !(id in partDist) && ![...remotes.values()].some((r) => r.p.spot === id);
   if (me && me.spot && standProps.has(me.spot)) standProps.get(me.spot)!.visible = false;
 
-  world.update(rideNow(), Object.keys(partDist).length > 0, camera.position);
+  world.update(rideNow(), Object.keys(partDist).length > 0, camera.position, sky.night);
   tram.update(rideNow(), dt, fx);
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));

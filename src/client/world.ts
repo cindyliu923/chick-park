@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {
-  BAND, CAFE_TABLES, CAROUSEL, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETING, NESTS, PATHS, PLAZA,
+  BAND, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETING, NESTS, PATHS, PLAZA,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
 import { FONT } from './fx';
+import { FH, FW, drawProgram } from './films';
 
 let seed = 11;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -71,6 +72,76 @@ function placeSign(scene: THREE.Scene, text: string, x: number, z: number, w = 2
   scene.add(s);
   wall(x, z, ry, w / 2 - 0.1, 0.18, -0.05);
 }
+
+/** The outdoor cinema: a big screen showing original chick shorts, beanbags and a projector. */
+function buildCinema(scene: THREE.Scene) {
+  const g = new THREE.Group(); scene.add(g);
+  const { x, screenZ: sz, w, h } = CINEMA, bottom = 1.3;
+  // the screen: a canvas we repaint from the shared clock
+  const canvas = document.createElement('canvas'); canvas.width = FW; canvas.height = FH;
+  const ctx = canvas.getContext('2d')!;
+  drawProgram(ctx, Date.now() / 1000);
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  screen.position.set(x, bottom + h / 2, sz - 0.12); screen.rotation.y = Math.PI; g.add(screen);
+  const frameM = toon('#5a3d6b');
+  const back = add(g, new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, h + 0.6, 0.2), frameM), 1.02);
+  back.position.set(x, bottom + h / 2, sz);
+  for (const s of [-1, 1]) {
+    const leg = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, bottom + h + 0.6, 12), frameM), 1.04);
+    leg.position.set(x + s * (w / 2 + 0.3), (bottom + h + 0.6) / 2, sz);
+    // little curtains on each side
+    const cur = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.75, h + 0.6, 16, 1, true, 0, Math.PI), toon('#e8475e', { side: THREE.DoubleSide })), 1.02);
+    cur.position.set(x + s * (w / 2 + 0.2), bottom + h / 2, sz - 0.35); cur.rotation.y = Math.PI / 2 * -s;
+  }
+  // a marquee on top with a row of bulbs
+  const top = add(g, new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.1, 0.3), toon('#ffe066')), 1.04);
+  top.position.set(x, bottom + h + 1.0, sz);
+  const title = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 0.95), new THREE.MeshBasicMaterial({ map: textTexture([{ text: '露天電影院', size: 84, y: 64 }], 512, 128, '#ffe066', false) }));
+  title.position.set(x, bottom + h + 1.0, sz - 0.16); title.rotation.y = Math.PI; g.add(title);
+  for (let i = 0; i < 9; i++) {
+    const bx = x - 2.4 + i * 0.6, by = bottom + h + 1.7;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffe066 : 0xffffff }));
+    b.position.set(bx, by, sz - 0.1); g.add(b); glowPoints.push(new THREE.Vector3(bx, by, sz - 0.1));
+  }
+  wall(x, sz + 0.05, 0, w / 2 + 0.3, 0.35);
+  // beanbags in pastel colours
+  const bagCols = ['#ff9fb6', '#9fd8ff', '#ffe08a', '#b9f0a8', '#d6b8ff'].map((c) => toon(c));
+  const bagGeo = new THREE.SphereGeometry(0.75, 20, 14);
+  CINEMA_SEATS.forEach((s, i) => {
+    const ry = Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z);
+    const bag = add(g, new THREE.Mesh(bagGeo, bagCols[(i * 3 + s.row) % bagCols.length]), 1.03);
+    bag.scale.set(1, 0.42, 1); bag.position.set(s.x - Math.sin(ry) * 0.3, 0.22, s.z - Math.cos(ry) * 0.3);
+    const rest = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), bag.material as THREE.Material), 1.03);
+    rest.scale.set(1.2, 0.85, 0.6); rest.position.set(s.x - Math.sin(ry) * 0.75, 0.5, s.z - Math.cos(ry) * 0.75); rest.rotation.y = ry;
+  });
+  // the projector on a post behind the seats, with a soft beam at night
+  const px = PROJECTOR.x, pz = PROJECTOR.z;
+  const post = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 2.2, 10), toon('#8a5a3b')), 1.05); post.position.set(px, 1.1, pz);
+  const box = add(g, new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 1.0), toon('#4a4f63')), 1.05); box.position.set(px, 2.5, pz);
+  for (const s of [-1, 1]) { const reel = add(box, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 18), toon('#2f2f36')), 1.05); reel.rotation.z = Math.PI / 2; reel.position.set(0, 0.55, s * 0.3); reels.push(reel); }
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.2, 14), new THREE.MeshBasicMaterial({ color: 0xfff6cc }));
+  lens.rotation.x = Math.PI / 2; lens.position.set(0, 0, 0.55); box.add(lens);
+  box.lookAt(x, bottom + h / 2, sz);
+  const len = Math.hypot(x - px, sz - pz) - 0.7, beamGeo = new THREE.CylinderGeometry(0.12, 3.2, len, 24, 1, true);
+  beamGeo.rotateX(-Math.PI / 2); beamGeo.translate(0, 0, len / 2);
+  const beamM = new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const beam = new THREE.Mesh(beamGeo, beamM); beam.position.set(px, 2.5, pz).addScaledVector(new THREE.Vector3(x - px, 0, sz - pz).normalize(), 0.6);
+  beam.lookAt(x, bottom + h / 2, sz); g.add(beam);
+  placeSign(scene, '露天電影院', -22.5, 41, 2.4, Math.atan2(1, -0.3));
+  let last = 0;
+  return (cam: THREE.Vector3, night: number) => {
+    beamM.opacity = night * 0.05; // only visible after dark
+    if (Math.hypot(cam.x - x, cam.z - sz) > 75) return; // nobody can see it: skip the painting
+    const now = Date.now() / 1000;
+    for (const r of reels) r.rotation.x = now * 3;
+    if (now - last < 1 / 12) return;
+    last = now;
+    drawProgram(ctx, now);
+    tex.needsUpdate = true;
+  };
+}
+const reels: THREE.Mesh[] = [];
 
 // shared tree parts
 const trunkGeo = new THREE.CylinderGeometry(0.1, 0.14, 0.8, 8);
@@ -167,7 +238,7 @@ function archWindow(w: number, h: number) {
 }
 
 export interface World {
-  update(now: number, drumming: boolean, cam: THREE.Vector3): void;
+  update(now: number, drumming: boolean, cam: THREE.Vector3, night?: number): void;
   /** where the meeting whiteboard sits, for the drawing feature */
   whiteboard: THREE.Mesh;
   colliders: Colliders;
@@ -176,6 +247,7 @@ export interface World {
 }
 
 export function buildWorld(scene: THREE.Scene): World {
+  const cinema = buildCinema(scene);
   // sea, island, beach
   const ground = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS - 1, 1.2, 160), toon('#a8e48a'));
   ground.position.y = -0.6; ground.receiveShadow = true; scene.add(ground); // no ink outline: on something this big it shows as a dark band at the shore
@@ -566,7 +638,8 @@ export function buildWorld(scene: THREE.Scene): World {
     whiteboard,
     colliders,
     glowPoints,
-    update(now: number, drumming: boolean, cam: THREE.Vector3) {
+    update(now: number, drumming: boolean, cam: THREE.Vector3, night = 0) {
+      cinema(cam, night);
       // see-through roof when the camera is up against the carousel
       const near = Math.hypot(cam.x - CAROUSEL.x, cam.z - CAROUSEL.z) < CAROUSEL.r + 3 && cam.y > 3;
       for (const m of roofMats) m.opacity += ((near ? 0.25 : 1) - m.opacity) * 0.15;
