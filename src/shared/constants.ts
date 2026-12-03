@@ -87,13 +87,16 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   soymilk: { label: '豆漿', kind: 'drink', color: '#fff4dc' },
   pineapplebun: { label: '菠蘿麵包', kind: 'food', color: '#f2c14e' },
   bouquet: { label: '小花束', kind: 'keep', color: '#ff8fb1' },
+  sandwich: { label: '雞蛋三明治', kind: 'food', color: '#ffe08a' },
+  bunnyapple: { label: '兔子蘋果', kind: 'food', color: '#ff5a4f' },
+  lemonade: { label: '蜂蜜檸檬水', kind: 'drink', color: '#fff27a' },
 };
 export const ITEM_IDS: readonly string[] = Object.keys(ITEMS);
 /** kept for older code paths: the drink shop menu */
 export const DRINKS = ['boba', 'mango', 'corn', 'pudding', 'cloud'].map((id) => ({ id, ...ITEMS[id] }));
 
 export const QUICK_PHRASES = [
-  '哈囉！', '你好可愛 💛', '一起喝飲料嗎？', '來打鼓！', '好睏喔 😴', '謝謝你！', '跟我來！', '掰掰～',
+  '哈囉！', '你好可愛 💛', '一起喝飲料嗎？', '來打鼓！', '好睏喔 😴', '謝謝你！', '跟我來！', '掰掰～', '一起野餐嗎？🧺',
 ];
 
 export const REPORT_REASONS = ['不雅言語', '騷擾別人', '洗頻', '其他'];
@@ -250,6 +253,7 @@ export const SHOPS: Record<string, Shop> = {
   breakfast: { name: '啾早餐', verb: '買早餐', items: ['toast', 'soymilk'] },
   bakery: { name: '雞仔麵包店', verb: '買麵包', items: ['pineapplebun', 'chickcake'] },
   florist: { name: '小花花店', verb: '買花', items: ['bouquet'] },
+  picnic: { name: '野餐籃', verb: '打開野餐籃', items: ['sandwich', 'bunnyapple', 'onigiri', 'lemonade'] },
 };
 
 // Meeting-room whiteboard: sits 3.4 units from the table, on the plaza side.
@@ -424,4 +428,38 @@ export function groundHeight(x: number, z: number): number {
 /** New chicks appear just inside the gate, facing the castle. */
 export function randomSpawn(): { x: number; z: number; ry: number } {
   return { x: (Math.random() - 0.5) * 6, z: GATE.z - 6 - Math.random() * 3, ry: Math.PI };
+}
+
+// ---------------------------------------------------------------------------
+// Picnic mats: anyone can spread one on the grass. It belongs to its owner and
+// is folded away when they leave. Four friends can sit on it and share the basket.
+// ---------------------------------------------------------------------------
+export interface Mat { x: number; z: number; ry: number; c: number }
+export const MAT = { w: 3.6, d: 3.0, max: 12, colors: ['#ff6b6b', '#5b8def', '#4fbf6a', '#ff8fb1'], ahead: 2.4 };
+const MAT_SEATS = [[-0.85, -1.05], [0.85, -1.05], [-0.85, 1.05], [0.85, 1.05]];
+/** where the four sitters go, each facing the middle of the mat */
+export function matSeats(m: Mat) {
+  const c = Math.cos(m.ry), s = Math.sin(m.ry);
+  return MAT_SEATS.map(([lx, lz]) => {
+    const x = m.x + lx * c + lz * s, z = m.z - lx * s + lz * c;
+    return { x, z, ry: Math.atan2(m.x - x, m.z - z) + (lx < 0 ? -0.35 : 0.35) * (lz < 0 ? 1 : -1) };
+  });
+}
+/** "mat:<owner>:<seat>" */
+export function parseMatSeat(id: string | null | undefined): { owner: string; k: number } | null {
+  const m = /^mat:([a-z0-9]{1,16}):([0-3])$/.exec(id ?? '');
+  return m ? { owner: m[1], k: Number(m[2]) } : null;
+}
+const MAT_OK_ZONES = new Set(['nap', 'beach', 'cinema']);
+/** Why a mat can't go here (or null if it can). Keeps mats off paths, rides, shops and each other. */
+export function matProblem(x: number, z: number, others: Mat[]): string | null {
+  if (others.length >= MAT.max) return '這座島的野餐墊太多了，跟朋友一起坐吧';
+  if (Math.hypot(x, z) > WALK_RADIUS - 3 || inHall(x, z)) return '這裡不能鋪喔';
+  if (Math.abs(Math.hypot(x, z) - TRAM.r) < 3.5) return '電車軌道旁邊不能鋪喔';
+  if (ZONES.some((zn) => !MAT_OK_ZONES.has(zn.id) && Math.hypot(x - zn.x, z - zn.z) < zn.r + 1)) return '這裡人來人往，找塊草地吧';
+  if (onPath(x, z, 1.4)) return '不要擋到步道喔，往草地走一點';
+  if (OBSTACLES.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 1.5)) return '這裡太擠了，換個空曠的地方吧';
+  if (SPOTS.some((sp) => Math.hypot(x - sp.x, z - sp.z) < 2.6)) return '這裡太擠了，換個空曠的地方吧';
+  if (others.some((m) => Math.hypot(x - m.x, z - m.z) < 4.2)) return '旁邊已經有野餐墊了';
+  return null;
 }

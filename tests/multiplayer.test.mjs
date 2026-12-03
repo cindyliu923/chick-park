@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD } from '../src/shared/constants.ts';
+import { HALL, MAT, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, matProblem, matSeats } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -167,6 +167,64 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   b.ws.close();
   await a.wait((m) => m.t === 'leave' && m.id === wb.id);
   for (const x of [a, c, d]) x.ws.close();
+});
+
+test('picnic mats: spread one, friends sit and share the basket, fold it away', { skip }, async () => {
+  const a = client('ma'), b = client('mb');
+  await Promise.all([a.open, b.open]);
+  a.send({ t: 'hello', name: '野餐雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'pa' });
+  const wa = await a.wait((m) => m.t === 'welcome');
+  b.send({ t: 'hello', name: '朋友雞', species: 'panda', style: 'mochi', color: '#ffffff', acc: 'none', guest: 'pb' });
+  await b.wait((m) => m.t === 'welcome');
+
+  // not on the main street
+  a.send({ t: 'move', x: 0, z: 22, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'mat', on: true, c: 1 });
+  const no = await a.wait((m) => m.t === 'deny' && m.what === 'mat');
+  assert.ok(no.msg.length > 0);
+
+  // find a grassy place the rules allow
+  let spot = null;
+  for (let r = 30; r < 70 && !spot; r += 3) for (let k = 0; k < 24 && !spot; k++) {
+    const x = Math.round(Math.sin(k / 24 * Math.PI * 2) * r * 10) / 10, z = Math.round(Math.cos(k / 24 * Math.PI * 2) * r * 10) / 10;
+    if (!matProblem(x, z, [])) spot = { x, z };
+  }
+  assert.ok(spot, 'some grass for a mat');
+  await sleep(2600); // mat requests are rate limited
+  a.send({ t: 'move', x: spot.x, z: spot.z - MAT.ahead, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'mat', on: true, c: 1 });
+  const laid = await b.wait((m) => m.t === 'mat' && m.id === wa.id && m.mat);
+  assert.ok(Math.abs(laid.mat.x - spot.x) < 0.05 && Math.abs(laid.mat.z - spot.z) < 0.05);
+
+  // no snacks far from a mat
+  b.send({ t: 'item', item: 'sandwich' });
+  await b.wait((m) => m.t === 'deny' && m.what === 'item');
+  // sit on it and open the basket
+  const seat = matSeats(laid.mat)[2];
+  b.send({ t: 'move', x: seat.x, z: seat.z, ry: 0 });
+  await sleep(60);
+  b.send({ t: 'act', a: 'sit', spot: `mat:${wa.id}:2` });
+  const sat = await a.wait((m) => m.t === 'a' && m.a === 'sit');
+  assert.equal(sat.spot, `mat:${wa.id}:2`);
+  b.send({ t: 'item', item: 'sandwich' });
+  await a.wait((m) => m.t === 'i' && m.item === 'sandwich');
+  // a made-up mat seat is refused
+  b.send({ t: 'act', a: 'sit', spot: 'mat:nobody123:0' });
+  await b.wait((m) => m.t === 'deny' && m.what === 'act');
+
+  // folding the mat stands everyone up
+  await sleep(2600);
+  a.send({ t: 'mat', on: false });
+  await b.wait((m) => m.t === 'mat' && m.id === wa.id && m.mat === null);
+  // leaving folds it too
+  await sleep(2600);
+  a.send({ t: 'mat', on: true, c: 0 });
+  await b.wait((m) => m.t === 'mat' && m.id === wa.id && m.mat);
+  a.ws.close();
+  await b.wait((m) => m.t === 'mat' && m.id === wa.id && m.mat === null);
+  b.ws.close();
 });
 
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {

@@ -178,12 +178,37 @@ function bouquet() {
   return g;
 }
 
+function sandwich() {
+  // two soft triangles of bread with egg salad and lettuce peeking out
+  const g = new THREE.Group();
+  const tri = new THREE.Shape(); tri.moveTo(-0.2, -0.15); tri.lineTo(0.2, -0.15); tri.lineTo(0, 0.2); tri.closePath();
+  const geo = (d: number) => { const e = new THREE.ExtrudeGeometry(tri, { depth: d, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.02, bevelSegments: 3 }); e.translate(0, 0, -d / 2); return e; };
+  for (const z of [-0.05, 0.05]) { const b = outline(new THREE.Mesh(geo(0.03), toon('#fff3d6')), 1.05); b.position.z = z; g.add(b); }
+  const egg = new THREE.Mesh(geo(0.05), toon('#ffe066')); egg.scale.setScalar(0.96); g.add(egg);
+  const leaf = new THREE.Mesh(geo(0.012), toon('#7cd36b')); leaf.scale.set(1.05, 1.05, 1); leaf.position.set(0, -0.01, 0.028); g.add(leaf);
+  return g;
+}
+
+function bunnyApple() {
+  // an apple wedge with red "bunny ears" of peel
+  const g = new THREE.Group();
+  const wedge = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 20, 1, false, 0, Math.PI * 0.55), toon('#fff4c9')), 1.05);
+  wedge.rotation.x = Math.PI / 2; wedge.rotation.y = -Math.PI * 0.275 - Math.PI / 2; wedge.position.y = -0.1; g.add(wedge);
+  const skin = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.125, 20, 1, true, 0, Math.PI * 0.55), toon('#ff4d4d', { side: THREE.DoubleSide }));
+  skin.rotation.copy(wedge.rotation); skin.position.copy(wedge.position); skin.scale.set(1, 1, 1); g.add(skin);
+  for (const s of [-1, 1]) {
+    const ear = outline(new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), toon('#ff4d4d')), 1.08);
+    ear.scale.set(0.6, 1.6, 0.4); ear.position.set(s * 0.06, 0.15, 0.02); ear.rotation.z = -s * 0.25; g.add(ear);
+  }
+  return g;
+}
+
 /** The part of each item that touches the mouth (in the item's own space, before scaling). */
 const STRAW_TIP = V(0.129, 0.661, -0.02);
 const MOUTH: Record<string, THREE.Vector3> = {
   waffle: V(0, 0.22, 0.05), chocowaffle: V(0, 0.22, 0.05), chickcake: V(0, 0.24, 0), flan: V(0, 0.26, 0),
   qqballs: V(0, 0.54, 0), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
-  scallion: V(0, 0.24, 0.03), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
+  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.18, 0), bunnyapple: V(0, 0.08, 0.05), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
 };
 export function mouthPoint(id: string): THREE.Vector3 {
   return (MOUTH[id] ?? (ITEMS[id]?.kind === 'drink' ? STRAW_TIP : V(0, 0.2, 0))).clone(); // callers scale it
@@ -208,6 +233,8 @@ export function buildItem(id: string): THREE.Object3D {
     case 'toast': return toast();
     case 'pineapplebun': return pineappleBun();
     case 'bouquet': return bouquet();
+    case 'sandwich': return sandwich();
+    case 'bunnyapple': return bunnyApple();
   }
   return kind === 'drink' ? buildCup(id) : new THREE.Group();
 }

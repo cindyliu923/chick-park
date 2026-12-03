@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
-  BAND,
+  BAND, MAT, matSeats, parseMatSeat, type Mat,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
@@ -26,6 +26,7 @@ import { buildTram, tramWait } from './tram';
 import { Net } from './net';
 import { buildWorld, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
+import { matModel } from './picnic';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -249,7 +250,9 @@ function onMessage(m: ServerMsg) {
         me.chick.activity = 'idle';
         me.chick.setItem(null);
       }
+      for (const id of [...mats.keys()]) setMat(id, null);
       m.players.filter((p) => p.id !== m.id).forEach(addRemote);
+      for (const p of m.players) if (p.mat) setMat(p.id, p.mat);
       for (const [id, p] of Object.entries(m.parked ?? {})) parkScooter(id, p);
       boardLoaded = false;
       const url = new URL(location.href);
@@ -258,10 +261,16 @@ function onMessage(m: ServerMsg) {
       updateBadge();
       break;
     }
-    case 'join': addRemote(m.p); break;
+    case 'join': addRemote(m.p); if (m.p.mat) setMat(m.p.id, m.p.mat); break;
+    case 'mat': {
+      setMat(m.id, m.mat);
+      if (m.id === me?.id) toast(m.mat ? '野餐墊鋪好了！朋友可以坐上來，一起分享野餐籃 🧺' : '野餐墊收起來了');
+      break;
+    }
     case 'leave': {
       const r = remotes.get(m.id);
       if (r) { r.chick.dispose(); remotes.delete(m.id); updateBadge(); }
+      setMat(m.id, null);
       break;
     }
     case 'm': {
@@ -389,6 +398,28 @@ function lieDown() {
   net?.send({ t: 'act', a: 'lie' });
 }
 $('btnLie').onclick = lieDown;
+
+// ---------------------------------------------------------------------------
+// Picnic mats: one per player, anyone can sit on them and open the basket
+// ---------------------------------------------------------------------------
+const mats = new Map<string, { mat: Mat; obj: THREE.Object3D }>();
+function setMat(id: string, mat: Mat | null | undefined) {
+  const old = mats.get(id);
+  if (old) { scene.remove(old.obj); mats.delete(id); }
+  if (mat) { const obj = matModel(mat); scene.add(obj); mats.set(id, { mat, obj }); }
+}
+const onMat = () => !!me && me.activity === 'sit' && !!parseMatSeat(me.spot);
+let matColor = store.get<number>('chick.matColor', -1);
+if (!(matColor >= 0 && matColor < MAT.colors.length)) { matColor = Math.floor(Math.random() * MAT.colors.length); store.set('chick.matColor', matColor); }
+$('btnMat').onclick = () => {
+  openSheet(null);
+  if (!me) return;
+  drums.unlock();
+  if (onMat()) return standUp();
+  if (me.activity !== 'idle') return;
+  if (mats.has(me.id)) net?.send({ t: 'mat', on: false });
+  else net?.send({ t: 'mat', on: true, c: matColor });
+};
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyL' && !e.repeat && document.activeElement?.tagName !== 'INPUT' && !$('hud').hidden) lieDown();
 });
@@ -623,6 +654,7 @@ function standUp() {
 function primaryAction() {
   if (!me) return;
   drums.unlock();
+  if (onMat()) return me.item ? useItem() : openShop('picnic');
   if (me.activity !== 'idle') return standUp();
   if (nearBoard) return openSheet('boardPanel');
   if (nearDoor) {
@@ -669,6 +701,10 @@ function primaryAction() {
     net?.send({ t: 'act', a: s.kind, spot: s.id });
     return;
   }
+  useItem();
+}
+function useItem() {
+  if (!me) return;
   if (me.item) {
     const kind = ITEMS[me.item]?.kind ?? 'food';
     if (kind === 'keep') return doEmote('wave');
@@ -696,7 +732,8 @@ function updateActionButton() {
   nearDoor = null;
   const dBoard = Math.hypot(WHITEBOARD.x - me.x, WHITEBOARD.z - me.z);
   if (!boardLoaded && dBoard < 25 && net) { boardLoaded = true; net.send({ t: 'board' }); }
-  if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
+  if (onMat()) label = me.item ? USE_LABEL[ITEMS[me.item]?.kind ?? 'food'] : '打開野餐籃';
+  else if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
   else if (dBoard < 2.8) { nearBoard = true; label = '畫白板'; }
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
@@ -708,7 +745,16 @@ function updateActionButton() {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
       if (d < best && !(s.kind !== 'shop' && occupied(s))) { best = d; nearSpot = s; }
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id.startsWith('cine') ? '坐下看電影' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    // seats on the picnic mats nearby
+    for (const [owner, { mat }] of mats) {
+      if (Math.hypot(mat.x - me.x, mat.z - me.z) > 5) continue;
+      matSeats(mat).forEach((st, k) => {
+        const s: Spot = { id: `mat:${owner}:${k}`, kind: 'sit', ...st };
+        const d = Math.hypot(s.x - me!.x, s.z - me!.z);
+        if (d < best && !occupied(s)) { best = d; nearSpot = s; }
+      });
+    }
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, Date.now() / 1000)} 秒後到`;
     else if ((nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
@@ -716,6 +762,11 @@ function updateActionButton() {
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
   $('btnLie').hidden = me.activity !== 'idle';
+  // the mat button: spread / fold your mat, or stand up while sitting on one
+  const mb = $('btnMat'), indoors = inHall(me.x, me.z) || shopRoomAt(me.x, me.z) !== null;
+  const ml = onMat() ? '起來' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
+  if (mb.textContent !== ml) mb.textContent = ml;
+  mb.hidden = !ml;
 }
 
 // ---------------------------------------------------------------------------

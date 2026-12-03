@@ -1,4 +1,4 @@
-import type { Accessory, Activity, Species, Stroke, Style } from './constants';
+import type { Accessory, Activity, Mat, Species, Stroke, Style } from './constants';
 
 /** where a scooter was last left */
 export interface Parked { x: number; z: number; ry: number }
@@ -16,6 +16,7 @@ export interface PublicPlayer {
   a: Activity;
   spot: string | null;
   item: string | null;
+  mat?: Mat | null;
 }
 
 export type ClientMsg =
@@ -29,7 +30,8 @@ export type ClientMsg =
   | { t: 'report'; id: string; reason: number }
   | { t: 'board' }
   | { t: 'stroke'; c: number; w: number; p: number[] }
-  | { t: 'clearboard' };
+  | { t: 'clearboard' }
+  | { t: 'mat'; on: boolean; c?: number };
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; island: string; players: PublicPlayer[]; parked: Record<string, Parked> }
@@ -42,7 +44,8 @@ export type ServerMsg =
   | { t: 'e'; id: string; e: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad'; msg: string }
   | { t: 'board'; strokes: Stroke[] }
-  | { t: 'stroke'; st: Stroke };
+  | { t: 'stroke'; st: Stroke }
+  | { t: 'mat'; id: string; mat: Mat | null };

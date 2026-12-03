@@ -3,6 +3,7 @@ import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, inHall,
   BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, WHITEBOARD, type Stroke,
+  MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
@@ -123,6 +124,8 @@ interface Att {
   ip: string;
   lastReport: number;
   lastBoard: number;
+  mat?: Mat | null;
+  lastMat?: number;
 }
 
 const rid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10);
@@ -131,7 +134,7 @@ const num = (v: unknown, lo: number, hi: number) =>
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 function pub(a: Att): PublicPlayer {
-  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item };
+  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null };
 }
 
 export class Island extends DurableObject<Env> {
@@ -269,6 +272,15 @@ export class Island extends DurableObject<Env> {
           a.a = 'idle'; a.spot = null;
         } else if (act === 'lie') {
           a.a = 'lie'; a.spot = null; // lie down right where you are
+        } else if (act === 'sit' && parseMatSeat(msg.spot)) {
+          // a seat on someone's picnic mat
+          const ms = parseMatSeat(msg.spot)!;
+          const owner = this.joined().find(([, p]) => p.id === ms.owner)?.[1];
+          if (!owner?.mat) return this.send(ws, { t: 'deny', what: 'act', msg: '野餐墊已經收起來了' });
+          const seat = matSeats(owner.mat)[ms.k], id = `mat:${ms.owner}:${ms.k}`;
+          if (Math.hypot(a.x - seat.x, a.z - seat.z) > SPOT_REACH + 1) return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
+          if (this.joined(ws).some(([, p]) => p.spot === id)) return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞坐了，換個位子吧' });
+          a.a = 'sit'; a.spot = id; a.x = r2(seat.x); a.z = r2(seat.z); a.ry = r2(seat.ry);
         } else {
           const base = SPOT_BY_ID[String(msg.spot ?? '')];
           if (!base || base.kind !== act) return;
@@ -309,7 +321,9 @@ export class Island extends DurableObject<Env> {
         if (item !== null) {
           if (!ITEM_IDS.includes(item)) return;
           // you must be at a shop that sells it
-          const ok = SPOTS.some((sp) => sp.kind === 'shop' && SHOPS[sp.id]?.items.includes(item) && Math.hypot(a.x - sp.x, a.z - sp.z) <= SPOT_REACH + 1);
+          const ok = SPOTS.some((sp) => sp.kind === 'shop' && SHOPS[sp.id]?.items.includes(item) && Math.hypot(a.x - sp.x, a.z - sp.z) <= SPOT_REACH + 1)
+            // or from the basket, while near a picnic mat
+            || (SHOPS.picnic.items.includes(item) && this.joined().some(([, p]) => p.mat && Math.hypot(a.x - p.mat.x, a.z - p.mat.z) < 3.8));
           if (!ok) return this.send(ws, { t: 'deny', what: 'item', msg: '要到店裡才能買喔' });
         }
         a.item = item;
@@ -339,6 +353,29 @@ export class Island extends DurableObject<Env> {
         a.chats = [...a.chats, text].slice(-5);
         ws.serializeAttachment(a);
         this.broadcast({ t: 'c', id: a.id, text });
+        return;
+      }
+      case 'mat': {
+        if (now - (a.lastMat ?? 0) < 2500) return this.send(ws, { t: 'deny', what: 'mat', msg: '慢慢來，等一下再試' });
+        a.lastMat = now;
+        if (!msg.on) {
+          if (!a.mat) { ws.serializeAttachment(a); return; }
+          a.mat = null;
+          ws.serializeAttachment(a);
+          this.foldMat(a.id);
+          return;
+        }
+        if (a.mat) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: '你已經有一張野餐墊了' }); }
+        if (a.a !== 'idle') { ws.serializeAttachment(a); return; }
+        // spread it just in front of you
+        const x = r2(a.x + Math.sin(a.ry) * MAT.ahead), z = r2(a.z + Math.cos(a.ry) * MAT.ahead);
+        const others = this.joined(ws).flatMap(([, p]) => (p.mat ? [p.mat] : []));
+        const why = matProblem(x, z, others);
+        if (why) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: why }); }
+        const c = Math.abs((msg.c ?? 0) | 0) % MAT.colors.length;
+        a.mat = { x, z, ry: r2(a.ry), c };
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'mat', id: a.id, mat: a.mat });
         return;
       }
       case 'board': {
@@ -416,9 +453,21 @@ export class Island extends DurableObject<Env> {
     return [...(await this.ctx.storage.list<Stroke>({ prefix: 'bs:' })).values()];
   }
 
+  /** Fold a mat away: everyone sitting on it stands up. */
+  private foldMat(owner: string, except?: WebSocket) {
+    for (const [ws, p] of this.joined(except)) {
+      if (parseMatSeat(p.spot)?.owner !== owner) continue;
+      p.a = 'idle'; p.spot = null;
+      ws.serializeAttachment(p);
+      this.broadcast({ t: 'a', id: p.id, a: 'idle', spot: null, x: p.x, z: p.z, ry: p.ry }, except);
+    }
+    this.broadcast({ t: 'mat', id: owner, mat: null }, except);
+  }
+
   private async gone(ws: WebSocket) {
     const a = this.att(ws);
     if (a.joined) {
+      if (a.mat) this.foldMat(a.id, ws);
       this.broadcast({ t: 'leave', id: a.id }, ws);
       await this.reportCount(a.island, ws);
     }

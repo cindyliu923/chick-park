@@ -127,6 +127,7 @@ const DRINK_LOOK: Record<string, { tea: string; straw: string; topping: 'pearls'
   cloud: { tea: '#8a5a3b', straw: '#ff7aa8', topping: 'marshmallow', film: '#ffffff' },
   blacktea: { tea: '#b5652b', straw: '#ffd447', topping: 'pearls', film: '#fff6e6' },
   soymilk: { tea: '#fff4dc', straw: '#7ec8ff', topping: 'none', film: '#ffffff' },
+  lemonade: { tea: '#fff27a', straw: '#4fbf6a', topping: 'none', film: '#ffffff' },
 };
 const pearlGeo = new THREE.SphereGeometry(0.036, 10, 8);
 const cubeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
@@ -828,7 +829,7 @@ export class Chick {
         this.biteT -= dt;
         if (bite > 0.95 && this.biteT <= 0) {
           this.biteT = 0.3;
-          const drink = !!this.item && ['boba', 'mango', 'corn', 'pudding', 'cloud', 'blacktea', 'soymilk'].includes(this.item);
+          const drink = !!this.item && ITEMS[this.item]?.kind === 'drink';
           const at = this.bodyG.localToWorld(this.mouth.clone());
           for (let i = 0; i < 3; i++) fx.spawn(drink ? '°' : '✦', drink ? '#9fd8ff' : '#e0a95a', at, V((Math.random() - 0.5) * 0.6, drink ? 0.8 : -0.3, (Math.random() - 0.5) * 0.6), 0.7, 0.35);
         }
