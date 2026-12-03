@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
 import { ITEMS } from '../shared/constants';
 import { buildItem, mouthPoint } from './items';
+import { heldModel } from './instruments';
 import { FX, chatBubble, nameTag } from './fx';
 
 // ---------------------------------------------------------------------------
@@ -249,6 +250,9 @@ export class Chick {
   private hands: THREE.Mesh[] = [];
   private tail: THREE.Object3D | null = null;
   private vehicle: THREE.Object3D | null = null;
+  private held = new THREE.Group();
+  /** which band part this chick plays while its activity is 'play' */
+  instrument: string | null = null;
   /** where food meets the face: the beak tip, or the front of the muzzle */
   private mouth = new THREE.Vector3(0, -0.04, 1.05);
   private beak: THREE.Mesh | null = null;
@@ -629,6 +633,19 @@ export class Chick {
     if (v) this.root.add(v);
   }
 
+  /** Pick up (or put down) a band instrument: guitar, bass or sax are held; keys and mic are not. */
+  setInstrument(id: string | null) {
+    if (id === this.instrument) return;
+    this.instrument = id;
+    this.held.clear();
+    const m = id ? heldModel(id) : null;
+    if (!this.held.parent) this.bodyG.add(this.held);
+    if (!m) return;
+    if (id === 'sax') { m.position.set(0.05, -0.75, 1.15); m.rotation.set(-0.35, 0, 0.12); }
+    else { m.position.set(0.05, -0.32, 1.02); m.rotation.set(0.1, 0, id === 'bass' ? 1.0 : 1.12); }
+    this.held.add(m);
+  }
+
   setItem(item: string | null) {
     this.item = item;
     const d = item ? ITEMS[item] : undefined;
@@ -659,6 +676,7 @@ export class Chick {
     this.spawnT += dt;
     let ty = 0, tsx = 1, tsy = 1, tlean = 0, eyeY = 1, combRot = 0, legSwing = 0, legSit = 0, bob = 0;
     let wingL = 0.06, wingR = 0.06, wingFwd = 0, spin = 0, tilt = 0;
+    if (this.beak) this.beak.scale.y = 0.75;
 
     if (act === 'idle') {
       if (this.moving) {
@@ -680,6 +698,30 @@ export class Chick {
         this.spawnT = 0;
         const s = Math.random() < 0.5 ? -1 : 1;
         fx.spawn('♪', ['#5b8def', '#ff5a4f', '#4a3426'][(Math.random() * 3) | 0], this.worldPoint(s * 0.6, 0.6, 0.3), V(s * 0.25, 0.9, 0.2), 1.4, 0.9);
+      }
+    } else if (act === 'play') {
+      const ins = this.instrument, ph = (t / 0.3) % 1, beat = Math.floor(t / 0.3), hit = Math.pow(1 - ph, 3);
+      eyeY = 0.55; combRot = Math.sin(t * Math.PI / 0.6) * 0.2;
+      if (ins === 'guitar' || ins === 'bass') {
+        // left wing on the neck, right wing strumming
+        wingL = 0.9; wingFwd = -0.55; wingR = 0.25 + (beat % 2 ? hit : 1 - hit) * 0.5;
+        bob = hit * (ins === 'bass' ? 0.05 : 0.08); tlean = Math.sin(t * 1.3) * 0.06;
+      } else if (ins === 'sax') {
+        wingFwd = -0.9; wingL = wingR = 0.5 + Math.sin(t * 9) * 0.05;
+        tlean = -0.12 + Math.sin(t * 1.6) * 0.12; spin = Math.sin(t * 0.8) * 0.25; eyeY = 0.2;
+      } else if (ins === 'keys') {
+        wingFwd = -1.05; wingL = 0.35 + (beat % 2 ? hit : 0) * 0.25; wingR = 0.35 + (beat % 2 ? 0 : hit) * 0.25;
+        bob = hit * 0.04; tlean = 0.12;
+      } else {
+        // singing at the mic: sway, one wing up, beak opening on the beat
+        spin = Math.sin(t * Math.PI / 1.2) * 0.2; wingR = 1.25 + Math.sin(t * 2) * 0.2; wingL = 0.3 + Math.sin(t * 3) * 0.1;
+        tlean = -0.06; eyeY = 0.35; if (this.beak) this.beak.scale.y = 0.75 * (1 + hit * 0.5);
+      }
+      if (this.spawnT > 0.7) {
+        this.spawnT = 0;
+        const col = ({ guitar: '#ff5a4f', bass: '#5b8def', sax: '#f2b632', keys: '#9b6bff', mic: '#ff6fae' } as Record<string, string>)[ins ?? ''] ?? '#5b8def';
+        const s = Math.random() < 0.5 ? -1 : 1;
+        fx.spawn(Math.random() < 0.7 ? '♪' : '♫', col, this.worldPoint(s * 0.5, 0.9, 0.4), V(s * 0.3, 0.9, 0.2), 1.5, 0.9);
       }
     } else if (act === 'sleep') {
       ty = this.egg ? -0.1 : -0.3; tsy = 1 + Math.sin(t * 1.6) * 0.04; tsx = 1 - Math.sin(t * 1.6) * 0.02;
@@ -764,6 +806,7 @@ export class Chick {
       o.scale.setScalar(v * s); o.visible = v > 0.01;
     };
     for (const p of this.sticks) show(p, act === 'drum');
+    show(this.held, act === 'play' && !!this.held.children.length);
     if (this.tail) this.tail.rotation.z = Math.sin(t * (this.moving || this.emote ? 14 : 5)) * 0.4;
     this.hands.forEach((h) => {
       const on = act === 'massage';

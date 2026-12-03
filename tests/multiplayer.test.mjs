@@ -102,6 +102,17 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   const deny = await b.wait((m) => m.t === 'deny');
   assert.match(deny.msg, /有小雞/);
 
+  // band: anyone can pick up a free instrument, but only as that instrument
+  const guitar = SPOT_BY_ID.guitar;
+  b.send({ t: 'move', x: guitar.x + 1, z: guitar.z, ry: 0 });
+  await sleep(60);
+  b.send({ t: 'act', a: 'drum', spot: 'guitar' }); // wrong kind: ignored
+  b.send({ t: 'act', a: 'play', spot: 'guitar' });
+  const played = await a.wait((m) => m.t === 'a' && m.id === wb.id && (m.spot === 'guitar' || m.a === 'drum'));
+  assert.equal(played.a, 'play'); assert.equal(played.spot, 'guitar');
+  b.send({ t: 'act', a: 'idle' });
+  await a.wait((m) => m.t === 'a' && m.id === wb.id && m.a === 'idle');
+
   // drinks only at the shop
   b.send({ t: 'item', item: 'boba' });
   await b.wait((m) => m.t === 'deny' && m.what === 'item');

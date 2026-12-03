@@ -47,7 +47,7 @@ const NPCS: NpcDef[] = [
     ],
   },
   {
-    id: 'dog', name: '狗狗樂手', species: 'dog', style: 'fluffy', color: '#e9a15b', acc: 'headphones', home: { x: -22, z: 4.5 }, roam: 2.5,
+    id: 'dog', name: '狗狗樂手', species: 'dog', style: 'fluffy', color: '#e9a15b', acc: 'headphones', home: { x: -19.5, z: 7 }, roam: 2,
     greet: '汪！你來了！今天超讚的！', emotes: ['dance', 'jump', 'wave'],
     lines: [
       '你的節奏感一百分！汪！', '跌倒了就當作一個重拍，再站起來！', '不完美也沒關係，爵士就是即興啊！',

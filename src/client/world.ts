@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import {
-  CAFE_TABLES, CAROUSEL, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETING, NESTS, PATHS, PLAZA,
+  BAND, CAFE_TABLES, CAROUSEL, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETING, NESTS, PATHS, PLAZA,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
+import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
 import { FONT } from './fx';
 
 let seed = 11;
@@ -38,6 +39,8 @@ export interface Colliders {
 }
 const colliders: Colliders = { circles: [], segs: [] };
 const glowPoints: THREE.Vector3[] = [];
+/** guitar, bass and sax on their stands, hidden while someone plays them */
+export const standProps = new Map<string, THREE.Object3D>();
 const solid = (x: number, z: number, r: number) => colliders.circles.push({ x, z, r });
 /** A wall along local x from -half to +half (at local z = lz) of a placed object. */
 function wall(cx: number, cz: number, ry: number, half: number, r: number, lz = 0) {
@@ -328,17 +331,27 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     const g = new THREE.Group();
     add(g, new THREE.Mesh(new THREE.CylinderGeometry(STAGE.r, STAGE.r + 0.1, STAGE.h, 48), toon('#e3b27a')), 1.01).position.y = STAGE.h / 2;
-    const shell = add(g, new THREE.Mesh(new THREE.SphereGeometry(3.6, 32, 16, -Math.PI / 2, Math.PI, 0, Math.PI / 2), toon('#6c8ff0', { side: THREE.DoubleSide })));
-    shell.position.set(-0.7, STAGE.h, 0); shell.scale.set(0.55, 1.1, 1);
-    for (let i = 0; i < 11; i++) {
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffe066 : 0xffffff }));
-      const a = (i / 10) * Math.PI;
-      bulb.position.set(-0.68, STAGE.h + Math.sin(a) * 3.9, -Math.cos(a) * 3.55); g.add(bulb);
-      glowPoints.push(new THREE.Vector3(STAGE.x - 0.68, STAGE.h + Math.sin(a) * 3.9, STAGE.z - Math.cos(a) * 3.55));
+    // a big band shell behind the players, edged with bulbs
+    const shell = add(g, new THREE.Mesh(new THREE.SphereGeometry(5.6, 40, 18, -Math.PI / 2, Math.PI, 0, Math.PI / 2), toon('#6c8ff0', { side: THREE.DoubleSide })));
+    shell.position.set(-2.9, STAGE.h, 0); shell.scale.set(0.5, 1.0, 1);
+    for (let i = 0; i < 15; i++) {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffe066 : 0xffffff }));
+      const a = (i / 14) * Math.PI;
+      bulb.position.set(-2.88, STAGE.h + Math.sin(a) * 5.55, -Math.cos(a) * 5.55); g.add(bulb);
+      glowPoints.push(new THREE.Vector3(STAGE.x - 2.88, STAGE.h + Math.sin(a) * 5.55, STAGE.z - Math.cos(a) * 5.55));
+    }
+    // instruments: keyboard and mic always stand there; guitar, bass and sax wait on stands
+    for (const b of BAND) {
+      if (b.id === 'drum') continue;
+      let m: THREE.Object3D | null = null;
+      if (b.id === 'keys') { m = keyboardModel(); m.position.set(b.x + 0.75, STAGE.h, b.z); m.rotation.y = -Math.PI / 2; }
+      else if (b.id === 'mic') { m = micStandModel(); m.position.set(b.x + 0.65, STAGE.h, b.z); m.rotation.y = -Math.PI / 2; }
+      else { m = onStand(heldModel(b.id)!); m.position.set(b.x + 0.2, STAGE.h, b.z + (b.z < 0 ? -0.9 : 0.9)); m.rotation.y = Math.PI / 2; standProps.set(b.id, m); }
+      g.add(m);
     }
     g.position.set(STAGE.x, 0, STAGE.z);
     scene.add(g);
-    colliders.segs.push({ ax: STAGE.x - 1.6, az: STAGE.z - 3.0, bx: STAGE.x - 1.6, bz: STAGE.z + 3.0, r: 1.0 });
+    colliders.segs.push({ ax: STAGE.x - 3.6, az: STAGE.z - 4.8, bx: STAGE.x - 3.6, bz: STAGE.z + 4.8, r: 1.0 });
     const kit = new THREE.Group();
     const shellM = toon('#5b8def'), head = toon('#fffaf0'), metal = toon('#f2c14e');
     const drum = (r: number, h: number, x: number, y: number, z: number) => {
@@ -356,7 +369,7 @@ export function buildWorld(scene: THREE.Scene): World {
     const ds = SPOT_BY_ID.drum;
     kit.position.set(ds.x, STAGE.h, ds.z); kit.rotation.y = ds.ry;
     scene.add(kit);
-    placeSign(scene, '爵士小舞台', STAGE.x + 5.5, STAGE.z + 4.5, 2.6);
+    placeSign(scene, '爵士小舞台', STAGE.x + 6.8, STAGE.z + 5.8, 2.6);
   }
 
   // food street (east): drink shop, waffle stand, café tables

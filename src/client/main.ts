@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
+  BAND,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
@@ -10,7 +11,7 @@ import {
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
-import { Drums, Music } from './audio';
+import { Band, Drums, Music, type BandVolumes } from './audio';
 import { Chick } from './chick';
 import { FX } from './fx';
 import { Input } from './input';
@@ -23,7 +24,7 @@ import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
 import { Net } from './net';
-import { buildWorld, windowGlass } from './world';
+import { buildWorld, standProps, windowGlass } from './world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -80,6 +81,7 @@ board.onStroke = (s) => net?.send({ t: 'stroke', ...s });
 let boardLoaded = false;
 const drums = new Drums();
 const music = new Music();
+const band = new Band(drums);
 const input = new Input($('joy'), $('knob'));
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'));
 
@@ -153,6 +155,7 @@ function framePreview() {
   // Centre the chick in whatever space the creator panel leaves free: to its left on wide
   // screens, above it on phones. Measuring the panel copes with in-app browsers (LINE etc.)
   // whose toolbars make the page much shorter.
+  if ($('start').hidden) return; // already in the park: never shift the game camera
   const W = innerWidth, H = innerHeight, r = $('start').getBoundingClientRect();
   const narrow = W <= 720;
   controls.target.set(0, 1.25, PREVIEW_POS.z);
@@ -331,7 +334,7 @@ function showStart(err = '') {
 
 $('enter').addEventListener('click', () => {
   drums.unlock();
-  music.start(drums.ctx);
+  music.start(drums.ctx); band.start();
   profile.name = nameInput.value;
   const name = cleanName(profile.name);
   if (!name) return showStart(profile.name.trim() ? '這個名字不能用，換一個吧' : '先幫小雞取個名字吧');
@@ -458,7 +461,7 @@ function showMusic() {
 }
 showMusic();
 $('btnMusic').onclick = () => {
-  drums.unlock(); music.start(drums.ctx);
+  drums.unlock(); music.start(drums.ctx); band.start();
   music.setEnabled(!music.enabled); store.set('chick.music', music.enabled); showMusic();
 };
 // ---------------------------------------------------------------------------
@@ -581,7 +584,8 @@ canvas.addEventListener('pointerup', (e) => {
 // ---------------------------------------------------------------------------
 // Interactions
 // ---------------------------------------------------------------------------
-const ACTION_LABEL: Record<Spot['kind'], string> = { drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘', drive: '騎機車' };
+const BAND_LABEL: Record<string, string> = Object.fromEntries(BAND.map((b) => [b.id, b.label]));
+const ACTION_LABEL: Record<Spot['kind'], string> = { play: '演奏', drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘', drive: '騎機車' };
 const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
 /** is the train at this station right now? (its middle car lines up with the platform) */
 const tramHere = (s: Spot) => { const p = tramPoint(Date.now() / 1000, 1); return Math.hypot(p.x - s.x, p.z - s.z) < 6; };
@@ -700,7 +704,7 @@ function updateActionButton() {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
       if (d < best && !(s.kind !== 'shop' && occupied(s))) { best = d; nearSpot = s; }
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, Date.now() / 1000)} 秒後到`;
     else if ((nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
@@ -714,7 +718,7 @@ function updateActionButton() {
 // Main loop
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
-let t = 0, sendT = 0, lastSent = { x: 0, z: 0, ry: 0 }, lastBeat = -1;
+let t = 0, sendT = 0, lastSent = { x: 0, z: 0, ry: 0 };
 const lastTarget = new THREE.Vector3();
 const WALK = 4.6, RUN = 9;
 let skyView = 0; // 0 = normal camera, 1 = looking up at the sky while lying down
@@ -849,7 +853,13 @@ function frame() {
 
   // remote players
   const now = performance.now();
-  let drummerDist = Infinity;
+  // who is playing what on stage, and how far away each part is from me
+  const partDist: Record<string, number> = {};
+  const playing = (part: string | null | undefined, x: number, z: number) => {
+    if (!part || !me) return;
+    partDist[part] = Math.min(partDist[part] ?? Infinity, Math.hypot(x - me.x, z - me.z));
+  };
+  const partOf = (a: string, spot: string | null | undefined) => (a === 'drum' ? 'drum' : a === 'play' ? spot : null);
   for (const r of remotes.values()) {
     const c = r.chick, pos = c.root.position;
     const k = 1 - Math.exp(-10 * dt);
@@ -867,19 +877,20 @@ function frame() {
       syncVehicle(c, c.activity, r.p.spot);
       c.running = c.moving && gap > 0.6;
     }
+    c.setInstrument(c.activity === 'play' ? r.p.spot : null);
     c.update(dt, t, fx, camDir);
-    if (c.activity === 'drum' && c.root.visible && me) drummerDist = Math.min(drummerDist, Math.hypot(pos.x - me.x, pos.z - me.z));
+    if (c.root.visible) playing(partOf(c.activity, r.p.spot), pos.x, pos.z);
   }
-  if (me?.activity === 'drum') drummerDist = 0;
+  if (me) { me.chick.setInstrument(me.activity === 'play' ? me.spot : null); playing(partOf(me.activity, me.spot), me.x, me.z); }
+  // the live band: every part on the shared clock, louder the closer you are
+  const vols: BandVolumes = {};
+  for (const [p, d] of Object.entries(partDist)) vols[p as keyof BandVolumes] = Math.max(0, 1 - d / 22) ** 1.5;
+  band.vol = vols;
+  music.duck(band.playing && drums.enabled);
+  for (const [id, prop] of standProps) prop.visible = !(id in partDist) && ![...remotes.values()].some((r) => r.p.spot === id);
+  if (me && me.spot && standProps.has(me.spot)) standProps.get(me.spot)!.visible = false;
 
-  // shared drum groove, louder the closer you are
-  const beat = Math.floor(t * 4);
-  if (beat !== lastBeat) {
-    lastBeat = beat;
-    if (drummerDist < 16) drums.step(beat, Math.max(0, 1 - drummerDist / 16) ** 1.5);
-  }
-
-  world.update(rideNow(), drummerDist < Infinity, camera.position);
+  world.update(rideNow(), Object.keys(partDist).length > 0, camera.position);
   tram.update(rideNow(), dt, fx);
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
@@ -935,5 +946,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip') } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip') } });
 }

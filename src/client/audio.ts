@@ -16,10 +16,10 @@ export class Drums {
     const s = a.createBufferSource(); s.buffer = b; return s;
   }
 
-  hit(type: 'kick' | 'snare' | 'hat' | 'ride', vol = 1) {
+  hit(type: 'kick' | 'snare' | 'hat' | 'ride', vol = 1, at?: number, dest?: AudioNode) {
     if (!this.enabled || !this.ctx || vol <= 0.01) return;
-    const a = this.ctx, t = a.currentTime, g = a.createGain();
-    g.connect(a.destination);
+    const a = this.ctx, t = at ?? a.currentTime, g = a.createGain();
+    g.connect(dest ?? a.destination);
     if (type === 'kick') {
       const o = a.createOscillator();
       o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.15);
@@ -35,6 +35,9 @@ export class Drums {
       n.start(t);
     }
   }
+
+  /** a short noise burst for the band (exposed so the Band can reuse it) */
+  noiseSource(dur: number) { return this.noise(dur); }
 
   /** The convenience-store door chime: ding-dong. */
   chime() {
@@ -59,12 +62,6 @@ export class Drums {
     }
   }
 
-  /** Play one eighth-note step of the jazz-ish groove. */
-  step(beat: number, vol: number) {
-    const b = beat % 8;
-    this.hit(b % 4 === 0 ? 'kick' : b % 4 === 2 ? 'snare' : 'hat', vol);
-    if (b === 0) this.hit('ride', vol);
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -109,12 +106,20 @@ export class Music {
     this.timer = window.setInterval(() => this.schedule(), 50);
   }
 
+  private ducked = false;
   setEnabled(on: boolean) {
     this.enabled = on;
     if (!this.ctx || !this.out) return;
     const t = this.ctx.currentTime;
     this.out.gain.cancelScheduledValues(t);
-    this.out.gain.setTargetAtTime(on ? 0.16 : 0.0001, t, 0.4);
+    this.out.gain.setTargetAtTime(on ? (this.ducked ? 0.03 : 0.16) : 0.0001, t, 0.4);
+  }
+
+  /** Turn the music box down while a live band is playing nearby. */
+  duck(on: boolean) {
+    if (on === this.ducked) return;
+    this.ducked = on;
+    this.setEnabled(this.enabled);
   }
 
   private note(freq: number, t: number, dur: number, vol: number, type: OscillatorType) {
@@ -149,4 +154,119 @@ export class Music {
   }
 
   stop() { clearInterval(this.timer); }
+}
+
+// ---------------------------------------------------------------------------
+// The live band. Every part follows the shared wall clock (Date.now), so all
+// players hear the same bar at the same moment. Each part only sounds while
+// someone is playing it, and gets louder the closer you stand.
+// Same tune and chords as the music box: C - Am - F - G at 100 bpm.
+// ---------------------------------------------------------------------------
+const SAX: (number | null)[][] = [
+  [_, 67, 69, 72, _, 69, 67, 64],
+  [69, _, 72, 76, _, 74, 72, _],
+  [_, 72, 69, 65, 69, _, 72, 74],
+  [74, _, 71, 67, _, 71, 74, _],
+  [_, 76, 74, 72, 74, _, 79, _],
+  [76, 74, 72, _, 69, 72, _, _],
+  [_, 69, 72, 77, _, 76, 74, 72],
+  [71, _, 74, 79, 77, 74, 71, _],
+];
+export type BandVolumes = Partial<Record<'drum' | 'keys' | 'bass' | 'guitar' | 'sax' | 'mic', number>>;
+
+export class Band {
+  private out: GainNode | null = null;
+  private timer = 0;
+  private last = -1; // last scheduled step
+  vol: BandVolumes = {};
+
+  constructor(private drums: Drums) {}
+
+  start() {
+    const a = this.drums.ctx;
+    if (!a || this.out) return;
+    this.out = a.createGain(); this.out.gain.value = 0.8;
+    // a short slap-back echo like an outdoor stage
+    const d = a.createDelay(1), fb = a.createGain(), wet = a.createGain();
+    d.delayTime.value = 0.18; fb.gain.value = 0.2; wet.gain.value = 0.22;
+    this.out.connect(a.destination); this.out.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(a.destination);
+    this.timer = window.setInterval(() => this.schedule(), 50);
+  }
+
+  get playing() { return Object.values(this.vol).some((v) => (v ?? 0) > 0.03); }
+
+  private tone(f: number, t: number, dur: number, vol: number, type: OscillatorType, filter?: number, vib = 0) {
+    const a = this.drums.ctx!, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = f;
+    let node: AudioNode = o;
+    if (filter) { const fl = a.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = filter; o.connect(fl); node = fl; }
+    if (vib) {
+      const lfo = a.createOscillator(), lg = a.createGain();
+      lfo.frequency.value = 5.5; lg.gain.value = f * vib; lfo.connect(lg); lg.connect(o.frequency);
+      lfo.start(t); lfo.stop(t + dur + 0.1);
+    }
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + (type === 'sawtooth' && vib ? 0.05 : 0.01));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    node.connect(g); g.connect(this.out!);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  /** a sung "ooh": two buzzy voices through vowel formants */
+  private sing(f: number, t: number, dur: number, vol: number) {
+    const a = this.drums.ctx!, g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.06);
+    g.gain.setValueAtTime(vol, t + dur * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(this.out!);
+    for (const [fc, q, v] of [[500, 6, 1], [900, 8, 0.5]] as const) {
+      const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fc; bp.Q.value = q;
+      const gv = a.createGain(); gv.gain.value = v; bp.connect(gv); gv.connect(g);
+      for (const det of [-6, 6]) {
+        const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+        const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 5; lg.gain.value = f * 0.012;
+        lfo.connect(lg); lg.connect(o.frequency); o.connect(bp);
+        o.start(t); o.stop(t + dur + 0.05); lfo.start(t); lfo.stop(t + dur + 0.05);
+      }
+    }
+  }
+
+  private schedule() {
+    const a = this.drums.ctx;
+    if (!a || a.state !== 'running' || !this.drums.enabled) { this.last = -1; return; }
+    const now = Date.now() / 1000, until = Math.floor((now + 0.25) / STEP);
+    if (this.last < 0 || until - this.last > 8) this.last = Math.floor(now / STEP);
+    if (!this.playing) { this.last = until; return; }
+    const v = this.vol;
+    for (let s = this.last + 1; s <= until; s++) {
+      const t = a.currentTime + Math.max(0, s * STEP - now);
+      const bar = Math.floor(s / 8) % MELODY.length, i = s % 8, chord = CHORDS[bar % 4];
+      const dv = v.drum ?? 0;
+      if (dv > 0.02) {
+        this.drums.hit(i % 4 === 0 ? 'kick' : i % 4 === 2 ? 'snare' : 'hat', dv, t, this.out!);
+        if (i === 0 || i === 3 || i === 6) this.drums.hit('ride', dv * 0.7, t, this.out!);
+      }
+      const bv = v.bass ?? 0;
+      if (bv > 0.02 && i % 2 === 0) {
+        const walk = [0, 7, 12, 9][i / 2];
+        this.tone(hz(chord[0] - 12 + walk), t, STEP * 1.8, 0.5 * bv, 'triangle', 600);
+      }
+      const gv = v.guitar ?? 0;
+      if (gv > 0.02 && (i === 2 || i === 6 || i === 7)) {
+        chord.slice(1).forEach((m, k) => this.tone(hz(m + 12), t + k * 0.014, i === 7 ? 0.12 : 0.22, 0.09 * gv, 'sawtooth', 2200));
+      }
+      const kv = v.keys ?? 0;
+      if (kv > 0.02) {
+        const m = chord[[1, 2, 3, 2][i % 4]] + 12;
+        this.tone(hz(m), t, STEP * 1.6, 0.16 * kv, 'sine');
+        this.tone(hz(m + 12), t, STEP * 0.6, 0.04 * kv, 'triangle');
+      }
+      const sv = v.sax ?? 0, sm = SAX[bar][i];
+      if (sv > 0.02 && sm !== null) this.tone(hz(sm - 12), t, STEP * 1.5, 0.11 * sv, 'sawtooth', 1500, 0.012);
+      const mv = v.mic ?? 0, mm = MELODY[bar][i];
+      if (mv > 0.02 && mm !== null) this.sing(hz(mm - 12), t, STEP * 1.3, 0.25 * mv);
+    }
+    this.last = until;
+  }
 }

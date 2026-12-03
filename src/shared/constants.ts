@@ -46,7 +46,7 @@ export const ACC_LABEL: Record<Accessory, string> = {
   none: '不戴', bow: '蝴蝶結', hat: '草帽', glasses: '眼鏡', headphones: '耳機',
 };
 
-export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride', 'drive', 'lie'] as const;
+export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride', 'drive', 'lie', 'play'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 export const EMOTES = [
@@ -98,7 +98,7 @@ export const QUICK_PHRASES = [
 
 export const REPORT_REASONS = ['不雅言語', '騷擾別人', '洗頻', '其他'];
 
-export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride' | 'drive';
+export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride' | 'drive' | 'play';
 /** A place you can use. Rides have several seats: the server hands out `${id}-${n}`. */
 export interface Spot { id: string; kind: SpotKind; x: number; z: number; ry: number; seats?: number; pool?: string }
 
@@ -116,7 +116,17 @@ const ORIGIN = { x: 0, z: 0 };
 export const PLAZA = { x: 0, z: 0, r: 10 };
 export const CASTLE = { x: 0, z: -21 };
 export const GATE = { x: 0, z: 36 };
-export const STAGE = { x: -27, z: 0, r: 3.4, h: 0.18 };
+export const STAGE = { x: -27, z: 0, r: 5.4, h: 0.18 };
+/** the band: where each player stands on the stage (relative to its centre); everyone faces the audience (+x) */
+export const BAND = [
+  { id: 'drum', label: '打鼓', x: -2.2, z: 0 },
+  { id: 'keys', label: '彈鍵盤', x: -1.2, z: -2.6 },
+  { id: 'bass', label: '彈貝斯', x: -1.2, z: 2.6 },
+  { id: 'guitar', label: '彈吉他', x: 0.9, z: -1.8 },
+  { id: 'sax', label: '吹薩克斯風', x: 0.9, z: 1.8 },
+  { id: 'mic', label: '唱歌', x: 2.2, z: 0 },
+] as const;
+export type BandPart = (typeof BAND)[number]['id'];
 export const DRINK_SHOP = { x: 27, z: -1.5 };
 export const WAFFLE_STAND = { x: 27, z: 11 };
 export const MEETING = { x: -13, z: -13 };
@@ -250,7 +260,7 @@ export interface Zone { id: string; name: string; x: number; z: number; r: numbe
 export const ZONES: Zone[] = [
   { id: 'plaza', name: '城堡廣場', x: PLAZA.x, z: PLAZA.z, r: PLAZA.r, floor: '#f6e8c0' },
   { id: 'castle', name: '蛋殼城堡', x: CASTLE.x, z: CASTLE.z, r: 8, floor: '#f1dfb3' },
-  { id: 'music', name: '音樂區', x: STAGE.x, z: STAGE.z, r: 7, floor: '#e8d4f5' },
+  { id: 'music', name: '音樂區', x: STAGE.x, z: STAGE.z, r: 8.5, floor: '#e8d4f5' },
   { id: 'food', name: '美食街', x: 24.5, z: 5, r: 9, floor: '#ffe3ea' },
   { id: 'meeting', name: '鳥巢會議室', x: MEETING.x, z: MEETING.z, r: 4.2, floor: '#d8b07a' },
   { id: 'carousel', name: '旋轉木馬', x: CAROUSEL.x, z: CAROUSEL.z, r: 8, floor: '#ffeec2' },
@@ -284,7 +294,7 @@ const carouselEdge = toward(CAROUSEL, ORIGIN, CAROUSEL.r + 1.6);
 const wheelFront = toward(WHEEL, ORIGIN, 3.2);
 
 export const SPOTS: Spot[] = [
-  { id: 'drum', kind: 'drum', x: STAGE.x - 0.4, z: STAGE.z, ry: Math.PI / 2 },
+  ...BAND.map((b) => ({ id: b.id, kind: (b.id === 'drum' ? 'drum' : 'play') as SpotKind, x: STAGE.x + b.x, z: STAGE.z + b.z, ry: Math.PI / 2 })),
   { id: 'drink', kind: 'shop', x: DRINK_SHOP.x - 2.1, z: DRINK_SHOP.z, ry: Math.PI / 2 },
   { id: 'waffle', kind: 'shop', x: WAFFLE_STAND.x - 2.1, z: WAFFLE_STAND.z, ry: Math.PI / 2 },
   ...STALLS.map((st) => ({ id: st.id, kind: 'shop' as const, x: st.x, z: st.z + (st.z < 0 ? 1.9 : -1.9), ry: st.ry + Math.PI })),
@@ -381,7 +391,8 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   { x: CASTLE.x, z: CASTLE.z - 0.5, r: 5.6 },
   { x: DRINK_SHOP.x + 0.2, z: DRINK_SHOP.z, r: 1.7 },
   { x: WAFFLE_STAND.x + 0.2, z: WAFFLE_STAND.z, r: 1.7 },
-  { x: STAGE.x + 0.5, z: STAGE.z, r: 0.95 }, // drum kit
+  { x: STAGE.x - 1.4, z: STAGE.z, r: 0.95 }, // drum kit
+  { x: STAGE.x - 0.5, z: STAGE.z - 2.6, r: 0.5 }, // keyboard
   { x: MEETING.x, z: MEETING.z, r: 1.3 },
   { x: CAROUSEL.x, z: CAROUSEL.z, r: CAROUSEL.r + 0.3 },
   ...[-1, 1].map((s) => ({ x: WHEEL.x + Math.cos(wheelFace) * s * 3.2, z: WHEEL.z - Math.sin(wheelFace) * s * 3.2, r: 0.9 })),
