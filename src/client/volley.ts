@@ -186,8 +186,10 @@ export class Volley {
 
   /** can this player hit the ball right now? */
   canHit(id: string, x: number, z: number, now: number) {
-    const s = this.state, c = s.cur;
-    if (!c || s.next || s.pointAt || s.winner >= 0 || this.sideOf(id) !== c.to) return false;
+    // the ball to return is the last flight we know of: the computer's return (next) if there is one.
+    // The server moves on to it by itself when the hit arrives.
+    const s = this.state, c = s.next ?? s.cur;
+    if (!c || s.pointAt || s.winner >= 0 || this.sideOf(id) !== c.to || now < c.t0) return false;
     const hr = hitRules(this.def);
     return now >= c.t1 - hr.early && now <= c.t1 + hr.late && Math.hypot(x - c.x1, z - c.z1) <= hr.reach - 0.15;
   }
@@ -198,8 +200,8 @@ export class Volley {
     if (!c) return false;
     if (s.winner >= 0) return now > s.winAt + 5.2;
     if (s.pointAt) return now > s.pointAt + 0.2;
-    if (s.next) return false;
-    return s.teams[c.to].length > 0 && now > c.t1 + hitRules(this.def).late + 0.2;
+    const last = s.next ?? c; // a computer return counts too: if nobody hits it, the point is due
+    return s.teams[last.to].length > 0 && now > last.t1 + hitRules(this.def).late + 0.2;
   }
 
   update(dt: number, t: number, now: number, chickOf: (id: string) => Chick | undefined, fx: FX, camDir: THREE.Vector3, myId: string | null) {
@@ -228,7 +230,7 @@ export class Volley {
       }
     }
     // where it will come down, on a side someone is playing
-    const show = !!tr && now > tr.t0 && now < tr.t1 + hitRules(this.def).late && s.teams[tr.to].length > 0 && !s.next && !s.pointAt;
+    const show = !!tr && tr === (s.next ?? s.cur) && now > tr.t0 && now < tr.t1 + hitRules(this.def).late && s.teams[tr.to].length > 0 && !s.pointAt;
     this.marker.visible = show;
     if (show && tr) {
       this.marker.position.set(tr.x1, 0.04, tr.z1);

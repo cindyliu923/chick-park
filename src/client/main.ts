@@ -1,3 +1,4 @@
+import { sharedNow, syncClock } from './clock';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
@@ -277,6 +278,7 @@ function addRemote(p: PublicPlayer) {
 function onMessage(m: ServerMsg) {
   switch (m.t) {
     case 'welcome': {
+      if (m.now) syncClock(m.now);
       for (const r of remotes.values()) r.chick.dispose();
       remotes.clear();
       const self = m.players.find((p) => p.id === m.id)!;
@@ -676,7 +678,7 @@ const BAND_LABEL: Record<string, string> = Object.fromEntries(BAND.map((b) => [b
 const ACTION_LABEL: Record<Spot['kind'], string> = { play: '演奏', drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘', drive: '騎機車' };
 const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
 /** is the train at this station right now? (its middle car lines up with the platform) */
-const tramHere = (s: Spot) => { const p = tramPoint(Date.now() / 1000, 1); return Math.hypot(p.x - s.x, p.z - s.z) < 6; };
+const tramHere = (s: Spot) => { const p = tramPoint(sharedNow(), 1); return Math.hypot(p.x - s.x, p.z - s.z) < 6; };
 let nearSpot: Spot | null = null;
 let nearNpc: Npc | null = null;
 let nearBoard = false;
@@ -719,7 +721,7 @@ function primaryAction() {
   // beach volleyball: hit the ball, or join the team on the half you're standing on
   const mc = myCourt();
   if (mc) {
-    const now = Date.now() / 1000;
+    const now = sharedNow();
     if (mc.canHit(me.id, me.x, me.z, now)) {
       // tell the server exactly where we are first, so a last-second dash still counts
       net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
@@ -772,7 +774,7 @@ function primaryAction() {
     camTurn = s.id.startsWith('cine')
       ? { ry: s.ry + Math.PI, t: 1.6, dist: 6.5, h: 0.9 } // sit behind your chick, facing the screen
       : { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
-    if (s.id.startsWith('cine')) { const ns = nowShowing(Date.now() / 1000); toast(`🎬 正在播放《${ns.film.title}》，下一部《${ns.next.title}》`, 3500); }
+    if (s.id.startsWith('cine')) { const ns = nowShowing(sharedNow()); toast(`🎬 正在播放《${ns.film.title}》，下一部《${ns.next.title}》`, 3500); }
     net?.send({ t: 'act', a: s.kind, spot: s.id });
     return;
   }
@@ -847,7 +849,7 @@ GYM_FLOORS.forEach((f, i) => button($('liftGrid'), f.name, () => {
   openSheet(null);
   if (roomAt(me?.x ?? 0, me?.z ?? 0)?.id === f.id) return toast(`你已經在 ${f.name} 了`);
   drums.chime();
-  goTo({ ...liftArrive(f), ry: Math.PI }, ['1F 櫃台大廳到了，可以借球拍喔', '2F 羽毛球館到了 🏸', '3F 桌球室到了 🏓', '4F 投籃場到了 🏀'][i]);
+  goTo({ ...liftArrive(f), ry: Math.PI }, ['1F 櫃台大廳到了，可以借球拍喔', '2F 羽毛球館到了 🏸', '3F 桌球室到了 🏓', '4F 籃球場到了 🏀 站上黃色圈圈就能投籃'][i]);
 }));
 button($('liftGrid'), '離開運動中心', () => {
   openSheet(null);
@@ -865,7 +867,7 @@ let streak = 0, lastShot = 0;
 let hoopBest = store.get<number>('chick.hoopBest', 0);
 const atHoop = () => !!me && me.activity === 'play' && !!me.spot?.startsWith('hoop');
 function throwBall(c: Chick, hoopId: string, made: boolean) {
-  const h = HOOPS.find((x) => x.id === hoopId);
+  const h = HOOPS.find((x) => x.id === hoopId)?.rim;
   if (!h) return;
   const b = basketball(); scene.add(b);
   const p = c.root.position;
@@ -892,7 +894,7 @@ function updateFlying(dt: number) {
   for (let i = flying.length - 1; i >= 0; i--) {
     const f = flying[i];
     f.t += dt;
-    const rim = new THREE.Vector3(f.hoop.x, 3.1, f.hoop.z + 0.42);
+    const rim = new THREE.Vector3(f.hoop.x, 3.1, f.hoop.z);
     if (f.t < 0.9) {
       const u = f.t / 0.9, target = f.made ? rim : rim.clone().add(new THREE.Vector3(0.36, 0.1, 0.1));
       f.ball.position.lerpVectors(f.from, target, u); f.ball.position.y += Math.sin(u * Math.PI) * 2.2;
@@ -952,7 +954,7 @@ function updateActionButton() {
       });
     }
     if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
-    if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, Date.now() / 1000)} 秒後到`;
+    if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (!nearSpot && me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
     // beach volleyball
@@ -960,7 +962,7 @@ function updateActionButton() {
     const mc = myCourt();
     if (mc) {
       nearSpot = null; nearNpc = null;
-      label = mc.canHit(me.id, me.x, me.z, Date.now() / 1000) ? '擊球！' : '等球過來';
+      label = mc.canHit(me.id, me.x, me.z, sharedNow()) ? '擊球！' : '等球過來';
     } else if (!nearSpot) {
       const def = courtAt(me.x, me.z), c = def && courts.get(def.id);
       const s = def && courtSide(def, me.x, me.z, 1.5);
@@ -993,7 +995,7 @@ let skyView = 0; // 0 = normal camera, 1 = looking up at the sky while lying dow
 let wasLying = false;
 const camRay = new THREE.Raycaster();
 const cutAway: THREE.Object3D[] = [];
-const rideNow = () => Date.now() / 1000; // shared clock so everyone sees rides in the same place
+const rideNow = () => sharedNow(); // shared clock so everyone sees rides in the same place
 
 function angleLerp(a: number, b: number, k: number) {
   let d = b - a;
@@ -1174,7 +1176,7 @@ function frame() {
   npcs.update(dt, t, rideNow(), me, fx, camDir);
   festDeco.update(dt, t, sky.night, camera.position);
   {
-    const now = Date.now() / 1000;
+    const now = sharedNow();
     const chickOf = (id: string) => (id === me?.id ? me.chick : remotes.get(id)?.chick);
     for (const c of courts.values()) {
       if (!nearCourtOf(c) && !c.state.cur) continue; // nobody around and no game: nothing to animate

@@ -75,7 +75,9 @@ function banner(text: string, bg: string, fg: string) {
   while (size > 24 && x.measureText(text).width > 768 - 72) { size -= 2; x.font = font(size); }
   x.fillText(text, 384, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.07), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
+  // two faces back to back, so the words read the right way round from either side
+  const m = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ map: t });
+  for (const ry of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.07), mat); f.rotation.y = ry; f.position.z = ry ? -0.01 : 0.01; m.add(f); }
   return m;
 }
 

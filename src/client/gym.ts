@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, hoopSpot, liftOf, type Room } from '../shared/constants';
+import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, liftOf, type Room } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
@@ -59,7 +59,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   const frame = new THREE.Mesh(box(0.08, 2.7, 0.14), INK); frame.position.set(0, 1.35, D / 2 + 0.08); b.add(frame);
   add(b, new THREE.Mesh(box(4.6, 0.25, 1.8), toon('#ff8a3c')), 1.03, true).position.set(0, 3.1, D / 2 + 0.9);
   const sign = label('小雞運動中心', 7.5, 1.3, '#ffffff', '#3b5bb5', 120); sign.position.set(0, H - 1.1, D / 2 + 0.06); b.add(sign);
-  const floorsSign = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 投籃', 4.4, 0.55, '#fff6df', '#4a3426', 46); floorsSign.position.set(0, 3.55, D / 2 + 1.81); b.add(floorsSign);
+  const floorsSign = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 籃球', 4.4, 0.55, '#fff6df', '#4a3426', 46); floorsSign.position.set(0, 3.55, D / 2 + 1.81); b.add(floorsSign);
   // a giant shuttlecock on the roof
   const sc = new THREE.Group(); sc.position.set(-W / 2 + 3, H, 0); b.add(sc);
   add(sc, new THREE.Mesh(new THREE.SphereGeometry(0.8, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff')), 1.05).rotation.x = Math.PI;
@@ -77,7 +77,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   // people who lend you a racket: the bear at the front desk, a fox coach by the badminton
   // court and a panda coach in the table-tennis room. They hold what they lend.
   const STAFF: Record<string, { name: string; species: 'bear' | 'fox' | 'panda'; color: string; item: string; lines: string[] }> = {
-    gymdesk: { name: '熊熊櫃台', species: 'bear', color: '#e8b878', item: 'racket', lines: ['歡迎光臨！要借球拍嗎？羽毛球拍和桌球拍都有喔', '運動前記得暖身！', '2F 羽毛球、3F 桌球、4F 投籃，搭電梯就到了'] },
+    gymdesk: { name: '熊熊櫃台', species: 'bear', color: '#e8b878', item: 'racket', lines: ['歡迎光臨！要借球拍嗎？羽毛球拍和桌球拍都有喔', '運動前記得暖身！', '2F 羽毛球、3F 桌球、4F 籃球，搭電梯就到了'] },
     coachfox: { name: '狐狸教練', species: 'fox', color: '#f28b3c', item: 'racket', lines: ['沒有球拍？我借你一支！', '看準落點，跑進圈圈再揮拍！', '打不到沒關係，多打幾次就會了'] },
     coachpanda: { name: '貓熊教練', species: 'panda', color: '#ffffff', item: 'paddle', lines: ['要打桌球嗎？球拍借你～', '桌球要輕輕打，球會彈一下喔', '呵呵，跟我們貓熊隊打一局吧'] },
   };
@@ -176,26 +176,46 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.3), new THREE.MeshBasicMaterial({ color: 0xdff3ff })); glass.position.set(W / 2 - 1.2, 1.5, -D / 2 + 1.46); g.add(glass);
     col.circles.push({ x: room.x + W / 2 - 1.2, z: room.z - D / 2 + 1, r: 0.9 });
     // a floor guide by the lift
-    const guide = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 投籃', 4.2, 0.5, '#fff6df', '#4a3426', 40); guide.position.set(-W / 2 + 5.4, 2.4, D / 2 - 0.03); guide.rotation.y = Math.PI; g.add(guide);
+    const guide = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 籃球', 4.2, 0.5, '#fff6df', '#4a3426', 40); guide.position.set(-W / 2 + 5.4, 2.4, D / 2 - 0.03); guide.rotation.y = Math.PI; g.add(guide);
   }
   if (i === 1) {
     // a green court under the badminton lines
     const court = new THREE.Mesh(new THREE.PlaneGeometry(14, 7.4), toon('#3fae7a')); court.rotation.x = -Math.PI / 2; court.position.set(0, 0.01, -1); g.add(court);
   }
   if (i === 3) {
-    // three hoops on the back wall, each with a throwing spot and a key painted on the floor
+    // a full basketball court: lines, keys, circles and a hoop on a stand at each end
+    const lineM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const L = 28, Wc = 15;
+    const ln = (x: number, z: number, lx: number, lz: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(lx, lz), lineM); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); g.add(m); };
+    const arc = (x: number, z: number, r: number, start: number, len: number) => { const m = new THREE.Mesh(new THREE.RingGeometry(r - 0.06, r + 0.06, 48, 1, start, len), lineM); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.013, z); g.add(m); };
+    ln(0, -Wc / 2, L, 0.12); ln(0, Wc / 2, L, 0.12); ln(-L / 2, 0, 0.12, Wc); ln(L / 2, 0, 0.12, Wc); ln(0, 0, 0.12, Wc);
+    arc(0, 0, 1.8, 0, Math.PI * 2);
+    const mid = new THREE.Mesh(new THREE.CircleGeometry(0.9, 32), toon('#ff8a3c')); mid.rotation.x = -Math.PI / 2; mid.position.y = 0.011; g.add(mid);
+    for (const s of [-1, 1]) {
+      // the key, the free-throw circle and the three-point line at this end
+      const keyM = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 4.9), toon('#ff8a3c')); keyM.rotation.x = -Math.PI / 2; keyM.position.set(s * (L / 2 - 2.9), 0.01, 0); g.add(keyM);
+      arc(s * (L / 2 - 5.8), 0, 1.8, s > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI);
+      arc(s * (L / 2 - 1.6), 0, 6.75, s > 0 ? Math.PI / 2 + 0.25 : -Math.PI / 2 + 0.25, Math.PI - 0.5);
+    }
+    for (const r of HOOP_RIMS) {
+      const hx = r.x - room.x, hz = r.z - room.z, f = r.face; // f points from the hoop to the middle
+      // a padded stand behind the baseline, an arm reaching out, the board, the rim and the net
+      const base = add(g, new THREE.Mesh(box(1.4, 1.0, 1.6), toon('#3b5bb5')), 1.04); base.position.set(hx - f * 2.6, 0.5, hz);
+      const pole = add(g, new THREE.Mesh(box(0.25, 3.6, 0.25), toon('#3a3a40')), 1.05); pole.position.set(hx - f * 2.6, 2.3, hz);
+      const arm = add(g, new THREE.Mesh(box(1.8, 0.2, 0.2), toon('#3a3a40')), 1.05); arm.position.set(hx - f * 1.65, 3.9, hz);
+      const board = add(g, new THREE.Mesh(box(0.08, 1.2, 1.9), toon('#ffffff')), 1.03); board.position.set(hx - f * 0.7, 3.6, hz);
+      const sq = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshBasicMaterial({ color: 0xff5a4f, side: THREE.DoubleSide })); sq.rotation.y = Math.PI / 2; sq.position.set(hx - f * 0.65, 3.45, hz); g.add(sq);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 24), toon('#ff5a4f')); rim.rotation.x = Math.PI / 2; rim.position.set(hx, 3.1, hz); g.add(rim);
+      const net = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.2, 0.45, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true })); net.position.set(hx, 2.85, hz); g.add(net);
+      col.circles.push({ x: r.x - f * 2.6, z: r.z, r: 1.0 });
+    }
     for (const h of HOOPS) {
-      const hx = h.x - room.x, hz = h.z - room.z;
-      const key = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 5.6), toon('#ff8a3c')); key.rotation.x = -Math.PI / 2; key.position.set(hx, 0.01, hz + 2.6); g.add(key);
-      const sp = hoopSpot(h);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 28), new THREE.MeshBasicMaterial({ color: 0xffffff })); ring.rotation.x = -Math.PI / 2; ring.position.set(sp.x - room.x, 0.02, sp.z - room.z); g.add(ring);
-      const pole = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.6, 10), toon('#3a3a40')), 1.05); pole.position.set(hx, 1.8, hz - 0.5);
-      const board = add(g, new THREE.Mesh(box(1.9, 1.2, 0.08), toon('#ffffff')), 1.03); board.position.set(hx, 3.6, hz);
-      const sq = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshBasicMaterial({ color: 0xff5a4f })); sq.position.set(hx, 3.45, hz + 0.05); g.add(sq);
-      const inner = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshBasicMaterial({ color: 0xffffff })); inner.position.set(hx, 3.45, hz + 0.06); g.add(inner);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 24), toon('#ff5a4f')); rim.rotation.x = Math.PI / 2; rim.position.set(hx, 3.1, hz + 0.42); g.add(rim);
-      const net = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.2, 0.45, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true })); net.position.set(hx, 2.85, hz + 0.42); g.add(net);
-      col.circles.push({ x: h.x, z: h.z - 0.5, r: 0.3 });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 28), new THREE.MeshBasicMaterial({ color: 0xffd447 })); ring.rotation.x = -Math.PI / 2; ring.position.set(h.x - room.x, 0.02, h.z - room.z); g.add(ring);
+    }
+    // benches along the side for the team (and anyone watching)
+    for (const s of [-1, 1]) {
+      const bench = add(g, new THREE.Mesh(box(5, 0.45, 0.8), toon('#ff8a3c')), 1.03); bench.position.set(s * 5, 0.45, -D / 2 + 1);
+      col.segs.push({ ax: room.x + s * 5 - 2.5, az: room.z - D / 2 + 1, bx: room.x + s * 5 + 2.5, bz: room.z - D / 2 + 1, r: 0.5 });
     }
   }
   // the room's walls

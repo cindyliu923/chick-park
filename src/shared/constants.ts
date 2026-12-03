@@ -273,7 +273,7 @@ export const GYM_FLOORS: Room[] = [
   { id: 'gym0', name: '1F 櫃台大廳', x: 140, z: 175, w: 20, d: 16 },
   { id: 'gym1', name: '2F 羽毛球館', x: 0, z: 175, w: 26, d: 20 },
   { id: 'gym2', name: '3F 桌球室', x: 70, z: 175, w: 26, d: 20 },
-  { id: 'gym3', name: '4F 投籃場', x: -70, z: 175, w: 26, d: 20 },
+  { id: 'gym3', name: '4F 籃球場', x: -75, z: 175, w: 32, d: 20 },
 ];
 export const gymFloor = (id: string) => GYM_FLOORS.find((f) => f.id === id)!;
 /** where you borrow rackets: the front desk on 1F, and a coach beside each court */
@@ -291,8 +291,14 @@ export function roomAt(x: number, z: number, pad = 0): Room | null {
 export const liftOf = (r: Room) => ({ x: r.x - r.w / 2 + 2.2, z: r.z + r.d / 2 - 1.6 });
 export const liftArrive = (r: Room) => ({ x: r.x - r.w / 2 + 3.2, z: r.z + r.d / 2 - 6 });
 /** basketball hoops on 3F: along the back wall, each with a throwing spot in front */
-export const HOOPS = [-7, 0, 7].map((dx, i) => ({ id: `hoop${i}`, x: gymFloor('gym3').x + dx, z: gymFloor('gym3').z - gymFloor('gym3').d / 2 + 0.8 }));
-export const hoopSpot = (h: { x: number; z: number }) => ({ x: h.x, z: h.z + 5.2 });
+/** 4F is a full basketball court along x: a hoop at each end (rims face the middle) */
+export const HOOP_RIMS = [-1, 1].map((s) => ({ x: gymFloor('gym3').x + s * 12.4, z: gymFloor('gym3').z, face: -s }));
+/** shooting spots: the free-throw line and a three-point wing at each end */
+export const HOOPS = HOOP_RIMS.flatMap((r, i) => [
+  { id: `hoop${i * 2}`, x: r.x + r.face * 4.6, z: r.z, rim: r },
+  { id: `hoop${i * 2 + 1}`, x: r.x + r.face * 4.6, z: r.z + 4.4, rim: r },
+]);
+export const hoopSpot = (h: { x: number; z: number }) => ({ x: h.x, z: h.z });
 
 // Scooters you can ride: parked along the old street, at the gate and by the night market.
 const SCOOTER_COLS = ['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#ffffff'];
@@ -413,7 +419,7 @@ export const SPOTS: Spot[] = [
   ]),
   ...LOUNGERS.map((l, i) => ({ id: `beach${i}`, kind: 'sit' as const, x: l.x, z: l.z, ry: Math.atan2(l.x, l.z) })),
   ...CINEMA_SEATS.map((s, i) => ({ id: `cine${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z) })),
-  ...HOOPS.map((h) => ({ id: h.id, kind: 'play' as const, ...hoopSpot(h), ry: Math.PI })),
+  ...HOOPS.map((h) => ({ id: h.id, kind: 'play' as const, x: h.x, z: h.z, ry: Math.atan2(h.rim.x - h.x, h.rim.z - h.z) })),
   ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
   // the drinks machine in the sports centre lobby (it stands in the back-right corner, facing the room)
   { id: 'gymvend', kind: 'shop' as const, x: gymFloor('gym0').x + gymFloor('gym0').w / 2 - 1.2, z: gymFloor('gym0').z - gymFloor('gym0').d / 2 + 2.4, ry: Math.PI },

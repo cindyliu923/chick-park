@@ -36,7 +36,7 @@ export type ClientMsg =
   | { t: 'vb'; k: 'join'; c: string; side: number } | { t: 'vb'; k: 'leave' | 'hit' | 'land'; c?: string };
 
 export type ServerMsg =
-  | { t: 'welcome'; id: string; island: string; players: PublicPlayer[]; parked: Record<string, Parked> }
+  | { t: 'welcome'; id: string; island: string; players: PublicPlayer[]; parked: Record<string, Parked>; now?: number }
   | { t: 'park'; id: string; x: number; z: number; ry: number }
   | { t: 'join'; p: PublicPlayer }
   | { t: 'leave'; id: string }

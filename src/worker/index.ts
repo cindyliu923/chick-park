@@ -249,7 +249,7 @@ export class Island extends DurableObject<Env> {
       else Object.assign(a, randomSpawn());
       a.joined = true;
       ws.serializeAttachment(a);
-      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters() });
+      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now() });
       for (const [id, v] of Object.entries(this.courts)) if (v.cur) this.send(ws, { t: 'vb', c: id, s: v });
       this.broadcast({ t: 'join', p: pub(a) }, ws);
       await this.reportCount(a.island);

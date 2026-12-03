@@ -1,3 +1,4 @@
+import { sharedNow } from './clock';
 import * as THREE from 'three';
 import {
   BAND, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
@@ -80,7 +81,7 @@ function buildCinema(scene: THREE.Scene) {
   // the screen: a canvas we repaint from the shared clock
   const canvas = document.createElement('canvas'); canvas.width = FW; canvas.height = FH;
   const ctx = canvas.getContext('2d')!;
-  drawProgram(ctx, Date.now() / 1000);
+  drawProgram(ctx, sharedNow());
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   screen.position.set(x, bottom + h / 2, sz - 0.12); screen.rotation.y = Math.PI; g.add(screen);
@@ -133,7 +134,7 @@ function buildCinema(scene: THREE.Scene) {
   return (cam: THREE.Vector3, night: number) => {
     beamM.opacity = night * 0.05; // only visible after dark
     if (Math.hypot(cam.x - x, cam.z - sz) > 75) return; // nobody can see it: skip the painting
-    const now = Date.now() / 1000;
+    const now = sharedNow();
     for (const r of reels) r.rotation.x = now * 3;
     if (now - last < 1 / 12) return;
     last = now;

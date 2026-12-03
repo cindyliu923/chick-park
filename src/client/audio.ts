@@ -1,3 +1,4 @@
+import { sharedNow } from './clock';
 // Tiny synthesized drum kit. Audio only starts after the player taps something.
 export class Drums {
   ctx: AudioContext | null = null;
@@ -235,7 +236,7 @@ export class Band {
   private schedule() {
     const a = this.drums.ctx;
     if (!a || a.state !== 'running' || !this.drums.enabled) { this.last = -1; return; }
-    const now = Date.now() / 1000, until = Math.floor((now + 0.25) / STEP);
+    const now = sharedNow(), until = Math.floor((now + 0.25) / STEP);
     if (this.last < 0 || until - this.last > 8) this.last = Math.floor(now / STEP);
     if (!this.playing) { this.last = until; return; }
     const v = this.vol;

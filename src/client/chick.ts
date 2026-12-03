@@ -244,7 +244,7 @@ export function setFestiveWear(w: 'santa' | 'witch' | null) { festiveWear = w; }
 
 /** where the camera is, so name tags and speech bubbles can keep a readable size */
 export const labelCam = new THREE.Vector3();
-const _wp = new THREE.Vector3();
+const _wp = new THREE.Vector3(), _hp = new THREE.Vector3();
 
 export class Chick {
   readonly root = new THREE.Group(); // positioned by the game
@@ -260,6 +260,8 @@ export class Chick {
   private tail: THREE.Object3D | null = null;
   private vehicle: THREE.Object3D | null = null;
   private held = new THREE.Group();
+  /** the tip of the right wing (or the right paw): whatever you hold sits here */
+  private hand = new THREE.Object3D();
   /** which band part this chick plays while its activity is 'play' */
   instrument: string | null = null;
   /** where food meets the face: the beak tip, or the front of the muzzle */
@@ -392,11 +394,13 @@ export class Chick {
         upper.position.y = -0.16; arm.add(upper);
         const paw = outline(new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), armM), 1.08);
         paw.scale.set(1, 0.9, 1.05); paw.position.set(0, -0.34, 0.03); arm.add(paw);
+        if (side > 0) { this.hand.position.set(0, -0.36, 0.14); arm.add(this.hand); }
       } else {
         // chick wings, and the penguin's flippers
         const m = leaf(animal ? 0.5 : 0.5, animal ? 0.34 : 0.42, animal ? 0.4 : 0.32, armM);
         orient(m, V(side * 0.35, -1, -0.25), V(side, 0, 0));
         pv.add(m);
+        if (side > 0) { this.hand.position.copy(V(0.35, -1, -0.25).normalize().multiplyScalar(0.42)).add(V(0, 0, 0.12)); pv.add(this.hand); }
       }
       this.wings.push(pv);
     }
@@ -816,6 +820,8 @@ export class Chick {
       wingL = wingR = 0.08;
     }
 
+    // carrying something: bring the right wing forward so it holds it out in front
+    if (this.item && this.cup.visible && (act === 'idle' || act === 'sit' || act === 'lie')) { wingFwd = Math.min(wingFwd, -0.5); wingR = Math.max(wingR, 0.3); }
     // emotes play on top of the activity
     const e = this.emote;
     if (e) {
@@ -843,7 +849,7 @@ export class Chick {
           break;
         }
         case 'jump': bob += Math.sin(Math.min(k / 0.6, 1) * Math.PI) * 0.7; wingL = wingR = 0.9; tsy *= k < 0.1 ? 0.9 : 1.05; break;
-        case 'sip': tlean = -0.18; eyeY = 0.45; break;
+        case 'sip': tlean = -0.18; eyeY = 0.45; wingFwd = -1.2; wingR = 0.7; break;
         case 'swing': { const u = Math.min(1, k / 0.6); wingR = u < 0.3 ? 0.9 + u * 2 : 1.5 + Math.sin(u * Math.PI) * 0.8; wingFwd = u < 0.3 ? 0.4 : -1.0; tlean = u < 0.3 ? -0.1 : 0.15; spin = u < 0.3 ? 0.35 : -0.25; break; }
         case 'shoot': { const u = Math.min(1, k / 0.5); bob += Math.sin(u * Math.PI) * 0.45; wingL = wingR = 0.6 + u * 1.2; wingFwd = -0.9 + u * 0.4; tlean = -0.15; break; }
         case 'bow': tlean = Math.sin(Math.min(1, k / 1.4) * Math.PI) * 0.55; eyeY = 0.15; wingL = wingR = 0.05; break;
@@ -888,7 +894,10 @@ export class Chick {
     // cup: held at the side, raised to the beak while sipping
     if (this.cup.visible && this.item) {
       const sipping = this.emote?.id === 'sip';
-      let tp = V(0.9, -0.32, 0.8);
+      // in the hand: wherever the wing tip (or paw) is right now
+      this.hand.updateWorldMatrix(true, false);
+      const hand = this.bodyG.worldToLocal(this.hand.getWorldPosition(_hp));
+      let tp = hand.clone().add(V(0.04, 0.12, 0.08));
       let open = 0;
       if (sipping) {
         // bring the item's mouth point right up to the beak, then take two bites
@@ -907,14 +916,12 @@ export class Chick {
       let rx = 0, rz = 0, snap = 14;
       const em = this.emote;
       if (em?.id === 'swing') {
+        // the racket stays in the hand; it tips back and then forward as the wing swings
         const k = Math.min(1, em.t / 0.6);
-        const a = k < 0.3 ? -(k / 0.3) * 1.1 : -1.1 + ((k - 0.3) / 0.7) * 2.9; // back, then through
-        tp = V(0.95, 0.15 - Math.cos(a) * 0.55, 0.45 + Math.sin(a) * 0.65);
-        rx = a * 0.9; snap = 30;
+        rx = k < 0.3 ? -(k / 0.3) * 1.0 : -1.0 + ((k - 0.3) / 0.7) * 2.4; snap = 40;
       } else if (em?.id === 'wave' && ITEMS[this.item]?.kind === 'keep') {
-        // waving something you hold: lift it up high and shake it
-        tp = V(1.0, 0.45 + Math.sin(em.t * 16) * 0.08, 0.5);
-        rz = Math.sin(em.t * 16) * 0.35; snap = 20;
+        // waving something you hold: the wing lifts it, and it shakes
+        rz = Math.sin(em.t * 16) * 0.35; snap = 30;
       }
       this.cup.position.lerp(tp, 1 - Math.exp(-snap * dt));
       this.cup.rotation.x = damp(this.cup.rotation.x, rx, snap, dt);
