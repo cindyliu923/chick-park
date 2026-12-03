@@ -128,6 +128,7 @@ const DRINK_LOOK: Record<string, { tea: string; straw: string; topping: 'pearls'
   blacktea: { tea: '#b5652b', straw: '#ffd447', topping: 'pearls', film: '#fff6e6' },
   soymilk: { tea: '#fff4dc', straw: '#7ec8ff', topping: 'none', film: '#ffffff' },
   lemonade: { tea: '#fff27a', straw: '#4fbf6a', topping: 'none', film: '#ffffff' },
+  coffee: { tea: '#c9a27a', straw: '#ffffff', topping: 'none', film: '#fff6e6' },
 };
 const pearlGeo = new THREE.SphereGeometry(0.036, 10, 8);
 const cubeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
@@ -771,7 +772,11 @@ export class Chick {
     } else if (act === 'play') {
       const ins = this.instrument, ph = (t / 0.3) % 1, beat = Math.floor(t / 0.3), hit = Math.pow(1 - ph, 3);
       eyeY = 0.55; combRot = Math.sin(t * Math.PI / 0.6) * 0.2;
-      if (ins?.startsWith('hoop')) {
+      if (ins === 'podium') {
+        // giving a talk: gesturing with a wing, nodding, beak moving as it speaks
+        wingR = 0.6 + Math.abs(Math.sin(t * 2.2)) * 0.9; wingL = 0.25; wingFwd = -0.5; spin = Math.sin(t * 0.7) * 0.3;
+        eyeY = 0.9; if (this.beak) this.beak.scale.y = 0.75 * (1 + Math.max(0, Math.sin(t * 11)) * 0.4);
+      } else if (ins?.startsWith('hoop')) {
         // ready to shoot: a little bounce on the spot, wings ready
         bob = Math.abs(Math.sin(t * 5)) * 0.05; wingFwd = -0.6; wingL = wingR = 0.45; eyeY = 0.8; combRot = Math.sin(t * 5) * 0.1;
       } else if (ins === 'guitar' || ins === 'bass') {
@@ -789,7 +794,7 @@ export class Chick {
         spin = Math.sin(t * Math.PI / 1.2) * 0.2; wingR = 1.25 + Math.sin(t * 2) * 0.2; wingL = 0.3 + Math.sin(t * 3) * 0.1;
         tlean = -0.06; eyeY = 0.35; if (this.beak) this.beak.scale.y = 0.75 * (1 + hit * 0.5);
       }
-      if (this.spawnT > 0.7 && !ins?.startsWith('hoop')) {
+      if (this.spawnT > 0.7 && !ins?.startsWith('hoop') && ins !== 'podium') {
         this.spawnT = 0;
         const col = ({ guitar: '#ff5a4f', bass: '#5b8def', sax: '#f2b632', keys: '#9b6bff', mic: '#ff6fae' } as Record<string, string>)[ins ?? ''] ?? '#5b8def';
         const s = Math.random() < 0.5 ? -1 : 1;

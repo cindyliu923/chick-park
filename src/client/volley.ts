@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  HIT_EARLY, HIT_LATE, HIT_REACH, TEAM_COLORS, hitRules, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
+  HIT_EARLY, HIT_LATE, HIT_REACH, TEAM_COLORS, hitRules, needsPartner, partnerHome, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
   type CourtDef, type Side, type Traj, type VbState,
 } from '../shared/volley';
 import { Chick, INK, outline, toon } from './chick';
@@ -56,6 +56,7 @@ export class Volley {
   private marker: THREE.Mesh;
   private rings: THREE.Mesh[] = [];
   private npcs: Chick[] = [];
+  private partners: Chick[] = [];
   private board: CanvasRenderingContext2D;
   private boardTex: THREE.CanvasTexture;
   private lastKey = '';
@@ -141,6 +142,14 @@ export class Volley {
       const h = npcHome(def, s as Side, k);
       c.root.position.set(h.x, 0, h.z); c.root.rotation.y = s === 0 ? Math.PI / 2 : -Math.PI / 2;
       scene.add(c.root); this.npcs.push(c);
+    }
+    // a chick partner for each side, who joins a player playing alone so it's two against two
+    if (def.teamMax > 1) for (let s = 0; s < 2; s++) {
+      const c = new Chick({ species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', name: '小雞隊友', npc: true });
+      if (def.needs) c.setItem(def.needs);
+      const h = partnerHome(def, s as Side);
+      c.root.position.set(h.x, 0, h.z); c.root.visible = false;
+      scene.add(c.root); this.partners.push(c);
     }
   }
 
@@ -268,12 +277,29 @@ export class Volley {
       c.root.rotation.y += a * Math.min(1, dt * 8);
       c.update(dt, t, fx, camDir);
     });
+    // partners: stand beside a lone player, and run for the shots the server gave them
+    this.partners.forEach((c, side) => {
+      const on = needsPartner(this.def, s.teams[side].length);
+      c.root.visible = on;
+      if (!on) return;
+      let goal = partnerHome(this.def, side as Side);
+      const theirs = tr && tr.to === side && now > tr.t0 - 0.5 && ((s.next && s.next.x0 === tr.x1 && s.next.z0 === tr.z1) || (s.pointAt && tr === s.cur));
+      if (theirs && tr) goal = { x: tr.x1, z: tr.z1 };
+      const pos = c.root.position, dx = goal.x - pos.x, dz = goal.z - pos.z, d = Math.hypot(dx, dz);
+      const step = Math.min(d, dt * 5.5);
+      if (d > 0.05) { pos.x += (dx / d) * step; pos.z += (dz / d) * step; }
+      c.moving = d > 0.15;
+      const face = d > 0.15 ? Math.atan2(dx, dz) : (side === 0 ? Math.PI / 2 : -Math.PI / 2);
+      let a = face - c.root.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a));
+      c.root.rotation.y += a * Math.min(1, dt * 8);
+      c.update(dt, t, fx, camDir);
+    });
     void sideSign; void HIT_REACH;
   }
 
   private nearestNpc(x: number, z: number) {
     let best: Chick | null = null, bd = Infinity;
-    for (const c of this.npcs) {
+    for (const c of [...this.npcs, ...this.partners]) {
       if (!c.root.visible) continue;
       const d = Math.hypot(c.root.position.x - x, c.root.position.z - z);
       if (d < bd) { bd = d; best = c; }
@@ -281,5 +307,5 @@ export class Volley {
     return best;
   }
 
-  circles() { return this.npcs.filter((c) => c.root.visible).map((c) => ({ x: c.root.position.x, z: c.root.position.z, r: 0.7 })); }
+  circles() { return [...this.npcs, ...this.partners].filter((c) => c.root.visible).map((c) => ({ x: c.root.position.x, z: c.root.position.z, r: 0.7 })); }
 }

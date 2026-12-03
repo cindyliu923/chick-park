@@ -8,6 +8,7 @@ import { INK, outline, toon } from './chick';
 import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
 import { FONT } from './fx';
 import { FH, FW, drawProgram } from './films';
+import { buildConference, type Conference } from './conf';
 
 let seed = 11;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -244,6 +245,8 @@ export interface World {
   whiteboard: THREE.Mesh;
   /** every meeting room's whiteboard, by meeting id */
   whiteboards: Record<string, THREE.Mesh>;
+  /** the conference hall: slide screen, speaker captions */
+  conf: Conference;
   colliders: Colliders;
   /** spots that glow at night */
   glowPoints: THREE.Vector3[];
@@ -251,6 +254,7 @@ export interface World {
 
 export function buildWorld(scene: THREE.Scene): World {
   const cinema = buildCinema(scene);
+  const conf = buildConference(scene, colliders, glowPoints);
   // sea, island, beach
   const ground = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS - 1, 1.2, 160), toon('#a8e48a'));
   ground.position.y = -0.6; ground.receiveShadow = true; scene.add(ground); // no ink outline: on something this big it shows as a dark band at the shore
@@ -568,6 +572,7 @@ export function buildWorld(scene: THREE.Scene): World {
     placeSign(scene, m.name, m.x + side.x, m.z + side.z, 2.6);
   }
   const whiteboard = whiteboards.m0;
+  whiteboards.conf = conf.screen;
 
   // nap garden
   const nestM = toon('#c08d58'), nestBase = toon('#a8784a'), pillowM = toon('#ffffff');
@@ -717,6 +722,7 @@ export function buildWorld(scene: THREE.Scene): World {
   return {
     whiteboard,
     whiteboards,
+    conf,
     colliders,
     glowPoints,
     update(now: number, drumming: boolean, cam: THREE.Vector3, night = 0) {

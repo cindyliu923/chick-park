@@ -7,6 +7,9 @@ import type { Colliders } from './world';
 // so everyone sees the same thing. Everything is built in the browser: no
 // downloads and no server work.
 
+/** set every frame: are you inside a room? */
+let indoors = false;
+
 export type FestId = 'xmas' | 'newyear' | 'lunar' | 'halloween';
 export interface Festival { id: FestId; name: string; greet: string; lines: string[]; wear: 'santa' | 'witch' | null }
 
@@ -91,7 +94,7 @@ function gateBanner(scene: THREE.Scene, text: string, bg: string, fg: string) {
   }
 }
 
-export interface FestDeco { update(dt: number, t: number, night: number, cam: THREE.Vector3): void }
+export interface FestDeco { update(dt: number, t: number, night: number, cam: THREE.Vector3, me?: { x: number; z: number } | null): void }
 
 export function buildFestival(scene: THREE.Scene, fest: Festival | null, col: Colliders, glow: THREE.Vector3[]): FestDeco {
   const updates: ((dt: number, t: number, night: number, cam: THREE.Vector3) => void)[] = [];
@@ -100,7 +103,7 @@ export function buildFestival(scene: THREE.Scene, fest: Festival | null, col: Co
   if (fest.id === 'newyear') newYear(scene, glow, updates);
   if (fest.id === 'lunar') lunar(scene, glow, updates);
   if (fest.id === 'halloween') halloween(scene, col, glow, updates);
-  return { update: (dt, t, night, cam) => { for (const u of updates) u(dt, t, night, cam); } };
+  return { update: (dt, t, night, cam, me) => { indoors = !!me && !!roomAt(me.x, me.z, 3); for (const u of updates) u(dt, t, night, cam); } };
 }
 
 type Upd = ((dt: number, t: number, night: number, cam: THREE.Vector3) => void)[];
@@ -203,7 +206,7 @@ function snow(scene: THREE.Scene, updates: Upd) {
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.55, map: new THREE.CanvasTexture(flake), transparent: true, depthWrite: false, opacity: 0.9 }));
   pts.frustumCulled = false; scene.add(pts);
   updates.push((dt, t, _night, cam) => {
-    pts.visible = !roomAt(cam.x, cam.z, 3); // no snow indoors
+    pts.visible = !indoors && !roomAt(cam.x, cam.z, 3); // no snow indoors
     if (!pts.visible) return;
     // every flake stays within half a box of the camera, wrapping round as you move or turn,
     // so there is snow in every direction

@@ -9,7 +9,7 @@ import {
 import { cleanChat, cleanName } from '../shared/filter';
 import {
   HIT_EARLY, HIT_HEIGHT, HIT_LATE, HIT_REACH, NPC_MISS, SERVE_DELAY, TEAM_MAX, TEAM_NAMES, WIN_PAUSE,
-  COURTS, aimAt, emptyVb, hitRules, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
+  COURTS, PARTNER_MISS, aimAt, emptyVb, hitRules, needsPartner, partnerHome, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
 } from '../shared/volley';
 import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 
@@ -499,8 +499,18 @@ export class Island extends DurableObject<Env> {
   private vbPlan(id: string) {
     const v = this.vs(id), c = v.cur, def = COURTS[id];
     v.next = null;
-    if (!c || this.vbHuman(id, c.to)) return;
+    if (!c) return;
     if (!this.vbHuman(id, 0) && !this.vbHuman(id, 1)) return;
+    if (this.vbHuman(id, c.to)) {
+      // short-handed: the computer partner takes what lands nearer to them than to the player(s)
+      if (!needsPartner(def, v.teams[c.to].length)) return;
+      const ph = partnerHome(def, c.to);
+      const players = this.joined().filter(([, p]) => v.teams[c.to].includes(p.id)).map(([, p]) => Math.hypot(p.x - c.x1, p.z - c.z1));
+      if (Math.hypot(ph.x - c.x1, ph.z - c.z1) + 0.5 >= Math.min(...players)) return; // yours to hit
+      if (Math.random() < PARTNER_MISS) { v.pointAt = c.t1 + 0.4; v.pointTo = (1 - c.to) as Side; return; }
+      v.next = flight(def, { x: c.x1, y: HIT_HEIGHT, z: c.z1 }, aimAt(def, (1 - c.to) as Side), c.t1, (1 - c.to) as Side, 'npc');
+      return;
+    }
     if (Math.random() < NPC_MISS) { v.pointAt = c.t1 + 0.4; v.pointTo = (1 - c.to) as Side; return; }
     v.next = flight(def, { x: c.x1, y: HIT_HEIGHT, z: c.z1 }, aimAt(def, (1 - c.to) as Side), c.t1, (1 - c.to) as Side, 'npc');
   }

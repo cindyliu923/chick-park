@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
-  SHOP_ROOMS, TOWN_SHOPS, shopDoor, shopEntry, shopExit, shopStreet,
+  CONF_DOOR, confEntry, confExit, SHOP_ROOMS, TOWN_SHOPS, shopDoor, shopEntry, shopExit, shopStreet,
   BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_FLOORS, GYM_RY, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
@@ -363,6 +363,9 @@ function onMessage(m: ServerMsg) {
       break;
     }
     case 'c': {
+      // whoever is at the conference podium has their words shown under the slides
+      const speaker = me && m.id === me.id ? (me.spot === 'podium' ? profile.name : null) : (remotes.get(m.id)?.p.spot === 'podium' ? remotes.get(m.id)!.p.name : null);
+      if (speaker && !blocked.has(speaker)) world.conf.setCaption(speaker, m.text);
       if (me && m.id === me.id) { me.chick.say(m.text); logChat(profile.name, m.text); break; }
       const r = remotes.get(m.id);
       if (!r || blocked.has(r.p.name)) break;
@@ -472,7 +475,7 @@ $('btnMat').onclick = () => {
   openSheet(null);
   if (!me) return;
   drums.unlock();
-  if (onMat() || atHoop() || seatedWithFood()) return standUp();
+  if (onMat() || atHoop() || atPodium() || seatedWithFood()) return standUp();
   if (myCourt()) return net?.send({ t: 'vb', k: 'leave' });
   if (me.activity !== 'idle') return;
   if (mats.has(me.id)) net?.send({ t: 'mat', on: false });
@@ -717,6 +720,7 @@ function primaryAction() {
   if (onMat()) return me.item ? useItem() : openShop('picnic');
   if (seatedWithFood()) return useItem();
   if (atHoop()) return shoot();
+  if (atPodium()) return openBoard('conf');
   if (me.activity !== 'idle') return standUp();
   // beach volleyball: hit the ball, or join the team on the half you're standing on
   const mc = myCourt();
@@ -866,6 +870,7 @@ const flying: { ball: THREE.Object3D; from: THREE.Vector3; hoop: { x: number; z:
 let streak = 0, lastShot = 0;
 let hoopBest = store.get<number>('chick.hoopBest', 0);
 const atHoop = () => !!me && me.activity === 'play' && !!me.spot?.startsWith('hoop');
+const atPodium = () => !!me && me.activity === 'play' && me.spot === 'podium';
 function throwBall(c: Chick, hoopId: string, made: boolean) {
   const h = HOOPS.find((x) => x.id === hoopId)?.rim;
   if (!h) return;
@@ -929,11 +934,14 @@ function updateActionButton() {
   if (onMat()) label = me.item ? USE_LABEL[ITEMS[me.item]?.kind ?? 'food'] : '打開野餐籃';
   else if (seatedWithFood()) label = USE_LABEL[ITEMS[me.item!]?.kind ?? 'food'];
   else if (atHoop()) label = '投籃！';
+  else if (atPodium()) label = '畫投影片';
   else if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
   else if (dBoard < 2.8 && !SPOTS.some((sp) => sp.kind === 'sit' && Math.hypot(sp.x - me!.x, sp.z - me!.z) < dBoard)) { nearBoard = true; label = '畫白板'; } // a closer seat wins
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
   else if (Math.hypot(GYM_DOOR.x - me.x, GYM_DOOR.z - me.z) < 2.8) { nearDoor = 'gym'; label = '進入運動中心'; }
+  else if (Math.hypot(CONF_DOOR.x - me.x, CONF_DOOR.z - me.z) < 2.8) { nearPortal = { shop: '', to: confEntry, msg: '歡迎來到小雞開發者大會！上台可以分享，坐下來聽演講 💻' }; nearDoor = 'gym'; label = '進入大會'; }
+  else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 1.4, ry: 0 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
   else if ((nearPortal = shopPortal(me.x, me.z))) { nearDoor = 'gym'; label = nearPortal.msg.startsWith('回') ? '離開商店' : `進入${SHOPS[nearPortal.shop].name}`; }
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
@@ -953,7 +961,7 @@ function updateActionButton() {
         if (d < best && !occupied(s)) { best = d; nearSpot = s; }
       });
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (!nearSpot && me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
@@ -979,7 +987,7 @@ function updateActionButton() {
   $('btnLie').hidden = me.activity !== 'idle';
   // the mat button: spread / fold your mat, or stand up while sitting on one
   const mb = $('btnMat'), indoors = roomAt(me.x, me.z) !== null || shopRoomAt(me.x, me.z) !== null;
-  const ml = onMat() || atHoop() || seatedWithFood() ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
+  const ml = atPodium() ? '下台' : onMat() || atHoop() || seatedWithFood() ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
   if (mb.textContent !== ml) mb.textContent = ml;
   mb.hidden = !ml;
 }
@@ -1170,11 +1178,12 @@ function frame() {
   tram.update(rideNow(), dt, fx);
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   gym.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
+  world.conf.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null);
   gym.windows.emissive.set('#ffe7a8').multiplyScalar(sky.night * 0.8);
   updateFlying(dt);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
   npcs.update(dt, t, rideNow(), me, fx, camDir);
-  festDeco.update(dt, t, sky.night, camera.position);
+  festDeco.update(dt, t, sky.night, camera.position, me);
   {
     const now = sharedNow();
     const chickOf = (id: string) => (id === me?.id ? me.chick : remotes.get(id)?.chick);
@@ -1203,7 +1212,7 @@ function frame() {
     // indoors, the camera never leaves the room or rises above its ceiling, so you never see outside
     const room = roomAt(controls.target.x, controls.target.z);
     if (room) {
-      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') ? 6.6 : 4.1;
+      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : 4.1;
       camera.position.x = Math.min(room.x + room.w / 2 - 0.4, Math.max(room.x - room.w / 2 + 0.4, camera.position.x));
       camera.position.z = Math.min(room.z + room.d / 2 - 0.4, Math.max(room.z - room.d / 2 + 0.4, camera.position.z));
       camera.position.y = Math.min(ceiling, camera.position.y);

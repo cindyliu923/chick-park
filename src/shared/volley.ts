@@ -152,4 +152,9 @@ export function npcHome(c: CourtDef, side: Side, k: number) {
   const mid = (c.aimMin + c.aimMax) / 2;
   return { x: c.x + sideSign(side) * (k ? mid + 1.2 : mid - 1.2), z: c.z + (k ? -c.w * 0.4 : c.w * 0.4) };
 }
+/** a short-handed side gets a computer partner, who stands where the second player would */
+export const partnerHome = (c: CourtDef, side: Side) => npcHome(c, side, 1);
+export const needsPartner = (c: CourtDef, humans: number) => humans > 0 && humans < c.teamMax;
+/** how often the partner misses (a little less than the other team, they're on your side!) */
+export const PARTNER_MISS = 0.12;
 export const serveFrom = (c: CourtDef, side: Side) => ({ x: c.x + sideSign(side) * (c.aimMax - 0.3), y: c.ball === 'pingpong' ? 1.4 : 2.2, z: c.z });

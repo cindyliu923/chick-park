@@ -92,6 +92,7 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   lemonade: { label: '蜂蜜檸檬水', kind: 'drink', color: '#fff27a' },
   racket: { label: '羽毛球拍', kind: 'keep', color: '#5b8def' },
   canmilktea: { label: '罐裝奶茶', kind: 'drink', color: '#c99a6b' },
+  coffee: { label: '拿鐵咖啡', kind: 'drink', color: '#a8784a' },
   sportsdrink: { label: '運動飲料', kind: 'drink', color: '#5bb8f0' },
   water: { label: '礦泉水', kind: 'drink', color: '#dff3ff' },
   juicebox: { label: '鋁箔包蘋果汁', kind: 'drink', color: '#ff6b6b' },
@@ -282,7 +283,19 @@ export const GYM_LENDERS = [
   { id: 'coachfox', floor: 'gym1', x: 9.5, z: 7.2, keeper: { x: 9.5, z: 5.7 } },
   { id: 'coachpanda', floor: 'gym2', x: 10.5, z: 6.6, keeper: { x: 10.5, z: 5.4 } },
 ].map((l) => { const f = gymFloor(l.floor); return { ...l, x: f.x + l.x, z: f.z + l.z + 1.6, keeper: { x: f.x + l.keeper.x, z: f.z + l.keeper.z } }; });
-export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS];
+// 小雞開發者大會: a conference building north of the castle, across the tram line. Inside is a
+// big hall (built off the island) with a stage, a shared slide screen, seats and booths.
+export const CONF = { x: 0, z: -90, w: 18, d: 12, h: 9 };
+export const CONF_DOOR = { x: CONF.x, z: CONF.z + CONF.d / 2 + 1.3 };
+export const CONF_HALL: Room = { id: 'conf', name: '開發者大會主會場', x: 0, z: 260, w: 30, d: 24 };
+/** in the hall: where you arrive (facing the stage), the way out, the podium and the slide screen */
+export const confEntry = { x: CONF_HALL.x, z: CONF_HALL.z + CONF_HALL.d / 2 - 4, ry: Math.PI };
+export const confExit = { x: CONF_HALL.x, z: CONF_HALL.z + CONF_HALL.d / 2 - 0.9 };
+export const CONF_PODIUM = { x: CONF_HALL.x - 3.5, z: CONF_HALL.z - CONF_HALL.d / 2 + 4.2 };
+export const CONF_SCREEN = { x: CONF_HALL.x, z: CONF_HALL.z - CONF_HALL.d / 2 + 0.35 };
+/** audience seats: four rows of six facing the stage */
+export const CONF_SEATS = [0, 1, 2, 3].flatMap((row) => [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((c) => ({ x: CONF_HALL.x + c * 2.4, z: CONF_HALL.z - 3.2 + row * 2.3 })));
+export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL];
 /** the indoor room a point is in, if any */
 export function roomAt(x: number, z: number, pad = 0): Room | null {
   return ROOMS.find((r) => Math.abs(x - r.x) <= r.w / 2 + pad && Math.abs(z - r.z) <= r.d / 2 + pad) ?? null;
@@ -329,6 +342,7 @@ export const SHOPS: Record<string, Shop> = {
   gymdesk: { name: '運動中心櫃台', verb: '借球拍', items: ['racket', 'paddle'] },
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
   coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
+  confcafe: { name: '咖啡吧', verb: '買咖啡點心', items: ['coffee', 'water', 'cookies', 'chips'] },
   gymvend: { name: '飲料機', verb: '買飲料', items: ['sportsdrink', 'water', 'juicebox', 'canmilktea'] },
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`vend${i}`, { name: '自動販賣機', verb: '買零食飲料', items: ['canmilktea', 'juicebox', 'chips', 'cookies'] }])),
 };
@@ -343,7 +357,7 @@ const boardOf = (m: { x: number; z: number }) => {
   const l = Math.hypot(m.x, m.z);
   return { x: m.x - (3.4 * m.x) / l, z: m.z - (3.4 * m.z) / l };
 };
-export const BOARDS = MEETINGS.map((m) => ({ id: m.id, name: m.name, ...boardOf(m) }));
+export const BOARDS = [...MEETINGS.map((m) => ({ id: m.id, name: m.name, ...boardOf(m) })), { id: 'conf', name: '研討會主螢幕', ...CONF_SCREEN }];
 export const BOARD_BY_ID: Record<string, (typeof BOARDS)[number]> = Object.fromEntries(BOARDS.map((b) => [b.id, b]));
 /** the original meeting-room whiteboard */
 export const WHITEBOARD = BOARDS[0];
@@ -366,6 +380,7 @@ export const ZONES: Zone[] = [
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
   { id: 'beach', name: '貝殼海灘', x: 38, z: 88, r: 8, floor: '#f6e3b0' },
+  { id: 'conf', name: '小雞開發者大會', x: CONF.x, z: CONF.z, r: 10, floor: '#e3e6f2' },
   { id: 'gym', name: '小雞運動中心', x: GYM.x, z: GYM.z, r: 9.5, floor: '#d9e4ef' },
   { id: 'volley', name: '沙灘排球', x: VOLLEY.x, z: VOLLEY.z, r: 11, floor: '#f6e3b0' },
   { id: 'nightmarket', name: '啾啾夜市', x: 57.5, z: 0, r: 15, floor: '#ffd1a8' },
@@ -388,6 +403,7 @@ export const PATHS: [number, number, number, number, number][] = [
   [-27.5, -31, -30, -45, 3.4],
   [0, 40, 0, TRAM.r - 4, 3], [0, -28, 0, -(TRAM.r - 4), 3],
   [0, TRAM.r - 4, 0, VOLLEY.z - VOLLEY.w - 2, 3], // across the track to the volleyball court
+  [0, -(TRAM.r - 4), 0, CONF_DOOR.z - 1, 3], // on north, across the track to the conference
   [GYM_DOOR.x, GYM_DOOR.z, 33, -33, 3], // from the ferris wheel to the sports centre
   [-9, -9, -11, -11, 3.0],
   [-4, 39, -24, 42, 3], // to the cinema
@@ -421,6 +437,10 @@ export const SPOTS: Spot[] = [
   ...CINEMA_SEATS.map((s, i) => ({ id: `cine${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z) })),
   ...HOOPS.map((h) => ({ id: h.id, kind: 'play' as const, x: h.x, z: h.z, ry: Math.atan2(h.rim.x - h.x, h.rim.z - h.z) })),
   ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
+  // the conference: the speaker's podium, the audience seats and the coffee bar
+  { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },
+  ...CONF_SEATS.map((s, i) => ({ id: `conf${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.PI })),
+  { id: 'confcafe', kind: 'shop' as const, x: CONF_HALL.x + CONF_HALL.w / 2 - 3, z: CONF_HALL.z + CONF_HALL.d / 2 - 4.6, ry: Math.PI / 2 },
   // the drinks machine in the sports centre lobby (it stands in the back-right corner, facing the room)
   { id: 'gymvend', kind: 'shop' as const, x: gymFloor('gym0').x + gymFloor('gym0').w / 2 - 1.2, z: gymFloor('gym0').z - gymFloor('gym0').d / 2 + 2.4, ry: Math.PI },
   // stand in front of a vending machine, facing it

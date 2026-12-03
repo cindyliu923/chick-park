@@ -356,6 +356,16 @@ test('each meeting room has its own whiteboard, and a reconnect keeps your place
   const m2 = await b.wait((m) => m.t === 'board' && m.b === 'm2');
   assert.ok(!m2.strokes.some((x) => x.c === 2 && x.p[0] === 100), 'the beach drawing is not on the forest board');
 
+  // the conference: step up to the podium and draw on the slide screen
+  const pod = SPOT_BY_ID.podium;
+  a.send({ t: 'move', x: pod.x, z: pod.z + 0.5, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'act', a: 'play', spot: 'podium' });
+  await b.wait((m) => m.t === 'a' && m.spot === 'podium');
+  a.send({ t: 'stroke', b: 'conf', c: 0, w: 1, p: [10, 10, 900, 500] });
+  const slide = await b.wait((m) => m.t === 'stroke' && m.b === 'conf');
+  assert.deepEqual(slide.st.p, [10, 10, 900, 500]);
+
   // a reconnecting client says where it was and carries on from there
   const c = client('wc');
   await c.open;
