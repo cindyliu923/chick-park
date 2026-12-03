@@ -188,6 +188,21 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
   .act.main { font-size: 17px; padding: 14px 22px; }
   #chatLog { bottom: calc(var(--safe-b) + 232px); width: min(280px, calc(100% - 24px)); }
 }
+/* short phone screens and in-app browsers (LINE, Instagram...) */
+@media (max-width: 720px) and (max-height: 760px) {
+  .start { padding: 12px 14px; gap: 6px; }
+  .start h1 { font-size: 19px; }
+  .start .sub { display: none; }
+  .field { gap: 3px; font-size: 12px; }
+  .field input { padding: 6px 10px; font-size: 16px; }
+  #speciesPick, #accPick { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  #speciesPick button, #accPick button { flex: none; }
+  .pills button { font-size: 12px; padding: 4px 10px; }
+  .swatches { gap: 8px; }
+  .swatches button { width: 26px; height: 26px; }
+  .big { padding: 8px; font-size: 16px; }
+  .rules { font-size: 10px; }
+}
 @media (max-width: 720px) and (max-height: 600px) {
   .start { max-height: calc(100% - 24px); overflow-y: auto; }
 }

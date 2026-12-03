@@ -32,6 +32,21 @@ export function outline<T extends THREE.Mesh>(mesh: T, s: number): T {
 
 export const BODY_Y = 1.1;
 
+/** Body with a pale front: white face and tummy for penguins, a cream tummy for squirrels. */
+function bellyGeo(base: THREE.Color, pale: THREE.Color, face: boolean) {
+  const g = bodyGeo.clone(), P = g.attributes.position, cols: number[] = [];
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    // an oval on the front: up to the eyes for the penguin, just the tummy for the squirrel
+    const cy = face ? -0.05 : -0.32, ry = face ? 0.62 : 0.42, rx = face ? 0.7 : 0.5;
+    const inside = z > 0.15 && (x / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
+    const c = inside ? pale : base;
+    cols.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  return g;
+}
+
 const bodyGeo = (() => {
   const g = new THREE.SphereGeometry(1, 48, 36), P = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < P.count; i++) {
@@ -272,7 +287,8 @@ export class Chick {
     const darker = base.clone().offsetHSL(0, 0.02, -0.07);
     const YEL = toon(fluffy ? darker : base), YEL2 = toon(darker);
 
-    this.body = new THREE.Mesh(bodyGeo, YEL);
+    const belly = !fluffy && (look === 'penguin' || look === 'squirrel');
+    this.body = belly ? new THREE.Mesh(bellyGeo(base, new THREE.Color(look === 'penguin' ? '#ffffff' : '#fff1dc'), look === 'penguin'), toon('#ffffff', { vertexColors: true })) : new THREE.Mesh(bodyGeo, YEL);
     this.body.castShadow = true;
     this.bodyG.add(this.body);
     if (!fluffy) {
@@ -374,7 +390,7 @@ export class Chick {
       const hip = new THREE.Group(); hip.position.set(s * 0.28, 0.55, 0.05); this.rig.add(hip);
       if (animal) {
         // stubby paws instead of chick legs
-        const pawM = look === 'panda' ? DARK : YEL2;
+        const pawM = look === 'panda' ? DARK : look === 'penguin' ? toon('#ff9f3d') : YEL2;
         const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.48, 12), pawM); leg.position.y = -0.24; hip.add(outline(leg, 1.1));
         const foot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), pawM); foot.scale.set(1, 0.55, 1.25); foot.position.set(0, -0.48, 0.05);
         hip.add(outline(foot, 1.1));
@@ -489,7 +505,16 @@ export class Chick {
     this.bodyG.add(this.combG);
     for (const s of [-1, 1]) {
       const at = surf(V(s * 0.62, 0.8, 0.02), -0.08).p.sub(this.combG.position);
-      if (look === 'fox') {
+      if (look === 'penguin') {
+        continue; // no ears
+      } else if (look === 'squirrel') {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), earM);
+        e.scale.set(0.9, 1.25, 0.6); e.position.copy(at).add(V(0, 0.12, 0));
+        this.combG.add(outline(e, 1.1));
+        const tuft = leaf(0.26, 0.14, 0.6, toon(base.clone().offsetHSL(0, 0, -0.12)), 1.1);
+        tuft.position.copy(e.position).add(V(s * 0.03, 0.2, 0)); tuft.rotation.z = -s * 0.25;
+        this.combG.add(tuft);
+      } else if (look === 'fox') {
         // tall pointed ears with a pale inside and darker tips
         const e = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 4), earM);
         e.scale.z = 0.5; e.rotation.y = Math.PI / 4; e.position.copy(at).add(V(s * 0.02, 0.2, 0)); e.rotation.z = -s * 0.22;
@@ -530,8 +555,16 @@ export class Chick {
         decal(p, V(s * 0.4, 0.12, 0.9), 0.012).rotateZ(s * 0.55);
       }
     }
+    if (look === 'penguin') {
+      const bk = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 14), toon('#ff9f3d'));
+      bk.rotation.x = Math.PI / 2; bk.scale.set(1.3, 1, 0.7);
+      bk.position.copy(surf(V(0, -0.06, 1), 0).p).add(V(0, 0, 0.1));
+      this.bodyG.add(outline(bk, 1.1));
+      this.mouth.copy(bk.position).add(V(0, -0.02, 0.12));
+      return;
+    }
     // muzzle, nose and a little "ω" mouth
-    const muzzleCol = look === 'panda' || look === 'fox' ? new THREE.Color('#ffffff') : base.clone().lerp(new THREE.Color('#fff8ee'), 0.65);
+    const muzzleCol = look === 'panda' || look === 'fox' ? new THREE.Color('#ffffff') : look === 'squirrel' ? new THREE.Color('#fff1dc') : base.clone().lerp(new THREE.Color('#fff8ee'), 0.65);
     const mz = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), toon(muzzleCol));
     const mp = surf(V(0, -0.16, 1), -0.12);
     mz.scale.set(1.15, 0.72, 0.6); mz.position.copy(mp.p);
@@ -543,6 +576,12 @@ export class Chick {
     this.bodyG.add(nose);
     const pts = [[-0.1, 0.0], [-0.05, -0.05], [0, -0.01], [0.05, -0.05], [0.1, 0.0]].map(([x, y]) => front.clone().add(V(x, y - 0.03, Math.cos(x * 6) * 0.01)));
     this.bodyG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.012, 6), INK));
+    if (look === 'squirrel') {
+      for (const s of [-1, 1]) {
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.02), toon('#ffffff'));
+        tooth.position.copy(front).add(V(s * 0.025, -0.1, -0.005)); this.bodyG.add(outline(tooth, 1.2));
+      }
+    }
     if (look === 'cat') {
       for (const s of [-1, 1]) for (const k of [-1, 0, 1]) {
         const w = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.34, 4), INK);
@@ -561,6 +600,14 @@ export class Chick {
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), body); tip.position.copy(pts[4]); g.add(tip);
     } else if (look === 'dog') {
       const m = leaf(0.42, 0.22, 0.6, dark); m.rotation.x = -0.7; g.add(m);
+    } else if (look === 'squirrel') {
+      // a big bushy tail curling up the back
+      const curve = new THREE.CatmullRomCurve3([V(0, 0, -0.1), V(0, 0.35, -0.5), V(0, 0.9, -0.55), V(0, 1.35, -0.25), V(0, 1.4, 0.1)]);
+      for (let i = 0; i <= 8; i++) {
+        const u = i / 8, p = curve.getPoint(u);
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.2 + Math.sin(u * Math.PI) * 0.17, 14, 10), i === 8 ? toon('#fff1dc') : body);
+        puff.position.copy(p); g.add(outline(puff, 1.06));
+      }
     } else if (look === 'fox') {
       // big fluffy tail with a white tip
       const m = leaf(0.85, 0.5, 0.75, body); m.rotation.x = -0.95; g.add(m);

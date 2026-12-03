@@ -7,9 +7,9 @@ export const ISLAND_CAPACITY = 40;
 export const SPOT_REACH = 2.4; // how close you must be to use a spot
 
 // A character is an animal (species) in one of three shapes (style).
-export const SPECIES = ['chick', 'panda', 'bear', 'cat', 'dog', 'fox'] as const;
+export const SPECIES = ['chick', 'panda', 'bear', 'cat', 'dog', 'fox', 'penguin', 'squirrel'] as const;
 export type Species = (typeof SPECIES)[number];
-export const SPECIES_LABEL: Record<Species, string> = { chick: '小雞', panda: '貓熊', bear: '熊熊', cat: '貓咪', dog: '狗狗', fox: '狐狸' };
+export const SPECIES_LABEL: Record<Species, string> = { chick: '小雞', panda: '貓熊', bear: '熊熊', cat: '貓咪', dog: '狗狗', fox: '狐狸', penguin: '企鵝', squirrel: '松鼠' };
 export const STYLES = ['mochi', 'fluffy', 'egg'] as const;
 export type Style = (typeof STYLES)[number];
 export const STYLE_LABEL: Record<Style, string> = { mochi: '麻糬', fluffy: '毛球', egg: '蛋殼寶寶' };
@@ -23,6 +23,8 @@ export const SPECIES_COLORS: Record<Species, readonly (readonly [string, string]
   cat: [['#f6b26b', '橘貓'], ['#c9ccd6', '灰貓'], ['#fff6ea', '白貓'], ['#5b5b66', '黑貓']],
   dog: [['#e9a15b', '柴犬'], ['#fff6ea', '白狗'], ['#a87a52', '巧克力'], ['#f2dcb3', '奶油']],
   fox: [['#f28b3c', '橘狐'], ['#fff6ea', '白狐'], ['#c9ccd6', '銀狐']],
+  penguin: [['#34406a', '經典'], ['#6f9fd8', '小藍'], ['#e89bb8', '粉紅']],
+  squirrel: [['#c97b4a', '紅松鼠'], ['#a8a8b0', '灰松鼠'], ['#e0a95a', '金花鼠']],
 };
 export const COLORS = CHICK_COLORS.map(([c]) => c);
 export function colorFor(species: Species, color: string): string {

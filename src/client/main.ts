@@ -109,6 +109,7 @@ const blocked = new Set<string>(store.get<string[]>('chick.blocked', []));
 let preview: Chick | null = null;
 const PREVIEW_POS = new THREE.Vector3(0, 0, 4.4);
 function rebuildPreview() {
+  if (!$('start').hidden) requestAnimationFrame(framePreview);
   preview?.dispose();
   preview = new Chick({ ...profile, name: profile.name || '小雞', isMe: true });
   preview.root.position.copy(PREVIEW_POS);
@@ -149,13 +150,26 @@ nameInput.value = profile.name;
 nameInput.addEventListener('change', () => { profile.name = nameInput.value; rebuildPreview(); });
 rebuildPreview();
 function framePreview() {
-  // keep the chick clear of the creator panel: panel on the right (desktop) or bottom (phone)
-  const narrow = innerWidth <= 720;
-  const tx = narrow ? 0 : 2.0, ty = narrow ? -2.6 : 1.25;
-  camera.position.set(tx, narrow ? 2.4 : 2.6, PREVIEW_POS.z + (narrow ? 10 : 6.5));
-  controls.target.set(tx, ty, PREVIEW_POS.z);
+  // Centre the chick in whatever space the creator panel leaves free: to its left on wide
+  // screens, above it on phones. Measuring the panel copes with in-app browsers (LINE etc.)
+  // whose toolbars make the page much shorter.
+  const W = innerWidth, H = innerHeight, r = $('start').getBoundingClientRect();
+  const narrow = W <= 720;
+  controls.target.set(0, 1.25, PREVIEW_POS.z);
+  if (narrow) {
+    const free = Math.max(110, r.top - 8);
+    const dist = Math.min(22, Math.max(6.5, (3.6 * H) / free)); // keep the chick about 60% of the free height
+    camera.position.set(0, 2.2, PREVIEW_POS.z + dist);
+    camera.setViewOffset(W, H, 0, (H - free) / 2, W, H);
+  } else {
+    const free = Math.max(200, r.left - 16);
+    camera.position.set(0, 2.4, PREVIEW_POS.z + 8);
+    camera.setViewOffset(W, H, (W - free) / 2, 0, W, H);
+  }
+  camera.lookAt(controls.target);
 }
 framePreview();
+requestAnimationFrame(framePreview); // again once fonts and layout have settled
 addEventListener('resize', () => { if (preview) framePreview(); });
 controls.enabled = false;
 
@@ -327,6 +341,7 @@ $('enter').addEventListener('click', () => {
   $('start').hidden = true;
   $('hud').hidden = false;
   controls.enabled = true;
+  camera.clearViewOffset();
   net = new Net({ t: 'hello', name, species: profile.species, style: profile.style, color: profile.color, acc: profile.acc, guest });
   net.onMessage = onMessage;
   net.onRefused = () => toast('這座島或這個網路的連線太多了，正在幫你換一座島…', 4000);
