@@ -13,7 +13,7 @@ function add<T extends THREE.Mesh>(p: THREE.Object3D, m: T, ol = 0): T {
 }
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
-function torii(scale = 1) {
+function torii(scale = 1, plaque = false) {
   const g = new THREE.Group();
   const vermilion = toon('#e8473f'), black = toon('#3b2a20');
   for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 3.4, 12), vermilion), 1.06).position.set(s * 1.5, 1.7, 0);
@@ -21,8 +21,26 @@ function torii(scale = 1) {
   for (const s of [-1, 1]) { const tip = add(g, new THREE.Mesh(box(0.5, 0.2, 0.4), black)); tip.position.set(s * 2.15, 3.62, 0); tip.rotation.z = s * 0.25; }
   add(g, new THREE.Mesh(box(3.8, 0.22, 0.3), vermilion), 1.04).position.y = 3.2;
   add(g, new THREE.Mesh(box(3.4, 0.18, 0.22), vermilion), 1.04).position.y = 2.75;
+  if (plaque) {
+    // the name plaque hangs in the middle, across both beams, readable from either side
+    const board = add(g, new THREE.Mesh(box(0.62, 0.95, 0.08), toon('#3b2a20')), 1.05); board.position.set(0, 3.02, 0);
+    for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.87), new THREE.MeshBasicMaterial({ map: plaqueTexture() })); p.position.set(0, 3.02, s * 0.045); if (s < 0) p.rotation.y = Math.PI; g.add(p); }
+  }
   g.scale.setScalar(scale);
   return g;
+}
+
+let plaqueTex: THREE.Texture | null = null;
+function plaqueTexture() {
+  if (plaqueTex) return plaqueTex;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 204;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#3b2a20'; x.fillRect(0, 0, 128, 204);
+  x.strokeStyle = '#ffd447'; x.lineWidth = 7; x.strokeRect(5, 5, 118, 194);
+  x.fillStyle = '#ffd447'; x.font = `900 44px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  ['啾', '啾', '神', '社'].forEach((ch, i) => x.fillText(ch, 64, 32 + i * 46));
+  plaqueTex = new THREE.CanvasTexture(c); plaqueTex.colorSpace = THREE.SRGBColorSpace;
+  return plaqueTex;
 }
 
 function stoneLantern() {
@@ -48,7 +66,7 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
   const dir = to.clone().sub(from), ry = Math.atan2(dir.x, dir.y);
   for (let i = 0; i < 6; i++) {
     const p = from.clone().lerp(to, i / 5);
-    const t = torii(i === 5 ? 1.25 : 0.9);
+    const t = torii(i === 5 ? 1.25 : 0.9, i === 0 || i === 5);
     t.position.set(p.x, 0, p.y); t.rotation.y = ry;
     scene.add(t);
     const s = (i === 5 ? 1.25 : 0.9) * 1.5, c = Math.cos(ry), sn = Math.sin(ry);
@@ -91,15 +109,15 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
     for (let i = 0; i < 3; i++) { const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), toon(['#ffffff', '#e8473f', '#5b8def'][i])); tassel.position.set(-0.12 + i * 0.12, 0.6, 0.3); g.add(tassel); }
     const sbox = add(g, new THREE.Mesh(box(1.6, 0.8, 0.8), toon('#a8784a')), 1.04); sbox.position.set(0, 0.4, 1.0);
     for (let i = -3; i <= 3; i++) { const slat = new THREE.Mesh(box(0.06, 0.04, 0.8), toon('#5a3b24')); slat.position.set(i * 0.2, 0.82, 1.0); g.add(slat); }
-    // plaque
-    const c = document.createElement('canvas'); c.width = 128; c.height = 384;
-    const x = c.getContext('2d')!; x.fillStyle = '#3b2a20'; x.fillRect(0, 0, 128, 384);
-    x.strokeStyle = '#ffd447'; x.lineWidth = 8; x.strokeRect(6, 6, 116, 372);
-    x.fillStyle = '#ffd447'; x.font = `900 86px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    ['啾', '啾', '神', '社'].forEach((ch, i) => x.fillText(ch, 64, 60 + i * 88));
+    // a wide name board hanging just under the front eave, above the bell
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const x = c.getContext('2d')!; x.fillStyle = '#3b2a20'; x.fillRect(0, 0, 512, 128);
+    x.strokeStyle = '#ffd447'; x.lineWidth = 8; x.strokeRect(6, 6, 500, 116);
+    x.fillStyle = '#ffd447'; x.font = `900 84px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('啾啾神社', 256, 68, 470);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.5), new THREE.MeshBasicMaterial({ map: tex }));
-    plaque.position.set(0, 3.0, 0.35); g.add(plaque);
+    const nameBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: tex }));
+    nameBoard.position.set(0, 2.62, 1.12); g.add(nameBoard);
     g.position.set(SHRINE.x, 0, SHRINE.z - 1.0);
     scene.add(g);
     const hx = SHRINE.x, hz = SHRINE.z - 1.0;
