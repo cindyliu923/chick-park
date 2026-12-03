@@ -350,7 +350,7 @@ export class Island extends DurableObject<Env> {
       case 'emote': {
         const e = String(msg.e);
         if (!EMOTE_IDS.includes(e) || now - a.lastEmote < 700) return;
-        if (e === 'sip' && !a.item) return;
+        if ((e === 'sip' || e === 'swing') && !a.item) return;
         if (e === 'shoot' && !a.spot?.startsWith('hoop')) return;
         a.lastEmote = now;
         ws.serializeAttachment(a);

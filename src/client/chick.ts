@@ -233,7 +233,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { shoot: 0.9, bow: 1.6, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
+const EMOTE_DUR: Record<string, number> = { swing: 0.75, shoot: 0.9, bow: 1.6, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -844,6 +844,7 @@ export class Chick {
         }
         case 'jump': bob += Math.sin(Math.min(k / 0.6, 1) * Math.PI) * 0.7; wingL = wingR = 0.9; tsy *= k < 0.1 ? 0.9 : 1.05; break;
         case 'sip': tlean = -0.18; eyeY = 0.45; break;
+        case 'swing': { const u = Math.min(1, k / 0.6); wingR = u < 0.3 ? 0.9 + u * 2 : 1.5 + Math.sin(u * Math.PI) * 0.8; wingFwd = u < 0.3 ? 0.4 : -1.0; tlean = u < 0.3 ? -0.1 : 0.15; spin = u < 0.3 ? 0.35 : -0.25; break; }
         case 'shoot': { const u = Math.min(1, k / 0.5); bob += Math.sin(u * Math.PI) * 0.45; wingL = wingR = 0.6 + u * 1.2; wingFwd = -0.9 + u * 0.4; tlean = -0.15; break; }
         case 'bow': tlean = Math.sin(Math.min(1, k / 1.4) * Math.PI) * 0.55; eyeY = 0.15; wingL = wingR = 0.05; break;
       }
@@ -902,8 +903,22 @@ export class Chick {
           for (let i = 0; i < 3; i++) fx.spawn(drink ? '°' : '✦', drink ? '#9fd8ff' : '#e0a95a', at, V((Math.random() - 0.5) * 0.6, drink ? 0.8 : -0.3, (Math.random() - 0.5) * 0.6), 0.7, 0.35);
         }
       }
-      this.cup.position.lerp(tp, 1 - Math.exp(-14 * dt));
-      this.cup.rotation.x = damp(this.cup.rotation.x, 0, 10, dt);
+      // swinging a racket: draw it back, then sweep it forward and up, the wing going with it
+      let rx = 0, rz = 0, snap = 14;
+      const em = this.emote;
+      if (em?.id === 'swing') {
+        const k = Math.min(1, em.t / 0.6);
+        const a = k < 0.3 ? -(k / 0.3) * 1.1 : -1.1 + ((k - 0.3) / 0.7) * 2.9; // back, then through
+        tp = V(0.95, 0.15 - Math.cos(a) * 0.55, 0.45 + Math.sin(a) * 0.65);
+        rx = a * 0.9; snap = 30;
+      } else if (em?.id === 'wave' && ITEMS[this.item]?.kind === 'keep') {
+        // waving something you hold: lift it up high and shake it
+        tp = V(1.0, 0.45 + Math.sin(em.t * 16) * 0.08, 0.5);
+        rz = Math.sin(em.t * 16) * 0.35; snap = 20;
+      }
+      this.cup.position.lerp(tp, 1 - Math.exp(-snap * dt));
+      this.cup.rotation.x = damp(this.cup.rotation.x, rx, snap, dt);
+      this.cup.rotation.z = damp(this.cup.rotation.z, rz, snap, dt);
       if (this.beak) this.beak.scale.y = 0.75 * (1 + open * 0.45);
     }
     // names and speech grow with distance so they stay readable when the camera is far away

@@ -220,8 +220,9 @@ export class Volley {
       if (key !== this.lastKey && now >= tr.t0) {
         this.lastKey = key;
         this.onHitSound();
-        if (tr.by === 'npc') this.nearestNpc(tr.x0, tr.z0)?.playEmote('jump');
-        else if (tr.by !== myId) chickOf(tr.by)?.playEmote('jump');
+        const move = this.def.needs ? 'swing' : 'jump'; // a racket swing, or a volleyball bump
+        if (tr.by === 'npc') this.nearestNpc(tr.x0, tr.z0)?.playEmote(move);
+        else if (tr.by !== myId) chickOf(tr.by)?.playEmote(move);
         fx.spawn('✦', '#ffd447', V(tr.x0, tr.y0 + 0.4, tr.z0), V(0, 1, 0), 0.6, 0.6);
       }
     }
