@@ -51,6 +51,8 @@ export interface CourtDef {
   reach: number;
   /** what you must be holding to play */
   needs?: string;
+  /** how forgiving a hit is: how far from the landing spot, and how early or late (defaults below) */
+  hitReach?: number; hitEarly?: number; hitLate?: number;
 }
 
 const V = VOLLEY, G1 = gymFloor('gym1'), G2 = gymFloor('gym2');
@@ -62,17 +64,19 @@ export const COURTS: Record<string, CourtDef> = {
   },
   badminton: {
     id: 'badminton', label: '羽毛球', ball: 'shuttle', x: G1.x, z: G1.z - 1, half: 6.2, w: 2.8, net: 1.7, toWin: 11, teamMax: 2,
-    aimMin: 1.2, aimMax: 5.6, aimZ: 2.2, apex: 3.2, apexPerDist: 0.06, time: 1.9, timePerDist: 0.06,
+    // a shuttle floats: slower flights, shots that land nearer the middle of each half, and a friendlier hit
+    aimMin: 1.8, aimMax: 4.6, aimZ: 1.6, apex: 3.4, apexPerDist: 0.06, time: 2.3, timePerDist: 0.07,
+    hitReach: 3.2, hitEarly: 1.7, hitLate: 0.45,
     npc: { name: '狐狸隊', species: 'fox', colors: ['#f28b3c', '#fff6ea'] }, reach: 11, needs: 'racket',
   },
   pp1: {
     id: 'pp1', label: '桌球', ball: 'pingpong', x: G2.x, z: G2.z - 4, half: 2.0, w: 1.0, net: 1.15, toWin: 11, teamMax: 1,
-    aimMin: 2.9, aimMax: 4.0, aimZ: 0.9, apex: 0.9, apexPerDist: 0.04, time: 1.15, timePerDist: 0.04,
+    aimMin: 2.9, aimMax: 4.0, aimZ: 0.9, apex: 0.9, apexPerDist: 0.04, time: 1.35, timePerDist: 0.04, hitReach: 2.8, hitEarly: 1.1, hitLate: 0.35,
     npc: { name: '貓熊隊', species: 'panda', colors: ['#ffffff'] }, reach: 6, needs: 'paddle',
   },
   pp2: {
     id: 'pp2', label: '桌球', ball: 'pingpong', x: G2.x, z: G2.z + 3.5, half: 2.0, w: 1.0, net: 1.15, toWin: 11, teamMax: 1,
-    aimMin: 2.9, aimMax: 4.0, aimZ: 0.9, apex: 0.9, apexPerDist: 0.04, time: 1.15, timePerDist: 0.04,
+    aimMin: 2.9, aimMax: 4.0, aimZ: 0.9, apex: 0.9, apexPerDist: 0.04, time: 1.35, timePerDist: 0.04, hitReach: 2.8, hitEarly: 1.1, hitLate: 0.35,
     npc: { name: '貓熊隊', species: 'panda', colors: ['#ffffff'] }, reach: 6, needs: 'paddle',
   },
 };
@@ -97,6 +101,9 @@ export const HIT_LATE = 0.25;
 export const NPC_MISS = 0.2;
 export const SERVE_DELAY = 2.5;
 export const WIN_PAUSE = 5;
+
+/** how forgiving hits are on a court */
+export const hitRules = (c: CourtDef) => ({ reach: c.hitReach ?? HIT_REACH, early: c.hitEarly ?? HIT_EARLY, late: c.hitLate ?? HIT_LATE });
 
 /** Which half of the court (with a little run-off) a point is on, or null when off the court. */
 export function courtSide(c: CourtDef, x: number, z: number, pad = 2.5): Side | null {

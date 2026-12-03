@@ -311,7 +311,14 @@ test('sports centre: walk between floors, play badminton with the foxes, shoot h
   a.send({ t: 'vb', k: 'leave' });
   await b.wait((m) => m.t === 'vb' && m.c === 'badminton' && !m.s.cur);
 
-  // 3F: stand on a throwing spot and shoot; only allowed there
+  // the lobby's drinks machine sells sports drinks
+  const gv = SPOT_BY_ID.gymvend;
+  a.send({ t: 'move', x: gv.x, z: gv.z, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'item', item: 'sportsdrink' });
+  await b.wait((m) => m.t === 'i' && m.item === 'sportsdrink');
+
+  // 4F: stand on a throwing spot and shoot; only allowed there
   a.send({ t: 'emote', e: 'shoot' });
   const hs = hoopSpot(HOOPS[1]);
   await sleep(800);

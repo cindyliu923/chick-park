@@ -9,7 +9,7 @@ import {
 import { cleanChat, cleanName } from '../shared/filter';
 import {
   HIT_EARLY, HIT_HEIGHT, HIT_LATE, HIT_REACH, NPC_MISS, SERVE_DELAY, TEAM_MAX, TEAM_NAMES, WIN_PAUSE,
-  COURTS, aimAt, emptyVb, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
+  COURTS, aimAt, emptyVb, hitRules, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
 } from '../shared/volley';
 import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 
@@ -591,8 +591,9 @@ export class Island extends DurableObject<Env> {
     const changed = this.vbSettle(id, now);
     const c: Traj = v.cur;
     if (k === 'hit') {
-      const ok = a.court === id && a.vb === c.to && !v.next && !v.pointAt && v.winner < 0 && now >= c.t1 - HIT_EARLY && now <= c.t1 + HIT_LATE
-        && Math.hypot(a.x - c.x1, a.z - c.z1) <= HIT_REACH;
+      const hr = hitRules(def);
+      const ok = a.court === id && a.vb === c.to && !v.next && !v.pointAt && v.winner < 0 && now >= c.t1 - hr.early && now <= c.t1 + hr.late
+        && Math.hypot(a.x - c.x1, a.z - c.z1) <= hr.reach;
       if (!ok) { if (changed) this.vbBroadcast(id); return; }
       const from = { x: a.x, y: HIT_HEIGHT + (def.ball === 'pingpong' ? 0 : 0.3), z: a.z };
       v.cur = flight(def, from, aimAt(def, (1 - c.to) as Side), now, (1 - c.to) as Side, a.id);
@@ -601,7 +602,7 @@ export class Island extends DurableObject<Env> {
     }
     if (k === 'land') {
       // nobody on the receiving team got to it
-      if (this.vbHuman(id, c.to) && !v.next && !v.pointAt && v.winner < 0 && now >= c.t1 + HIT_LATE + 0.1) {
+      if (this.vbHuman(id, c.to) && !v.next && !v.pointAt && v.winner < 0 && now >= c.t1 + hitRules(def).late + 0.1) {
         v.pointAt = now; v.pointTo = (1 - c.to) as Side;
         this.vbSettle(id, now);
         return this.vbBroadcast(id);

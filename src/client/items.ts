@@ -331,6 +331,18 @@ function paddle() {
   return g;
 }
 
+function bottle(cap: string, liquid: string, labelCol: string) {
+  // a plastic bottle: clear body showing the drink, a coloured label and a screw cap
+  const g = new THREE.Group();
+  const drink = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.3, 16), toon(liquid, { transparent: true, opacity: 0.85 })); drink.position.y = -0.04; g.add(drink);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.36, 18), toon('#ffffff', { transparent: true, opacity: 0.3, depthWrite: false })); g.add(body);
+  const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.095, 0.1, 18), toon('#ffffff', { transparent: true, opacity: 0.35, depthWrite: false })); shoulder.position.y = 0.23; g.add(shoulder);
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(0.097, 0.097, 0.13, 18), toon(labelCol)); label.position.y = 0.0; g.add(label);
+  const capM = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 14), toon(cap)), 1.1); capM.position.y = 0.3; g.add(capM);
+  for (const y of [-0.18, 0.18]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.006, 4, 24), INK); ring.rotation.x = Math.PI / 2; ring.position.y = y; g.add(ring); }
+  return g;
+}
+
 function canDrink() {
   // a can of milk tea: tan body, a pink band with a heart, a silver top and a pull tab
   const g = new THREE.Group();
@@ -382,7 +394,7 @@ const STRAW_TIP = V(0.129, 0.661, -0.02);
 const MOUTH: Record<string, THREE.Vector3> = {
   waffle: V(0, 0.22, 0.05), chocowaffle: V(0, 0.22, 0.05), chickcake: V(0, 0.24, 0), flan: V(0, 0.26, 0),
   qqballs: V(0, 0.54, 0), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
-  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), canmilktea: V(0.03, 0.2, 0), juicebox: V(0.07, 0.29, 0), chips: V(0, 0.24, 0), cookies: V(0.04, 0.2, 0.02), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
+  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), canmilktea: V(0.03, 0.2, 0), sportsdrink: V(0, 0.33, 0), water: V(0, 0.33, 0), juicebox: V(0.07, 0.29, 0), chips: V(0, 0.24, 0), cookies: V(0.04, 0.2, 0.02), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
 };
 export function mouthPoint(id: string): THREE.Vector3 {
   return (MOUTH[id] ?? (ITEMS[id]?.kind === 'drink' ? STRAW_TIP : V(0, 0.2, 0))).clone(); // callers scale it
@@ -412,6 +424,8 @@ export function buildItem(id: string): THREE.Object3D {
     case 'lemonade': return lemonade();
     case 'racket': return racket();
     case 'canmilktea': return canDrink();
+    case 'sportsdrink': return bottle('#ffffff', '#9fdcff', '#2f7fd6');
+    case 'water': return bottle('#5bb8f0', '#eef9ff', '#7ec8ff');
     case 'juicebox': return juiceBox();
     case 'chips': return chips();
     case 'cookies': return cookies();

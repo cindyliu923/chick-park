@@ -719,7 +719,16 @@ function primaryAction() {
   // beach volleyball: hit the ball, or join the team on the half you're standing on
   const mc = myCourt();
   if (mc) {
-    if (mc.canHit(me.id, me.x, me.z, Date.now() / 1000)) { net?.send({ t: 'vb', k: 'hit', c: mc.def.id }); me.chick.playEmote(mc.def.needs ? 'swing' : 'jump'); }
+    const now = Date.now() / 1000;
+    if (mc.canHit(me.id, me.x, me.z, now)) {
+      // tell the server exactly where we are first, so a last-second dash still counts
+      net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
+      net?.send({ t: 'vb', k: 'hit', c: mc.def.id });
+      me.chick.playEmote(mc.def.needs ? 'swing' : 'jump');
+    } else {
+      const tr = mc.active(now);
+      if (tr && tr.to === mc.sideOf(me.id) && now > tr.t0) toast(Math.hypot(me.x - tr.x1, me.z - tr.z1) > 2.5 ? '再靠近圈圈一點！' : '球還在天上，等它快掉下來再打！', 1600);
+    }
     return;
   }
   if (vbJoin !== null && !nearSpot) {

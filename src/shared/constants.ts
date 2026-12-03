@@ -92,6 +92,8 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   lemonade: { label: '蜂蜜檸檬水', kind: 'drink', color: '#fff27a' },
   racket: { label: '羽毛球拍', kind: 'keep', color: '#5b8def' },
   canmilktea: { label: '罐裝奶茶', kind: 'drink', color: '#c99a6b' },
+  sportsdrink: { label: '運動飲料', kind: 'drink', color: '#5bb8f0' },
+  water: { label: '礦泉水', kind: 'drink', color: '#dff3ff' },
   juicebox: { label: '鋁箔包蘋果汁', kind: 'drink', color: '#ff6b6b' },
   chips: { label: '洋芋片', kind: 'food', color: '#ffd447' },
   cookies: { label: '小熊餅乾', kind: 'food', color: '#e0a95a' },
@@ -321,6 +323,7 @@ export const SHOPS: Record<string, Shop> = {
   gymdesk: { name: '運動中心櫃台', verb: '借球拍', items: ['racket', 'paddle'] },
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
   coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
+  gymvend: { name: '飲料機', verb: '買飲料', items: ['sportsdrink', 'water', 'juicebox', 'canmilktea'] },
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`vend${i}`, { name: '自動販賣機', verb: '買零食飲料', items: ['canmilktea', 'juicebox', 'chips', 'cookies'] }])),
 };
 /** vending machines by the paths and next to every meeting spot: grab a snack, take it to the meeting */
@@ -412,6 +415,8 @@ export const SPOTS: Spot[] = [
   ...CINEMA_SEATS.map((s, i) => ({ id: `cine${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z) })),
   ...HOOPS.map((h) => ({ id: h.id, kind: 'play' as const, ...hoopSpot(h), ry: Math.PI })),
   ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
+  // the drinks machine in the sports centre lobby (it stands in the back-right corner, facing the room)
+  { id: 'gymvend', kind: 'shop' as const, x: gymFloor('gym0').x + gymFloor('gym0').w / 2 - 1.2, z: gymFloor('gym0').z - gymFloor('gym0').d / 2 + 2.4, ry: Math.PI },
   // stand in front of a vending machine, facing it
   ...VENDING.map((v, i) => ({ id: `vend${i}`, kind: 'shop' as const, x: v.x + Math.sin(v.ry) * 1.3, z: v.z + Math.cos(v.ry) * 1.3, ry: v.ry + Math.PI })),
   { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },

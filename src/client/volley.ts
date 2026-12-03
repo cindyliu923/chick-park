@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  HIT_EARLY, HIT_LATE, HIT_REACH, TEAM_COLORS, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
+  HIT_EARLY, HIT_LATE, HIT_REACH, TEAM_COLORS, hitRules, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
   type CourtDef, type Side, type Traj, type VbState,
 } from '../shared/volley';
 import { Chick, INK, outline, toon } from './chick';
@@ -188,7 +188,8 @@ export class Volley {
   canHit(id: string, x: number, z: number, now: number) {
     const s = this.state, c = s.cur;
     if (!c || s.next || s.pointAt || s.winner >= 0 || this.sideOf(id) !== c.to) return false;
-    return now >= c.t1 - HIT_EARLY && now <= c.t1 + HIT_LATE && Math.hypot(x - c.x1, z - c.z1) <= HIT_REACH - 0.15;
+    const hr = hitRules(this.def);
+    return now >= c.t1 - hr.early && now <= c.t1 + hr.late && Math.hypot(x - c.x1, z - c.z1) <= hr.reach - 0.15;
   }
 
   /** has something happened that the server should hear about (the ball landed unreturned, a point is due)? */
@@ -198,7 +199,7 @@ export class Volley {
     if (s.winner >= 0) return now > s.winAt + 5.2;
     if (s.pointAt) return now > s.pointAt + 0.2;
     if (s.next) return false;
-    return s.teams[c.to].length > 0 && now > c.t1 + HIT_LATE + 0.2;
+    return s.teams[c.to].length > 0 && now > c.t1 + hitRules(this.def).late + 0.2;
   }
 
   update(dt: number, t: number, now: number, chickOf: (id: string) => Chick | undefined, fx: FX, camDir: THREE.Vector3, myId: string | null) {
@@ -227,7 +228,7 @@ export class Volley {
       }
     }
     // where it will come down, on a side someone is playing
-    const show = !!tr && now > tr.t0 && now < tr.t1 + HIT_LATE && s.teams[tr.to].length > 0 && !s.next && !s.pointAt;
+    const show = !!tr && now > tr.t0 && now < tr.t1 + hitRules(this.def).late && s.teams[tr.to].length > 0 && !s.next && !s.pointAt;
     this.marker.visible = show;
     if (show && tr) {
       this.marker.position.set(tr.x1, 0.04, tr.z1);
