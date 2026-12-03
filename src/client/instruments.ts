@@ -73,7 +73,18 @@ export function onStand(model: THREE.Object3D) {
   return g;
 }
 
+/** a fishing rod pointing up along +y, with a reel near the handle; the tip is at y = 2.2 */
+export function rodModel() {
+  const g = new THREE.Group();
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.035, 2.2, 8), toon('#a8784a')); rod.position.y = 1.1; g.add(rod);
+  const grip = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.35, 10), toon('#3b5bb5')), 1.1); grip.position.y = 0.15; g.add(grip);
+  const reel = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 14), toon('#d7dde6')), 1.1); reel.rotation.z = Math.PI / 2; reel.position.set(0.08, 0.4, 0); g.add(reel);
+  const tip = new THREE.Object3D(); tip.name = 'tip'; tip.position.y = 2.2; g.add(tip);
+  return g;
+}
+
 export function heldModel(id: string): THREE.Object3D | null {
+  if (id === 'rod') return rodModel();
   if (id === 'guitar') return guitarModel();
   if (id === 'bass') return bassModel();
   if (id === 'sax') return saxModel();

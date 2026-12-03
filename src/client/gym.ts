@@ -155,7 +155,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   }
   if (i === 0) {
     // the lobby: a front desk, a wall of rackets to borrow, benches and a drinks machine
-    const deskZ = -D / 2 + 2.6;
+    const deskZ = -D / 2 + 3.5;
     add(g, new THREE.Mesh(box(5, 1.1, 0.9), toon('#ffd447')), 1.03).position.set(0, 0.55, deskZ);
     add(g, new THREE.Mesh(box(5.2, 0.08, 1.05), toon('#fffaf0'))).position.set(0, 1.14, deskZ);
     col.segs.push({ ax: room.x - 2.5, az: room.z + deskZ, bx: room.x + 2.5, bz: room.z + deskZ, r: 0.55 });

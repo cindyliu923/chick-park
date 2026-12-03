@@ -234,7 +234,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { swing: 0.75, shoot: 0.9, bow: 1.6, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
+const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -711,8 +711,17 @@ export class Chick {
     if (!this.held.parent) this.bodyG.add(this.held);
     if (!m) return;
     if (id === 'sax') { m.position.set(0.05, -0.75, 1.15); m.rotation.set(-0.35, 0, 0.12); }
+    else if (id === 'rod') { m.position.set(0.55, -0.25, 0.85); m.rotation.set(1.0, 0, -0.15); } // held out over the water
     else { m.position.set(0.05, -0.32, 1.02); m.rotation.set(0.1, 0, id === 'bass' ? 1.0 : 1.12); }
     this.held.add(m);
+  }
+
+  /** where the fishing line leaves the rod, in world space (if holding one) */
+  rodTip(out: THREE.Vector3) {
+    const tip = this.held.getObjectByName('tip');
+    if (!tip || !this.held.visible) return null;
+    tip.updateWorldMatrix(true, false);
+    return tip.getWorldPosition(out);
   }
 
   setItem(item: string | null) {
@@ -800,6 +809,10 @@ export class Chick {
         const s = Math.random() < 0.5 ? -1 : 1;
         fx.spawn(Math.random() < 0.7 ? '♪' : '♫', col, this.worldPoint(s * 0.5, 0.9, 0.4), V(s * 0.3, 0.9, 0.2), 1.5, 0.9);
       }
+    } else if (act === 'fish') {
+      // sitting on the edge of the pier, feet dangling, both wings on the rod
+      ty = this.egg ? 0 : -0.22; legSit = -1.25 + Math.sin(t * 2) * 0.15; wingFwd = -0.8; wingL = wingR = 0.4;
+      bob = Math.abs(Math.sin(t * 1.2)) * 0.02; combRot = Math.sin(t * 1.2) * 0.08; eyeY = 0.7;
     } else if (act === 'sleep') {
       ty = this.egg ? -0.1 : -0.3; tsy = 1 + Math.sin(t * 1.6) * 0.04; tsx = 1 - Math.sin(t * 1.6) * 0.02;
       eyeY = 0.1; combRot = -0.35; tlean = -0.05; wingL = wingR = 0;
@@ -855,6 +868,7 @@ export class Chick {
         }
         case 'jump': bob += Math.sin(Math.min(k / 0.6, 1) * Math.PI) * 0.7; wingL = wingR = 0.9; tsy *= k < 0.1 ? 0.9 : 1.05; break;
         case 'sip': tlean = -0.18; eyeY = 0.45; wingFwd = -1.2; wingR = 0.7; break;
+        case 'catch': bob += Math.sin(Math.min(k / 0.5, 1) * Math.PI) * 0.4; wingL = wingR = 1.2; eyeY = 0.4; combRot = 0.3; break;
         case 'swing': { const u = Math.min(1, k / 0.6); wingR = u < 0.3 ? 0.9 + u * 2 : 1.5 + Math.sin(u * Math.PI) * 0.8; wingFwd = u < 0.3 ? 0.4 : -1.0; tlean = u < 0.3 ? -0.1 : 0.15; spin = u < 0.3 ? 0.35 : -0.25; break; }
         case 'shoot': { const u = Math.min(1, k / 0.5); bob += Math.sin(u * Math.PI) * 0.45; wingL = wingR = 0.6 + u * 1.2; wingFwd = -0.9 + u * 0.4; tlean = -0.15; break; }
         case 'bow': tlean = Math.sin(Math.min(1, k / 1.4) * Math.PI) * 0.55; eyeY = 0.15; wingL = wingR = 0.05; break;
@@ -887,7 +901,7 @@ export class Chick {
       o.scale.setScalar(v * s); o.visible = v > 0.01;
     };
     for (const p of this.sticks) show(p, act === 'drum');
-    show(this.held, act === 'play' && !!this.held.children.length);
+    show(this.held, (act === 'play' || act === 'fish') && !!this.held.children.length);
     if (this.tail) this.tail.rotation.z = Math.sin(t * (this.moving || this.emote ? 14 : 5)) * 0.4;
     this.hands.forEach((h) => {
       const on = act === 'massage';

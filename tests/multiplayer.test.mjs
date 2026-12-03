@@ -1,11 +1,18 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, MAT, VOLLEY, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
+import { HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
 const ISLAND = `island-${900 + Math.floor(Math.random() * 99)}`;
+// wake a freshly started dev server up before timing anything against it
+if (BASE) {
+  await fetch(`${BASE}/api/join?island=${ISLAND}`).catch(() => {});
+  const w = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/${ISLAND}`);
+  await new Promise((r) => { w.onopen = r; w.onerror = r; setTimeout(r, 5000); });
+  w.close();
+}
 
 function client(name) {
   const ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/${ISLAND}`);
@@ -365,6 +372,20 @@ test('each meeting room has its own whiteboard, and a reconnect keeps your place
   a.send({ t: 'stroke', b: 'conf', c: 0, w: 1, p: [10, 10, 900, 500] });
   const slide = await b.wait((m) => m.t === 'stroke' && m.b === 'conf');
   assert.deepEqual(slide.st.p, [10, 10, 900, 500]);
+
+  // the pier sticks out past the island's edge, and you can still walk out on it and fish
+  const end = dockAt(18);
+  a.send({ t: 'act', a: 'idle' });
+  a.send({ t: 'move', x: end.x, z: end.z, ry: 0 });
+  const onPier = await b.wait((m) => m.t === 'm' && Math.abs(m.x - end.x) < 0.01 && Math.abs(m.z - end.z) < 0.01);
+  assert.ok(Math.hypot(onPier.x, onPier.z) > WALK_RADIUS, 'out past the edge, on the planks');
+  const fs = FISH_SPOTS[6];
+  a.send({ t: 'move', x: fs.x, z: fs.z, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'act', a: 'fish', spot: fs.id });
+  await b.wait((m) => m.t === 'a' && m.a === 'fish' && m.spot === fs.id);
+  a.send({ t: 'emote', e: 'catch' });
+  await b.wait((m) => m.t === 'e' && m.e === 'catch');
 
   // a reconnecting client says where it was and carries on from there
   const c = client('wc');

@@ -117,7 +117,9 @@ export class Sky {
     const shallow = new THREE.Color('#7fe3e6'), deep = new THREE.Color('#2f8fd8');
     for (let i = 0; i < pos.count; i++) {
       const r = Math.hypot(pos.getX(i), pos.getZ(i));
-      const c = shallow.clone().lerp(deep, Math.min(1, Math.pow((r - R0) / 40, 0.7)));
+      // (clamped: right on the inner edge r - R0 can come out a hair below zero, and a negative
+      // number to the power 0.7 is NaN, which painted black triangles along the shore)
+      const c = shallow.clone().lerp(deep, Math.min(1, Math.pow(Math.max(0, r - R0) / 40, 0.7)));
       cols.push(c.r, c.g, c.b);
     }
     seaGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -205,7 +207,7 @@ export class Sky {
         pos.setY(i, Math.sin(x * 0.18 + t * 1.3) * 0.18 + Math.cos(z * 0.21 + t * 1.1) * 0.16);
       }
       pos.needsUpdate = true;
-      this.sea.geometry.computeVertexNormals();
+      // normals stay pointing straight up: recomputing them every frame left some triangles black
     }
     this.foam.scale.setScalar(1 + Math.sin(t * 0.9) * 0.012);
     (this.foam.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 0.9) * 0.25;

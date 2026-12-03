@@ -7,7 +7,7 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_FLOORS, GYM_RY, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
-  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
+  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
 } from '../shared/constants';
@@ -33,6 +33,7 @@ import { buildItem } from './items';
 import { Volley } from './volley';
 import { buildFestival, currentFestival } from './festivals';
 import { basketball, buildGym } from './gym';
+import { FISH, Fishing } from './fishing';
 import { COURTS, TEAM_NAMES, courtAt, courtSide, emptyVb } from '../shared/volley';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -79,6 +80,7 @@ const festival = currentFestival();
 setFestiveWear(festival?.wear ?? null);
 const festDeco = buildFestival(scene, festival, world.colliders, world.glowPoints);
 const gym = buildGym(scene, world.colliders, world.glowPoints);
+const fishing = new Fishing(scene, world.colliders, world.glowPoints);
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -358,6 +360,7 @@ function onMessage(m: ServerMsg) {
       const r = remotes.get(m.id);
       if (r && !blocked.has(r.p.name)) {
         if (m.e === 'shoot' && r.p.spot?.startsWith('hoop')) throwBall(r.chick, r.p.spot, Math.random() < 0.55);
+        else if (m.e === 'catch') { r.chick.playEmote('catch'); const p = r.chick.root.position; fx.spawn('🐟', '#5b8def', new THREE.Vector3(p.x, 2.6, p.z), new THREE.Vector3(0, 1.2, 0), 1.4, 1.2); }
         else r.chick.playEmote(m.e);
       }
       break;
@@ -427,7 +430,7 @@ nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter')
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
@@ -455,7 +458,38 @@ function lieDown() {
   me.activity = 'lie'; me.chick.activity = 'lie';
   net?.send({ t: 'act', a: 'lie' });
 }
-$('btnLie').onclick = lieDown;
+$('btnLie').onclick = () => (me?.activity === 'fish' ? openFishBook() : lieDown());
+
+// ---------------------------------------------------------------------------
+// Fishing: sit on the pier's edge, wait for the float to dip, reel in
+// ---------------------------------------------------------------------------
+const STARS = ['🗑️', '★', '★★', '★★★', '★★★★'];
+function openFishBook() {
+  const grid = $('fishGrid'); grid.innerHTML = '';
+  let got = 0;
+  for (const f of FISH) {
+    const d = fishing.dex[f.id], el = document.createElement('div');
+    el.className = d ? 'fish' : 'fish unknown';
+    if (d) got++;
+    const dot = document.createElement('i'); dot.style.background = f.color; el.append(dot);
+    el.append(document.createTextNode(d ? f.name : '？？？'));
+    const small = document.createElement('small');
+    small.textContent = d ? `${STARS[f.stars]} · ${d.n} 隻 · 最大 ${d.best} cm` : f.night ? '只在晚上出現' : STARS[f.stars];
+    el.append(small); grid.append(el);
+  }
+  $('fishCount').textContent = `已經釣到 ${got} / ${FISH.length} 種`;
+  openSheet('fishPanel');
+}
+fishing.onBite = () => { drums.hit('hat', 0.6); navigator.vibrate?.(60); };
+fishing.onMiss = (why) => toast(why === 'early' ? '還沒咬餌，再等等～' : '啊，魚跑掉了……再試一次！', 1600);
+fishing.onCatch = (f, size, isNew) => {
+  if (!me) return;
+  me.chick.playEmote('catch'); net?.send({ t: 'emote', e: 'catch' });
+  const p = me.chick.root.position;
+  fx.spawn(f.junk ? '👢' : f.id === 'treasure' ? '💰' : '🐟', f.color, new THREE.Vector3(p.x, 2.6, p.z), new THREE.Vector3(0, 1.2, 0), 1.6, 1.3);
+  drums.chime();
+  toast(f.junk ? `釣到一隻${f.name}……🤣` : `${isNew ? '🎉 圖鑑新增！' : ''}釣到「${f.name}」${size} cm！${STARS[f.stars]}`, 3200);
+};
 
 // ---------------------------------------------------------------------------
 // Picnic mats: one per player, anyone can sit on them and open the basket
@@ -475,7 +509,7 @@ $('btnMat').onclick = () => {
   openSheet(null);
   if (!me) return;
   drums.unlock();
-  if (onMat() || atHoop() || atPodium() || seatedWithFood()) return standUp();
+  if (onMat() || atHoop() || atPodium() || seatedWithFood() || me.activity === 'fish') return standUp();
   if (myCourt()) return net?.send({ t: 'vb', k: 'leave' });
   if (me.activity !== 'idle') return;
   if (mats.has(me.id)) net?.send({ t: 'mat', on: false });
@@ -678,7 +712,7 @@ canvas.addEventListener('pointerup', (e) => {
 // Interactions
 // ---------------------------------------------------------------------------
 const BAND_LABEL: Record<string, string> = Object.fromEntries(BAND.map((b) => [b.id, b.label]));
-const ACTION_LABEL: Record<Spot['kind'], string> = { play: '演奏', drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘', drive: '騎機車' };
+const ACTION_LABEL: Record<Spot['kind'], string> = { fish: '坐下釣魚', play: '演奏', drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘', drive: '騎機車' };
 const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
 /** is the train at this station right now? (its middle car lines up with the platform) */
 const tramHere = (s: Spot) => { const p = tramPoint(sharedNow(), 1); return Math.hypot(p.x - s.x, p.z - s.z) < 6; };
@@ -719,6 +753,7 @@ function primaryAction() {
   drums.unlock();
   if (onMat()) return me.item ? useItem() : openShop('picnic');
   if (seatedWithFood()) return useItem();
+  if (me.activity === 'fish') return fishing.press(sky.night > 0.5);
   if (atHoop()) return shoot();
   if (atPodium()) return openBoard('conf');
   if (me.activity !== 'idle') return standUp();
@@ -933,6 +968,7 @@ function updateActionButton() {
   }
   if (onMat()) label = me.item ? USE_LABEL[ITEMS[me.item]?.kind ?? 'food'] : '打開野餐籃';
   else if (seatedWithFood()) label = USE_LABEL[ITEMS[me.item!]?.kind ?? 'food'];
+  else if (me.activity === 'fish') label = fishing.label();
   else if (atHoop()) label = '投籃！';
   else if (atPodium()) label = '畫投影片';
   else if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
@@ -984,10 +1020,13 @@ function updateActionButton() {
   } else vbJoin = null;
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
-  $('btnLie').hidden = me.activity !== 'idle';
+  const fishingNow = me.activity === 'fish';
+  $('btnLie').hidden = me.activity !== 'idle' && !fishingNow;
+  const lieText = fishingNow ? '魚圖鑑' : '躺下';
+  if ($('btnLie').textContent !== lieText) $('btnLie').textContent = lieText;
   // the mat button: spread / fold your mat, or stand up while sitting on one
   const mb = $('btnMat'), indoors = roomAt(me.x, me.z) !== null || shopRoomAt(me.x, me.z) !== null;
-  const ml = atPodium() ? '下台' : onMat() || atHoop() || seatedWithFood() ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
+  const ml = atPodium() ? '下台' : onMat() || atHoop() || seatedWithFood() || me.activity === 'fish' ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
   if (mb.textContent !== ml) mb.textContent = ml;
   mb.hidden = !ml;
 }
@@ -1060,7 +1099,7 @@ function collide(x: number, z: number) {
     }
   }
   const d = Math.hypot(x, z);
-  if (!roomAt(x, z, 0.5) && d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+  if (!roomAt(x, z, 0.5) && !onDock(x, z, 0.3) && d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
   return { x, z };
 }
 
@@ -1161,11 +1200,11 @@ function frame() {
       syncVehicle(c, c.activity, r.p.spot);
       c.running = c.moving && gap > 0.6;
     }
-    c.setInstrument(c.activity === 'play' ? r.p.spot : null);
+    c.setInstrument(c.activity === 'play' ? r.p.spot : c.activity === 'fish' ? 'rod' : null);
     c.update(dt, t, fx, camDir);
     if (c.root.visible) playing(partOf(c.activity, r.p.spot), pos.x, pos.z);
   }
-  if (me) { me.chick.setInstrument(me.activity === 'play' ? me.spot : null); playing(partOf(me.activity, me.spot), me.x, me.z); }
+  if (me) { me.chick.setInstrument(me.activity === 'play' ? me.spot : me.activity === 'fish' ? 'rod' : null); playing(partOf(me.activity, me.spot), me.x, me.z); }
   // the live band: every part on the shared clock, louder the closer you are
   const vols: BandVolumes = {};
   for (const [p, d] of Object.entries(partDist)) vols[p as keyof BandVolumes] = Math.max(0, 1 - d / 22) ** 1.5;
@@ -1179,6 +1218,15 @@ function frame() {
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   gym.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   world.conf.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null);
+  // fishing: start when you sit on the pier, stop when you get up; draw everyone's lines
+  if (me && me.activity === 'fish' && !fishing.active && me.spot) fishing.start(me.spot);
+  if (me && me.activity !== 'fish' && fishing.active) fishing.stop();
+  {
+    const fishers: { id: string; chick: Chick; spot: string | null; me: boolean }[] = [];
+    if (me?.activity === 'fish') fishers.push({ id: me.id, chick: me.chick, spot: me.spot, me: true });
+    for (const r of remotes.values()) if (r.chick.activity === 'fish' && r.chick.root.visible) fishers.push({ id: r.p.id, chick: r.chick, spot: r.p.spot, me: false });
+    fishing.update(dt, t, fishers, fx, camDir, me);
+  }
   gym.windows.emissive.set('#ffe7a8').multiplyScalar(sky.night * 0.8);
   updateFlying(dt);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
@@ -1264,5 +1312,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
 }

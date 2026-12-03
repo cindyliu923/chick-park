@@ -46,7 +46,7 @@ export const ACC_LABEL: Record<Accessory, string> = {
   none: '不戴', bow: '蝴蝶結', hat: '草帽', glasses: '眼鏡', headphones: '耳機',
 };
 
-export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride', 'drive', 'lie', 'play'] as const;
+export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride', 'drive', 'lie', 'play', 'fish'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 export const EMOTES = [
@@ -57,7 +57,7 @@ export const EMOTES = [
   { id: 'jump', label: '跳跳' },
 ] as const;
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
-export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing'];
+export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch'];
 
 // ---------------------------------------------------------------------------
 // Things you can buy and hold. kind: drink/food get used up; keep stays with you.
@@ -110,7 +110,7 @@ export const QUICK_PHRASES = [
 
 export const REPORT_REASONS = ['不雅言語', '騷擾別人', '洗頻', '其他'];
 
-export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride' | 'drive' | 'play';
+export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride' | 'drive' | 'play' | 'fish';
 /** A place you can use. Rides have several seats: the server hands out `${id}-${n}`. */
 export interface Spot { id: string; kind: SpotKind; x: number; z: number; ry: number; seats?: number; pool?: string }
 
@@ -279,7 +279,7 @@ export const GYM_FLOORS: Room[] = [
 export const gymFloor = (id: string) => GYM_FLOORS.find((f) => f.id === id)!;
 /** where you borrow rackets: the front desk on 1F, and a coach beside each court */
 export const GYM_LENDERS = [
-  { id: 'gymdesk', floor: 'gym0', x: 0, z: -8 + 2.6, keeper: { x: 0, z: -8 + 1.5 } },
+  { id: 'gymdesk', floor: 'gym0', x: 0, z: -8 + 3.5, keeper: { x: 0, z: -8 + 1.4 } }, // the bear stands well behind the desk
   { id: 'coachfox', floor: 'gym1', x: 9.5, z: 7.2, keeper: { x: 9.5, z: 5.7 } },
   { id: 'coachpanda', floor: 'gym2', x: 10.5, z: 6.6, keeper: { x: 10.5, z: 5.4 } },
 ].map((l) => { const f = gymFloor(l.floor); return { ...l, x: f.x + l.x, z: f.z + l.z + 1.6, keeper: { x: f.x + l.keeper.x, z: f.z + l.keeper.z } }; });
@@ -295,6 +295,23 @@ export const CONF_PODIUM = { x: CONF_HALL.x - 3.5, z: CONF_HALL.z - CONF_HALL.d 
 export const CONF_SCREEN = { x: CONF_HALL.x, z: CONF_HALL.z - CONF_HALL.d / 2 + 0.35 };
 /** audience seats: four rows of six facing the stage */
 export const CONF_SEATS = [0, 1, 2, 3].flatMap((row) => [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((c) => ({ x: CONF_HALL.x + c * 2.4, z: CONF_HALL.z - 3.2 + row * 2.3 })));
+// 啾啾釣魚碼頭: a wooden pier on the south-west shore, reaching out over the sea.
+// It's walkable even though it sticks out past the island's edge.
+const DOCK_A = (228 / 180) * Math.PI;
+export const DOCK = { r0: 95, len: 21, w: 3.6, dir: { x: Math.sin(DOCK_A), z: Math.cos(DOCK_A) }, side: { x: Math.cos(DOCK_A), z: -Math.sin(DOCK_A) } };
+/** a point `t` along the pier (0 = where it starts on the sand) and `l` across it */
+export const dockAt = (t: number, l = 0) => ({ x: DOCK.dir.x * (DOCK.r0 + t) + DOCK.side.x * l, z: DOCK.dir.z * (DOCK.r0 + t) + DOCK.side.z * l });
+export function onDock(x: number, z: number, pad = 0) {
+  const bx = DOCK.dir.x * DOCK.r0, bz = DOCK.dir.z * DOCK.r0;
+  const t = (x - bx) * DOCK.dir.x + (z - bz) * DOCK.dir.z, l = (x - bx) * DOCK.side.x + (z - bz) * DOCK.side.z;
+  return t >= -1 && t <= DOCK.len + pad && Math.abs(l) <= DOCK.w / 2 + pad;
+}
+/** fishing spots: four along each side of the pier, sitting on the edge facing the water */
+export const FISH_SPOTS = [7, 10.5, 14, 17.5].flatMap((t, i) => [-1, 1].map((s, k) => {
+  const p = dockAt(t, s * (DOCK.w / 2 - 0.5));
+  return { id: `fish${i * 2 + k}`, ...p, ry: Math.atan2(DOCK.side.x * s, DOCK.side.z * s) };
+}));
+
 export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL];
 /** the indoor room a point is in, if any */
 export function roomAt(x: number, z: number, pad = 0): Room | null {
@@ -380,6 +397,7 @@ export const ZONES: Zone[] = [
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
   { id: 'beach', name: '貝殼海灘', x: 38, z: 88, r: 8, floor: '#f6e3b0' },
+  { id: 'dock', name: '啾啾釣魚碼頭', ...dockAt(-3), r: 4, floor: '#f6e3b0' },
   { id: 'conf', name: '小雞開發者大會', x: CONF.x, z: CONF.z, r: 10, floor: '#e3e6f2' },
   { id: 'gym', name: '小雞運動中心', x: GYM.x, z: GYM.z, r: 9.5, floor: '#d9e4ef' },
   { id: 'volley', name: '沙灘排球', x: VOLLEY.x, z: VOLLEY.z, r: 11, floor: '#f6e3b0' },
@@ -439,6 +457,7 @@ export const SPOTS: Spot[] = [
   ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
   // the conference: the speaker's podium, the audience seats and the coffee bar
   { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },
+  ...FISH_SPOTS.map((f) => ({ id: f.id, kind: 'fish' as const, x: f.x, z: f.z, ry: f.ry })),
   ...CONF_SEATS.map((s, i) => ({ id: `conf${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.PI })),
   { id: 'confcafe', kind: 'shop' as const, x: CONF_HALL.x + CONF_HALL.w / 2 - 3, z: CONF_HALL.z + CONF_HALL.d / 2 - 4.6, ry: Math.PI / 2 },
   // the drinks machine in the sports centre lobby (it stands in the back-right corner, facing the room)

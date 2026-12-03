@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
-  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt,
+  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock,
   BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
@@ -245,7 +245,7 @@ export class Island extends DurableObject<Env> {
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
       // coming back after a dropped connection: carry on where you were, if that's somewhere you can be
       const bx = num(msg.x, -400, 400), bz = num(msg.z, -400, 400), bry = num(msg.ry, -100, 100);
-      if (bx !== null && bz !== null && (roomAt(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
+      if (bx !== null && bz !== null && (roomAt(bx, bz) || onDock(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
       else Object.assign(a, randomSpawn());
       a.joined = true;
       ws.serializeAttachment(a);
@@ -265,7 +265,7 @@ export class Island extends DurableObject<Env> {
         const ry = num(msg.ry, -100, 100);
         if (x === null || z === null || ry === null) return;
         const d = Math.hypot(x, z);
-        if (roomAt(x, z)) { /* inside the castle hall or a gym floor */ } else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+        if (roomAt(x, z) || onDock(x, z, 0.5)) { /* indoors, or out on the pier */ } else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
         if (a.a !== 'idle' && a.a !== 'drive') { a.a = 'idle'; a.spot = null; } // riding a scooter keeps going
         const leftCourt = a.court && a.vb != null && (!COURTS[a.court] || !nearCourt(COURTS[a.court], a.x, a.z));
@@ -352,6 +352,7 @@ export class Island extends DurableObject<Env> {
         if (!EMOTE_IDS.includes(e) || now - a.lastEmote < 700) return;
         if ((e === 'sip' || e === 'swing') && !a.item) return;
         if (e === 'shoot' && !a.spot?.startsWith('hoop')) return;
+        if (e === 'catch' && a.a !== 'fish') return;
         a.lastEmote = now;
         ws.serializeAttachment(a);
         this.broadcast({ t: 'e', id: a.id, e });

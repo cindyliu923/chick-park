@@ -207,3 +207,12 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
   .start { max-height: calc(100% - 24px); overflow-y: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .act.main { animation: none; } }
+
+/* the fish book */
+.fish-count { margin: 0 0 8px; font-weight: 900; color: #4a3426; }
+.fish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; max-height: 52vh; overflow-y: auto; }
+.fish-grid .fish { border: 3px solid #4a3426; border-radius: 14px; padding: 8px; background: #fffaf0; text-align: center; font-weight: 800; color: #4a3426; }
+.fish-grid .fish i { display: block; width: 46px; height: 22px; border-radius: 50%; margin: 2px auto 6px; border: 2px solid #4a3426; }
+.fish-grid .fish small { display: block; font-weight: 700; opacity: 0.8; }
+.fish-grid .fish.unknown { background: #eee8dc; color: #9a8f80; }
+.fish-grid .fish.unknown i { background: #cfc6b6 !important; }
