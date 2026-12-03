@@ -85,6 +85,18 @@ function blocksCamera(o: THREE.Object3D) {
 }
 let lastInside: string | null = null;
 const keepers: { id: string; chick: Chick; greeted: number }[] = [];
+/** night-market stall owners: each stall has its own, who calls out when you walk by */
+const STALL_OWNERS: Record<string, { name: string; species: 'dog' | 'bear' | 'cat' | 'chick' | 'panda' | 'fox' | 'penguin' | 'squirrel'; style: 'mochi' | 'fluffy'; color: string; acc: 'none' | 'bow' | 'hat' | 'glasses' | 'headphones'; lines: string[] }> = {
+  'nm-qq': { name: '地瓜球阿伯', species: 'bear', style: 'mochi', color: '#c98e5a', acc: 'glasses', lines: ['地瓜球～QQ的喔！', '一份送你多兩顆啦', '剛炸好的，小心燙！'] },
+  'nm-corn': { name: '烤玉米阿姨', species: 'dog', style: 'mochi', color: '#e9a15b', acc: 'none', lines: ['烤玉米～香噴噴！', '要辣還是不辣？', '醬汁幫你多刷一層'] },
+  'nm-tang': { name: '糖葫蘆小狐', species: 'fox', style: 'mochi', color: '#f28b3c', acc: 'bow', lines: ['糖葫蘆～酸酸甜甜的喔', '草莓口味今天最搶手！', '咬下去會卡滋一聲喔'] },
+  'nm-cotton': { name: '棉花糖貓咪', species: 'cat', style: 'fluffy', color: '#fff6ea', acc: 'bow', lines: ['棉花糖～像雲一樣軟！', '要粉紅色還是藍色？', '轉呀轉～好了！'] },
+  'nm-scallion': { name: '蔥抓餅松鼠', species: 'squirrel', style: 'mochi', color: '#c97b4a', acc: 'none', lines: ['蔥抓餅加蛋最好吃！', '要不要加九層塔？', '抓一抓、拍一拍，酥酥的！'] },
+  'nm-tea': { name: '紅茶企鵝', species: 'penguin', style: 'mochi', color: '#34406a', acc: 'none', lines: ['珍珠紅茶～古早味！', '大杯的比較划算喔', '冰塊幫你加滿滿'] },
+  'nm-balloon': { name: '射氣球貓熊', species: 'panda', style: 'mochi', color: '#ffffff', acc: 'hat', lines: ['來喔～射中有獎品！', '瞄準一點，屏住呼吸～', '射中三顆送一顆氣球！'] },
+  'nm-fish': { name: '撈金魚小雞', species: 'chick', style: 'fluffy', color: '#ffe066', acc: 'headphones', lines: ['撈金魚～紙網要斜斜的放', '慢慢來，金魚很害羞', '撈到了就帶回家喔'] },
+};
+const stallOwners: { chick: Chick; lines: string[]; greeted: number; x: number; z: number }[] = [];
 
 /** a tiled floor texture */
 function tiles(a: string, b: string, rx: number, ry: number) {
@@ -324,7 +336,8 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     const c = toon(st.color);
     add(g, new THREE.Mesh(box(3.4, 1.0, 1.2), white), 1.03).position.set(0, 0.5, 0.2);
     add(g, new THREE.Mesh(box(3.6, 0.12, 1.5), c), 1.03).position.set(0, 1.06, 0.25);
-    add(g, new THREE.Mesh(box(3.4, 2.4, 0.15), toon('#fff4d6'))).position.set(0, 1.2, -0.65);
+    add(g, new THREE.Mesh(box(3.4, 2.4, 0.15), toon('#fff4d6'))).position.set(0, 1.2, -1.75); // back panel, with room for the owner
+    for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, 1.0, 1.2), toon('#fff4d6'))).position.set(s * 1.7, 0.5, -1.15);
     for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), wood)).position.set(s * 1.65, 1.3, 0.9);
     for (let i = 0; i < 6; i++) { // striped canopy
       const sp = add(g, new THREE.Mesh(box(3.8 / 6, 0.07, 2.0), i % 2 ? white : c));
@@ -337,7 +350,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const cols = ['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#c9a7ff'];
       for (let i = 0; i < 15; i++) {
         const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), toon(cols[i % 5]));
-        b.position.set(-1.2 + (i % 5) * 0.6, 1.45 + Math.floor(i / 5) * 0.4, -0.55); g.add(b);
+        b.position.set(-1.2 + (i % 5) * 0.6, 1.45 + Math.floor(i / 5) * 0.4, -1.62); g.add(b);
       }
     } else if (st.id === 'nm-fish') {
       const tub = add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.0, 0.35, 24), toon('#5b8def')), 1.04);
@@ -353,8 +366,14 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         p.position.set(-0.9 + i * 0.6, 1.25, 0.5);
       }
     }
+    // the owner behind the counter
+    const ow = STALL_OWNERS[st.id];
+    const owner = new Chick({ species: ow.species, style: ow.style, color: ow.color, acc: ow.acc, name: ow.name, npc: true });
+    owner.root.position.set(0, 0, -1.05); owner.root.scale.setScalar(0.85); g.add(owner.root);
+    stallOwners.push({ chick: owner, lines: ow.lines, greeted: -1e9, x: st.x, z: st.z });
     scene.add(placed(g, st.x, st.z, st.ry));
     wall(st.x, st.z, st.ry, 1.7, 0.75, 0);
+    wall(st.x, st.z, st.ry, 1.7, 0.3, -1.75);
   }
 
   // =========================== 啾啾老街 ===========================
@@ -570,6 +589,13 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         const near = me ? Math.hypot(me.x - d.x, me.z - d.z) < 3.2 : false;
         d.open += ((near ? 1 : 0) - d.open) * Math.min(1, dt * 6);
         d.l.position.x = -0.55 - d.open * 1.05; d.r.position.x = 0.55 + d.open * 1.05;
+      }
+      // stall owners call out to you as you pass (and only move when you're near the market)
+      for (const o of stallOwners) {
+        const d = me ? Math.hypot(me.x - o.x, me.z - o.z) : Infinity;
+        if (d > 40) continue;
+        if (d < 4.5 && t - o.greeted > 30) { o.greeted = t; o.chick.say(o.lines[Math.floor(Math.random() * o.lines.length)]); o.chick.playEmote('wave'); }
+        o.chick.update(dt, t, fx, camDir);
       }
       for (const k of keepers) {
         if (inside === k.id && t - k.greeted > 40) {
