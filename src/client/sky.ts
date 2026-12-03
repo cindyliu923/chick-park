@@ -122,8 +122,10 @@ export class Sky {
     }
     seaGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     this.seaBase = new Float32Array(pos.array as ArrayLike<number>);
-    this.sea = new THREE.Mesh(seaGeo, toon('#ffffff', { vertexColors: true }));
-    this.sea.position.y = -0.45; this.sea.receiveShadow = true;
+    // water never takes shadows (they showed up as hard black patches by the shore at night),
+    // and glows a touch on its own so it never goes fully black
+    this.sea = new THREE.Mesh(seaGeo, toon('#ffffff', { vertexColors: true, emissive: '#0b2a44' }));
+    this.sea.position.y = -0.45; this.sea.receiveShadow = false;
     scene.add(this.sea);
     // shore foam
     this.foam = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS + 3.6, ISLAND_RADIUS + 5, 160), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
@@ -136,7 +138,7 @@ export class Sky {
     this.sparkles = new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.5, transparent: true, depthWrite: false }));
     scene.add(this.sparkles);
     // open sea all the way to the horizon, under the wavy near-shore ring
-    const farSea = new THREE.Mesh(new THREE.CircleGeometry(900, 64), toon('#2f8fd8'));
+    const farSea = new THREE.Mesh(new THREE.CircleGeometry(900, 64), toon('#2f8fd8', { emissive: '#0b2a44' }));
     farSea.rotation.x = -Math.PI / 2; farSea.position.y = -0.62; scene.add(farSea);
     // far-away islands
     const isl = new THREE.MeshToonMaterial({ color: '#8fd47a' }), sand = new THREE.MeshToonMaterial({ color: '#f6e3b0' });
