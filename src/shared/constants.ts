@@ -91,6 +91,10 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   bunnyapple: { label: '兔子蘋果', kind: 'food', color: '#ff5a4f' },
   lemonade: { label: '蜂蜜檸檬水', kind: 'drink', color: '#fff27a' },
   racket: { label: '羽毛球拍', kind: 'keep', color: '#5b8def' },
+  canmilktea: { label: '罐裝奶茶', kind: 'drink', color: '#c99a6b' },
+  juicebox: { label: '鋁箔包蘋果汁', kind: 'drink', color: '#ff6b6b' },
+  chips: { label: '洋芋片', kind: 'food', color: '#ffd447' },
+  cookies: { label: '小熊餅乾', kind: 'food', color: '#e0a95a' },
   paddle: { label: '桌球拍', kind: 'keep', color: '#e8473f' },
 };
 export const ITEM_IDS: readonly string[] = Object.keys(ITEMS);
@@ -317,7 +321,13 @@ export const SHOPS: Record<string, Shop> = {
   gymdesk: { name: '運動中心櫃台', verb: '借球拍', items: ['racket', 'paddle'] },
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
   coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`vend${i}`, { name: '自動販賣機', verb: '買零食飲料', items: ['canmilktea', 'juicebox', 'chips', 'cookies'] }])),
 };
+/** vending machines by the paths and next to every meeting spot: grab a snack, take it to the meeting */
+export const VENDING = [
+  { x: -18, z: -13, ry: 1.57 }, { x: 61.3, z: 64.4, ry: 0.12 }, { x: -75.6, z: -40, ry: -2.69 }, { x: 13.5, z: -48.7, ry: 2.2 },
+  { x: 8, z: 12, ry: 2.4 }, { x: 4.5, z: 28, ry: -1.57 }, { x: 30, z: 76, ry: 1.74 }, { x: 36.5, z: 3, ry: 3.14 }, { x: -25, z: 40, ry: 0.46 },
+];
 
 // Each meeting spot's whiteboard sits 3.4 units from its table, on the side facing the middle of the island.
 const boardOf = (m: { x: number; z: number }) => {
@@ -402,6 +412,8 @@ export const SPOTS: Spot[] = [
   ...CINEMA_SEATS.map((s, i) => ({ id: `cine${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z) })),
   ...HOOPS.map((h) => ({ id: h.id, kind: 'play' as const, ...hoopSpot(h), ry: Math.PI })),
   ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
+  // stand in front of a vending machine, facing it
+  ...VENDING.map((v, i) => ({ id: `vend${i}`, kind: 'shop' as const, x: v.x + Math.sin(v.ry) * 1.3, z: v.z + Math.cos(v.ry) * 1.3, ry: v.ry + Math.PI })),
   { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },
   ...SCOOTERS.map((sc) => ({ id: sc.id, kind: 'drive' as const, x: sc.x, z: sc.z, ry: sc.ry })),
   ...TRAM_STATIONS.map((st) => ({ id: st.id, kind: 'ride' as const, x: st.x, z: st.z, ry: st.a + Math.PI, seats: TRAM.cars * TRAM.seatsPerCar - TRAM.seatsPerCar, pool: 'tram' })),
@@ -483,6 +495,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   { x: STAGE.x - 1.4, z: STAGE.z, r: 0.95 }, // drum kit
   { x: STAGE.x - 0.5, z: STAGE.z - 2.6, r: 0.5 }, // keyboard
   ...MEETINGS.map((m) => ({ x: m.x, z: m.z, r: 1.3 })),
+  ...VENDING.map((v) => ({ x: v.x, z: v.z, r: 0.75 })),
   { x: CAROUSEL.x, z: CAROUSEL.z, r: CAROUSEL.r + 0.3 },
   ...[-1, 1].map((s) => ({ x: WHEEL.x + Math.cos(wheelFace) * s * 3.2, z: WHEEL.z - Math.sin(wheelFace) * s * 3.2, r: 0.9 })),
   ...[-1, 1].map((s) => ({ x: GATE.x + s * 5, z: GATE.z, r: 1.4 })),

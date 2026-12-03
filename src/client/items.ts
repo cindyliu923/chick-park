@@ -331,12 +331,58 @@ function paddle() {
   return g;
 }
 
+function canDrink() {
+  // a can of milk tea: tan body, a pink band with a heart, a silver top and a pull tab
+  const g = new THREE.Group();
+  const body = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 18), toon('#d6ad84')), 1.08); g.add(body);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.12, 18), toon('#ff9bb8')); g.add(band);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.03, 18), toon('#d7dde6')); top.position.y = 0.185; g.add(top);
+  const tab = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 6, 12), toon('#c9c9d1')); tab.rotation.x = Math.PI / 2; tab.position.set(0.03, 0.205, 0); g.add(tab);
+  const heart = new THREE.Mesh(heartGeo, toon('#ffffff')); heart.scale.setScalar(0.07); heart.position.set(0, 0, 0.114); g.add(heart);
+  return g;
+}
+
+function juiceBox() {
+  // a little juice box with an apple on the front and a bendy straw
+  const g = new THREE.Group();
+  g.add(box(0.2, 0.3, 0.12, '#ffffff'));
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.2), toon('#ff6b6b')); front.position.set(0, -0.02, 0.061); g.add(front);
+  const apple = new THREE.Mesh(new THREE.CircleGeometry(0.05, 14), toon('#ffffff')); apple.position.set(0, -0.02, 0.063); g.add(apple);
+  const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 6), toon('#ffd447')); straw.position.set(0.05, 0.22, 0); straw.rotation.z = -0.3; g.add(straw);
+  return g;
+}
+
+function chips() {
+  // a puffy bag of crisps with a chick on it, some chips peeking out of the top
+  const g = new THREE.Group();
+  const bag = outline(new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), toon('#ffd447')), 1.06); bag.scale.set(1, 1.25, 0.45); g.add(bag);
+  for (const y of [0.24, -0.24]) { const seal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.06), toon('#ff8a3c')); seal.position.y = y; g.add(seal); }
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), toon('#ff8a3c')); face.position.set(0, 0, 0.092); g.add(face);
+  for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.CircleGeometry(0.012, 8), INK); eye.position.set(s * 0.03, 0.01, 0.094); g.add(eye); }
+  return g;
+}
+
+function cookies() {
+  // a small stack of round biscuits with bear faces
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const c = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.035, 18), toon('#e0a95a')), 1.08);
+    c.rotation.x = Math.PI / 2; c.position.set(i * 0.02, i * 0.07, -i * 0.04); g.add(c);
+  }
+  const top = new THREE.Group(); top.position.set(0.04, 0.14, 0.0); g.add(top);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), toon('#c98e5a')); ear.position.set(s * 0.07, 0.07, 0.02); top.add(ear);
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.012, 8), INK); eye.position.set(s * 0.03, 0.01, 0.02); top.add(eye);
+  }
+  return g;
+}
+
 /** The part of each item that touches the mouth (in the item's own space, before scaling). */
 const STRAW_TIP = V(0.129, 0.661, -0.02);
 const MOUTH: Record<string, THREE.Vector3> = {
   waffle: V(0, 0.22, 0.05), chocowaffle: V(0, 0.22, 0.05), chickcake: V(0, 0.24, 0), flan: V(0, 0.26, 0),
   qqballs: V(0, 0.54, 0), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
-  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
+  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), canmilktea: V(0.03, 0.2, 0), juicebox: V(0.07, 0.29, 0), chips: V(0, 0.24, 0), cookies: V(0.04, 0.2, 0.02), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
 };
 export function mouthPoint(id: string): THREE.Vector3 {
   return (MOUTH[id] ?? (ITEMS[id]?.kind === 'drink' ? STRAW_TIP : V(0, 0.2, 0))).clone(); // callers scale it
@@ -365,6 +411,10 @@ export function buildItem(id: string): THREE.Object3D {
     case 'bunnyapple': return bunnyApple();
     case 'lemonade': return lemonade();
     case 'racket': return racket();
+    case 'canmilktea': return canDrink();
+    case 'juicebox': return juiceBox();
+    case 'chips': return chips();
+    case 'cookies': return cookies();
     case 'paddle': return paddle();
   }
   return kind === 'drink' ? buildCup(id) : new THREE.Group();

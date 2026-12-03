@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BAND, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
+  BAND, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
@@ -484,6 +484,26 @@ export function buildWorld(scene: THREE.Scene): World {
       add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.42, 16), theme === '1' ? beachStool : s.id.startsWith('meet') ? stoolMeet : stoolCafe), 1.06).position.set(s.x, 0.21, s.z);
     }
     solid(s.x, s.z, 0.3);
+  }
+
+  // vending machines: a lit front of drinks and snacks, a coin slot and a pick-up flap
+  {
+    const bodyM = [toon('#ff5a4f'), toon('#5b8def'), toon('#3fae5a')];
+    const goodsCols = ['#c99a6b', '#ff6b6b', '#ffd447', '#e0a95a', '#7ec8ff', '#ffffff'];
+    VENDING.forEach((v, i) => {
+      const g = new THREE.Group(); g.position.set(v.x, 0, v.z); g.rotation.y = v.ry; scene.add(g);
+      add(g, new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 0.9), bodyM[i % 3]), 1.03).position.y = 1.1;
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.1), new THREE.MeshBasicMaterial({ color: 0xeef9ff })); win.position.set(-0.08, 1.45, 0.451); g.add(win);
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) {
+        const it = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 8), toon(goodsCols[(r * 4 + k + i) % goodsCols.length]));
+        it.position.set(-0.4 + k * 0.21, 1.1 + r * 0.33, 0.43); g.add(it);
+        const btn = new THREE.Mesh(new THREE.CircleGeometry(0.025, 8), new THREE.MeshBasicMaterial({ color: 0xffd447 })); btn.position.set(-0.4 + k * 0.21, 0.98 + r * 0.33, 0.452); g.add(btn);
+      }
+      const slot = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.3), new THREE.MeshBasicMaterial({ color: 0x2b2b30 })); slot.position.set(0.52, 1.4, 0.452); g.add(slot);
+      const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), new THREE.MeshBasicMaterial({ color: 0x2b2b30 })); flap.position.set(0, 0.4, 0.452); g.add(flap);
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.25), new THREE.MeshBasicMaterial({ color: 0xffffff })); top.position.set(0, 2.05, 0.452); g.add(top);
+      glowPoints.push(new THREE.Vector3(v.x + Math.sin(v.ry) * 0.5, 1.5, v.z + Math.cos(v.ry) * 0.5));
+    });
   }
 
   // meeting spots, each with a table and its own whiteboard, dressed for where they are

@@ -462,13 +462,15 @@ function setMat(id: string, mat: Mat | null | undefined) {
   if (mat) { const obj = matModel(mat); scene.add(obj); mats.set(id, { mat, obj }); }
 }
 const onMat = () => !!me && me.activity === 'sit' && !!parseMatSeat(me.spot);
+/** sitting somewhere (a meeting table, a café, the cinema) with something to eat or drink */
+const seatedWithFood = () => !!me && me.activity === 'sit' && !!me.item && ITEMS[me.item]?.kind !== 'keep';
 let matColor = store.get<number>('chick.matColor', -1);
 if (!(matColor >= 0 && matColor < MAT.colors.length)) { matColor = Math.floor(Math.random() * MAT.colors.length); store.set('chick.matColor', matColor); }
 $('btnMat').onclick = () => {
   openSheet(null);
   if (!me) return;
   drums.unlock();
-  if (onMat() || atHoop()) return standUp();
+  if (onMat() || atHoop() || seatedWithFood()) return standUp();
   if (myCourt()) return net?.send({ t: 'vb', k: 'leave' });
   if (me.activity !== 'idle') return;
   if (mats.has(me.id)) net?.send({ t: 'mat', on: false });
@@ -711,6 +713,7 @@ function primaryAction() {
   if (!me) return;
   drums.unlock();
   if (onMat()) return me.item ? useItem() : openShop('picnic');
+  if (seatedWithFood()) return useItem();
   if (atHoop()) return shoot();
   if (me.activity !== 'idle') return standUp();
   // beach volleyball: hit the ball, or join the team on the half you're standing on
@@ -913,9 +916,10 @@ function updateActionButton() {
     if (d < 25 && net && !boardLoaded.has(b.id) && Date.now() - (boardAsked.get(b.id) ?? 0) > 4000) { boardAsked.set(b.id, Date.now()); net.send({ t: 'board', b: b.id }); }
   }
   if (onMat()) label = me.item ? USE_LABEL[ITEMS[me.item]?.kind ?? 'food'] : '打開野餐籃';
+  else if (seatedWithFood()) label = USE_LABEL[ITEMS[me.item!]?.kind ?? 'food'];
   else if (atHoop()) label = '投籃！';
   else if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
-  else if (dBoard < 2.8) { nearBoard = true; label = '畫白板'; }
+  else if (dBoard < 2.8 && !SPOTS.some((sp) => sp.kind === 'sit' && Math.hypot(sp.x - me!.x, sp.z - me!.z) < dBoard)) { nearBoard = true; label = '畫白板'; } // a closer seat wins
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
   else if (Math.hypot(GYM_DOOR.x - me.x, GYM_DOOR.z - me.z) < 2.8) { nearDoor = 'gym'; label = '進入運動中心'; }
@@ -940,8 +944,8 @@ function updateActionButton() {
     }
     if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, Date.now() / 1000)} 秒後到`;
-    else if ((nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
-    else if (me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
+    else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
+    else if (!nearSpot && me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
     // beach volleyball
     vbJoin = null;
     const mc = myCourt();
@@ -964,7 +968,7 @@ function updateActionButton() {
   $('btnLie').hidden = me.activity !== 'idle';
   // the mat button: spread / fold your mat, or stand up while sitting on one
   const mb = $('btnMat'), indoors = roomAt(me.x, me.z) !== null || shopRoomAt(me.x, me.z) !== null;
-  const ml = onMat() || atHoop() ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
+  const ml = onMat() || atHoop() || seatedWithFood() ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
   if (mb.textContent !== ml) mb.textContent = ml;
   mb.hidden = !ml;
 }

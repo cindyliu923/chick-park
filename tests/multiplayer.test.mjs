@@ -20,7 +20,7 @@ function client(name) {
   const c = {
     ws, msgs,
     send: (m) => ws.send(JSON.stringify(m)),
-    wait: (pred, ms = 3000) => {
+    wait: (pred, ms = 6000) => { // generous: a freshly started dev server can be slow
       const found = msgs.find(pred);
       if (found) { msgs.splice(msgs.indexOf(found), 1); return Promise.resolve(found); }
       return new Promise((resolve, reject) => {
@@ -112,6 +112,15 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   assert.equal(played.a, 'play'); assert.equal(played.spot, 'guitar');
   b.send({ t: 'act', a: 'idle' });
   await a.wait((m) => m.t === 'a' && m.id === wb.id && m.a === 'idle');
+
+  // vending machines sell snacks and drinks
+  const vend = SPOT_BY_ID.vend0;
+  b.send({ t: 'move', x: vend.x, z: vend.z, ry: 0 });
+  await sleep(50);
+  b.send({ t: 'item', item: 'chips' });
+  await a.wait((m) => m.t === 'i' && m.item === 'chips');
+  b.send({ t: 'item', item: null });
+  await a.wait((m) => m.t === 'i' && m.item === null);
 
   // drinks only at the shop
   b.send({ t: 'item', item: 'boba' });

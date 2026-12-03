@@ -203,12 +203,18 @@ function snow(scene: THREE.Scene, updates: Upd) {
   updates.push((dt, t, _night, cam) => {
     pts.visible = !roomAt(cam.x, cam.z, 3); // no snow indoors
     if (!pts.visible) return;
-    pts.position.set(Math.round(cam.x / W) * W, 0, Math.round(cam.z / W) * W);
+    // every flake stays within half a box of the camera, wrapping round as you move or turn,
+    // so there is snow in every direction
     for (let i = 0; i < N; i++) {
       let y = pos[i * 3 + 1] - speed[i] * dt;
       if (y < 0) y += H;
       pos[i * 3 + 1] = y;
-      pos[i * 3] += Math.sin(t * 0.7 + i) * dt * 0.3;
+      let x = pos[i * 3] + Math.sin(t * 0.7 + i) * dt * 0.3, z = pos[i * 3 + 2];
+      if (x - cam.x > W / 2) x -= W; else if (x - cam.x < -W / 2) x += W;
+      if (z - cam.z > W / 2) z -= W; else if (z - cam.z < -W / 2) z += W;
+      // a big jump (a teleport): spread the flakes round the new spot
+      if (Math.abs(x - cam.x) > W || Math.abs(z - cam.z) > W) { x = cam.x + (Math.random() - 0.5) * W; z = cam.z + (Math.random() - 0.5) * W; }
+      pos[i * 3] = x; pos[i * 3 + 2] = z;
     }
     geo.attributes.position.needsUpdate = true;
   });
