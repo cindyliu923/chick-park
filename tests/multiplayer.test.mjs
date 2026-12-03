@@ -66,7 +66,8 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   assert.ok(mv.x <= WALK_RADIUS + 1e-9);
 
   // scooters: riding keeps going when you move, and the scooter is yours until you get off
-  const sc = SPOT_BY_ID.scooter0;
+  // (an earlier run on the same island may have left it parked somewhere else)
+  const sc = { ...SPOT_BY_ID.scooter0, ...(wa.parked?.scooter0 ?? {}) };
   a.send({ t: 'move', x: sc.x + 1, z: sc.z, ry: 0 });
   await sleep(60);
   a.send({ t: 'act', a: 'drive', spot: 'scooter0' });
@@ -259,17 +260,35 @@ test('beach volleyball: join a side, the penguins serve, hit it back, leave', { 
   await sleep(60);
   a.send({ t: 'vb', k: 'join', c: 'volley', side: 0 });
   const st = await b.wait((m) => m.t === 'vb' && m.s.teams[0].includes(wa.id));
-  const c = st.s.cur;
-  assert.equal(c.to, 0, 'the penguins serve to us');
-  assert.equal(c.by, 'npc');
-  assert.ok(c.x1 < VOLLEY.x, 'it lands on our half');
+  assert.equal(st.s.cur.to, 0, 'the penguins serve to us');
+  assert.equal(st.s.cur.by, 'npc');
+  assert.ok(st.s.cur.x1 < VOLLEY.x, 'it lands on our half');
 
-  // a hit from the wrong place is ignored; from under the ball it goes back over the net
-  await sleep(Math.max(0, (c.t1 - 0.6) * 1000 - Date.now()));
-  a.send({ t: 'move', x: c.x1, z: c.z1, ry: 0 });
-  await sleep(40);
-  a.send({ t: 'vb', k: 'hit' });
-  const hit = await b.wait((m) => m.t === 'vb' && m.s.cur && m.s.cur.by === wa.id, 4000);
+  // playing alone you get a computer partner, who takes the balls that land nearer to them.
+  // Wait for a ball that is ours to hit, run under it and hit it back (a few tries: timing on a
+  // busy test machine can be loose).
+  let s = st.s, hit = null;
+  for (let tries = 0; tries < 6 && !hit; tries++) {
+    const last = s.next ?? s.cur;
+    const ours = last && last.to === 0 && !(s.next && s.cur.to === 0) && !s.pointAt;
+    if (ours) {
+      await sleep(Math.max(0, (last.t1 - 0.6) * 1000 - Date.now()));
+      a.send({ t: 'move', x: last.x1, z: last.z1, ry: 0 });
+      a.send({ t: 'vb', k: 'hit', c: 'volley' });
+      hit = await b.wait((m) => m.t === 'vb' && m.s.cur && m.s.cur.by === wa.id, 2500).catch(() => null);
+      if (hit) break;
+    }
+    // like a client: once every flight we know of has landed, nudge the server on
+    let next = null;
+    for (let k = 0; k < 30 && !next; k++) {
+      const known = s.next ?? s.cur;
+      if (known && Date.now() / 1000 > known.t1 + 0.6) a.send({ t: 'vb', k: 'land', c: 'volley' });
+      next = await b.wait((m) => m.t === 'vb' && m.c === 'volley', 700).catch(() => null);
+    }
+    assert.ok(next, 'the game moved on');
+    s = next.s;
+  }
+  assert.ok(hit, 'we hit a ball back');
   assert.equal(hit.s.cur.to, 1);
   assert.ok(hit.s.cur.x1 > VOLLEY.x, 'aimed at the other half');
 

@@ -209,8 +209,10 @@ export class Volley {
     if (!c) return false;
     if (s.winner >= 0) return now > s.winAt + 5.2;
     if (s.pointAt) return now > s.pointAt + 0.2;
-    const last = s.next ?? c; // a computer return counts too: if nobody hits it, the point is due
-    return s.teams[last.to].length > 0 && now > last.t1 + hitRules(this.def).late + 0.2;
+    // every flight we know of has landed: the server needs a nudge to move on, whether the ball
+    // came down unreturned on a player's side or the computer (or a partner) has a return to plan
+    const last = s.next ?? c;
+    return now > last.t1 + hitRules(this.def).late + 0.2;
   }
 
   update(dt: number, t: number, now: number, chickOf: (id: string) => Chick | undefined, fx: FX, camDir: THREE.Vector3, myId: string | null) {
