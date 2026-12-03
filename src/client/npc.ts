@@ -101,6 +101,8 @@ export interface Npc {
 
 export class Npcs {
   readonly list: Npc[];
+  /** seasonal greeting and extra lines everyone says during a festival */
+  festive: { greet: string; lines: string[] } | null = null;
 
   constructor(scene: THREE.Scene) {
     this.list = NPCS.map((def) => {
@@ -139,7 +141,7 @@ export class Npcs {
       c.root.rotation.y += d * Math.min(1, dt * 6);
       if (near < 5 && t - n.greetedAt > 90) {
         n.greetedAt = t;
-        c.say(n.def.greet);
+        c.say(this.festive ? `${this.festive.greet} ${n.def.greet}` : n.def.greet);
         c.playEmote('wave');
       }
       c.update(dt, t, fx, camDir);
@@ -161,7 +163,7 @@ export class Npcs {
   talk(n: Npc, t: number, fx: FX) {
     if (!n.deck.length) {
       // shuffle a fresh deck, making sure it doesn't start with the line just said
-      n.deck = [...n.def.lines].sort(() => Math.random() - 0.5);
+      n.deck = [...n.def.lines, ...(this.festive?.lines ?? [])].sort(() => Math.random() - 0.5);
       if (n.deck[n.deck.length - 1] === n.lastLine) n.deck.reverse();
     }
     const line = n.deck.pop()!;

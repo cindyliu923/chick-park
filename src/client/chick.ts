@@ -238,6 +238,10 @@ const EMOTE_DUR: Record<string, number> = { bow: 1.6, wave: 1.6, heart: 1.6, dan
 // ---------------------------------------------------------------------------
 // Chick
 // ---------------------------------------------------------------------------
+/** seasonal hats everyone wears: set before chicks are built */
+let festiveWear: 'santa' | 'witch' | null = null;
+export function setFestiveWear(w: 'santa' | 'witch' | null) { festiveWear = w; }
+
 export class Chick {
   readonly root = new THREE.Group(); // positioned by the game
   private rig = new THREE.Group(); // bob / squash / emote motion
@@ -493,7 +497,25 @@ export class Chick {
       g.position.copy(top).add(V(0, -0.08, -0.05)); g.rotation.x = -0.12;
       this.bodyG.add(g);
       this.combG.scale.setScalar(0.6); this.combG.position.y += 0.22;
-    } else if (acc === 'glasses') {
+    }
+    // seasonal headwear for everyone (but not over a straw hat or headphones)
+    if (festiveWear && acc !== 'hat' && acc !== 'headphones' && !this.egg) {
+      const g = new THREE.Group();
+      g.position.copy(top).add(V(0, -0.12, -0.06)); g.rotation.set(-0.15, 0, 0.18);
+      if (festiveWear === 'santa') {
+        const brim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.11, 10, 28), toon('#ffffff')); brim.rotation.x = Math.PI / 2; g.add(outline(brim, 1.05));
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 24), toon('#e8333c')); cone.position.set(0.1, 0.42, 0); cone.rotation.z = -0.38; g.add(outline(cone, 1.05));
+        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), toon('#ffffff')); pom.position.set(0.32, 0.82, 0); g.add(outline(pom, 1.08));
+      } else {
+        const black = toon('#3a2f4a');
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.05, 28), black); g.add(outline(brim, 1.03));
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.0, 20), black); cone.position.set(0.08, 0.5, 0); cone.rotation.z = -0.25; g.add(outline(cone, 1.04));
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.46, 0.1, 20), toon('#9b6bff')); band.position.y = 0.08; g.add(band);
+      }
+      this.bodyG.add(g);
+      if (look === 'chick') { this.combG.scale.setScalar(0.5); this.combG.position.y += 0.15; }
+    }
+    if (acc === 'glasses') {
       const frame = toon('#3b2a20');
       for (const s of [-1, 1]) {
         const e = surf(V(s * 0.4, 0.14, 0.9), 0.1);

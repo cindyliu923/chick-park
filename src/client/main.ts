@@ -12,7 +12,7 @@ import {
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Band, Drums, Music, type BandVolumes } from './audio';
-import { Chick } from './chick';
+import { Chick, setFestiveWear } from './chick';
 import { FX } from './fx';
 import { Input } from './input';
 import { Minimap } from './minimap';
@@ -29,6 +29,7 @@ import { nowShowing } from './films';
 import { matModel } from './picnic';
 import { buildItem } from './items';
 import { Volley } from './volley';
+import { buildFestival, currentFestival } from './festivals';
 import { TEAM_MAX, TEAM_NAMES, courtSide, emptyVb, nearCourt } from '../shared/volley';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -71,6 +72,9 @@ townEvents.onEnter = (id) => { if (id === 'store') drums.chime(); };
 buildShrine(scene, world.colliders, world.glowPoints);
 const hallRoom = buildHall(scene, world.colliders, world.glowPoints);
 const tram = buildTram(scene, world.colliders);
+const festival = currentFestival();
+setFestiveWear(festival?.wear ?? null);
+const festDeco = buildFestival(scene, festival, world.colliders, world.glowPoints);
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -79,6 +83,7 @@ sky.setGlowPoints(world.glowPoints);
 }
 const fx = new FX(scene);
 const npcs = new Npcs(scene);
+if (festival) npcs.festive = { greet: festival.greet, lines: festival.lines };
 const volley = new Volley(scene, world.colliders);
 let vbJoin: 0 | 1 | null = null, vbPoke = 0;
 const nearVolley = () => !!me && Math.hypot(me.x - VOLLEY.x, me.z - VOLLEY.z) < 30;
@@ -263,6 +268,7 @@ function onMessage(m: ServerMsg) {
         camera.position.set(self.x + Math.sin(ca) * 8, 4.6, self.z + Math.cos(ca) * 8);
         controls.target.set(self.x, 1.2, self.z);
         logChat(null, `歡迎來到小雞遊樂園！走近設施就能互動。`);
+        if (festival) logChat(null, `${festival.greet} ${festival.name}限定佈置登場中！`);
       } else {
         // reconnected: keep our chick, take the new id and position
         Object.assign(me, { id: m.id, x: self.x, z: self.z, ry: self.ry, activity: 'idle', spot: null, item: null });
@@ -990,6 +996,7 @@ function frame() {
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
   npcs.update(dt, t, rideNow(), me, fx, camDir);
+  festDeco.update(dt, t, sky.night, camera.position);
   {
     const now = Date.now() / 1000;
     volley.update(dt, t, now, (id) => (id === me?.id ? me.chick : remotes.get(id)?.chick), fx, camDir, me?.id ?? null);
