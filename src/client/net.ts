@@ -12,7 +12,7 @@ export class Net {
   onStatus: (s: Status) => void = () => {};
   onRefused: () => void = () => {};
 
-  constructor(private hello: Extract<ClientMsg, { t: 'hello' }>) {}
+  constructor(private hello: () => Extract<ClientMsg, { t: 'hello' }>) {}
 
   async connect(want = '') {
     this.closedByUs = false;
@@ -29,7 +29,7 @@ export class Net {
     this.ws = ws;
     ws.onopen = () => {
       this.retry = 0;
-      ws.send(JSON.stringify(this.hello));
+      ws.send(JSON.stringify(this.hello()));
       clearInterval(this.ping);
       this.ping = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 20_000);
     };

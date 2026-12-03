@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt,
-  BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, WHITEBOARD, type Stroke,
+  BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
 } from '../shared/constants';
@@ -136,6 +136,8 @@ interface Att {
   lastVb?: number;
 }
 
+/** storage keys for a whiteboard; the original board keeps its old keys so nothing drawn is lost */
+const boardKeys = (id: string) => (id === 'm0' ? { prefix: 'bs:', count: 'bscount' } : { prefix: `wb:${id}:`, count: `wbcount:${id}` });
 const rid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10);
 const num = (v: unknown, lo: number, hi: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null;
@@ -241,7 +243,10 @@ export class Island extends DurableObject<Env> {
       a.color = colorFor(a.species, String(msg.color));
       a.acc = (ACCESSORIES as readonly string[]).includes(msg.acc) ? (msg.acc as Accessory) : 'none';
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
-      Object.assign(a, randomSpawn());
+      // coming back after a dropped connection: carry on where you were, if that's somewhere you can be
+      const bx = num(msg.x, -400, 400), bz = num(msg.z, -400, 400), bry = num(msg.ry, -100, 100);
+      if (bx !== null && bz !== null && (roomAt(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
+      else Object.assign(a, randomSpawn());
       a.joined = true;
       ws.serializeAttachment(a);
       this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters() });
@@ -396,12 +401,14 @@ export class Island extends DurableObject<Env> {
         return;
       }
       case 'board': {
-        if (now - a.lastBoard < 3000) return;
+        const bd = BOARD_BY_ID[String(msg.b ?? 'm0')];
+        if (!bd || now - a.lastBoard < 1500) return;
         a.lastBoard = now; ws.serializeAttachment(a);
-        return this.send(ws, { t: 'board', strokes: await this.strokes() });
+        return this.send(ws, { t: 'board', b: bd.id, strokes: await this.strokes(bd.id) });
       }
       case 'stroke': {
-        if (Math.hypot(a.x - WHITEBOARD.x, a.z - WHITEBOARD.z) > 9) return;
+        const bd = BOARD_BY_ID[String(msg.b ?? 'm0')];
+        if (!bd || Math.hypot(a.x - bd.x, a.z - bd.z) > 9) return;
         if (now - a.strokeWin > 2000) { a.strokeWin = now; a.strokeN = 0; }
         if (++a.strokeN > 12) return this.send(ws, { t: 'sys', text: '畫慢一點喔' });
         ws.serializeAttachment(a);
@@ -410,26 +417,29 @@ export class Island extends DurableObject<Env> {
         if (!Array.isArray(p) || p.length < 2 || p.length > 400 || p.length % 2) return;
         if (!p.every((v) => Number.isInteger(v) && v >= 0 && v <= 1000)) return;
         const st: Stroke = { c, w, p };
-        await this.ctx.storage.put(`bs:${now.toString(36).padStart(10, '0')}:${rid()}`, st);
-        const n = ((await this.ctx.storage.get<number>('bscount')) ?? 0) + 1;
+        const { prefix, count } = boardKeys(bd.id);
+        await this.ctx.storage.put(`${prefix}${now.toString(36).padStart(10, '0')}:${rid()}`, st);
+        const n = ((await this.ctx.storage.get<number>(count)) ?? 0) + 1;
         if (n > BOARD_MAX_STROKES) {
-          const old = await this.ctx.storage.list({ prefix: 'bs:', limit: n - BOARD_MAX_STROKES });
+          const old = await this.ctx.storage.list({ prefix, limit: n - BOARD_MAX_STROKES });
           await this.ctx.storage.delete([...old.keys()]);
         }
-        await this.ctx.storage.put('bscount', Math.min(n, BOARD_MAX_STROKES));
-        this.broadcast({ t: 'stroke', st }, ws);
+        await this.ctx.storage.put(count, Math.min(n, BOARD_MAX_STROKES));
+        this.broadcast({ t: 'stroke', b: bd.id, st }, ws);
         return;
       }
       case 'clearboard': {
-        if (Math.hypot(a.x - WHITEBOARD.x, a.z - WHITEBOARD.z) > 9) return;
+        const bd = BOARD_BY_ID[String(msg.b ?? 'm0')];
+        if (!bd || Math.hypot(a.x - bd.x, a.z - bd.z) > 9) return;
+        const { prefix, count } = boardKeys(bd.id);
         for (;;) {
-          const keys = [...(await this.ctx.storage.list({ prefix: 'bs:', limit: 128 })).keys()];
+          const keys = [...(await this.ctx.storage.list({ prefix, limit: 128 })).keys()];
           if (!keys.length) break;
           await this.ctx.storage.delete(keys);
         }
-        await this.ctx.storage.put('bscount', 0);
-        this.broadcast({ t: 'board', strokes: [] });
-        this.broadcast({ t: 'sys', text: `${a.name} 把白板擦乾淨了` });
+        await this.ctx.storage.put(count, 0);
+        this.broadcast({ t: 'board', b: bd.id, strokes: [] });
+        this.broadcast({ t: 'sys', text: `${a.name} 把${bd.name}的白板擦乾淨了` });
         return;
       }
       case 'report': {
@@ -466,8 +476,8 @@ export class Island extends DurableObject<Env> {
     }
   }
 
-  private async strokes(): Promise<Stroke[]> {
-    return [...(await this.ctx.storage.list<Stroke>({ prefix: 'bs:' })).values()];
+  private async strokes(board: string): Promise<Stroke[]> {
+    return [...(await this.ctx.storage.list<Stroke>({ prefix: boardKeys(board).prefix })).values()];
   }
 
   // -------------------------------------------------------------------------

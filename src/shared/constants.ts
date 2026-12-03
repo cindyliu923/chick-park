@@ -142,7 +142,15 @@ export const BAND = [
 export type BandPart = (typeof BAND)[number]['id'];
 export const DRINK_SHOP = { x: 27, z: -1.5 };
 export const WAFFLE_STAND = { x: 27, z: 11 };
-export const MEETING = { x: -13, z: -13 };
+/** Meeting spots, each with a table, six seats and its own whiteboard. The first is the original nest. */
+export const MEETINGS = [
+  { id: 'm0', name: '鳥巢會議室', x: -13, z: -13, theme: 'nest', floor: '#d8b07a' },
+  { id: 'm1', name: '海景會議室', x: 62, z: 70, theme: 'beach', floor: '#e9cfa4' },
+  { id: 'm2', name: '森林會議室', x: -78, z: -45, theme: 'forest', floor: '#9fcf86' },
+  { id: 'm3', name: '花園會議室', x: 18, z: -52, theme: 'garden', floor: '#ffe3ea' },
+] as const;
+export type Meeting = (typeof MEETINGS)[number];
+export const MEETING = MEETINGS[0];
 export const WHEEL = { x: 25, z: -25, r: 7.5, h: 11, period: 70 };
 export const CAROUSEL = { x: -25, z: -25, r: 5.2, period: 24 };
 export const CAFE_TABLES = [{ x: 21.5, z: 4.0 }, { x: 24.5, z: 6.8 }, { x: 21.5, z: 8.5 }];
@@ -282,11 +290,15 @@ export const SHOPS: Record<string, Shop> = {
   picnic: { name: '野餐籃', verb: '打開野餐籃', items: ['sandwich', 'bunnyapple', 'onigiri', 'lemonade'] },
 };
 
-// Meeting-room whiteboard: sits 3.4 units from the table, on the plaza side.
-export const WHITEBOARD = (() => {
-  const l = Math.hypot(MEETING.x, MEETING.z);
-  return { x: MEETING.x - (3.4 * MEETING.x) / l, z: MEETING.z - (3.4 * MEETING.z) / l };
-})();
+// Each meeting spot's whiteboard sits 3.4 units from its table, on the side facing the middle of the island.
+const boardOf = (m: { x: number; z: number }) => {
+  const l = Math.hypot(m.x, m.z);
+  return { x: m.x - (3.4 * m.x) / l, z: m.z - (3.4 * m.z) / l };
+};
+export const BOARDS = MEETINGS.map((m) => ({ id: m.id, name: m.name, ...boardOf(m) }));
+export const BOARD_BY_ID: Record<string, (typeof BOARDS)[number]> = Object.fromEntries(BOARDS.map((b) => [b.id, b]));
+/** the original meeting-room whiteboard */
+export const WHITEBOARD = BOARDS[0];
 export const BOARD_W = 1024, BOARD_H = 608;
 /** The last colour is the eraser. */
 export const BOARD_COLORS = ['#2b1d14', '#ff5a4f', '#5b8def', '#3fae5a', '#ff7aa8', '#f2a541', '#ffffff'];
@@ -300,7 +312,7 @@ export const ZONES: Zone[] = [
   { id: 'castle', name: '蛋殼城堡', x: CASTLE.x, z: CASTLE.z, r: 8, floor: '#f1dfb3' },
   { id: 'music', name: '音樂區', x: STAGE.x, z: STAGE.z, r: 8.5, floor: '#e8d4f5' },
   { id: 'food', name: '美食街', x: 24.5, z: 5, r: 9, floor: '#ffe3ea' },
-  { id: 'meeting', name: '鳥巢會議室', x: MEETING.x, z: MEETING.z, r: 4.2, floor: '#d8b07a' },
+  ...MEETINGS.map((m, k) => ({ id: k ? `meeting${k}` : 'meeting', name: m.name, x: m.x, z: m.z, r: k ? 4.8 : 4.2, floor: m.floor })),
   { id: 'carousel', name: '旋轉木馬', x: CAROUSEL.x, z: CAROUSEL.z, r: 8, floor: '#ffeec2' },
   { id: 'wheel', name: '摩天輪', x: WHEEL.x, z: WHEEL.z, r: 8, floor: '#d9ecff' },
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
@@ -347,11 +359,12 @@ export const SPOTS: Spot[] = [
   { id: 'carousel', kind: 'ride', x: carouselEdge.x, z: carouselEdge.z, ry: face(carouselEdge.x, carouselEdge.z, CAROUSEL.x, CAROUSEL.z), seats: 8 },
   ...NESTS.map((n, i) => ({ id: `nest${i}`, kind: 'sleep' as const, x: n.x, z: n.z, ry: face(n.x, n.z, 0, 0) })),
   ...CUSHIONS.map((c, i) => ({ id: `spa${i}`, kind: 'massage' as const, x: c.x, z: c.z, ry: face(c.x, c.z, 0, 0) })),
-  ...Array.from({ length: 6 }, (_, i) => {
+  ...MEETINGS.flatMap((m, k) => Array.from({ length: 6 }, (_, i) => {
     const a = (i / 6) * Math.PI * 2 + 0.3;
-    const x = MEETING.x + Math.sin(a) * 2.1, z = MEETING.z + Math.cos(a) * 2.1;
-    return { id: `meet${i}`, kind: 'sit' as const, x, z, ry: face(x, z, MEETING.x, MEETING.z) };
-  }),
+    const x = m.x + Math.sin(a) * 2.1, z = m.z + Math.cos(a) * 2.1;
+    // the nest keeps its original seat names
+    return { id: k ? `${m.id}s${i}` : `meet${i}`, kind: 'sit' as const, x, z, ry: face(x, z, m.x, m.z) };
+  })),
   ...CAFE_TABLES.flatMap((t, i) => [
     { id: `cafe${i}a`, kind: 'sit' as const, x: t.x - 0.95, z: t.z, ry: Math.PI / 2 },
     { id: `cafe${i}b`, kind: 'sit' as const, x: t.x + 0.95, z: t.z, ry: -Math.PI / 2 },
@@ -439,7 +452,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   { x: WAFFLE_STAND.x + 0.2, z: WAFFLE_STAND.z, r: 1.7 },
   { x: STAGE.x - 1.4, z: STAGE.z, r: 0.95 }, // drum kit
   { x: STAGE.x - 0.5, z: STAGE.z - 2.6, r: 0.5 }, // keyboard
-  { x: MEETING.x, z: MEETING.z, r: 1.3 },
+  ...MEETINGS.map((m) => ({ x: m.x, z: m.z, r: 1.3 })),
   { x: CAROUSEL.x, z: CAROUSEL.z, r: CAROUSEL.r + 0.3 },
   ...[-1, 1].map((s) => ({ x: WHEEL.x + Math.cos(wheelFace) * s * 3.2, z: WHEEL.z - Math.sin(wheelFace) * s * 3.2, r: 0.9 })),
   ...[-1, 1].map((s) => ({ x: GATE.x + s * 5, z: GATE.z, r: 1.4 })),

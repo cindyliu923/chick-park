@@ -6,7 +6,7 @@ import {
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
-  BOARD_COLORS, BOARD_SIZES, WHITEBOARD, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
+  BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -106,11 +106,21 @@ for (const c of courts.values()) {
     drums.bell();
   };
 }
-const board = new Whiteboard();
-board.attach(world.whiteboard);
-$('boardHost').appendChild(board.canvas);
-board.onStroke = (s) => net?.send({ t: 'stroke', ...s });
-let boardLoaded = false;
+// one whiteboard per meeting room; the drawing sheet shows whichever you're standing at
+const boards = new Map<string, Whiteboard>(BOARDS.map((b) => {
+  const w = new Whiteboard();
+  w.attach(world.whiteboards[b.id]);
+  w.onStroke = (s) => net?.send({ t: 'stroke', b: b.id, ...s });
+  return [b.id, w] as const;
+}));
+let boardId = 'm0', nearBoardId = 'm0';
+const boardLoaded = new Set<string>(), boardAsked = new Map<string, number>();
+function openBoard(id: string) {
+  boardId = id;
+  $('boardHost').replaceChildren(boards.get(id)!.canvas);
+  $('boardPanel').querySelector('h2')!.textContent = `${BOARD_BY_ID[id].name}・白板`;
+  openSheet('boardPanel');
+}
 const drums = new Drums();
 const music = new Music();
 const band = new Band(drums);
@@ -287,7 +297,7 @@ function onMessage(m: ServerMsg) {
       m.players.filter((p) => p.id !== m.id).forEach(addRemote);
       for (const p of m.players) if (p.mat) setMat(p.id, p.mat);
       for (const [id, p] of Object.entries(m.parked ?? {})) parkScooter(id, p);
-      boardLoaded = false;
+      boardLoaded.clear(); boardAsked.clear();
       const url = new URL(location.href);
       url.searchParams.set('island', m.island);
       history.replaceState(null, '', url);
@@ -355,8 +365,8 @@ function onMessage(m: ServerMsg) {
     }
     case 'sys': logChat(null, m.text); break;
     case 'park': parkScooter(m.id, m); break;
-    case 'board': board.setStrokes(m.strokes); break;
-    case 'stroke': board.add(m.st); break;
+    case 'board': boards.get(m.b ?? 'm0')?.setStrokes(m.strokes); boardLoaded.add(m.b ?? 'm0'); break;
+    case 'stroke': boards.get(m.b ?? 'm0')?.add(m.st); break;
     case 'deny': {
       toast(m.msg);
       if (me && m.what === 'act') { me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle'; }
@@ -392,7 +402,8 @@ $('enter').addEventListener('click', () => {
   $('hud').hidden = false;
   controls.enabled = true;
   camera.clearViewOffset();
-  net = new Net({ t: 'hello', name, species: profile.species, style: profile.style, color: profile.color, acc: profile.acc, guest });
+  // on a reconnect, tell the server where we were so we carry on from there
+  net = new Net(() => ({ t: 'hello', name, species: profile.species, style: profile.style, color: profile.color, acc: profile.acc, guest, ...(me ? { x: me.x, z: me.z, ry: me.ry } : {}) }));
   net.onMessage = onMessage;
   net.onRefused = () => toast('這座島或這個網路的連線太多了，正在幫你換一座島…', 4000);
   net.onStatus = (s) => {
@@ -500,7 +511,7 @@ function openShop(shopId: string) {
 
 BOARD_COLORS.forEach((c, i) => {
   const b = button($('boardColors'), '', () => {
-    board.color = i;
+    for (const w of boards.values()) w.color = i;
     $('boardColors').querySelectorAll('button').forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
   });
   b.style.background = c; b.setAttribute('aria-label', i === BOARD_COLORS.length - 1 ? '橡皮擦' : `顏色 ${i + 1}`);
@@ -508,13 +519,13 @@ BOARD_COLORS.forEach((c, i) => {
 });
 ['細', '中', '粗'].forEach((label, i) => {
   const b = button($('boardSizes'), label, () => {
-    board.size = i;
+    for (const w of boards.values()) w.size = i;
     $('boardSizes').querySelectorAll('button').forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
   });
   b.setAttribute('aria-pressed', String(i === 1));
 });
 void BOARD_SIZES;
-$('boardClear').onclick = () => net?.send({ t: 'clearboard' });
+$('boardClear').onclick = () => net?.send({ t: 'clearboard', b: boardId });
 
 $('btnEmote').onclick = () => openSheet($('emotePanel').hidden ? 'emotePanel' : null);
 $('btnChat').onclick = () => { openSheet($('chatPanel').hidden ? 'chatPanel' : null); };
@@ -707,7 +718,7 @@ function primaryAction() {
     toast(d.teamMax === 1 ? `開始打${d.label}！球過來時跑到圈圈裡按「擊球」` : `加入${TEAM_NAMES[vbJoin.side]}！球落下前跑到圈圈裡按「擊球」`, 4000);
     return;
   }
-  if (nearBoard) return openSheet('boardPanel');
+  if (nearBoard) return openBoard(nearBoardId);
   if (nearDoor === 'lift') return openSheet('liftPanel');
   if (nearDoor === 'gym') return goTo({ ...liftArrive(GYM_FLOORS[0]), ry: Math.PI }, '歡迎來到小雞運動中心！1F 羽毛球館 🏸 搭電梯可以上樓');
   if (nearDoor) {
@@ -847,8 +858,13 @@ function updateActionButton() {
   nearBoard = false;
   nearShrine = null;
   nearDoor = null;
-  const dBoard = Math.hypot(WHITEBOARD.x - me.x, WHITEBOARD.z - me.z);
-  if (!boardLoaded && dBoard < 25 && net) { boardLoaded = true; net.send({ t: 'board' }); }
+  // load a whiteboard's drawing once you're close enough to see it (asking again if the answer got lost)
+  let dBoard = Infinity;
+  for (const b of BOARDS) {
+    const d = Math.hypot(b.x - me.x, b.z - me.z);
+    if (d < dBoard) { dBoard = d; nearBoardId = b.id; }
+    if (d < 25 && net && !boardLoaded.has(b.id) && Date.now() - (boardAsked.get(b.id) ?? 0) > 4000) { boardAsked.set(b.id, Date.now()); net.send({ t: 'board', b: b.id }); }
+  }
   if (onMat()) label = me.item ? USE_LABEL[ITEMS[me.item]?.kind ?? 'food'] : '打開野餐籃';
   else if (atHoop()) label = '投籃！';
   else if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';

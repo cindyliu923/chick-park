@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BAND, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETING, NESTS, PATHS, PLAZA,
+  BAND, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
@@ -241,6 +241,8 @@ export interface World {
   update(now: number, drumming: boolean, cam: THREE.Vector3, night?: number): void;
   /** where the meeting whiteboard sits, for the drawing feature */
   whiteboard: THREE.Mesh;
+  /** every meeting room's whiteboard, by meeting id */
+  whiteboards: Record<string, THREE.Mesh>;
   colliders: Colliders;
   /** spots that glow at night */
   glowPoints: THREE.Vector3[];
@@ -466,29 +468,85 @@ export function buildWorld(scene: THREE.Scene): World {
 
   // stools for every "sit" spot (beach loungers are built below)
   const stoolMeet = toon('#c08d58'), stoolCafe = toon('#ffd1dc');
+  const stumpTop = toon('#e8c48f'), stumpBark = toon('#8a5a3b'), beachStool = toon('#7ec8ff'), gardenChair = toon('#ffffff');
   for (const s of SPOTS.filter((sp) => sp.kind === 'sit' && !sp.id.startsWith('beach'))) {
-    add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.42, 16), s.id.startsWith('meet') ? stoolMeet : stoolCafe), 1.06).position.set(s.x, 0.21, s.z);
+    const theme = /^m(\d)s\d$/.exec(s.id)?.[1];
+    if (theme === '2') {
+      // forest: a tree stump with rings on top
+      add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.42, 14), [stumpBark, stumpTop, stumpBark]), 1.06).position.set(s.x, 0.21, s.z);
+    } else if (theme === '3') {
+      // garden: a little white chair with a back, facing the table
+      const g = new THREE.Group(); g.position.set(s.x, 0, s.z); g.rotation.y = s.ry; scene.add(g);
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.08, 16), gardenChair), 1.06).position.y = 0.42;
+      add(g, new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 0.06), gardenChair), 1.06).position.set(0, 0.72, -0.32);
+      for (const [lx, lz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), INK)).position.set(lx, 0.21, lz);
+    } else {
+      add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.42, 16), theme === '1' ? beachStool : s.id.startsWith('meet') ? stoolMeet : stoolCafe), 1.06).position.set(s.x, 0.21, s.z);
+    }
     solid(s.x, s.z, 0.3);
   }
 
-  // meeting nest with a whiteboard
-  let whiteboard: THREE.Mesh;
-  {
+  // meeting spots, each with a table and its own whiteboard, dressed for where they are
+  const whiteboards: Record<string, THREE.Mesh> = {};
+  for (const m of MEETINGS) {
     const g = new THREE.Group();
-    const rim = add(g, new THREE.Mesh(new THREE.TorusGeometry(4.0, 0.2, 8, 64), toon('#b5824a')));
-    rim.rotation.x = Math.PI / 2; rim.position.y = 0.1;
-    add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 32), toon('#fff4d6')), 1.03).position.y = 0.78;
-    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.3, 0.75, 12), woodM)).position.y = 0.37;
-    whiteboard = add(g, new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.9, 0.08), toon('#ffffff')), 1.02);
-    whiteboard.position.set(0, 2.0, -3.4);
-    add(g, new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.1, 0.16), woodM)).position.set(0, 1.0, -3.36);
+    const tableTop = m.theme === 'forest' ? toon('#c08d58') : m.theme === 'garden' ? toon('#ffffff') : m.theme === 'beach' ? toon('#fff4d6') : toon('#fff4d6');
+    if (m.theme === 'nest') {
+      const rim = add(g, new THREE.Mesh(new THREE.TorusGeometry(4.0, 0.2, 8, 64), toon('#b5824a')));
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.1;
+    } else if (m.theme === 'beach') {
+      // a wooden deck and a big striped parasol
+      for (let k = -4; k <= 4; k++) add(g, new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 9), toon(k % 2 ? '#d9b07a' : '#e2bb86'))).position.set(k * 0.95, 0.04, 0);
+      const pole = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 8), INK)); pole.position.y = 1.7;
+      const shade = add(g, new THREE.Mesh(new THREE.ConeGeometry(2.6, 0.8, 16, 1, true), toon('#ff8a80', { side: THREE.DoubleSide })), 1.02);
+      shade.position.y = 3.5;
+      for (let k = 0; k < 8; k += 2) { const st = new THREE.Mesh(new THREE.ConeGeometry(2.62, 0.81, 16, 1, true, (k / 8) * Math.PI * 2, Math.PI / 4), toon('#ffffff', { side: THREE.DoubleSide })); st.position.y = 3.5; g.add(st); }
+    } else if (m.theme === 'forest') {
+      // mossy clearing ringed with mushrooms and ferns
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + 0.2, r = 4.2 + (k % 3) * 0.3;
+        if (Math.abs(Math.sin(a - Math.PI)) < 0.35 && Math.cos(a - Math.PI) > 0) continue; // keep the board side clear
+        const cap = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(k % 2 ? '#ff5a4f' : '#f2a541')), 1.06);
+        cap.position.set(Math.sin(a) * r, 0.32, Math.cos(a) * r);
+        const stem = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.32, 8), toon('#fff4e6'))); stem.position.set(Math.sin(a) * r, 0.16, Math.cos(a) * r);
+        for (let d = 0; d < 3; d++) { const dot = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), toon('#ffffff')); dot.position.set(Math.sin(a) * r + (d - 1) * 0.1, 0.5, Math.cos(a) * r + 0.12); g.add(dot); }
+      }
+    } else {
+      // garden: a flower arch behind the seats and a ring of flower pots
+      const arch = add(g, new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.12, 8, 32, Math.PI), toon('#8fd66b')), 1.05);
+      arch.position.set(0, 0, 3.6);
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 8) * Math.PI, f = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), toon(['#ff8fb1', '#ffd447', '#ffffff', '#c9a7ff'][k % 4]));
+        f.position.set(Math.cos(a) * 2.0, Math.sin(a) * 2.0, 3.75); g.add(f);
+      }
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + 0.5;
+        if (Math.cos(a) < -0.6) continue;
+        const pot = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.4, 12), toon('#e08a5a')), 1.06); pot.position.set(Math.sin(a) * 4.3, 0.2, Math.cos(a) * 4.3);
+        const bloom = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 8), toon(['#ff8fb1', '#ffd447', '#c9a7ff'][k % 3])), 1.05); bloom.position.set(Math.sin(a) * 4.3, 0.6, Math.cos(a) * 4.3);
+      }
+    }
+    // the table
+    if (m.theme === 'forest') {
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.8, 24), [toon('#8a5a3b'), toon('#e8c48f'), toon('#8a5a3b')]), 1.03).position.y = 0.4;
+    } else {
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 32), tableTop), 1.03).position.y = 0.78;
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.3, 0.75, 12), m.theme === 'garden' ? INK : woodM)).position.y = 0.37;
+    }
+    // the whiteboard on its stand, facing the table
+    const board = add(g, new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.9, 0.08), toon('#ffffff')), 1.02);
+    board.position.set(0, 2.0, -3.4);
+    add(g, new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.1, 0.16), m.theme === 'garden' ? toon('#ffffff') : woodM)).position.set(0, 1.0, -3.36);
     for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), INK)).position.set(s * 1.4, 0.5, -3.4);
-    g.position.set(MEETING.x, 0, MEETING.z);
-    g.rotation.y = faceOrigin(MEETING.x, MEETING.z) + Math.PI;
+    whiteboards[m.id] = board;
+    g.position.set(m.x, 0, m.z);
+    g.rotation.y = faceOrigin(m.x, m.z) + Math.PI;
     scene.add(g);
-    wall(MEETING.x, MEETING.z, g.rotation.y, 1.6, 0.2, -3.4);
-    placeSign(scene, '鳥巢會議室', MEETING.x + 3.8, MEETING.z + 3.4, 2.6);
+    wall(m.x, m.z, g.rotation.y, 1.6, 0.2, -3.4);
+    const side = new THREE.Vector3(3.8, 0, 3.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), m.id === 'm0' ? 0 : g.rotation.y);
+    placeSign(scene, m.name, m.x + side.x, m.z + side.z, 2.6);
   }
+  const whiteboard = whiteboards.m0;
 
   // nap garden
   const nestM = toon('#c08d58'), nestBase = toon('#a8784a'), pillowM = toon('#ffffff');
@@ -637,6 +695,7 @@ export function buildWorld(scene: THREE.Scene): World {
 
   return {
     whiteboard,
+    whiteboards,
     colliders,
     glowPoints,
     update(now: number, drumming: boolean, cam: THREE.Vector3, night = 0) {

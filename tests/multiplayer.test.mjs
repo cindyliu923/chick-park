@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, MAT, VOLLEY, GYM_FLOORS, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, matProblem, matSeats } from '../src/shared/constants.ts';
+import { HALL, MAT, VOLLEY, GYM_FLOORS, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -303,6 +303,46 @@ test('sports centre: walk between floors, play badminton with the foxes, shoot h
   assert.equal(e.e, 'shoot');
   assert.ok(!b.msgs.some((m) => m.t === 'e' && m.e === 'shoot' && m.id === wa.id), 'the shot from the street was not relayed');
   a.ws.close(); b.ws.close();
+});
+
+test('each meeting room has its own whiteboard, and a reconnect keeps your place', { skip }, async () => {
+  const a = client('wa'), b = client('wb');
+  await Promise.all([a.open, b.open]);
+  a.send({ t: 'hello', name: '畫畫雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'wba' });
+  await a.wait((m) => m.t === 'welcome');
+  b.send({ t: 'hello', name: '看畫雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: 'wbb' });
+  await b.wait((m) => m.t === 'welcome');
+  const beach = BOARDS.find((x) => x.id === 'm1');
+  a.send({ t: 'move', x: beach.x + 1, z: beach.z, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'clearboard', b: 'm1' });
+  await b.wait((m) => m.t === 'board' && m.b === 'm1');
+  a.send({ t: 'stroke', b: 'm1', c: 2, w: 0, p: [100, 100, 200, 200] });
+  const st = await b.wait((m) => m.t === 'stroke');
+  assert.equal(st.b, 'm1');
+  b.send({ t: 'board', b: 'm1' });
+  const m1 = await b.wait((m) => m.t === 'board' && m.b === 'm1' && m.strokes.length === 1);
+  assert.deepEqual(m1.strokes[0].p, [100, 100, 200, 200]);
+  await sleep(1600); // board reads are rate limited
+  b.send({ t: 'board', b: 'm2' });
+  const m2 = await b.wait((m) => m.t === 'board' && m.b === 'm2');
+  assert.ok(!m2.strokes.some((x) => x.c === 2 && x.p[0] === 100), 'the beach drawing is not on the forest board');
+
+  // a reconnecting client says where it was and carries on from there
+  const c = client('wc');
+  await c.open;
+  c.send({ t: 'hello', name: '回來雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'wbc', x: 40.5, z: -30.25, ry: 1 });
+  const wc = await c.wait((m) => m.t === 'welcome');
+  const me = wc.players.find((p) => p.id === wc.id);
+  assert.equal(me.x, 40.5); assert.equal(me.z, -30.25);
+  // ...but not somewhere it can't be
+  const d = client('wd');
+  await d.open;
+  d.send({ t: 'hello', name: '亂跑雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'wbd', x: 300, z: 300, ry: 0 });
+  const wd = await d.wait((m) => m.t === 'welcome');
+  const p = wd.players.find((q) => q.id === wd.id);
+  assert.ok(Math.hypot(p.x, p.z) < 60, 'sent back to the gate');
+  for (const x of [a, b, c, d]) x.ws.close();
 });
 
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {

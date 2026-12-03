@@ -21,7 +21,7 @@ export interface PublicPlayer {
 }
 
 export type ClientMsg =
-  | { t: 'hello'; name: string; species: string; style: string; color: string; acc: string; guest: string; look?: string }
+  | { t: 'hello'; name: string; species: string; style: string; color: string; acc: string; guest: string; look?: string; x?: number; z?: number; ry?: number }
   | { t: 'move'; x: number; z: number; ry: number }
   | { t: 'act'; a: string; spot?: string | null }
   | { t: 'item'; item: string | null }
@@ -29,9 +29,9 @@ export type ClientMsg =
   | { t: 'chat'; text: string }
   | { t: 'quick'; q: number }
   | { t: 'report'; id: string; reason: number }
-  | { t: 'board' }
-  | { t: 'stroke'; c: number; w: number; p: number[] }
-  | { t: 'clearboard' }
+  | { t: 'board'; b?: string }
+  | { t: 'stroke'; b?: string; c: number; w: number; p: number[] }
+  | { t: 'clearboard'; b?: string }
   | { t: 'mat'; on: boolean; c?: number }
   | { t: 'vb'; k: 'join'; c: string; side: number } | { t: 'vb'; k: 'leave' | 'hit' | 'land'; c?: string };
 
@@ -48,7 +48,7 @@ export type ServerMsg =
   | { t: 'sys'; text: string }
   | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad'; msg: string }
-  | { t: 'board'; strokes: Stroke[] }
-  | { t: 'stroke'; st: Stroke }
+  | { t: 'board'; b: string; strokes: Stroke[] }
+  | { t: 'stroke'; b: string; st: Stroke }
   | { t: 'mat'; id: string; mat: Mat | null }
   | { t: 'vb'; c: string; s: VbState };
