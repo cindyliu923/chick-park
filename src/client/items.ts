@@ -308,6 +308,29 @@ function lemonade() {
   return g;
 }
 
+function racket() {
+  // a badminton racket: a long shaft, an oval head with a string grid and a grip
+  const g = new THREE.Group();
+  const frame = outline(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 8, 28), toon('#5b8def')), 1.12);
+  frame.scale.y = 1.3; frame.position.y = 0.55; g.add(frame);
+  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.165, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.7 }));
+  strings.scale.y = 1.3; strings.position.y = 0.55; g.add(strings);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 6), toon('#c9c9d1')); shaft.position.y = 0.17; g.add(shaft);
+  const grip = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.032, 0.22, 10), toon('#ffffff')), 1.1); grip.position.y = -0.08; g.add(grip);
+  g.rotation.z = -0.35;
+  return g;
+}
+
+function paddle() {
+  // a table-tennis bat: red rubber on one face, black on the other, a wooden handle
+  const g = new THREE.Group();
+  const blade = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.025, 24), [toon('#c08d58'), toon('#e8473f'), toon('#2b2b30')]), 1.08);
+  blade.rotation.x = Math.PI / 2; blade.scale.set(1, 1, 1.1); blade.position.y = 0.24; g.add(blade);
+  const handle = outline(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.04), toon('#c08d58')), 1.08); handle.position.y = 0.02; g.add(handle);
+  g.rotation.z = -0.3;
+  return g;
+}
+
 /** The part of each item that touches the mouth (in the item's own space, before scaling). */
 const STRAW_TIP = V(0.129, 0.661, -0.02);
 const MOUTH: Record<string, THREE.Vector3> = {
@@ -341,6 +364,8 @@ export function buildItem(id: string): THREE.Object3D {
     case 'sandwich': return sandwich();
     case 'bunnyapple': return bunnyApple();
     case 'lemonade': return lemonade();
+    case 'racket': return racket();
+    case 'paddle': return paddle();
   }
   return kind === 'drink' ? buildCup(id) : new THREE.Group();
 }

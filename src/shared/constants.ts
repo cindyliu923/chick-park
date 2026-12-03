@@ -90,6 +90,8 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   sandwich: { label: '雞蛋三明治', kind: 'food', color: '#ffe08a' },
   bunnyapple: { label: '兔子蘋果', kind: 'food', color: '#ff5a4f' },
   lemonade: { label: '蜂蜜檸檬水', kind: 'drink', color: '#fff27a' },
+  racket: { label: '羽毛球拍', kind: 'keep', color: '#5b8def' },
+  paddle: { label: '桌球拍', kind: 'keep', color: '#e8473f' },
 };
 export const ITEM_IDS: readonly string[] = Object.keys(ITEMS);
 /** kept for older code paths: the drink shop menu */
@@ -257,15 +259,23 @@ export function inHall(x: number, z: number, pad = 0) {
 
 // 小雞運動中心: a three-storey building on the north-east shore. Its floors are rooms
 // built far off the island (like the castle hall); a lift takes you between them.
-export const GYM = { x: 63, z: -63, w: 15, d: 11, h: 11 };
+export const GYM = { x: 63, z: -63, w: 15, d: 11, h: 13.6 };
 export const GYM_RY = Math.atan2(-GYM.x, -GYM.z); // the front faces the middle of the island
 export const GYM_DOOR = { x: GYM.x + Math.sin(GYM_RY) * (GYM.d / 2 + 1.3), z: GYM.z + Math.cos(GYM_RY) * (GYM.d / 2 + 1.3) };
 export interface Room { id: string; name: string; x: number; z: number; w: number; d: number }
 export const GYM_FLOORS: Room[] = [
-  { id: 'gym1', name: '1F 羽毛球館', x: 0, z: 175, w: 26, d: 20 },
-  { id: 'gym2', name: '2F 桌球室', x: 70, z: 175, w: 26, d: 20 },
-  { id: 'gym3', name: '3F 投籃場', x: -70, z: 175, w: 26, d: 20 },
+  { id: 'gym0', name: '1F 櫃台大廳', x: 140, z: 175, w: 20, d: 16 },
+  { id: 'gym1', name: '2F 羽毛球館', x: 0, z: 175, w: 26, d: 20 },
+  { id: 'gym2', name: '3F 桌球室', x: 70, z: 175, w: 26, d: 20 },
+  { id: 'gym3', name: '4F 投籃場', x: -70, z: 175, w: 26, d: 20 },
 ];
+export const gymFloor = (id: string) => GYM_FLOORS.find((f) => f.id === id)!;
+/** where you borrow rackets: the front desk on 1F, and a coach beside each court */
+export const GYM_LENDERS = [
+  { id: 'gymdesk', floor: 'gym0', x: 0, z: -8 + 2.6, keeper: { x: 0, z: -8 + 1.5 } },
+  { id: 'coachfox', floor: 'gym1', x: 9.5, z: 7.2, keeper: { x: 9.5, z: 5.7 } },
+  { id: 'coachpanda', floor: 'gym2', x: 10.5, z: 6.6, keeper: { x: 10.5, z: 5.4 } },
+].map((l) => { const f = gymFloor(l.floor); return { ...l, x: f.x + l.x, z: f.z + l.z + 1.6, keeper: { x: f.x + l.keeper.x, z: f.z + l.keeper.z } }; });
 export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS];
 /** the indoor room a point is in, if any */
 export function roomAt(x: number, z: number, pad = 0): Room | null {
@@ -275,7 +285,7 @@ export function roomAt(x: number, z: number, pad = 0): Room | null {
 export const liftOf = (r: Room) => ({ x: r.x - r.w / 2 + 2.2, z: r.z + r.d / 2 - 1.6 });
 export const liftArrive = (r: Room) => ({ x: r.x - r.w / 2 + 3.2, z: r.z + r.d / 2 - 6 });
 /** basketball hoops on 3F: along the back wall, each with a throwing spot in front */
-export const HOOPS = [-7, 0, 7].map((dx, i) => ({ id: `hoop${i}`, x: GYM_FLOORS[2].x + dx, z: GYM_FLOORS[2].z - GYM_FLOORS[2].d / 2 + 0.8 }));
+export const HOOPS = [-7, 0, 7].map((dx, i) => ({ id: `hoop${i}`, x: gymFloor('gym3').x + dx, z: gymFloor('gym3').z - gymFloor('gym3').d / 2 + 0.8 }));
 export const hoopSpot = (h: { x: number; z: number }) => ({ x: h.x, z: h.z + 5.2 });
 
 // Scooters you can ride: parked along the old street, at the gate and by the night market.
@@ -304,6 +314,9 @@ export const SHOPS: Record<string, Shop> = {
   bakery: { name: '雞仔麵包店', verb: '買麵包', items: ['pineapplebun', 'chickcake'] },
   florist: { name: '小花花店', verb: '買花', items: ['bouquet'] },
   picnic: { name: '野餐籃', verb: '打開野餐籃', items: ['sandwich', 'bunnyapple', 'onigiri', 'lemonade'] },
+  gymdesk: { name: '運動中心櫃台', verb: '借球拍', items: ['racket', 'paddle'] },
+  coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
+  coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
 };
 
 // Each meeting spot's whiteboard sits 3.4 units from its table, on the side facing the middle of the island.
@@ -388,6 +401,7 @@ export const SPOTS: Spot[] = [
   ...LOUNGERS.map((l, i) => ({ id: `beach${i}`, kind: 'sit' as const, x: l.x, z: l.z, ry: Math.atan2(l.x, l.z) })),
   ...CINEMA_SEATS.map((s, i) => ({ id: `cine${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z) })),
   ...HOOPS.map((h) => ({ id: h.id, kind: 'play' as const, ...hoopSpot(h), ry: Math.PI })),
+  ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
   { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },
   ...SCOOTERS.map((sc) => ({ id: sc.id, kind: 'drive' as const, x: sc.x, z: sc.z, ry: sc.ry })),
   ...TRAM_STATIONS.map((st) => ({ id: st.id, kind: 'ride' as const, x: st.x, z: st.z, ry: st.a + Math.PI, seats: TRAM.cars * TRAM.seatsPerCar - TRAM.seatsPerCar, pool: 'tram' })),

@@ -1,4 +1,4 @@
-import { GYM_FLOORS, VOLLEY } from './constants';
+import { VOLLEY, gymFloor } from './constants';
 import type { Species } from './constants';
 
 // Ball games played over a net: beach volleyball, badminton and table tennis.
@@ -49,9 +49,11 @@ export interface CourtDef {
   npc: { name: string; species: Species; colors: string[] };
   /** how near you must be to join or keep playing */
   reach: number;
+  /** what you must be holding to play */
+  needs?: string;
 }
 
-const V = VOLLEY, G1 = GYM_FLOORS[0], G2 = GYM_FLOORS[1];
+const V = VOLLEY, G1 = gymFloor('gym1'), G2 = gymFloor('gym2');
 export const COURTS: Record<string, CourtDef> = {
   volley: {
     id: 'volley', label: '沙灘排球', ball: 'volley', x: V.x, z: V.z, half: V.half, w: V.w, net: V.net, toWin: V.toWin, teamMax: 2,
@@ -61,17 +63,17 @@ export const COURTS: Record<string, CourtDef> = {
   badminton: {
     id: 'badminton', label: '羽毛球', ball: 'shuttle', x: G1.x, z: G1.z - 1, half: 6.2, w: 2.8, net: 1.7, toWin: 11, teamMax: 2,
     aimMin: 1.2, aimMax: 5.6, aimZ: 2.2, apex: 3.2, apexPerDist: 0.06, time: 1.9, timePerDist: 0.06,
-    npc: { name: '狐狸隊', species: 'fox', colors: ['#f28b3c', '#fff6ea'] }, reach: 11,
+    npc: { name: '狐狸隊', species: 'fox', colors: ['#f28b3c', '#fff6ea'] }, reach: 11, needs: 'racket',
   },
   pp1: {
     id: 'pp1', label: '桌球', ball: 'pingpong', x: G2.x, z: G2.z - 4, half: 2.0, w: 1.0, net: 1.15, toWin: 11, teamMax: 1,
     aimMin: 2.9, aimMax: 4.0, aimZ: 0.9, apex: 0.9, apexPerDist: 0.04, time: 1.15, timePerDist: 0.04,
-    npc: { name: '貓熊隊', species: 'panda', colors: ['#ffffff'] }, reach: 6,
+    npc: { name: '貓熊隊', species: 'panda', colors: ['#ffffff'] }, reach: 6, needs: 'paddle',
   },
   pp2: {
     id: 'pp2', label: '桌球', ball: 'pingpong', x: G2.x, z: G2.z + 3.5, half: 2.0, w: 1.0, net: 1.15, toWin: 11, teamMax: 1,
     aimMin: 2.9, aimMax: 4.0, aimZ: 0.9, apex: 0.9, apexPerDist: 0.04, time: 1.15, timePerDist: 0.04,
-    npc: { name: '貓熊隊', species: 'panda', colors: ['#ffffff'] }, reach: 6,
+    npc: { name: '貓熊隊', species: 'panda', colors: ['#ffffff'] }, reach: 6, needs: 'paddle',
   },
 };
 export const COURT_IDS = Object.keys(COURTS);

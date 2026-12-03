@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { GYM, GYM_FLOORS, GYM_RY, HOOPS, hoopSpot, liftOf, type Room } from '../shared/constants';
-import { INK, outline, toon } from './chick';
-import { FONT } from './fx';
+import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, hoopSpot, liftOf, type Room } from '../shared/constants';
+import { Chick, INK, outline, toon } from './chick';
+import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
 import { cutaway, decor } from './town';
 
@@ -32,7 +32,9 @@ function rectWalls(col: Colliders, cx: number, cz: number, w: number, d: number,
   for (let i = 0; i < 4; i++) { const a = pts[i], b = pts[(i + 1) % 4]; col.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r }); }
 }
 
-export interface Gym { floors: Map<string, THREE.Group>; windows: THREE.MeshToonMaterial; update(t: number, roomId: string | null): void }
+export interface Gym { floors: Map<string, THREE.Group>; windows: THREE.MeshToonMaterial; update(t: number, dt: number, roomId: string | null, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null): void }
+
+const staff: { floor: string; chick: Chick; lines: string[]; greeted: number }[] = [];
 
 export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]): Gym {
   // ---- the building on the island ----
@@ -41,14 +43,14 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   add(b, new THREE.Mesh(box(W, H, D), toon('#eef3f8')), 1.01, true).position.y = H / 2;
   // a stripe per floor and a band of windows on each
   const windows = new THREE.MeshToonMaterial({ color: 0x9fd3f5, emissive: 0x000000 });
-  const stripes = ['#5b8def', '#5bd18b', '#ff8a3c'];
-  for (let f = 0; f < 3; f++) {
-    const y = 0.4 + f * (H / 3);
-    add(b, new THREE.Mesh(box(W + 0.1, 0.35, D + 0.1), toon(stripes[f])), 0).position.y = y + H / 3 - 0.6;
+  const stripes = ['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c'];
+  for (let f = 0; f < 4; f++) {
+    const y = 0.4 + f * (H / 4);
+    add(b, new THREE.Mesh(box(W + 0.1, 0.3, D + 0.1), toon(stripes[f])), 0).position.y = y + H / 4 - 0.55;
     for (let k = -2; k <= 2; k++) {
       if (f === 0 && k === 0) continue; // the entrance
-      const win = new THREE.Mesh(box(2.1, 1.7, 0.1), windows); win.position.set(k * 2.8, y + 1.7, D / 2 + 0.03); b.add(win);
-      const back = new THREE.Mesh(box(2.1, 1.7, 0.1), windows); back.position.set(k * 2.8, y + 1.7, -D / 2 - 0.03); b.add(back);
+      const win = new THREE.Mesh(box(2.1, 1.5, 0.1), windows); win.position.set(k * 2.8, y + 1.5, D / 2 + 0.03); b.add(win);
+      const back = new THREE.Mesh(box(2.1, 1.5, 0.1), windows); back.position.set(k * 2.8, y + 1.5, -D / 2 - 0.03); b.add(back);
     }
   }
   // glass doors and a canopy
@@ -57,7 +59,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   const frame = new THREE.Mesh(box(0.08, 2.7, 0.14), INK); frame.position.set(0, 1.35, D / 2 + 0.08); b.add(frame);
   add(b, new THREE.Mesh(box(4.6, 0.25, 1.8), toon('#ff8a3c')), 1.03, true).position.set(0, 3.1, D / 2 + 0.9);
   const sign = label('小雞運動中心', 7.5, 1.3, '#ffffff', '#3b5bb5', 120); sign.position.set(0, H - 1.1, D / 2 + 0.06); b.add(sign);
-  const floorsSign = label('1F 羽毛球 · 2F 桌球 · 3F 投籃', 4.4, 0.55, '#fff6df', '#4a3426', 46); floorsSign.position.set(0, 3.55, D / 2 + 1.81); b.add(floorsSign);
+  const floorsSign = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 投籃', 4.4, 0.55, '#fff6df', '#4a3426', 46); floorsSign.position.set(0, 3.55, D / 2 + 1.81); b.add(floorsSign);
   // a giant shuttlecock on the roof
   const sc = new THREE.Group(); sc.position.set(-W / 2 + 3, H, 0); b.add(sc);
   add(sc, new THREE.Mesh(new THREE.SphereGeometry(0.8, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff')), 1.05).rotation.x = Math.PI;
@@ -72,15 +74,36 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
 
   // ---- the floors ----
   const floors = new Map<string, THREE.Group>();
+  // people who lend you a racket: the bear at the front desk, a fox coach by the badminton
+  // court and a panda coach in the table-tennis room. They hold what they lend.
+  const STAFF: Record<string, { name: string; species: 'bear' | 'fox' | 'panda'; color: string; item: string; lines: string[] }> = {
+    gymdesk: { name: '熊熊櫃台', species: 'bear', color: '#e8b878', item: 'racket', lines: ['歡迎光臨！要借球拍嗎？羽毛球拍和桌球拍都有喔', '運動前記得暖身！', '2F 羽毛球、3F 桌球、4F 投籃，搭電梯就到了'] },
+    coachfox: { name: '狐狸教練', species: 'fox', color: '#f28b3c', item: 'racket', lines: ['沒有球拍？我借你一支！', '看準落點，跑進圈圈再揮拍！', '打不到沒關係，多打幾次就會了'] },
+    coachpanda: { name: '貓熊教練', species: 'panda', color: '#ffffff', item: 'paddle', lines: ['要打桌球嗎？球拍借你～', '桌球要輕輕打，球會彈一下喔', '呵呵，跟我們貓熊隊打一局吧'] },
+  };
+  for (const l of GYM_LENDERS) {
+    const d = STAFF[l.id];
+    const c = new Chick({ species: d.species, style: 'mochi', color: d.color, acc: 'none', name: d.name, npc: true });
+    c.root.position.set(l.keeper.x, 0, l.keeper.z); c.setItem(d.item); scene.add(c.root);
+    col.circles.push({ x: l.keeper.x, z: l.keeper.z, r: 0.7 });
+    staff.push({ floor: l.floor, chick: c, lines: d.lines, greeted: -1e9 });
+  }
   GYM_FLOORS.forEach((room, i) => {
     const g = buildFloor(room, i, col);
     g.visible = false; scene.add(g); floors.set(room.id, g);
   });
   return {
     floors, windows,
-    update(t, roomId) {
+    update(t, dt, roomId, fx, camDir, me) {
       for (const [id, g] of floors) g.visible = id === roomId;
-      void t;
+      // the desk keeper and the coaches say hello when you come up to them
+      for (const s of staff) {
+        if (s.floor !== roomId) continue;
+        if (me && Math.hypot(me.x - s.chick.root.position.x, me.z - s.chick.root.position.z) < 4 && t - s.greeted > 40) {
+          s.greeted = t; s.chick.say(s.lines[Math.floor(Math.random() * s.lines.length)]); s.chick.playEmote('wave');
+        }
+        s.chick.update(dt, t, fx, camDir);
+      }
     },
   };
 }
@@ -91,13 +114,13 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   // floor: wooden boards
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const x = c.getContext('2d')!;
-  const woods = i === 1 ? ['#c9d6e6', '#bfcde0'] : ['#e6b77e', '#dcae74', '#e9bf88'];
+  const woods = i === 2 ? ['#c9d6e6', '#bfcde0'] : i === 0 ? ['#f2ede4', '#e9e2d6'] : ['#e6b77e', '#dcae74', '#e9bf88'];
   for (let k = 0; k < 16; k++) { x.fillStyle = woods[k % woods.length]; x.fillRect(0, k * 16, 256, 16); x.fillStyle = 'rgba(0,0,0,0.06)'; x.fillRect(((k * 97) % 200), k * 16, 2, 16); }
   const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(W / 6, D / 6); tex.colorSpace = THREE.SRGBColorSpace;
   const floor = new THREE.Mesh(box(W + 1, 0.4, D + 1), [toon('#d9c3a0'), toon('#d9c3a0'), new THREE.MeshToonMaterial({ map: tex }), toon('#d9c3a0'), toon('#d9c3a0'), toon('#d9c3a0')]);
   floor.position.y = -0.2; floor.receiveShadow = true; g.add(floor);
   // walls with a coloured band, windows of sky and a ceiling with lights
-  const wallM = toon('#f6f8fb'), band = toon(['#5b8def', '#5bd18b', '#ff8a3c'][i]);
+  const wallM = toon('#f6f8fb'), band = toon(['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c'][i]);
   // walls (the camera bumps into them rather than slipping outside)
   const back = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); back.position.set(0, H / 2, -D / 2 - 0.25);
   const front = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); front.position.set(0, H / 2, D / 2 + 0.25);
@@ -126,21 +149,40 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   const btn = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), new THREE.MeshBasicMaterial({ color: 0xffd447 })); btn.position.set(1.6, 1.3, 0.05); liftG.add(btn);
   const liftSign = label('電梯', 1.0, 0.45, '#ffffff', '#4a3426', 44); liftSign.position.set(0, 3.8, 0.06); liftG.add(liftSign);
   // benches along the back wall for watching (decoration on the ball floors)
-  if (i < 2) for (const s of [-1, 1]) {
+  if (i === 1 || i === 2) for (const s of [-1, 1]) {
     const bench = add(g, new THREE.Mesh(box(5, 0.45, 0.8), toon('#5b8def')), 1.03); bench.position.set(s * 8, 0.45, -D / 2 + 1);
     col.circles.push({ x: room.x + s * 8 - 1.6, z: room.z - D / 2 + 1, r: 0.5 }, { x: room.x + s * 8 + 1.6, z: room.z - D / 2 + 1, r: 0.5 }, { x: room.x + s * 8, z: room.z - D / 2 + 1, r: 0.5 });
   }
   if (i === 0) {
-    // a green court under the badminton lines
-    const court = new THREE.Mesh(new THREE.PlaneGeometry(14, 7.4), toon('#3fae7a')); court.rotation.x = -Math.PI / 2; court.position.set(0, 0.01, -1); g.add(court);
-  }
-  if (i === 1) {
-    // a drinks machine in the corner
+    // the lobby: a front desk, a wall of rackets to borrow, benches and a drinks machine
+    const deskZ = -D / 2 + 2.6;
+    add(g, new THREE.Mesh(box(5, 1.1, 0.9), toon('#ffd447')), 1.03).position.set(0, 0.55, deskZ);
+    add(g, new THREE.Mesh(box(5.2, 0.08, 1.05), toon('#fffaf0'))).position.set(0, 1.14, deskZ);
+    col.segs.push({ ax: room.x - 2.5, az: room.z + deskZ, bx: room.x + 2.5, bz: room.z + deskZ, r: 0.55 });
+    const deskSign = label('櫃台・借球拍', 3.6, 0.7, '#ffffff', '#3b5bb5', 60); deskSign.position.set(0, 3.2, -D / 2 + 0.03); g.add(deskSign);
+    // rackets hanging on the back wall either side of the sign
+    for (let k = 0; k < 10; k++) {
+      const x = (k < 5 ? -1 : 1) * (2.8 + (k % 5) * 0.7), badminton = k < 5;
+      const r = new THREE.Group(); r.position.set(x, 2.1, -D / 2 + 0.12); g.add(r);
+      const head = new THREE.Mesh(badminton ? new THREE.TorusGeometry(0.22, 0.03, 6, 20) : new THREE.CircleGeometry(0.2, 18), toon(badminton ? '#5b8def' : '#e8473f'));
+      head.scale.y = badminton ? 1.3 : 1; head.position.y = 0.3; r.add(head);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, badminton ? 0.6 : 0.3, 8), toon('#3b2a20')); handle.position.y = badminton ? -0.15 : 0; r.add(handle);
+    }
+    for (const s of [-1, 1]) {
+      const bench = add(g, new THREE.Mesh(box(0.8, 0.45, 4), toon('#5b8def')), 1.03); bench.position.set(s * (W / 2 - 1.2), 0.45, 1);
+      col.segs.push({ ax: room.x + s * (W / 2 - 1.2), az: room.z - 1, bx: room.x + s * (W / 2 - 1.2), bz: room.z + 3, r: 0.5 });
+    }
     const vm = add(g, new THREE.Mesh(box(1.4, 2.4, 0.9), toon('#ff5a4f')), 1.03); vm.position.set(W / 2 - 1.2, 1.2, -D / 2 + 1);
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.3), new THREE.MeshBasicMaterial({ color: 0xdff3ff })); glass.position.set(W / 2 - 1.2, 1.5, -D / 2 + 1.46); g.add(glass);
     col.circles.push({ x: room.x + W / 2 - 1.2, z: room.z - D / 2 + 1, r: 0.9 });
+    // a floor guide by the lift
+    const guide = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 投籃', 4.2, 0.5, '#fff6df', '#4a3426', 40); guide.position.set(-W / 2 + 5.4, 2.4, D / 2 - 0.03); guide.rotation.y = Math.PI; g.add(guide);
   }
-  if (i === 2) {
+  if (i === 1) {
+    // a green court under the badminton lines
+    const court = new THREE.Mesh(new THREE.PlaneGeometry(14, 7.4), toon('#3fae7a')); court.rotation.x = -Math.PI / 2; court.position.set(0, 0.01, -1); g.add(court);
+  }
+  if (i === 3) {
     // three hoops on the back wall, each with a throwing spot and a key painted on the floor
     for (const h of HOOPS) {
       const hx = h.x - room.x, hz = h.z - room.z;

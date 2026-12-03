@@ -721,6 +721,7 @@ function primaryAction() {
   }
   if (vbJoin !== null && !nearSpot) {
     const d = COURTS[vbJoin.court];
+    if (d.needs && me.item !== d.needs) return toast(d.needs === 'racket' ? '要先借羽毛球拍：1F 櫃台，或球場旁的狐狸教練 🦊' : '要先借桌球拍：1F 櫃台，或房間裡的貓熊教練 🐼', 3500);
     net?.send({ t: 'vb', k: 'join', c: vbJoin.court, side: vbJoin.side });
     toast(d.teamMax === 1 ? `開始打${d.label}！球過來時跑到圈圈裡按「擊球」` : `加入${TEAM_NAMES[vbJoin.side]}！球落下前跑到圈圈裡按「擊球」`, 4000);
     return;
@@ -728,7 +729,7 @@ function primaryAction() {
   if (nearBoard) return openBoard(nearBoardId);
   if (nearPortal) return goTo(nearPortal.to, nearPortal.msg);
   if (nearDoor === 'lift') return openSheet('liftPanel');
-  if (nearDoor === 'gym') return goTo({ ...liftArrive(GYM_FLOORS[0]), ry: Math.PI }, '歡迎來到小雞運動中心！1F 羽毛球館 🏸 搭電梯可以上樓');
+  if (nearDoor === 'gym') return goTo({ ...liftArrive(GYM_FLOORS[0]), ry: Math.PI }, '歡迎來到小雞運動中心！櫃台可以借球拍 🏸 搭電梯上樓打球');
   if (nearDoor) {
     const into = nearDoor === 'in';
     goTo(into ? { x: HALL_DOOR.x, z: HALL_DOOR.z - 0.5, ry: Math.PI } : { x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 1.2, ry: 0 }, into ? '歡迎來到蛋殼城堡大廳 👑' : '回到遊樂園囉！');
@@ -834,10 +835,15 @@ GYM_FLOORS.forEach((f, i) => button($('liftGrid'), f.name, () => {
   openSheet(null);
   if (roomAt(me?.x ?? 0, me?.z ?? 0)?.id === f.id) return toast(`你已經在 ${f.name} 了`);
   drums.chime();
-  goTo({ ...liftArrive(f), ry: Math.PI }, ['羽毛球館到了 🏸', '桌球室到了 🏓', '投籃場到了 🏀'][i]);
+  goTo({ ...liftArrive(f), ry: Math.PI }, ['1F 櫃台大廳到了，可以借球拍喔', '2F 羽毛球館到了 🏸', '3F 桌球室到了 🏓', '4F 投籃場到了 🏀'][i]);
 }));
 button($('liftGrid'), '離開運動中心', () => {
   openSheet(null);
+  // borrowed rackets go back to the desk on the way out
+  if (me && (me.item === 'racket' || me.item === 'paddle')) {
+    me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null });
+    setTimeout(() => toast('球拍還給櫃台了，謝謝光臨！'), 1200);
+  }
   goTo({ x: GYM_DOOR.x + Math.sin(GYM_RY) * 1.2, z: GYM_DOOR.z + Math.cos(GYM_RY) * 1.2, ry: GYM_RY }, '回到遊樂園囉！');
 });
 
@@ -948,6 +954,8 @@ function updateActionButton() {
       if (def && c && s != null && c.state.teams[s].length < def.teamMax) {
         vbJoin = { court: def.id, side: s };
         label = def.teamMax === 1 ? `打${def.label}` : `加入${TEAM_NAMES[s]}`;
+        // badminton and table tennis need a racket in your hand
+        if (def.needs && me.item !== def.needs) label = `先借${ITEMS[def.needs].label}`;
       }
     }
   } else vbJoin = null;
@@ -1146,7 +1154,7 @@ function frame() {
   world.update(rideNow(), Object.keys(partDist).length > 0, camera.position, sky.night);
   tram.update(rideNow(), dt, fx);
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
-  gym.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null);
+  gym.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   gym.windows.emissive.set('#ffe7a8').multiplyScalar(sky.night * 0.8);
   updateFlying(dt);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
@@ -1177,16 +1185,19 @@ function frame() {
   const saved = camera.position.clone();
   if (me) {
     // don't let walls or pillars come between you and the camera
+    // indoors, the camera never leaves the room or rises above its ceiling, so you never see outside
+    const room = roomAt(controls.target.x, controls.target.z);
+    if (room) {
+      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') ? 6.6 : 4.1;
+      camera.position.x = Math.min(room.x + room.w / 2 - 0.4, Math.max(room.x - room.w / 2 + 0.4, camera.position.x));
+      camera.position.z = Math.min(room.z + room.d / 2 - 0.4, Math.max(room.z - room.d / 2 + 0.4, camera.position.z));
+      camera.position.y = Math.min(ceiling, camera.position.y);
+      camera.lookAt(controls.target);
+    }
+    // (measured from where the camera actually ends up)
     const dir = camera.position.clone().sub(controls.target), dist = dir.length();
     dir.normalize();
     camRay.set(controls.target, dir); camRay.far = dist;
-    // indoors, the camera never leaves the room (walls in the way are cut away instead)
-    const room = roomAt(controls.target.x, controls.target.z);
-    if (room) {
-      camera.position.x = Math.min(room.x + room.w / 2 - 0.4, Math.max(room.x - room.w / 2 + 0.4, camera.position.x));
-      camera.position.z = Math.min(room.z + room.d / 2 - 0.4, Math.max(room.z - room.d / 2 + 0.4, camera.position.z));
-      camera.lookAt(controls.target);
-    }
     for (const h of camRay.intersectObjects(cameraBlockers, false)) {
       // indoor walls are cut away for this frame; anything else pulls the camera in front of it
       if (h.object.userData.cutaway) { for (const o of [h.object, ...h.object.userData.decor]) { o.visible = false; cutAway.push(o); } continue; }

@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, MAT, VOLLEY, GYM_FLOORS, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
+import { HALL, MAT, VOLLEY, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -279,9 +279,21 @@ test('sports centre: walk between floors, play badminton with the foxes, shoot h
   assert.equal(mv.z, f1.z);
 
   // badminton: join, and the foxes serve to us
-  const bd = { x: GYM_FLOORS[0].x, z: GYM_FLOORS[0].z - 1 }; // the badminton court (see shared/volley.ts)
+  const bd = { x: gymFloor('gym1').x, z: gymFloor('gym1').z - 1 }; // the badminton court (see shared/volley.ts)
   a.send({ t: 'move', x: bd.x + 3, z: bd.z, ry: 0 });
   await sleep(60);
+  // no racket, no game
+  a.send({ t: 'vb', k: 'join', c: 'badminton', side: 1 });
+  const no = await a.wait((m) => m.t === 'deny' && m.what === 'vb');
+  assert.match(no.msg, /球拍/);
+  // borrow one from the fox coach by the court
+  const fox = GYM_LENDERS.find((l) => l.id === 'coachfox');
+  a.send({ t: 'move', x: fox.x, z: fox.z, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'item', item: 'racket' });
+  await b.wait((m) => m.t === 'i' && m.item === 'racket');
+  a.send({ t: 'move', x: bd.x + 3, z: bd.z, ry: 0 });
+  await sleep(300);
   a.send({ t: 'vb', k: 'join', c: 'badminton', side: 1 });
   const st = await b.wait((m) => m.t === 'vb' && m.c === 'badminton' && m.s.teams[1].includes(wa.id));
   assert.equal(st.s.cur.to, 1);

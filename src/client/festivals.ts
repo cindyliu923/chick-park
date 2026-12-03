@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GATE, OBSTACLES, PLAZA, inZone, onPath } from '../shared/constants';
+import { GATE, OBSTACLES, PLAZA, inZone, onPath, roomAt } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import type { Colliders } from './world';
 
@@ -201,6 +201,8 @@ function snow(scene: THREE.Scene, updates: Upd) {
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.55, map: new THREE.CanvasTexture(flake), transparent: true, depthWrite: false, opacity: 0.9 }));
   pts.frustumCulled = false; scene.add(pts);
   updates.push((dt, t, _night, cam) => {
+    pts.visible = !roomAt(cam.x, cam.z, 3); // no snow indoors
+    if (!pts.visible) return;
     pts.position.set(Math.round(cam.x / W) * W, 0, Math.round(cam.z / W) * W);
     for (let i = 0; i < N; i++) {
       let y = pos[i * 3 + 1] - speed[i] * dt;

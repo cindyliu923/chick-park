@@ -572,6 +572,7 @@ export class Island extends DurableObject<Env> {
       if (!def || (side !== 0 && side !== 1)) return;
       if (!nearCourt(def, a.x, a.z)) return this.send(ws, { t: 'deny', what: 'vb', msg: '走到球場旁邊才能加入喔' });
       if (a.court === courtId && a.vb === side) return;
+      if (def.needs && a.item !== def.needs) return this.send(ws, { t: 'deny', what: 'vb', msg: def.needs === 'racket' ? '要先借羽毛球拍喔（1F 櫃台或狐狸教練）' : '要先借桌球拍喔（1F 櫃台或貓熊教練）' });
       if (this.vbTeams(courtId)[side].length >= def.teamMax) return this.send(ws, { t: 'deny', what: 'vb', msg: def.teamMax === 1 ? '這一邊有人了，換另一邊吧' : `${TEAM_NAMES[side]}已經滿了，加入另一隊吧` });
       if (a.court && a.court !== courtId) this.vbLeave(ws, a, now);
       a.court = courtId; a.vb = side as Side; ws.serializeAttachment(a);

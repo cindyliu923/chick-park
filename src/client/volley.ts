@@ -137,6 +137,7 @@ export class Volley {
     // two penguins per side, standing in when nobody plays that side
     for (let s = 0; s < 2; s++) for (let k = 0; k < def.teamMax; k++) {
       const c = new Chick({ species: def.npc.species, style: 'mochi', color: def.npc.colors[k % def.npc.colors.length], acc: k ? 'none' : 'hat', name: `${def.npc.name.replace('隊', '')}隊員`, npc: true });
+      if (def.needs) c.setItem(def.needs); // the foxes and pandas play with rackets too
       const h = npcHome(def, s as Side, k);
       c.root.position.set(h.x, 0, h.z); c.root.rotation.y = s === 0 ? Math.PI / 2 : -Math.PI / 2;
       scene.add(c.root); this.npcs.push(c);
