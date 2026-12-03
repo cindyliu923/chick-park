@@ -1,8 +1,8 @@
 // World layout and game constants shared by the client and the server.
 // Facing: a chick with rotation `ry` looks along (sin ry, 0, cos ry).
 
-export const ISLAND_RADIUS = 84;
-export const WALK_RADIUS = 81;
+export const ISLAND_RADIUS = 104;
+export const WALK_RADIUS = 101;
 export const ISLAND_CAPACITY = 40;
 export const SPOT_REACH = 2.4; // how close you must be to use a spot
 
@@ -119,6 +119,8 @@ const ORIGIN = { x: 0, z: 0 };
 export const PLAZA = { x: 0, z: 0, r: 10 };
 export const CASTLE = { x: 0, z: -21 };
 export const GATE = { x: 0, z: 36 };
+/** Beach volleyball on the south shore. The court runs along x; the net is at x = VOLLEY.x. */
+export const VOLLEY = { x: 0, z: 91, half: 7, w: 3.6, net: 2.4, toWin: 11 };
 /** Outdoor cinema in the south-west: the screen stands at the far (south) end, seats face it. */
 export const CINEMA = { x: -34, z: 47, screenZ: 56, w: 13, h: 7.3 };
 /** the projector stands off to one side so it never blocks anyone's view */
@@ -146,7 +148,8 @@ export const CAROUSEL = { x: -25, z: -25, r: 5.2, period: 24 };
 export const CAFE_TABLES = [{ x: 21.5, z: 4.0 }, { x: 24.5, z: 6.8 }, { x: 21.5, z: 8.5 }];
 export const NESTS = [{ x: -24, z: 19 }, { x: -20.5, z: 22.5 }, { x: -18, z: 18 }, { x: -22.5, z: 15.5 }];
 export const CUSHIONS = [{ x: 20, z: 20 }, { x: 23.5, z: 18.5 }, { x: 22.5, z: 22.5 }];
-export const LOUNGERS = [{ x: 18.8, z: 78.8 }, { x: 28.2, z: 75.9 }, { x: 37.2, z: 71.9 }, { x: 45.5, z: 66.9 }];
+// on the outer shore, past the tram line
+export const LOUNGERS = [{ x: 22.7, z: 95.3 }, { x: 34.1, z: 91.8 }, { x: 45, z: 87 }, { x: 55, z: 80.9 }];
 
 // 啾啾小電車: a little train looping the island on a ring of track.
 // It stops 8 s at each of four stations, then glides to the next.
@@ -279,7 +282,8 @@ export const ZONES: Zone[] = [
   { id: 'wheel', name: '摩天輪', x: WHEEL.x, z: WHEEL.z, r: 8, floor: '#d9ecff' },
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
-  { id: 'beach', name: '貝殼海灘', x: 30, z: 71, r: 6, floor: '#f6e3b0' },
+  { id: 'beach', name: '貝殼海灘', x: 38, z: 88, r: 8, floor: '#f6e3b0' },
+  { id: 'volley', name: '沙灘排球', x: VOLLEY.x, z: VOLLEY.z, r: 11, floor: '#f6e3b0' },
   { id: 'nightmarket', name: '啾啾夜市', x: 57.5, z: 0, r: 15, floor: '#ffd1a8' },
   { id: 'town', name: '啾啾老街', x: -58, z: 0, r: 26, floor: '#c9ccd6' },
   { id: 'shrine', name: '啾啾神社', x: SHRINE.x, z: SHRINE.z + 2, r: 10, floor: '#e9e2d4' },
@@ -294,11 +298,12 @@ export const PATHS: [number, number, number, number, number][] = [
   [-8, 0, -21, 0, 3.6], [8, 0, 17, 0, 3.6],
   [-6, -6, -19.5, -19.5, 3.2], [6, -6, 19.5, -19.5, 3.2],
   [-6, 6, -16.5, 15, 3.2], [6, 6, 17.5, 16.5, 3.2],
-  [24.5, 13, 22.5, 16, 2.6], [23.5, 26, 30, 61, 2.8],
+  [24.5, 13, 22.5, 16, 2.6], [23.5, 26, 33, 80, 2.8],
   [33, 0, 41, 0, 4], [NIGHT_MARKET.x0, 0, NIGHT_MARKET.x1, 0, NIGHT_MARKET.w],
   [-34, 0, -37, 0, 4],
   [-27.5, -31, -30, -45, 3.4],
   [0, 40, 0, TRAM.r - 4, 3], [0, -28, 0, -(TRAM.r - 4), 3],
+  [0, TRAM.r - 4, 0, VOLLEY.z - VOLLEY.w - 2, 3], // across the track to the volleyball court
   [-9, -9, -11, -11, 3.0],
   [-4, 39, -24, 42, 3], // to the cinema
 ];
@@ -389,7 +394,7 @@ export const TREES: { x: number; z: number; s: number }[] = (() => {
   let seed = 20251;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const out: { x: number; z: number; s: number }[] = [];
-  for (let tries = 0; out.length < 150 && tries < 9000; tries++) {
+  for (let tries = 0; out.length < 210 && tries < 12000; tries++) {
     const a = rnd() * Math.PI * 2, r = 8 + rnd() * (ISLAND_RADIUS - 12);
     const x = Math.sin(a) * r, z = Math.cos(a) * r;
     if (inZone(x, z, 2) || onPath(x, z, 2)) continue;
@@ -418,6 +423,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   ...CINEMA_SEATS.map((s) => ({ x: s.x, z: s.z - 0.55, r: 0.45 })),
   ...[-1, 1].map((s) => ({ x: CINEMA.x + s * (CINEMA.w / 2 + 0.3), z: CINEMA.screenZ, r: 0.6 })), // screen legs
   { x: PROJECTOR.x, z: PROJECTOR.z, r: 0.6 }, // projector
+  ...[-1, 1].map((s) => ({ x: VOLLEY.x, z: VOLLEY.z + s * (VOLLEY.w + 0.7), r: 0.35 })), // net posts
   ...TREES.map((t) => ({ x: t.x, z: t.z, r: 0.55 * t.s })),
 ];
 

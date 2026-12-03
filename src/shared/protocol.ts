@@ -1,4 +1,5 @@
 import type { Accessory, Activity, Mat, Species, Stroke, Style } from './constants';
+import type { VbState } from './volley';
 
 /** where a scooter was last left */
 export interface Parked { x: number; z: number; ry: number }
@@ -31,7 +32,8 @@ export type ClientMsg =
   | { t: 'board' }
   | { t: 'stroke'; c: number; w: number; p: number[] }
   | { t: 'clearboard' }
-  | { t: 'mat'; on: boolean; c?: number };
+  | { t: 'mat'; on: boolean; c?: number }
+  | { t: 'vb'; k: 'join'; side: number } | { t: 'vb'; k: 'leave' | 'hit' | 'land' };
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; island: string; players: PublicPlayer[]; parked: Record<string, Parked> }
@@ -44,8 +46,9 @@ export type ServerMsg =
   | { t: 'e'; id: string; e: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad'; msg: string }
   | { t: 'board'; strokes: Stroke[] }
   | { t: 'stroke'; st: Stroke }
-  | { t: 'mat'; id: string; mat: Mat | null };
+  | { t: 'mat'; id: string; mat: Mat | null }
+  | { t: 'vb'; s: VbState };

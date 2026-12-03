@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, MAT, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, matProblem, matSeats } from '../src/shared/constants.ts';
+import { HALL, MAT, VOLLEY, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, matProblem, matSeats } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -225,6 +225,43 @@ test('picnic mats: spread one, friends sit and share the basket, fold it away', 
   a.ws.close();
   await b.wait((m) => m.t === 'mat' && m.id === wa.id && m.mat === null);
   b.ws.close();
+});
+
+test('beach volleyball: join a side, the penguins serve, hit it back, leave', { skip }, async () => {
+  const a = client('va'), b = client('vb');
+  await Promise.all([a.open, b.open]);
+  a.send({ t: 'hello', name: '排球雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'va' });
+  const wa = await a.wait((m) => m.t === 'welcome');
+  b.send({ t: 'hello', name: '觀眾雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: 'vb' });
+  await b.wait((m) => m.t === 'welcome');
+
+  // too far away to join
+  b.send({ t: 'vb', k: 'join', side: 1 });
+  await b.wait((m) => m.t === 'deny' && m.what === 'vb');
+
+  a.send({ t: 'move', x: VOLLEY.x - 3, z: VOLLEY.z, ry: 0 });
+  await sleep(60);
+  a.send({ t: 'vb', k: 'join', side: 0 });
+  const st = await b.wait((m) => m.t === 'vb' && m.s.teams[0].includes(wa.id));
+  const c = st.s.cur;
+  assert.equal(c.to, 0, 'the penguins serve to us');
+  assert.equal(c.by, 'npc');
+  assert.ok(c.x1 < VOLLEY.x, 'it lands on our half');
+
+  // a hit from the wrong place is ignored; from under the ball it goes back over the net
+  await sleep(Math.max(0, (c.t1 - 0.6) * 1000 - Date.now()));
+  a.send({ t: 'move', x: c.x1, z: c.z1, ry: 0 });
+  await sleep(40);
+  a.send({ t: 'vb', k: 'hit' });
+  const hit = await b.wait((m) => m.t === 'vb' && m.s.cur && m.s.cur.by === wa.id, 4000);
+  assert.equal(hit.s.cur.to, 1);
+  assert.ok(hit.s.cur.x1 > VOLLEY.x, 'aimed at the other half');
+
+  // walking away leaves the court and the game stops
+  a.send({ t: 'move', x: 0, z: 40, ry: 0 });
+  const done = await b.wait((m) => m.t === 'vb' && !m.s.cur, 4000);
+  assert.equal(done.s.teams[0].length, 0);
+  a.ws.close(); b.ws.close();
 });
 
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {

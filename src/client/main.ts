@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
-  BAND, MAT, matSeats, parseMatSeat, type Mat,
+  BAND, MAT, VOLLEY, matSeats, parseMatSeat, type Mat,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, groundHeight, ridePose, spotOf,
@@ -27,6 +27,8 @@ import { Net } from './net';
 import { buildWorld, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
 import { matModel } from './picnic';
+import { Volley } from './volley';
+import { TEAM_MAX, TEAM_NAMES, courtSide, emptyVb, nearCourt } from '../shared/volley';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -76,6 +78,21 @@ sky.setGlowPoints(world.glowPoints);
 }
 const fx = new FX(scene);
 const npcs = new Npcs(scene);
+const volley = new Volley(scene, world.colliders);
+let vbJoin: 0 | 1 | null = null, vbPoke = 0;
+const nearVolley = () => !!me && Math.hypot(me.x - VOLLEY.x, me.z - VOLLEY.z) < 30;
+volley.onHitSound = () => { if (nearVolley()) drums.hit('kick', 0.35); };
+volley.onPoint = (side, s) => {
+  if (!nearVolley()) return;
+  const name = (k: 0 | 1) => (s.teams[k].length ? TEAM_NAMES[k] : '企鵝隊');
+  toast(`${name(side)}得分！ ${s.score[0]} : ${s.score[1]}`);
+  drums.chime();
+};
+volley.onWin = (side, s) => {
+  if (!nearVolley()) return;
+  toast(`🏆 ${s.teams[side].length ? TEAM_NAMES[side] : '企鵝隊'}贏了！ ${s.score[0]} : ${s.score[1]}，等一下開始新的一局`, 4500);
+  drums.bell();
+};
 const board = new Whiteboard();
 board.attach(world.whiteboard);
 $('boardHost').appendChild(board.canvas);
@@ -251,6 +268,7 @@ function onMessage(m: ServerMsg) {
         me.chick.setItem(null);
       }
       for (const id of [...mats.keys()]) setMat(id, null);
+      volley.setState(emptyVb());
       m.players.filter((p) => p.id !== m.id).forEach(addRemote);
       for (const p of m.players) if (p.mat) setMat(p.id, p.mat);
       for (const [id, p] of Object.entries(m.parked ?? {})) parkScooter(id, p);
@@ -261,6 +279,7 @@ function onMessage(m: ServerMsg) {
       updateBadge();
       break;
     }
+    case 'vb': volley.setState(m.s); break;
     case 'join': addRemote(m.p); if (m.p.mat) setMat(m.p.id, m.p.mat); break;
     case 'mat': {
       setMat(m.id, m.mat);
@@ -416,6 +435,7 @@ $('btnMat').onclick = () => {
   if (!me) return;
   drums.unlock();
   if (onMat()) return standUp();
+  if (volley.sideOf(me.id) !== null) return net?.send({ t: 'vb', k: 'leave' });
   if (me.activity !== 'idle') return;
   if (mats.has(me.id)) net?.send({ t: 'mat', on: false });
   else net?.send({ t: 'mat', on: true, c: matColor });
@@ -656,6 +676,12 @@ function primaryAction() {
   drums.unlock();
   if (onMat()) return me.item ? useItem() : openShop('picnic');
   if (me.activity !== 'idle') return standUp();
+  // beach volleyball: hit the ball, or join the team on the half you're standing on
+  if (volley.sideOf(me.id) !== null) {
+    if (volley.canHit(me.id, me.x, me.z, Date.now() / 1000)) { net?.send({ t: 'vb', k: 'hit' }); me.chick.playEmote('jump'); }
+    return;
+  }
+  if (vbJoin !== null && !nearSpot) { net?.send({ t: 'vb', k: 'join', side: vbJoin }); toast(`加入${TEAM_NAMES[vbJoin]}！球落下前跑到圈圈裡按「擊球」`, 4000); return; }
   if (nearBoard) return openSheet('boardPanel');
   if (nearDoor) {
     // fade, then step through the castle door
@@ -758,13 +784,22 @@ function updateActionButton() {
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, Date.now() / 1000)} 秒後到`;
     else if ((nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
-  }
+    // beach volleyball
+    vbJoin = null;
+    if (volley.sideOf(me.id) !== null) {
+      nearSpot = null; nearNpc = null;
+      label = volley.canHit(me.id, me.x, me.z, Date.now() / 1000) ? '擊球！' : '等球過來';
+    } else if (!nearSpot && nearCourt(me.x, me.z)) {
+      const s = courtSide(me.x, me.z, 1.5);
+      if (s !== null && volley.state.teams[s].length < TEAM_MAX) { vbJoin = s; label = `加入${TEAM_NAMES[s]}`; }
+    }
+  } else vbJoin = null;
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
   $('btnLie').hidden = me.activity !== 'idle';
   // the mat button: spread / fold your mat, or stand up while sitting on one
   const mb = $('btnMat'), indoors = inHall(me.x, me.z) || shopRoomAt(me.x, me.z) !== null;
-  const ml = onMat() ? '起來' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
+  const ml = onMat() ? '起來' : volley.sideOf(me.id) !== null ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
   if (mb.textContent !== ml) mb.textContent = ml;
   mb.hidden = !ml;
 }
@@ -827,6 +862,7 @@ function collide(x: number, z: number) {
     for (const o of OBSTACLES) push(o.x, o.z, o.r);
     for (const o of world.colliders.circles) push(o.x, o.z, o.r);
     for (const o of npcs.circles()) push(o.x, o.z, o.r);
+    for (const o of volley.circles()) push(o.x, o.z, o.r);
     for (const sg of world.colliders.segs) {
       // push away from the closest point on the wall
       const vx = sg.bx - sg.ax, vz = sg.bz - sg.az, l2 = vx * vx + vz * vz;
@@ -952,6 +988,12 @@ function frame() {
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
   npcs.update(dt, t, rideNow(), me, fx, camDir);
+  {
+    const now = Date.now() / 1000;
+    volley.update(dt, t, now, (id) => (id === me?.id ? me.chick : remotes.get(id)?.chick), fx, camDir, me?.id ?? null);
+    // tell the server when the ball has landed unreturned (or a new game is due)
+    if (nearVolley() && volley.due(now) && now - vbPoke > 0.7) { vbPoke = now; net?.send({ t: 'vb', k: 'land' }); }
+  }
   sky.update(t, controls.target);
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   if (me && inHall(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright
@@ -1003,5 +1045,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip') } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), vb: () => volley.state } });
 }

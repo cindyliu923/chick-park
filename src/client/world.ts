@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BAND, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETING, NESTS, PATHS, PLAZA,
+  BAND, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETING, NESTS, PATHS, PLAZA,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
@@ -547,7 +547,8 @@ export function buildWorld(scene: THREE.Scene): World {
       const shell = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), shells[i % 2]);
       shell.scale.y = 0.5; shell.position.set(Math.sin(a) * r, 0.05, Math.cos(a) * r); scene.add(shell);
     }
-    placeSign(scene, '貝殼海灘', 24, 62, 2.2);
+    placeSign(scene, '貝殼海灘', 30, 81, 2.2);
+    placeSign(scene, '沙灘排球', 3.6, VOLLEY.z - VOLLEY.w - 5.5, 2.2, Math.PI);
   }
 
   // ferris wheel (north-east)

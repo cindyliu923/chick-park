@@ -7,6 +7,11 @@ import {
   type Accessory, type Activity, type Species, type Style,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
+import {
+  HIT_EARLY, HIT_HEIGHT, HIT_LATE, HIT_REACH, NPC_MISS, SERVE_DELAY, TEAM_MAX, TEAM_NAMES, WIN_PAUSE,
+  aimAt, courtSide, emptyVb, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
+} from '../shared/volley';
+import { VOLLEY } from '../shared/constants';
 import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 
 export interface Env {
@@ -126,6 +131,9 @@ interface Att {
   lastBoard: number;
   mat?: Mat | null;
   lastMat?: number;
+  /** volleyball side, while on the court */
+  vb?: Side | null;
+  lastVb?: number;
 }
 
 const rid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10);
@@ -237,6 +245,7 @@ export class Island extends DurableObject<Env> {
       a.joined = true;
       ws.serializeAttachment(a);
       this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters() });
+      if (this.vb.cur) this.send(ws, { t: 'vb', s: this.vb });
       this.broadcast({ t: 'join', p: pub(a) }, ws);
       await this.reportCount(a.island);
       return;
@@ -254,7 +263,10 @@ export class Island extends DurableObject<Env> {
         if (inHall(x, z)) { /* inside the castle hall */ } else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
         if (a.a !== 'idle' && a.a !== 'drive') { a.a = 'idle'; a.spot = null; } // riding a scooter keeps going
+        const leftCourt = a.vb != null && !nearCourt(a.x, a.z);
+        if (leftCourt) a.vb = null;
         ws.serializeAttachment(a);
+        if (leftCourt) this.vbChanged(now / 1000);
         this.broadcast({ t: 'm', id: a.id, x: a.x, z: a.z, ry: a.ry }, ws);
         return;
       }
@@ -355,6 +367,11 @@ export class Island extends DurableObject<Env> {
         this.broadcast({ t: 'c', id: a.id, text });
         return;
       }
+      case 'vb': {
+        if (now - (a.lastVb ?? 0) < 250) return;
+        a.lastVb = now; ws.serializeAttachment(a);
+        return this.volley(ws, a, msg.k, 'side' in msg ? msg.side : -1);
+      }
       case 'mat': {
         if (now - (a.lastMat ?? 0) < 2500) return this.send(ws, { t: 'deny', what: 'mat', msg: '慢慢來，等一下再試' });
         a.lastMat = now;
@@ -453,6 +470,120 @@ export class Island extends DurableObject<Env> {
     return [...(await this.ctx.storage.list<Stroke>({ prefix: 'bs:' })).values()];
   }
 
+  // -------------------------------------------------------------------------
+  // Beach volleyball. Nothing runs on a timer: the state only moves on when
+  // someone sends a message (a hit, a join, or a client noticing the ball landed).
+  // -------------------------------------------------------------------------
+  private vb: VbState = emptyVb();
+
+  private vbTeams(except?: WebSocket): [string[], string[]] {
+    const t: [string[], string[]] = [[], []];
+    for (const [, p] of this.joined(except)) if (p.vb === 0 || p.vb === 1) t[p.vb].push(p.id);
+    return t;
+  }
+  private vbHuman = (s: Side) => this.vb.teams[s].length > 0;
+
+  /** what happens when a flight lands on `cur.to`: a penguin returns it, misses, or a player must hit it */
+  private vbPlan() {
+    const v = this.vb, c = v.cur;
+    v.next = null;
+    if (!c || this.vbHuman(c.to)) return;
+    if (!this.vbHuman(0) && !this.vbHuman(1)) return;
+    if (Math.random() < NPC_MISS) { v.pointAt = c.t1 + 0.4; v.pointTo = (1 - c.to) as Side; return; }
+    v.next = flight({ x: c.x1, y: HIT_HEIGHT, z: c.z1 }, aimAt((1 - c.to) as Side), c.t1, (1 - c.to) as Side, 'npc');
+  }
+
+  private vbServe(side: Side, at: number) {
+    const v = this.vb;
+    // a player serves from where they stand (kept on their half); penguins from the baseline
+    const who = v.teams[side][0];
+    const p = who ? this.joined().find(([, q]) => q.id === who)?.[1] : undefined;
+    const from = p ? { x: VOLLEY.x + Math.sign(p.x - VOLLEY.x || (side ? 1 : -1)) * Math.min(VOLLEY.half, Math.max(1, Math.abs(p.x - VOLLEY.x))), y: 2.2, z: Math.max(VOLLEY.z - VOLLEY.w, Math.min(VOLLEY.z + VOLLEY.w, p.z)) } : serveFrom(side);
+    v.cur = flight(from, aimAt((1 - side) as Side), at, (1 - side) as Side, who ?? 'npc');
+    v.pointAt = 0;
+    this.vbPlan();
+  }
+
+  /** Move the game along to time `now`. Returns true if anything changed. */
+  private vbSettle(now: number): boolean {
+    const v = this.vb;
+    let changed = false;
+    for (let guard = 0; guard < 20; guard++) {
+      if (!v.cur) break;
+      if (v.winner >= 0) {
+        if (now < v.winAt + WIN_PAUSE) break;
+        const serve = (1 - v.winner) as Side;
+        v.winner = -1; v.score = [0, 0];
+        this.vbServe(serve, now + 1); changed = true; continue;
+      }
+      if (v.pointAt && now >= v.pointAt) {
+        const s = v.pointTo;
+        v.score[s]++; v.pointAt = 0; v.next = null; changed = true;
+        if (v.score[s] >= VOLLEY.toWin) { v.winner = s; v.winAt = now; continue; }
+        this.vbServe(s, now + SERVE_DELAY);
+        continue;
+      }
+      if (v.next && now >= v.cur.t1) { v.cur = v.next; this.vbPlan(); changed = true; continue; }
+      break;
+    }
+    return changed;
+  }
+
+  private vbBroadcast() { this.broadcast({ t: 'vb', s: this.vb }); }
+
+  /** teams changed: start, stop or carry on */
+  private vbChanged(now: number, except?: WebSocket) {
+    const v = this.vb;
+    v.teams = this.vbTeams(except);
+    if (!this.vbHuman(0) && !this.vbHuman(1)) { this.vb = emptyVb(); this.broadcast({ t: 'vb', s: this.vb }, except); return; }
+    this.vbSettle(now);
+    if (!v.cur) { v.score = [0, 0]; v.winner = -1; this.vbServe(this.vbHuman(0) && !this.vbHuman(1) ? 1 : 0, now + 3); }
+    else if (!v.pointAt && v.winner < 0) this.vbPlan(); // a side may have switched between players and penguins
+    this.broadcast({ t: 'vb', s: this.vb }, except);
+  }
+
+  private volley(ws: WebSocket, a: Att, k: string, side: number) {
+    const now = Date.now() / 1000, v = this.vb;
+    if (k === 'join') {
+      if (side !== 0 && side !== 1) return;
+      if (!nearCourt(a.x, a.z)) return this.send(ws, { t: 'deny', what: 'vb', msg: '走到球場旁邊才能加入喔' });
+      if (a.vb === side) return;
+      if (this.vbTeams().at(side)!.length >= TEAM_MAX) return this.send(ws, { t: 'deny', what: 'vb', msg: `${TEAM_NAMES[side]}已經滿了，加入另一隊吧` });
+      a.vb = side as Side; ws.serializeAttachment(a);
+      return this.vbChanged(now);
+    }
+    if (k === 'leave') {
+      if (a.vb == null) return;
+      a.vb = null; ws.serializeAttachment(a);
+      return this.vbChanged(now);
+    }
+    if (!v.cur) {
+      // the island was asleep and forgot the game: pick it up again
+      if (this.vbTeams().some((t) => t.length)) this.vbChanged(now);
+      return;
+    }
+    const changed = this.vbSettle(now);
+    const c: Traj = v.cur;
+    if (k === 'hit') {
+      const ok = a.vb === c.to && !v.next && !v.pointAt && v.winner < 0 && now >= c.t1 - HIT_EARLY && now <= c.t1 + HIT_LATE
+        && Math.hypot(a.x - c.x1, a.z - c.z1) <= HIT_REACH;
+      if (!ok) { if (changed) this.vbBroadcast(); return; }
+      const from = { x: a.x, y: HIT_HEIGHT + 0.3, z: a.z };
+      v.cur = flight(from, aimAt((1 - c.to) as Side), now, (1 - c.to) as Side, a.id);
+      this.vbPlan();
+      return this.vbBroadcast();
+    }
+    if (k === 'land') {
+      // nobody on the receiving team got to it
+      if (this.vbHuman(c.to) && !v.next && !v.pointAt && v.winner < 0 && now >= c.t1 + HIT_LATE + 0.1) {
+        v.pointAt = now; v.pointTo = (1 - c.to) as Side;
+        this.vbSettle(now);
+        return this.vbBroadcast();
+      }
+      if (changed) this.vbBroadcast();
+    }
+  }
+
   /** Fold a mat away: everyone sitting on it stands up. */
   private foldMat(owner: string, except?: WebSocket) {
     for (const [ws, p] of this.joined(except)) {
@@ -468,6 +599,7 @@ export class Island extends DurableObject<Env> {
     const a = this.att(ws);
     if (a.joined) {
       if (a.mat) this.foldMat(a.id, ws);
+      if (a.vb != null) { a.vb = null; ws.serializeAttachment(a); this.vbChanged(Date.now() / 1000, ws); }
       this.broadcast({ t: 'leave', id: a.id }, ws);
       await this.reportCount(a.island, ws);
     }
