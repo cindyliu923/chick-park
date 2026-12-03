@@ -1,18 +1,31 @@
-import { ISLAND_RADIUS, PATHS, ROADS, TRAM, ZONES } from '../shared/constants';
+import { ISLAND_RADIUS, PATHS, ROADS, TRAM, ZONES, type Zone } from '../shared/constants';
 import { FONT } from './fx';
 
-// Corner map: tap to enlarge. The island is drawn once; players are drawn ~8 times a second.
+// Corner map: tap to enlarge. On the big map every place name is a button that takes you
+// straight there. The island is drawn once; players are drawn ~8 times a second.
 export class Minimap {
   private base = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
   private big = false;
   private last = 0;
   private size = 0;
+  /** where each place name is drawn on the big map, in canvas pixels */
+  private labels: { zone: Zone; x: number; y: number; w: number; h: number }[] = [];
+  onTravel: (z: Zone) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
-    canvas.addEventListener('click', () => { this.big = !this.big; canvas.classList.toggle('big', this.big); this.size = 0; });
+    canvas.addEventListener('click', (e) => {
+      if (this.big) {
+        const k = this.size / (canvas.clientWidth || 1), px = e.offsetX * k, py = e.offsetY * k;
+        const hit = this.labels.find((l) => Math.abs(px - l.x) <= l.w / 2 + 4 && Math.abs(py - l.y) <= l.h / 2 + 4);
+        if (hit) this.onTravel(hit.zone);
+      }
+      this.setBig(!this.big);
+    });
   }
+
+  setBig(on: boolean) { this.big = on; this.canvas.classList.toggle('big', on); this.size = 0; }
 
   private layout() {
     const css = this.canvas.clientWidth || 132;
@@ -42,10 +55,27 @@ export class Minimap {
       if (z.id === 'town' || z.id === 'nightmarket') continue; // drawn as streets
       g.fillStyle = z.floor; g.beginPath(); g.arc(...P(z.x, z.z), Math.max(3, z.r * s), 0, Math.PI * 2); g.fill();
     }
+    this.labels = [];
     if (this.big) {
-      g.font = `900 ${Math.max(11, Math.round(px / 34))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = px / 90; g.strokeStyle = '#ffffff'; g.fillStyle = '#4a3426'; g.lineJoin = 'round';
-      for (const z of ZONES) { const [x, y] = P(z.x, z.z); g.strokeText(z.name, x, y); g.fillText(z.name, x, y); }
+      // place names as little buttons: tap one to go there
+      const fs = Math.max(11, Math.round(px / 38));
+      g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const z of ZONES) {
+        const [x, y0] = P(z.x, z.z);
+        const w = g.measureText(z.name).width + fs * 0.9, h = fs * 1.6;
+        // nudge labels apart so they don't sit on top of each other
+        let y = y0;
+        for (let k = 0; k < 6 && this.labels.some((l) => Math.abs(l.x - x) < (l.w + w) / 2 && Math.abs(l.y - y) < h); k++) y += h * 0.95;
+        g.fillStyle = 'rgba(255,255,255,0.92)'; g.strokeStyle = '#4a3426'; g.lineWidth = Math.max(1.5, px / 260);
+        g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, h / 2); g.fill(); g.stroke();
+        g.fillStyle = '#4a3426'; g.fillText(z.name, x, y + 1);
+        this.labels.push({ zone: z, x, y, w, h });
+      }
+      g.font = `900 ${fs}px ${FONT}`;
+      const tip = '點地點名稱就能直接過去';
+      const tw = g.measureText(tip).width + fs;
+      g.fillStyle = 'rgba(74,52,38,0.85)'; g.beginPath(); g.roundRect(c - tw / 2, px * 0.06, tw, fs * 1.7, fs * 0.85); g.fill();
+      g.fillStyle = '#ffffff'; g.fillText(tip, c, px * 0.06 + fs * 0.88);
     }
     g.strokeStyle = '#4a3426'; g.lineWidth = Math.max(2, px / 70);
     g.beginPath(); g.arc(c, c, c - g.lineWidth / 2, 0, Math.PI * 2); g.stroke();

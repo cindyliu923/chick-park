@@ -789,6 +789,26 @@ function goTo(to: { x: number; z: number; ry: number }, msg: string) {
   net?.send({ t: 'move', x: to.x, z: to.z, ry: to.ry });
   toast(msg);
 }
+// fast travel from the big map: land just outside the place, facing it
+minimap.onTravel = (zn) => {
+  if (!me) return;
+  openSheet(null);
+  if (me.activity !== 'idle') standUp();
+  const fixed: Record<string, { x: number; z: number; ry: number }> = {
+    plaza: { x: 0, z: 7, ry: Math.PI }, gate: { x: 0, z: 31, ry: Math.PI }, castle: { x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 2.5, ry: Math.PI },
+    town: { x: -42, z: 0, ry: -Math.PI / 2 }, nightmarket: { x: 43, z: 0, ry: Math.PI / 2 },
+    gym: { x: GYM_DOOR.x + Math.sin(GYM_RY) * 1.5, z: GYM_DOOR.z + Math.cos(GYM_RY) * 1.5, ry: GYM_RY + Math.PI },
+  };
+  let to = fixed[zn.id];
+  if (!to) {
+    // otherwise: just outside the edge of the place, on the side facing the middle of the island
+    const l = Math.hypot(zn.x, zn.z) || 1, d = zn.r + 1.2;
+    const x = zn.x - (zn.x / l) * d, z = zn.z - (zn.z / l) * d;
+    to = { x, z, ry: Math.atan2(zn.x - x, zn.z - z) };
+  }
+  goTo(to, `✨ 咻～到${zn.name}了！`);
+};
+
 // the lift: one button per floor, and the way out
 GYM_FLOORS.forEach((f, i) => button($('liftGrid'), f.name, () => {
   openSheet(null);
