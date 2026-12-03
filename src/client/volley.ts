@@ -145,7 +145,7 @@ export class Volley {
     }
     // a chick partner for each side, who joins a player playing alone so it's two against two
     if (def.teamMax > 1) for (let s = 0; s < 2; s++) {
-      const c = new Chick({ species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', name: '小雞隊友', npc: true });
+      const c = new Chick({ species: 'chick', style: 'mochi', color: '#ffc6d9', acc: 'bow', name: '小雞隊友', npc: true }); // pink, so you can tell them from yourself
       if (def.needs) c.setItem(def.needs);
       const h = partnerHome(def, s as Side);
       c.root.position.set(h.x, 0, h.z); c.root.visible = false;
