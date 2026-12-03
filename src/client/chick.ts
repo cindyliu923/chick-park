@@ -376,9 +376,19 @@ export class Chick {
       const s = surf(V(side, -0.05, 0.05), -0.03);
       const pv = new THREE.Group(); pv.position.copy(s.p); this.bodyG.add(pv);
       const armM = look === 'panda' ? DARK : fluffy ? toon(base.clone().lerp(new THREE.Color('#ffffff'), 0.2)) : YEL2;
-      const m = leaf(animal ? 0.44 : 0.5, animal ? 0.38 : 0.42, animal ? 0.45 : 0.32, armM);
-      orient(m, V(side * 0.35, -1, -0.25), V(side, 0, 0));
-      pv.add(m);
+      if (animal && look !== 'penguin') {
+        // a chubby little arm with a round paw, hanging at the side
+        const arm = new THREE.Group(); arm.rotation.set(0.15, 0, side * 0.25); pv.add(arm);
+        const upper = outline(new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.2, 6, 12), armM), 1.08);
+        upper.position.y = -0.16; arm.add(upper);
+        const paw = outline(new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), armM), 1.08);
+        paw.scale.set(1, 0.9, 1.05); paw.position.set(0, -0.34, 0.03); arm.add(paw);
+      } else {
+        // chick wings, and the penguin's flippers
+        const m = leaf(animal ? 0.5 : 0.5, animal ? 0.34 : 0.42, animal ? 0.4 : 0.32, armM);
+        orient(m, V(side * 0.35, -1, -0.25), V(side, 0, 0));
+        pv.add(m);
+      }
       this.wings.push(pv);
     }
     // tail
@@ -396,9 +406,20 @@ export class Chick {
       if (animal) {
         // stubby paws instead of chick legs
         const pawM = look === 'panda' ? DARK : look === 'penguin' ? toon('#ff9f3d') : YEL2;
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.48, 12), pawM); leg.position.y = -0.24; hip.add(outline(leg, 1.1));
-        const foot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), pawM); foot.scale.set(1, 0.55, 1.25); foot.position.set(0, -0.48, 0.05);
-        hip.add(outline(foot, 1.1));
+        if (look === 'penguin') {
+          // short orange legs ending in flat webbed feet
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.4, 10), pawM); leg.position.y = -0.27; hip.add(outline(leg, 1.12));
+          const foot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10), pawM); foot.scale.set(1.15, 0.28, 1.5); foot.position.set(s * 0.04, -0.49, 0.12);
+          foot.rotation.y = s * 0.3; hip.add(outline(foot, 1.08));
+        } else {
+          // chubby, slightly splayed legs with soft round paws and a pink bean underneath
+          const legG = new THREE.Group(); legG.rotation.z = s * 0.1; hip.add(legG);
+          const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.16, 6, 14), pawM); leg.position.y = -0.22; legG.add(outline(leg, 1.08));
+          const foot = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), pawM); foot.scale.set(1, 0.62, 1.2); foot.position.set(0, -0.46, 0.07);
+          legG.add(outline(foot, 1.08));
+          const bean = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), toon(look === 'panda' ? '#5a5a62' : '#ffb3c4'));
+          bean.scale.set(1, 0.5, 0.7); bean.position.set(0, -0.48, 0.26); legG.add(bean);
+        }
         hip.visible = !this.egg;
         this.legs.push(hip);
         continue;
@@ -520,16 +541,31 @@ export class Chick {
         tuft.position.copy(e.position).add(V(s * 0.03, 0.2, 0)); tuft.rotation.z = -s * 0.25;
         this.combG.add(tuft);
       } else if (look === 'fox') {
-        // tall pointed ears with a pale inside and darker tips
-        const e = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 4), earM);
-        e.scale.z = 0.5; e.rotation.y = Math.PI / 4; e.position.copy(at).add(V(s * 0.02, 0.2, 0)); e.rotation.z = -s * 0.22;
-        this.combG.add(outline(e, 1.1));
-        const i = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.44, 4), toon('#fff4e6'));
-        i.scale.z = 0.35; i.rotation.y = Math.PI / 4; i.position.copy(e.position).add(V(0, -0.05, 0.07)); i.rotation.z = -s * 0.22;
-        this.combG.add(i);
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 4), toon(base.clone().offsetHSL(0, 0, -0.35)));
-        tip.scale.z = 0.55; tip.rotation.y = Math.PI / 4; tip.position.copy(e.position).add(V(-s * 0.06, 0.27, 0)); tip.rotation.z = -s * 0.22;
-        this.combG.add(tip);
+        // big triangular ears: a soft rounded triangle, a pale fluffy inside and dark tips,
+        // all built in the ear's own space so the pieces line up
+        const ear = new THREE.Group();
+        ear.position.copy(at).add(V(s * 0.02, 0.06, 0));
+        ear.rotation.set(-0.12, s * 0.28, -s * 0.24);
+        this.combG.add(ear);
+        const tri = (w: number, h: number, r: number) => {
+          const sh = new THREE.Shape(), pts = [V(-w / 2, 0, 0), V(w / 2, 0, 0), V(0, h, 0)];
+          for (let k = 0; k < 3; k++) {
+            const p = pts[k], prev = pts[(k + 2) % 3], next = pts[(k + 1) % 3];
+            const a = p.clone().lerp(prev, r / p.distanceTo(prev)), b = p.clone().lerp(next, r / p.distanceTo(next));
+            if (k === 0) sh.moveTo(a.x, a.y); else sh.lineTo(a.x, a.y);
+            sh.quadraticCurveTo(p.x, p.y, b.x, b.y);
+          }
+          return sh;
+        };
+        const ext = (sh: THREE.Shape, d: number, bev: number) => { const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 4, curveSegments: 8 }); g.translate(0, 0, -d / 2); return g; };
+        const outer = new THREE.Mesh(ext(tri(0.56, 0.66, 0.07), 0.08, 0.04), earM);
+        ear.add(outline(outer, 1.06));
+        // dark tip: the same triangle, cut to its top third
+        const tipM = toon(base.clone().offsetHSL(0, 0, -0.38));
+        const tip = new THREE.Mesh(ext(tri(0.56 / 3 + 0.02, 0.66 / 3 + 0.02, 0.05), 0.09, 0.042), tipM);
+        tip.position.y = 0.66 * (2 / 3) - 0.01; ear.add(tip);
+        const inside = new THREE.Mesh(ext(tri(0.32, 0.4, 0.05), 0.02, 0.012), toon('#fff4e6'));
+        inside.position.set(0, 0.07, 0.065); ear.add(inside);
       } else if (look === 'cat') {
         const e = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.56, 4), earM);
         e.scale.z = 0.55; e.rotation.y = Math.PI / 4; e.position.copy(at).add(V(0, 0.12, 0)); e.rotation.z = -s * 0.3;

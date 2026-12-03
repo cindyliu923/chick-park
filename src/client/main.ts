@@ -27,6 +27,7 @@ import { Net } from './net';
 import { buildWorld, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
 import { matModel } from './picnic';
+import { buildItem } from './items';
 import { Volley } from './volley';
 import { TEAM_MAX, TEAM_NAMES, courtSide, emptyVb, nearCourt } from '../shared/volley';
 
@@ -128,6 +129,7 @@ store.set('chick.guest', guest);
 const blocked = new Set<string>(store.get<string[]>('chick.blocked', []));
 
 let preview: Chick | null = null;
+let previewRy: number | null = null; // debug: hold the preview at one angle
 const PREVIEW_POS = new THREE.Vector3(0, 0, 4.4);
 function rebuildPreview() {
   if (!$('start').hidden) requestAnimationFrame(framePreview);
@@ -881,7 +883,7 @@ function frame() {
   const camDir = camera.position.clone().sub(controls.target).setY(0).normalize();
 
   if (preview) {
-    preview.root.rotation.y = Math.sin(t * 0.6) * 0.5;
+    preview.root.rotation.y = previewRy ?? Math.sin(t * 0.6) * 0.5;
     preview.update(dt, t, fx, camDir);
   }
 
@@ -1045,5 +1047,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), vb: () => volley.state } });
+  Object.assign(window, { __chick: { tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewRot: (ry: number) => { previewRy = ry; }, vb: () => volley.state, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
 }

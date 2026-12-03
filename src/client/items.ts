@@ -137,7 +137,9 @@ function onigiri() {
   sh.closePath();
   const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.03, bevelSegments: 5, curveSegments: 10 });
   geo.translate(0, 0, -0.04);
-  const rice = outline(new THREE.Mesh(geo, toon('#ffffff')), 1.05);
+  riceTex ??= grainy('#ffffff', ['#ecece2', '#fbfbf6', '#e2e2d6'], 420, 3.2);
+  riceTex.repeat.set(4, 4);
+  const rice = outline(new THREE.Mesh(geo, toon('#ffffff', { map: riceTex })), 1.05);
   rice.position.y = 0.06; g.add(rice);
   const nori = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.15, 0.17), toon('#2f3a2f'));
   nori.position.y = -0.01; g.add(nori);
@@ -178,27 +180,130 @@ function bouquet() {
   return g;
 }
 
+/** a canvas texture from a little painting function */
+function painted(w: number, h: number, paint: (x: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  paint(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const grainy = (base: string, dots: string[], n: number, r: number) => painted(128, 128, (x) => {
+  x.fillStyle = base; x.fillRect(0, 0, 128, 128);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < n; i++) {
+    x.fillStyle = dots[i % dots.length];
+    x.beginPath(); x.ellipse(rnd() * 128, rnd() * 128, r * (0.6 + rnd() * 0.6), r * 0.45, rnd() * 3, 0, Math.PI * 2); x.fill();
+  }
+});
+
+let breadTex: THREE.Texture | null = null, eggTex: THREE.Texture | null = null, riceTex: THREE.Texture | null = null;
 function sandwich() {
-  // two soft triangles of bread with egg salad and lettuce peeking out
+  // a Japanese egg sando lying flat, cut side to the front: soft crustless bread,
+  // a thick layer of egg salad with chunks of white, and a frill of lettuce
+  breadTex ??= grainy('#fbf3e0', ['#efe0bf', '#fffaf0'], 260, 2.2);
+  eggTex ??= grainy('#ffd95a', ['#fff8e6', '#ffe9a0', '#f2c040'], 120, 4.5);
+  breadTex.repeat.set(5, 5); eggTex.repeat.set(5, 5);
   const g = new THREE.Group();
-  const tri = new THREE.Shape(); tri.moveTo(-0.2, -0.15); tri.lineTo(0.2, -0.15); tri.lineTo(0, 0.2); tri.closePath();
-  const geo = (d: number) => { const e = new THREE.ExtrudeGeometry(tri, { depth: d, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.02, bevelSegments: 3 }); e.translate(0, 0, -d / 2); return e; };
-  for (const z of [-0.05, 0.05]) { const b = outline(new THREE.Mesh(geo(0.03), toon('#fff3d6')), 1.05); b.position.z = z; g.add(b); }
-  const egg = new THREE.Mesh(geo(0.05), toon('#ffe066')); egg.scale.setScalar(0.96); g.add(egg);
-  const leaf = new THREE.Mesh(geo(0.012), toon('#7cd36b')); leaf.scale.set(1.05, 1.05, 1); leaf.position.set(0, -0.01, 0.028); g.add(leaf);
-  return g;
+  const tri = new THREE.Shape(); tri.moveTo(-0.22, 0); tri.lineTo(0.22, 0); tri.lineTo(0, 0.3); tri.closePath();
+  const layer = (h: number, bevel: number, grow = 0) => {
+    const e = new THREE.ExtrudeGeometry(tri, { depth: h, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel * 0.9 + grow, bevelSegments: 4, curveSegments: 6 });
+    e.rotateX(-Math.PI / 2); // lie flat: the cut edge is at the front (+z), the corner points back
+    return e;
+  };
+  const bread = toon('#ffffff', { map: breadTex });
+  const bottom = outline(new THREE.Mesh(layer(0.035, 0.018), bread), 1.04); bottom.position.y = 0.018; g.add(bottom);
+  const lettuce = new THREE.Mesh(layer(0.012, 0.006, 0.012), toon('#8fd66b')); lettuce.position.y = 0.075; g.add(lettuce);
+  const egg = new THREE.Mesh(layer(0.06, 0.02, 0.006), toon('#ffffff', { map: eggTex })); egg.position.y = 0.095; g.add(egg);
+  const top = outline(new THREE.Mesh(layer(0.035, 0.018), bread), 1.04); top.position.y = 0.19; g.add(top);
+  // a few egg-white chunks and a wavy lettuce edge poking out of the cut
+  for (let i = 0; i < 6; i++) {
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), toon(i % 2 ? '#fffaf0' : '#ffe9a0'));
+    c.position.set(-0.17 + i * 0.068, 0.125 + (i % 3) * 0.012, 0.025); c.scale.set(1.3, 0.8, 0.6); g.add(c);
+  }
+  for (let i = 0; i < 9; i++) {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), toon('#7cc95a'));
+    l.position.set(-0.2 + i * 0.05, 0.082, 0.03); l.scale.set(1, 0.35, 0.7); g.add(l);
+  }
+  // stand it up a little so the filling faces whoever is looking
+  g.rotation.x = 0.55;
+  g.position.y = -0.08;
+  const wrap = new THREE.Group(); wrap.add(g);
+  return wrap;
 }
 
 function bunnyApple() {
-  // an apple wedge with red "bunny ears" of peel
-  const g = new THREE.Group();
-  const wedge = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 20, 1, false, 0, Math.PI * 0.55), toon('#fff4c9')), 1.05);
-  wedge.rotation.x = Math.PI / 2; wedge.rotation.y = -Math.PI * 0.275 - Math.PI / 2; wedge.position.y = -0.1; g.add(wedge);
-  const skin = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.125, 20, 1, true, 0, Math.PI * 0.55), toon('#ff4d4d', { side: THREE.DoubleSide }));
-  skin.rotation.copy(wedge.rotation); skin.position.copy(wedge.position); skin.scale.set(1, 1, 1); g.add(skin);
+  // a real apple wedge, skin side up, with the peel left on the back and cut into two ears
+  const g = new THREE.Group(), r = 0.2, L = Math.PI / 3, phi0 = Math.PI / 2 - L / 2;
+  const skin = painted(128, 128, (x) => {
+    // u runs across the wedge, v from the stalk end (top of the canvas) to the bottom
+    x.fillStyle = '#fff1c2'; x.fillRect(0, 0, 128, 128);
+    const grd = x.createLinearGradient(0, 0, 128, 0);
+    grd.addColorStop(0, '#d8202b'); grd.addColorStop(0.5, '#ff4b4b'); grd.addColorStop(1, '#d8202b');
+    x.fillStyle = grd;
+    // the peel covers the back half, with a deep V cut in it so two ears stick up
+    x.beginPath(); x.moveTo(0, 0); x.lineTo(128, 0); x.lineTo(128, 76); x.lineTo(100, 76); x.lineTo(64, 12); x.lineTo(28, 76); x.lineTo(0, 76); x.closePath(); x.fill();
+    x.strokeStyle = '#b5121c'; x.lineWidth = 2; x.beginPath(); x.moveTo(100, 76); x.lineTo(64, 12); x.lineTo(28, 76); x.stroke();
+    x.fillStyle = 'rgba(255,255,255,0.4)'; x.fillRect(12, 6, 6, 50); x.fillRect(110, 6, 6, 50); // shine
+  });
+  const flesh = toon('#fff1c2', { side: THREE.DoubleSide });
+  const peel = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 16, phi0, L, 0.12, Math.PI - 0.24), toon('#ffffff', { map: skin, side: THREE.DoubleSide }));
+  g.add(peel);
+  for (const phi of [phi0, phi0 + L]) {
+    const face = new THREE.Mesh(new THREE.CircleGeometry(r * 0.995, 20, -Math.PI / 2, Math.PI), flesh);
+    face.rotation.y = Math.PI + phi; g.add(face);
+    // the core line and a seed
+    const core = new THREE.Mesh(new THREE.PlaneGeometry(0.012, r * 1.4), toon('#f0d78f', { side: THREE.DoubleSide }));
+    core.rotation.y = Math.PI + phi; g.add(core);
+  }
+  const seed = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), toon('#5a3420')); seed.scale.set(0.7, 1.3, 0.7); seed.position.set(0, 0, 0.012); g.add(seed);
+  g.scale.set(1, 0.95, 1.15);
+  // lie it down: skin up, the ears (stalk end) at the back
+  const lay = new THREE.Group(); g.rotation.x = -Math.PI / 2; lay.add(g);
+  lay.rotation.x = 1.1; lay.position.y = -0.05;
+  const out = new THREE.Group(); out.add(lay);
+  lay.rotation.y = 0; out.rotation.y = 0.9; // show its side and the ears
+  return out;
+}
+
+function lemonade() {
+  // a glass tumbler of honey lemonade: ice, a floating lemon wheel, mint and a striped straw
+  const g = new THREE.Group(), H = 0.42, R1 = 0.15, R0 = 0.125, bottom = -H / 2;
+  const drink = new THREE.Mesh(new THREE.CylinderGeometry(R1 * 0.93, R0 * 0.9, H * 0.8, 24), toon('#ffe27a', { transparent: true, opacity: 0.88 }));
+  drink.position.y = bottom + H * 0.4 + 0.01; g.add(drink);
+  const surface = new THREE.Mesh(new THREE.CircleGeometry(R1 * 0.93, 24), toon('#fff3b5')); surface.rotation.x = -Math.PI / 2; surface.position.y = bottom + H * 0.8 + 0.012; g.add(surface);
+  const iceM = toon('#f2fbff', { transparent: true, opacity: 0.75 });
+  for (const [x, y, z, a] of [[-0.05, 0.1, 0.03, 0.4], [0.05, 0.12, -0.04, 1.1], [0.0, 0.04, 0.06, 0.8], [-0.04, 0.0, -0.05, 0.2]]) {
+    const ice = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.07, 0.075), iceM); ice.position.set(x, y, z); ice.rotation.set(a, a * 1.7, 0.3); g.add(ice);
+  }
+  const wheel = painted(128, 128, (x) => {
+    x.fillStyle = '#f5d000'; x.beginPath(); x.arc(64, 64, 64, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#fffbe0'; x.beginPath(); x.arc(64, 64, 56, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#ffeb6b';
+    for (let i = 0; i < 9; i++) { const a0 = (i / 9) * Math.PI * 2 + 0.06, a1 = ((i + 1) / 9) * Math.PI * 2 - 0.06; x.beginPath(); x.moveTo(64, 64); x.arc(64, 64, 50, a0, a1); x.closePath(); x.fill(); }
+  });
+  const lemonM = toon('#ffffff', { map: wheel });
+  const rimSlice = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.022, 24), [toon('#f5d000'), lemonM, lemonM]), 1.06);
+  rimSlice.rotation.x = Math.PI / 2; rimSlice.rotation.z = 0.25; rimSlice.position.set(-R1 * 0.75, H / 2 - 0.01, 0.05); g.add(rimSlice);
+  const floatSlice = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.016, 20), [toon('#f5d000'), lemonM, lemonM]);
+  floatSlice.rotation.x = 0.5; floatSlice.position.set(0.03, bottom + H * 0.62, 0.05); g.add(floatSlice);
+  for (const [x, z, a] of [[0.05, 0.05, 0.5], [0.08, -0.01, 2.2]]) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 6), toon('#3fae5a')); leaf.scale.set(1.3, 0.25, 0.6); leaf.rotation.y = a; leaf.position.set(x, bottom + H * 0.8 + 0.025, z); g.add(leaf);
+  }
+  const stripes = painted(32, 128, (x) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, 32, 128); x.fillStyle = '#ffcf3a'; for (let i = 0; i < 128; i += 16) x.fillRect(0, i, 32, 8); });
+  const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 10), toon('#ffffff', { map: stripes }));
+  straw.position.set(0.05, 0.12, -0.02); straw.rotation.z = -0.15; g.add(straw);
+  // the glass, with ink rims so it reads as a cartoon
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(R1, R0, H, 28, 1, true), toon('#ffffff', { transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
+  glass.renderOrder = 2; g.add(glass);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(R0, R0, 0.03, 24), toon('#eef8ff', { transparent: true, opacity: 0.6 })); base.position.y = bottom + 0.015; g.add(base);
+  for (const [y, rr] of [[H / 2, R1], [bottom, R0]]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.01, 6, 32), INK); ring.rotation.x = Math.PI / 2; ring.position.y = y; g.add(ring);
+  }
   for (const s of [-1, 1]) {
-    const ear = outline(new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), toon('#ff4d4d')), 1.08);
-    ear.scale.set(0.6, 1.6, 0.4); ear.position.set(s * 0.06, 0.15, 0.02); ear.rotation.z = -s * 0.25; g.add(ear);
+    const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, H, 4), INK);
+    edge.position.set(s * (R0 + R1) / 2, 0, 0); edge.rotation.z = -s * Math.atan2(R1 - R0, H); g.add(edge);
   }
   return g;
 }
@@ -208,7 +313,7 @@ const STRAW_TIP = V(0.129, 0.661, -0.02);
 const MOUTH: Record<string, THREE.Vector3> = {
   waffle: V(0, 0.22, 0.05), chocowaffle: V(0, 0.22, 0.05), chickcake: V(0, 0.24, 0), flan: V(0, 0.26, 0),
   qqballs: V(0, 0.54, 0), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
-  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.18, 0), bunnyapple: V(0, 0.08, 0.05), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
+  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
 };
 export function mouthPoint(id: string): THREE.Vector3 {
   return (MOUTH[id] ?? (ITEMS[id]?.kind === 'drink' ? STRAW_TIP : V(0, 0.2, 0))).clone(); // callers scale it
@@ -235,6 +340,7 @@ export function buildItem(id: string): THREE.Object3D {
     case 'bouquet': return bouquet();
     case 'sandwich': return sandwich();
     case 'bunnyapple': return bunnyApple();
+    case 'lemonade': return lemonade();
   }
   return kind === 'drink' ? buildCup(id) : new THREE.Group();
 }

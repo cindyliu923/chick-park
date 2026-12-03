@@ -20,6 +20,21 @@ function gingham(c: number) {
   return t;
 }
 
+let wickerTex: THREE.Texture | null = null;
+function wicker() {
+  if (wickerTex) return wickerTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const x = cv.getContext('2d')!;
+  x.fillStyle = '#c48d4c'; x.fillRect(0, 0, 64, 64);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    x.fillStyle = (r + c) % 2 ? '#e2b06c' : '#d49d58';
+    x.beginPath(); x.ellipse(c * 8 + 4, r * 8 + 4, 3.6, 2.6, (r + c) % 2 ? 0.5 : -0.5, 0, Math.PI * 2); x.fill();
+  }
+  wickerTex = new THREE.CanvasTexture(cv); wickerTex.colorSpace = THREE.SRGBColorSpace;
+  wickerTex.wrapS = wickerTex.wrapT = THREE.RepeatWrapping; wickerTex.repeat.set(3, 2);
+  return wickerTex;
+}
+
 export function matModel(m: Mat) {
   const g = new THREE.Group();
   g.position.set(m.x, 0, m.z); g.rotation.y = m.ry;
@@ -33,8 +48,10 @@ export function matModel(m: Mat) {
   }
   // wicker basket with a lid and handle
   const basket = new THREE.Group(); basket.position.set(-0.75, 0.05, 0); g.add(basket);
-  const body = outline(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 0.5), toon('#d9a35f')), 1.05); body.position.y = 0.21; basket.add(body);
-  for (let i = 0; i < 3; i++) { const band = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.03, 0.52), toon('#b9813f')); band.position.y = 0.08 + i * 0.13; basket.add(band); }
+  const body = outline(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 0.5), toon('#ffffff', { map: wicker() })), 1.05); body.position.y = 0.21; basket.add(body);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.05, 0.54), toon('#a8743a')); rim.position.y = 0.42; basket.add(rim);
+  // the gingham lining peeks over the edge
+  for (const s of [-1, 1]) { const flap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.16, 3), toon('#ffffff', { map: gingham(m.c) })); flap.position.set(s * 0.26, 0.4, 0.27); flap.rotation.x = 0.4; basket.add(flap); }
   const lid = outline(new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.06, 0.54), toon('#c48d4c')), 1.05); lid.position.set(0, 0.48, -0.1); lid.rotation.x = -0.5; basket.add(lid);
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.03, 8, 20, Math.PI), toon('#b9813f')); handle.position.y = 0.42; basket.add(handle);
   const bread = outline(new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.45, 4, 10), toon('#e0a95a')), 1.06);
@@ -43,10 +60,14 @@ export function matModel(m: Mat) {
   // a plate of snacks in the middle
   const plate = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.05, 28), toon('#ffffff')), 1.04);
   plate.position.set(0.45, 0.08, 0); g.add(plate);
-  const snacks: [string, number, number, number][] = [['sandwich', 0.3, -0.12, 0.6], ['bunnyapple', 0.62, 0.1, 0.5], ['onigiri', 0.42, 0.2, 0.5]];
-  for (const [id, x, z, s] of snacks) {
-    const it = buildItem(id); it.scale.setScalar(s); it.rotation.x = -Math.PI / 2 + 0.25; it.position.set(x, 0.17, z); g.add(it);
-  }
+  // sandwich and apple are modelled lying down (tilted for holding): undo the tilt; onigiri lies on its back
+  const snacks: [string, number, number, number, number, number][] = [
+    ['sandwich', 0.32, -0.12, 0.62, -0.55, 0.14], ['sandwich', 0.5, -0.02, 0.62, -0.55, 0.14], ['bunnyapple', 0.66, 0.14, 0.55, -1.1, 0.16],
+    ['bunnyapple', 0.52, 0.24, 0.55, -1.1, 0.16], ['onigiri', 0.3, 0.17, 0.5, -Math.PI / 2 + 0.25, 0.15],
+  ];
+  snacks.forEach(([id, x, z, s, rx, y], i) => {
+    const it = buildItem(id); it.scale.setScalar(s); it.rotation.set(rx, i * 0.9, 0, 'YXZ'); it.position.set(x, y, z); g.add(it);
+  });
   // a little teapot and cups
   const pot = outline(new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), toon('#fff6e6')), 1.06); pot.scale.y = 0.85; pot.position.set(1.15, 0.2, 0.55); g.add(pot);
   const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.18, 8), toon('#fff6e6')); spout.position.set(1.3, 0.24, 0.55); spout.rotation.z = -0.9; g.add(spout);
