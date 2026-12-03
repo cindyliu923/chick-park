@@ -1,7 +1,7 @@
 import { sharedNow } from './clock';
 import * as THREE from 'three';
 import {
-  BAND, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
+  BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
@@ -474,7 +474,21 @@ export function buildWorld(scene: THREE.Scene): World {
   // stools for every "sit" spot (beach loungers are built below)
   const stoolMeet = toon('#c08d58'), stoolCafe = toon('#ffd1dc');
   const stumpTop = toon('#e8c48f'), stumpBark = toon('#8a5a3b'), beachStool = toon('#7ec8ff'), gardenChair = toon('#ffffff');
-  for (const s of SPOTS.filter((sp) => sp.kind === 'sit' && !sp.id.startsWith('beach'))) {
+  // park benches along the paths: wooden slats on curly iron legs
+  {
+    const slat = toon('#c08d58'), iron = toon('#3a3f4a');
+    for (const b of BENCHES) {
+      const g = new THREE.Group(); g.position.set(b.x, 0, b.z); g.rotation.y = b.ry; scene.add(g);
+      for (let k = 0; k < 3; k++) add(g, new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 0.16), slat), 1.04).position.set(0, 0.46, -0.2 + k * 0.19);
+      for (let k = 0; k < 2; k++) { const back = add(g, new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 0.06), slat), 1.04); back.position.set(0, 0.72 + k * 0.22, -0.36); back.rotation.x = -0.15; }
+      for (const s of [-1, 1]) {
+        add(g, new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.46, 0.5), iron)).position.set(s * 0.82, 0.23, -0.05);
+        add(g, new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.6, 0.07), iron)).position.set(s * 0.82, 0.75, -0.36);
+        const arm = add(g, new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 6, 12, Math.PI), iron)); arm.rotation.y = Math.PI / 2; arm.position.set(s * 0.82, 0.55, 0.12);
+      }
+    }
+  }
+  for (const s of SPOTS.filter((sp) => sp.kind === 'sit' && !sp.id.startsWith('beach') && !sp.id.startsWith('bench'))) {
     const theme = /^m(\d)s\d$/.exec(s.id)?.[1];
     if (theme === '2') {
       // forest: a tree stump with rings on top

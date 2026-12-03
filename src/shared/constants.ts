@@ -559,6 +559,41 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   ...TREES.map((t) => ({ x: t.x, z: t.z, r: 0.55 * t.s })),
 ];
 
+/**
+ * Park benches along the paths: every so often, on alternating sides, facing the path, clear of
+ * trees, rides, shops and the tram line. Each seats two (spots `bench{n}a` / `bench{n}b`).
+ */
+export const BENCHES: { x: number; z: number; ry: number }[] = (() => {
+  const out: { x: number; z: number; ry: number }[] = [];
+  let side = 1;
+  for (const [ax, az, bx, bz, w] of PATHS) {
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 14) continue;
+    const ux = (bx - ax) / len, uz = (bz - az) / len, nx = -uz, nz = ux;
+    for (let t = 7; t < len - 6; t += 13) {
+      side = -side;
+      const x = ax + ux * t + nx * side * (w / 2 + 1.2), z = az + uz * t + nz * side * (w / 2 + 1.2);
+      const r = Math.hypot(x, z);
+      if (r > WALK_RADIUS - 3 || Math.abs(r - TRAM.r) < 3.5 || inZone(x, z, 0.5) || onPath(x, z, 0.3)) continue;
+      if (OBSTACLES.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.6)) continue;
+      if (SPOTS.some((sp) => Math.hypot(sp.x - x, sp.z - z) < 2.6)) continue;
+      if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 7)) continue;
+      if (Math.abs(Math.abs(x) - 3.7) < 1.2 && z > 10 && z < 34) continue; // the main street's lamp posts
+      out.push({ x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ry: Math.atan2(-nx * side, -nz * side) });
+    }
+  }
+  return out;
+})();
+BENCHES.forEach((b, i) => {
+  // a seat at each end of the bench, and the bench itself to bump into behind them
+  const ax = Math.cos(b.ry), az = -Math.sin(b.ry); // along the bench
+  for (const [k, s] of [['a', -1], ['b', 1]] as const) {
+    const sp: Spot = { id: `bench${i}${k}`, kind: 'sit', x: b.x + ax * s * 0.55, z: b.z + az * s * 0.55, ry: b.ry };
+    SPOTS.push(sp); SPOT_BY_ID[sp.id] = sp;
+  }
+  OBSTACLES.push({ x: b.x - Math.sin(b.ry) * 0.45, z: b.z - Math.cos(b.ry) * 0.45, r: 0.35 });
+});
+
 export function groundHeight(x: number, z: number): number {
   return Math.hypot(x - STAGE.x, z - STAGE.z) < STAGE.r ? STAGE.h : 0;
 }
