@@ -56,6 +56,9 @@ function shelf(w: number, h: number, seed: number) {
   return g;
 }
 
+/** the library's windows: pale by day, glowing warm at night */
+export const libraryGlass = new THREE.MeshBasicMaterial({ color: '#f3ead8' });
+
 export class Library {
   private hall = new THREE.Group();
   private librarian: Chick;
@@ -74,10 +77,25 @@ export class Library {
     const bt = new THREE.CanvasTexture(bc); bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.repeat.set(W / 2, H / 2); bt.colorSpace = THREE.SRGBColorSpace;
     const bricks = new THREE.Mesh(new THREE.PlaneGeometry(W, H), toon('#ffffff', { map: bt })); bricks.position.set(0, H / 2, D / 2 + 0.02); b.add(bricks);
     // a pointed roof with a cream trim
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 1, 1, 4, 1), toon('#3b5bb5')); roof.rotation.y = Math.PI / 4; roof.scale.set((W + 1.4) / 1.414, 3, (D + 1.4) / 1.414); roof.position.y = H + 1.5; b.add(outline(roof, 1.02));
+    // a low hipped roof of grey slate with deep eaves (a ridge, not a point)
+    const slateTex = new THREE.TextureLoader().load('/scenery/tex-tile.webp'); slateTex.wrapS = slateTex.wrapT = THREE.RepeatWrapping; slateTex.repeat.set(5, 2); slateTex.colorSpace = THREE.SRGBColorSpace;
+    const slate = new THREE.MeshLambertMaterial({ map: slateTex, color: '#c9cdd4', side: THREE.DoubleSide });
+    {
+      const ew = W / 2 + 1.0, ed = D / 2 + 1.0, rh = 2.4, rl = W / 2 - D / 2 + 0.6; // eaves half-sizes, rise, half ridge length
+      const v = [[-ew, 0, -ed], [ew, 0, -ed], [ew, 0, ed], [-ew, 0, ed], [-rl, rh, 0], [rl, rh, 0]];
+      const tri = [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [2, 1, 5], [0, 3, 4]];
+      const pos: number[] = [], uv: number[] = [];
+      for (const t of tri) for (const k of t) { pos.push(...v[k]); uv.push(v[k][0] / 3, (v[k][1] + Math.abs(v[k][2])) / 3); }
+      const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g2.computeVertexNormals();
+      const roof = new THREE.Mesh(g2, slate); roof.position.y = H + 0.15; roof.castShadow = true; b.add(roof);
+      const fascia = add(b, new THREE.Mesh(box(W + 2.0, 0.22, D + 2.0), toon('#f4efe6')), 1.02); fascia.position.y = H + 0.08;
+      const ridge = add(b, new THREE.Mesh(box(rl * 2 + 0.3, 0.16, 0.3), toon('#9aa0aa')), 1.03); ridge.position.y = H + 0.15 + rh;
+    }
+    // a white stone plinth round the foot of the walls
+    add(b, new THREE.Mesh(box(W + 0.3, 0.55, D + 0.3), toon('#f4efe6')), 1.02).position.y = 0.27;
     add(b, new THREE.Mesh(box(W + 0.5, 0.35, D + 0.5), toon('#fff3d6')), 1.02).position.y = H;
     // round window over the door and two tall windows
-    const glassM = new THREE.MeshToonMaterial({ color: 0xffe4a8, emissive: 0x332200 });
+    const glassM = libraryGlass;
     const round = new THREE.Mesh(new THREE.CircleGeometry(1.1, 28), glassM); round.position.set(0, H - 2.0, D / 2 + 0.05); b.add(round);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.12, 8, 28), toon('#fff3d6')); ring.position.copy(round.position); b.add(ring);
     for (let k = 0; k < 4; k++) { const bar = new THREE.Mesh(box(0.06, 2.2, 0.06), INK); bar.position.copy(round.position); bar.rotation.z = (k * Math.PI) / 4; b.add(bar); }

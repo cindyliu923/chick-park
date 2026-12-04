@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { softCone } from './soft';
 import {
   BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
-  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, SHOPS, TRAM, inZone, onPath, ridePose,
+  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, SHOPS, TRAM, LIB_DOOR, CONF_DOOR, GYM_DOOR, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
-import { buildTrees } from './trees';
+import { buildHedges, buildTrees } from './trees';
 import { buildItem } from './items';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildPlants } from './plants';
@@ -389,6 +389,9 @@ function carouselHorse(i: number) {
   return g;
 }
 
+/** the doors of the buildings on the island, kept clear of hedges */
+const roomBlocked = (x: number, z: number) => [[LIB_DOOR.x, LIB_DOOR.z], [CONF_DOOR.x, CONF_DOOR.z], [GYM_DOOR.x, GYM_DOOR.z]].some(([dx, dz]) => Math.hypot(dx - x, dz - z) < 4.5);
+
 export function buildWorld(scene: THREE.Scene): World {
   const cinema = buildCinema(scene);
   const conf = buildConference(scene, colliders, glowPoints);
@@ -476,6 +479,12 @@ export function buildWorld(scene: THREE.Scene): World {
   // grass tufts and flower clumps
   buildPlants(scene);
   buildTrees(scene, TREES);
+  // hedges along the paths, clear of everything that needs the space
+  for (const p of buildHedges(scene, PATHS, (x, z) =>
+    !inZone(x, z, 1.2) && !onPath(x, z, 0.4) && Math.hypot(x, z) < ISLAND_RADIUS - 8 && Math.abs(Math.hypot(x, z) - TRAM.r) > 3.2
+    && !TREES.some((t) => Math.hypot(t.x - x, t.z - z) < 1.6) && !BENCHES.some((b) => Math.hypot(b.x - x, b.z - z) < 2.4)
+    && !SPOTS.some((sp) => Math.hypot(sp.x - x, sp.z - z) < 2.4) && !OBSTACLES.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.4)
+    && !roomBlocked(x, z))) solid(p.x, p.z, 0.75);
 
   // lamp posts: dark iron posts with square glass lanterns, along the main street, round the
   // plaza and every so often beside the other paths. At night the glass glows and a warm

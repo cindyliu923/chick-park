@@ -179,3 +179,39 @@ export function buildTrees(scene: THREE.Scene, trees: { x: number; z: number; s:
     }
   });
 }
+
+/**
+ * Low clipped hedges along both sides of the paths (like the concept art): each hedge is a
+ * 2.6 m box of leaf cards, instanced, with gaps wherever something else needs the space.
+ */
+export function buildHedges(scene: THREE.Scene, paths: [number, number, number, number, number][], clear: (x: number, z: number) => boolean) {
+  const leaves = canopy(77, [0, 0, 1, 1], new THREE.Vector3(0, 0.45, 0), new THREE.Vector3(1.42, 0.42, 0.46), 170, 0.36);
+  const spots: THREE.Matrix4[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const [ax, az, bx, bz, w] of paths) {
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 8 || w > 4) continue;
+    const ux = (bx - ax) / len, uz = (bz - az) / len, ang = Math.atan2(ux, uz) + Math.PI / 2;
+    for (const side of [-1, 1]) {
+      const off = w / 2 + 0.75;
+      for (let d = 2.5; d < len - 2.5; d += 2.6) {
+        if (Math.floor(d / 2.6) % 5 === 4) continue; // a gap every so often, to step through
+        const x = ax + ux * d - uz * side * off, z = az + uz * d + ux * side * off;
+        if (!clear(x, z)) continue;
+        spots.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromAxisAngle(up, ang), new THREE.Vector3(1, 1, 1)));
+      }
+    }
+  }
+  const atlas = new THREE.TextureLoader().load('/scenery/leaves.webp'); atlas.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: 0.45, vertexColors: true, emissive: new THREE.Color('#14200e') });
+  facingCamera(mat);
+  // a solid core so the hedge never looks see-through
+  const core = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.24, 1.9, 4, 8).rotateZ(Math.PI / 2).scale(1, 1.2, 1).translate(0, 0.4, 0), new THREE.MeshLambertMaterial({ color: '#2f5f30' }), spots.length);
+  spots.forEach((m, i) => core.setMatrixAt(i, m));
+  core.receiveShadow = true; core.computeBoundingSphere(); scene.add(core);
+  const mesh = new THREE.InstancedMesh(leaves, mat, spots.length);
+  spots.forEach((m, i) => mesh.setMatrixAt(i, m));
+  mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere();
+  scene.add(mesh);
+  return spots.map((m) => new THREE.Vector3().setFromMatrixPosition(m));
+}

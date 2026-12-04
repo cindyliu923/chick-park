@@ -37,7 +37,7 @@ import { basketball, buildGym } from './gym';
 import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { WaterFun, slideCurve } from './waterfun';
-import { Library } from './library';
+import { Library, libraryGlass } from './library';
 import { Scenery } from './scenery';
 import { Fireflies } from './fireflies';
 import { BOOKS } from './books';
@@ -1429,6 +1429,7 @@ function frame() {
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   lampGlass.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
   lampPool.opacity = sky.night * 0.55;
+  libraryGlass.color.set('#f3ead8').lerp(new THREE.Color('#ffc977'), sky.night);
   kioskBulb.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
   spaCandle.color.set('#f6e6c8').lerp(new THREE.Color('#ffb45a'), sky.night);
   shrineWindow.color.set('#fff4dc').lerp(new THREE.Color('#ffc977'), sky.night); shrineLantern.emissive.set('#ff9a3c').multiplyScalar(sky.night * 0.7);
