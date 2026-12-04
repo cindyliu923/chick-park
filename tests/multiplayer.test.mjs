@@ -466,6 +466,14 @@ test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, 
   a.send({ t: 'act', a: 'ride', spot: 'swan' });
   const got = await a.wait((m) => (m.t === 'a' && m.id === wa.id) || m.t === 'deny');
   if (got.t === 'a') assert.match(got.spot, /^swan-[0-5]$/); else assert.match(got.msg, /天鵝船/);
+  // the library lends picture books at its desk (and only there)
+  a.send({ t: 'item', item: 'book' });
+  assert.match((await a.wait((m) => m.t === 'deny' && m.what === 'item')).msg, /店裡/);
+  const desk = SPOT_BY_ID.libdesk;
+  a.send({ t: 'move', x: desk.x, z: desk.z, ry: 0 });
+  await b.wait((m) => m.t === 'm' && m.id === wa.id && Math.abs(m.x - desk.x) < 0.01);
+  a.send({ t: 'item', item: 'book' });
+  await b.wait((m) => m.t === 'i' && m.id === wa.id && m.item === 'book');
   a.ws.close(); b.ws.close();
 });
 

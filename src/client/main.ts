@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
+  LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -37,6 +37,8 @@ import { basketball, buildGym } from './gym';
 import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { WaterFun, slideCurve } from './waterfun';
+import { Library } from './library';
+import { BOOKS } from './books';
 import { COURTS, TEAM_NAMES, courtAt, courtSide, emptyVb } from '../shared/volley';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -86,6 +88,7 @@ const gym = buildGym(scene, world.colliders, world.glowPoints);
 const fishing = new Fishing(scene, world.colliders, world.glowPoints);
 const reef = new Reef(scene, world.colliders);
 const waterfun = new WaterFun(scene, world.colliders);
+const library = new Library(scene, world.colliders, world.glowPoints);
 /** sliding down the pool's water slide (just on this device; others see you whoosh along) */
 let slideT = -1;
 const sky = new Sky(scene, hemi, sun);
@@ -445,7 +448,7 @@ nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter')
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
@@ -517,7 +520,7 @@ function setMat(id: string, mat: Mat | null | undefined) {
 }
 const onMat = () => !!me && me.activity === 'sit' && !!parseMatSeat(me.spot);
 /** sitting somewhere (a meeting table, a café, the cinema) with something to eat or drink */
-const seatedWithFood = () => !!me && me.activity === 'sit' && !!me.item && ITEMS[me.item]?.kind !== 'keep';
+const seatedWithFood = () => !!me && me.activity === 'sit' && !!me.item && (ITEMS[me.item]?.kind !== 'keep' || me.item === 'book');
 let matColor = store.get<number>('chick.matColor', -1);
 if (!(matColor >= 0 && matColor < MAT.colors.length)) { matColor = Math.floor(Math.random() * MAT.colors.length); store.set('chick.matColor', matColor); }
 $('btnMat').onclick = () => {
@@ -544,6 +547,7 @@ $('chatForm').addEventListener('submit', (e) => {
   inp.blur();
 });
 const USE_LABEL = { drink: '喝一口', food: '吃一口', keep: '揮一揮' } as const;
+const useLabel = (id: string | null) => (id === 'book' ? '翻開繪本' : USE_LABEL[ITEMS[id ?? '']?.kind ?? 'food']);
 function openShop(shopId: string) {
   const shop = SHOPS[shopId];
   if (!shop) return;
@@ -563,7 +567,7 @@ function openShop(shopId: string) {
         const p = me.chick.root.position;
         for (let i = 0; i < 8; i++) fx.spawn(['★', '✨', '♥'][i % 3], ['#ffd447', '#ff7aa8', '#7ec8ff'][i % 3], new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(i) * 1.2, 1.4, Math.sin(i) * 1.2), 1.4, 0.8);
         toast(id === 'balloon' ? '射中了！得到一顆氣球 🎈' : '撈到了！得到一隻小金魚 🐟');
-      } else toast(`拿到「${it.label}」！按「${USE_LABEL[it.kind]}」`);
+      } else toast(id === 'book' ? '借到一本繪本！找個位子坐下來，按「翻開繪本」' : `拿到「${it.label}」！按「${USE_LABEL[it.kind]}」`);
     });
     const i = document.createElement('i'); i.style.background = it.color;
     b.append(i, document.createTextNode(game ? `玩一次（獎品：${it.label}）` : it.label));
@@ -785,6 +789,7 @@ function dive(what: string) {
     if (!me.chick.wear) return toast('要先換上泳衣才能潛水喔（碼頭旁的潛水店可以換）');
     return goTo(reefEntry, '噗通！潛進珊瑚礁海底了 🐠 找找看三個寶箱在哪裡');
   }
+  if (what === 'books') return openBooks();
   if (what === 'slide') {
     if (!me.chick.wear) return toast('要先換上泳衣才能溜滑梯喔');
     slideT = 0; me.chick.activity = 'ride'; drums.chime();
@@ -800,6 +805,40 @@ function dive(what: string) {
   if (r.letter) logChat(null, `瓶中信寫著：${r.letter}`);
   drums.chime();
 }
+
+// the picture-book reader: pick a book, then turn the pages
+let reading: { book: (typeof BOOKS)[number]; page: number } | null = null;
+function showPage() {
+  if (!reading) return;
+  const { book, page } = reading;
+  $('bookTitle').textContent = `${book.emoji} ${book.title}`;
+  $('bookEmoji').textContent = page === 0 ? book.emoji : '';
+  $('bookText').textContent = book.pages[page];
+  $('bookPage').style.background = page === 0 ? book.cover : '#fffaf0';
+  $('bookPage').style.color = page === 0 ? book.ink : '#4a3426';
+  $('bookNo').textContent = `${page + 1} / ${book.pages.length}`;
+  $<HTMLButtonElement>('bookPrev').disabled = page === 0;
+  $('bookNext').textContent = page === book.pages.length - 1 ? '讀完了 ✨' : '下一頁 →';
+}
+function openBooks() {
+  reading = null;
+  $('bookTitle').textContent = '挑一本繪本';
+  $('bookList').hidden = false; $('bookRead').hidden = true;
+  const list = $('bookList'); list.innerHTML = '';
+  for (const bk of BOOKS) {
+    const b = button(list, '', () => { reading = { book: bk, page: 0 }; list.hidden = true; $('bookRead').hidden = false; showPage(); });
+    b.style.background = bk.cover; b.style.color = bk.ink;
+    const e = document.createElement('b'); e.textContent = bk.emoji; b.append(e, document.createTextNode(bk.title));
+  }
+  openSheet('bookPanel');
+}
+$('bookPrev').onclick = () => { if (reading && reading.page > 0) { reading.page--; showPage(); } };
+$('bookNext').onclick = () => {
+  if (!reading) return;
+  if (reading.page < reading.book.pages.length - 1) { reading.page++; showPage(); return; }
+  toast(`讀完《${reading.book.title}》了！`); openBooks();
+};
+$('bookBack').onclick = () => openBooks();
 
 function primaryAction() {
   if (!me) return;
@@ -877,6 +916,7 @@ function useItem() {
   if (!me) return;
   if (me.item) {
     const kind = ITEMS[me.item]?.kind ?? 'food';
+    if (me.item === 'book') return openBooks();
     if (kind === 'keep') return doEmote(me.item === 'racket' || me.item === 'paddle' ? 'swing' : 'wave');
     doEmote('sip');
     if (++sips >= 5) {
@@ -1021,8 +1061,8 @@ function updateActionButton() {
     if (d < dBoard) { dBoard = d; nearBoardId = b.id; }
     if (d < 25 && net && !boardLoaded.has(b.id) && Date.now() - (boardAsked.get(b.id) ?? 0) > 4000) { boardAsked.set(b.id, Date.now()); net.send({ t: 'board', b: b.id }); }
   }
-  if (onMat()) label = me.item ? USE_LABEL[ITEMS[me.item]?.kind ?? 'food'] : '打開野餐籃';
-  else if (seatedWithFood()) label = USE_LABEL[ITEMS[me.item!]?.kind ?? 'food'];
+  if (onMat()) label = me.item ? useLabel(me.item) : '打開野餐籃';
+  else if (seatedWithFood()) label = useLabel(me.item);
   else if (me.activity === 'fish') label = fishing.label();
   else if (atHoop()) label = '投籃！';
   else if (atPodium()) label = '畫投影片';
@@ -1031,6 +1071,9 @@ function updateActionButton() {
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
   else if (Math.hypot(GYM_DOOR.x - me.x, GYM_DOOR.z - me.z) < 2.8) { nearDoor = 'gym'; label = '進入運動中心'; }
+  else if (Math.hypot(LIB_DOOR.x - me.x, LIB_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: libEntry, msg: '歡迎來到啾啾圖書館 📚 跟松鼠館長借繪本，坐下來慢慢看' }; nearDoor = 'gym'; label = '進入圖書館'; }
+  else if (Math.hypot(libExit.x - me.x, libExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: LIB_DOOR.x + Math.sin(LIB_RY) * 1.4, z: LIB_DOOR.z + Math.cos(LIB_RY) * 1.4, ry: LIB_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開圖書館'; }
+  else if (me.activity === 'idle' && library.nearShelf(me.x, me.z)) { nearDive = 'books'; label = '找繪本看'; }
   else if (Math.hypot(CONF_DOOR.x - me.x, CONF_DOOR.z - me.z) < 2.8) { nearPortal = { shop: '', to: confEntry, msg: '歡迎來到小雞開發者大會！上台可以分享，坐下來聽演講 💻' }; nearDoor = 'gym'; label = '進入大會'; }
   else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 1.4, ry: 0 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
   else if ((nearPortal = shopPortal(me.x, me.z))) { nearDoor = 'gym'; label = nearPortal.msg.startsWith('回') ? '離開商店' : `進入${SHOPS[nearPortal.shop].name}`; }
@@ -1059,7 +1102,7 @@ function updateActionButton() {
     if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
-    else if (!nearSpot && me.item) label = USE_LABEL[ITEMS[me.item]?.kind ?? 'food'];
+    else if (!nearSpot && me.item) label = useLabel(me.item);
     // beach volleyball
     vbJoin = null;
     const mc = myCourt();
@@ -1297,6 +1340,7 @@ function frame() {
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   gym.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   world.conf.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null);
+  library.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   // fishing: start when you sit on the pier, stop when you get up; draw everyone's lines
   if (me && me.activity === 'fish' && !fishing.active && me.spot) fishing.start(me.spot);
   if (me && me.activity !== 'fish' && fishing.active) fishing.stop();
@@ -1345,7 +1389,7 @@ function frame() {
     // indoors, the camera never leaves the room or rises above its ceiling, so you never see outside
     const room = roomAt(controls.target.x, controls.target.z);
     if (room) {
-      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : room.id === 'reef' ? 7.6 : 4.1;
+      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : room.id === 'reef' ? 7.6 : room.id === 'lib' ? 5.9 : 4.1;
       camera.position.x = Math.min(room.x + room.w / 2 - 0.4, Math.max(room.x - room.w / 2 + 0.4, camera.position.x));
       camera.position.z = Math.min(room.z + room.d / 2 - 0.4, Math.max(room.z - room.d / 2 + 0.4, camera.position.z));
       camera.position.y = Math.min(ceiling, camera.position.y);

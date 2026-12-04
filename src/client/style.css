@@ -216,3 +216,16 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
 .fish-grid .fish small { display: block; font-weight: 700; opacity: 0.8; }
 .fish-grid .fish.unknown { background: #eee8dc; color: #9a8f80; }
 .fish-grid .fish.unknown i { background: #cfc6b6 !important; }
+
+/* the library's picture books */
+.book-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; max-height: 56vh; overflow-y: auto; }
+.book-list button { border: 3px solid #4a3426; border-radius: 10px 14px 14px 10px; padding: 14px 8px; font-weight: 900; font-size: 15px; line-height: 1.35; min-height: 128px; box-shadow: inset 8px 0 0 rgba(0,0,0,0.18); }
+.book-list button b { display: block; font-size: 38px; margin-bottom: 6px; }
+.book-page { background: #fffaf0; border: 3px solid #4a3426; border-radius: 14px; padding: 18px 16px; min-height: 160px; text-align: center; color: #4a3426; }
+.book-emoji { display: block; font-size: 44px; margin-bottom: 8px; }
+.book-page p { font-size: 19px; font-weight: 800; line-height: 1.6; margin: 0; }
+.book-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.book-nav button, .book-back { border: 3px solid #4a3426; border-radius: 999px; background: #ffd447; font-weight: 900; padding: 8px 14px; color: #4a3426; }
+.book-nav button:disabled { opacity: 0.4; }
+.book-nav span { font-weight: 800; color: #4a3426; }
+.book-back { display: block; margin: 10px auto 0; background: #fff; }

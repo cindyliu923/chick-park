@@ -89,6 +89,15 @@
       <p class="fish-count" id="fishCount"></p>
       <div class="fish-grid" id="fishGrid"></div>
     </div>
+    <div id="bookPanel" class="card sheet" hidden>
+      <div class="sheet-head"><h2 id="bookTitle">挑一本繪本</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div class="book-list" id="bookList"></div>
+      <div class="book-read" id="bookRead" hidden>
+        <div class="book-page" id="bookPage"><span class="book-emoji" id="bookEmoji"></span><p id="bookText"></p></div>
+        <div class="book-nav"><button id="bookPrev">← 上一頁</button><span id="bookNo"></span><button id="bookNext">下一頁 →</button></div>
+        <button class="book-back" id="bookBack">換一本</button>
+      </div>
+    </div>
     <div id="liftPanel" class="card sheet" hidden>
       <div class="sheet-head"><h2>電梯・要去幾樓？</h2><button class="close" data-close aria-label="關閉">×</button></div>
       <div class="grid" id="liftGrid"></div>

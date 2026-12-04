@@ -91,6 +91,7 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   bunnyapple: { label: '兔子蘋果', kind: 'food', color: '#ff5a4f' },
   lemonade: { label: '蜂蜜檸檬水', kind: 'drink', color: '#fff27a' },
   racket: { label: '羽毛球拍', kind: 'keep', color: '#5b8def' },
+  book: { label: '繪本', kind: 'keep', color: '#e8473f' },
   canmilktea: { label: '罐裝奶茶', kind: 'drink', color: '#c99a6b' },
   coffee: { label: '拿鐵咖啡', kind: 'drink', color: '#a8784a' },
   sportsdrink: { label: '運動飲料', kind: 'drink', color: '#5bb8f0' },
@@ -299,6 +300,21 @@ export const GYM_LENDERS = [
 // big hall (built off the island) with a stage, a shared slide screen, seats and booths.
 export const CONF = { x: 0, z: -90, w: 18, d: 12, h: 9 };
 export const CONF_DOOR = { x: CONF.x, z: CONF.z + CONF.d / 2 + 1.3 };
+// 啾啾圖書館: a cosy library on the grass south-east of the castle; inside is a big reading room off the island.
+export const LIB = { x: 34, z: -58, w: 14, d: 10, h: 7.5 };
+/** the library faces the castle */
+export const LIB_RY = Math.atan2(-LIB.x, -LIB.z);
+export const LIB_DOOR = { x: LIB.x + Math.sin(LIB_RY) * (LIB.d / 2 + 1.3), z: LIB.z + Math.cos(LIB_RY) * (LIB.d / 2 + 1.3) };
+export const LIB_HALL: Room = { id: 'lib', name: '啾啾圖書館', x: 80, z: 260, w: 28, d: 22 };
+export const libEntry = { x: LIB_HALL.x, z: LIB_HALL.z + LIB_HALL.d / 2 - 4, ry: Math.PI };
+export const libExit = { x: LIB_HALL.x, z: LIB_HALL.z + LIB_HALL.d / 2 - 0.9 };
+/** reading tables (four seats each) and the librarian's desk */
+export const LIB_TABLES = [-8, 0, 8].map((dx) => ({ x: LIB_HALL.x + dx, z: LIB_HALL.z - 1 }));
+export const LIB_SEATS = LIB_TABLES.flatMap((t) => [[-0.9, -1.1, 0], [0.9, -1.1, 0], [-0.9, 1.1, Math.PI], [0.9, 1.1, Math.PI]].map(([dx, dz, ry]) => ({ x: t.x + dx, z: t.z + dz, ry })));
+/** bean bags in the picture-book corner */
+export const LIB_BEANBAGS = [0, 1, 2, 3].map((k) => ({ x: LIB_HALL.x - LIB_HALL.w / 2 + 3 + (k % 2) * 2.6, z: LIB_HALL.z + 3 + Math.floor(k / 2) * 2.6, ry: Math.PI / 2 }));
+export const LIB_DESK = { x: LIB_HALL.x + LIB_HALL.w / 2 - 4.5, z: LIB_HALL.z + LIB_HALL.d / 2 - 5 };
+
 export const CONF_HALL: Room = { id: 'conf', name: '開發者大會主會場', x: 0, z: 260, w: 30, d: 24 };
 /** in the hall: where you arrive (facing the stage), the way out, the podium and the slide screen */
 export const confEntry = { x: CONF_HALL.x, z: CONF_HALL.z + CONF_HALL.d / 2 - 4, ry: Math.PI };
@@ -373,7 +389,7 @@ export const REEF_CHESTS = [
   { id: 'chest2', x: REEF.x + 22, z: REEF.z + 12 }, // past the kelp forest
 ];
 
-export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL, REEF];
+export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL, LIB_HALL, REEF];
 /** the indoor room a point is in, if any */
 export function roomAt(x: number, z: number, pad = 0): Room | null {
   return ROOMS.find((r) => Math.abs(x - r.x) <= r.w / 2 + pad && Math.abs(z - r.z) <= r.d / 2 + pad) ?? null;
@@ -420,6 +436,7 @@ export const SHOPS: Record<string, Shop> = {
   gymdesk: { name: '運動中心櫃台', verb: '借球拍', items: ['racket', 'paddle'] },
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
   coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
+  libdesk: { name: '借書櫃台', verb: '借書', items: ['book'] },
   confcafe: { name: '咖啡吧', verb: '買咖啡點心', items: ['coffee', 'water', 'cookies', 'chips'] },
   swimshop: { name: '泳衣店', verb: '選泳衣', items: [] },
   diveshop: { name: '潛水店', verb: '選泳衣', items: [] },
@@ -460,6 +477,7 @@ export const ZONES: Zone[] = [
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
   { id: 'beach', name: '貝殼海灘', x: 38, z: 88, r: 8, floor: '#f6e3b0' },
+  { id: 'lib', name: '啾啾圖書館', x: LIB.x, z: LIB.z, r: 8.5, floor: '#efe6d2' },
   { id: 'waterfun', name: '水上樂園', x: wfAt(95).x, z: wfAt(95).z, r: 9, floor: '#f6e3b0' },
   { id: 'dock', name: '啾啾釣魚碼頭', ...dockAt(-3), r: 4, floor: '#f6e3b0' },
   { id: 'conf', name: '小雞開發者大會', x: CONF.x, z: CONF.z, r: 10, floor: '#e3e6f2' },
@@ -528,6 +546,9 @@ export const SPOTS: Spot[] = [
   { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },
   ...FISH_SPOTS.map((f) => ({ id: f.id, kind: 'fish' as const, x: f.x, z: f.z, ry: f.ry })),
   ...CONF_SEATS.map((s, i) => ({ id: `conf${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.PI })),
+  ...LIB_SEATS.map((s, i) => ({ id: `lib${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: s.ry })),
+  ...LIB_BEANBAGS.map((s, i) => ({ id: `bean${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: s.ry })),
+  { id: 'libdesk', kind: 'shop' as const, x: LIB_DESK.x, z: LIB_DESK.z + 1.4, ry: Math.PI },
   { id: 'confcafe', kind: 'shop' as const, x: CONF_HALL.x + CONF_HALL.w / 2 - 3, z: CONF_HALL.z + CONF_HALL.d / 2 - 4.6, ry: Math.PI / 2 },
   // the drinks machine in the sports centre lobby (it stands in the back-right corner, facing the room)
   { id: 'gymvend', kind: 'shop' as const, x: gymFloor('gym0').x + gymFloor('gym0').w / 2 - 1.2, z: gymFloor('gym0').z - gymFloor('gym0').d / 2 + 2.4, ry: Math.PI },

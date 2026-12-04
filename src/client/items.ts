@@ -400,6 +400,17 @@ export function mouthPoint(id: string): THREE.Vector3 {
   return (MOUTH[id] ?? (ITEMS[id]?.kind === 'drink' ? STRAW_TIP : V(0, 0.2, 0))).clone(); // callers scale it
 }
 
+/** a picture book held open: red covers and cream pages */
+function book() {
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.015), toon('#e8473f')); cover.position.set(s * 0.1, 0.16, 0); cover.rotation.y = -s * 0.35; g.add(outline(cover, 1.08));
+    const page = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.02), toon('#fffaf0')); page.position.set(s * 0.095, 0.16, 0.018); page.rotation.y = -s * 0.35; g.add(page);
+  }
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.28, 6), toon('#b8322b')); spine.position.set(0, 0.16, -0.03); g.add(spine);
+  return g;
+}
+
 export function buildItem(id: string): THREE.Object3D {
   const kind = ITEMS[id]?.kind;
   switch (id) {
@@ -420,6 +431,7 @@ export function buildItem(id: string): THREE.Object3D {
     case 'pineapplebun': return pineappleBun();
     case 'bouquet': return bouquet();
     case 'sandwich': return sandwich();
+    case 'book': return book();
     case 'bunnyapple': return bunnyApple();
     case 'lemonade': return lemonade();
     case 'racket': return racket();
