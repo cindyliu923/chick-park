@@ -151,19 +151,46 @@ const reels: THREE.Mesh[] = [];
 // shared tree parts
 function kiosk(title: string, sub: string, color: string, topper: THREE.Object3D) {
   const g = new THREE.Group();
-  const wall = toon('#fff4d6'), awn = toon(color), white = toon('#ffffff');
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.1, 1.2), wall), 1.02).position.set(0, 0.55, 0.55);
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.4), woodM), 1.03).position.set(0, 1.16, 0.6);
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.6, 1.2), wall), 1.02).position.set(0, 1.3, -0.6);
-  for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.5, 8), woodM), 1.1).position.set(s * 1.4, 1.95, 1.15);
-  for (let i = 0; i < 7; i++) {
-    const st = add(g, new THREE.Mesh(new THREE.BoxGeometry(3.4 / 7, 0.08, 1.6), i % 2 ? white : awn));
-    st.position.set(-1.7 + (i + 0.5) * (3.4 / 7), 2.78, 0.45); st.rotation.x = 0.25;
+  const plaster = new THREE.MeshLambertMaterial({ map: groundTex2('tex-plaster', 1, 1), color: '#fff1dc' });
+  const wood = new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 1, 0.5), color: '#c99a6b' });
+  const darkWood = new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 1, 0.5), color: '#8a5f3c' });
+  const awn = toon(color, { side: THREE.DoubleSide }), white = toon('#ffffff', { side: THREE.DoubleSide });
+  // a wood-panelled counter with a plank top, and the shop behind it
+  add(g, new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.1, 1.2), wood), 1.02).position.set(0, 0.55, 0.55);
+  for (let k = -3; k <= 3; k++) add(g, new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.0, 0.02), darkWood)).position.set(k * 0.42, 0.55, 1.16);
+  add(g, new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 1.4), darkWood), 1.03).position.set(0, 1.16, 0.6);
+  add(g, new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.6, 1.2), plaster), 1.02).position.set(0, 1.3, -0.6);
+  // a little roof over the shop, with rounded roof tiles in the shop colour
+  const roof = add(g, new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 1.6), awn), 1.03); roof.position.set(0, 2.68, -0.6);
+  for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.5, 8), darkWood), 1.1).position.set(s * 1.4, 1.95, 1.15);
+  // a striped cloth awning that sags a little, with a scalloped edge
+  const ag = new THREE.PlaneGeometry(3.4, 1.7, 10, 4);
+  { const p = ag.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) { const x = p.getX(k) / 1.7; p.setZ(k, -(1 - x * x) * 0.08); } ag.computeVertexNormals(); }
+  const stripes = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 8; const x = c.getContext('2d')!; for (let k = 0; k < 7; k++) { x.fillStyle = k % 2 ? '#ffffff' : color; x.fillRect(k * (128 / 7), 0, 128 / 7 + 1, 8); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const cloth = new THREE.Mesh(ag, new THREE.MeshLambertMaterial({ map: stripes, side: THREE.DoubleSide }));
+  cloth.rotation.x = -Math.PI / 2 + 0.42; cloth.position.set(0, 2.62, 0.62); g.add(cloth);
+  for (let k = 0; k < 10; k++) {
+    const sc = new THREE.Mesh(new THREE.CircleGeometry(0.17, 10, Math.PI, Math.PI), k % 2 ? white : awn);
+    sc.position.set(-1.7 + (k + 0.5) * 0.34, 2.28, 1.4); g.add(sc);
   }
+  // a framed menu board, and a string of bulbs under the awning
   const tex = textTexture([{ text: title, size: 92, y: 92, color: '#ffffff' }, { text: sub, size: 40, y: 190, color: '#ffffff' }], 512, 256, color, false);
   const menu = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ map: tex }));
   menu.position.set(0, 1.95, 0.01); g.add(menu);
-  topper.position.set(0, 2.6, -0.6);
+  add(g, new THREE.Mesh(new THREE.BoxGeometry(2.56, 1.36, 0.04), darkWood)).position.set(0, 1.95, -0.02);
+  for (let k = 0; k < 9; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), kioskBulb); b.position.set(-1.4 + k * 0.35, 2.32 - Math.sin((k / 8) * Math.PI) * 0.1, 1.18); g.add(b); }
+  // on the counter: stacked cups, a tip jar and a little pot of flowers
+  for (let k = 0; k < 3; k++) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.18, 10).translate(-1.05, 1.3 + k * 0.06, 0.75), toon('#ffffff')));
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 12).translate(1.0, 1.31, 0.8), new THREE.MeshBasicMaterial({ color: '#d6f0ff', transparent: true, opacity: 0.55 })));
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 10).translate(0.55, 1.28, 0.85), toon('#d9885a')));
+  for (const [dx, c] of [[0.5, '#ff8fb1'], [0.6, '#ffd447'], [0.55, '#ffffff']] as const) g.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6).translate(dx, 1.4, 0.85), toon(c)));
+  // a chalkboard A-frame out front
+  const ab = new THREE.Group(); ab.position.set(1.9, 0, 1.7); ab.rotation.y = -0.3; g.add(ab);
+  for (const s of [-1, 1]) {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.04), darkWood); leaf.position.set(0, 0.38, s * 0.12); leaf.rotation.x = s * 0.2; ab.add(leaf);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.6), toon('#2f3a35')); board.position.set(0, 0.4, s * 0.15); board.rotation.set(s * 0.2, s > 0 ? 0 : Math.PI, 0); ab.add(board);
+  }
+  topper.position.set(0, 2.75, -0.6);
   g.add(topper);
   return g;
 }
@@ -270,6 +297,8 @@ export const phoneGlass = new THREE.MeshBasicMaterial({ color: '#cfe6ee' });
 export const carouselBulbs = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 /** spa candle jars (glow after dark) */
 export const spaCandle = new THREE.MeshBasicMaterial({ color: '#f6e6c8' });
+/** bulbs under the food-street kiosk awnings */
+export const kioskBulb = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
 export const stageBulbs = new THREE.MeshBasicMaterial({ color: '#fff6dc' });
 export const lampPool = new THREE.MeshBasicMaterial({
   map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,140,1)'); g.addColorStop(0.5, 'rgba(255,190,110,0.45)'); g.addColorStop(1, 'rgba(255,170,90,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(),

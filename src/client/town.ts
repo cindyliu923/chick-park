@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
+import { buildItem } from './items';
 import type { Colliders } from './world';
 
 // 啾啾夜市 (night market) and 啾啾老街 (a Taiwanese street with arcaded shophouses).
@@ -303,6 +304,8 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   const lights: { mesh: THREE.Mesh; phase: number }[] = [];
   // every lantern colour glows after dark
   const gateLanterns = [toon('#ff5a4f'), toon('#ffb347')];
+  /** glowing coals under the corn */
+  const charcoal = new THREE.MeshBasicMaterial({ color: '#5a2a1a' });
   /** the bulbs strung under the stall roofs */
   const stallBulb = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
   const lanternMats = new Set<THREE.MeshToonMaterial>(gateLanterns);
@@ -444,9 +447,42 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         f.position.set(Math.cos(i * 1.3) * 0.6, 1.45, 0.2 + Math.sin(i * 1.3) * 0.5); f.userData.i = i; g.add(f); spin.push(f);
       }
     } else {
-      for (let i = 0; i < 4; i++) {
-        const p = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), c), 1.1);
-        p.position.set(-0.9 + i * 0.6, 1.25, 0.5);
+      // the stall's own food, as sold (the same models players get), and its cooking gear
+      const item = SHOPS[st.id]?.items[0];
+      const show = (x: number, z: number, ry = 0, sc = 1.6) => { if (!item) return; const it = buildItem(item); it.scale.setScalar(sc); it.position.set(x, 1.11, z); it.rotation.y = ry; g.add(it); };
+      const steel = toon('#c9ced6'), black = toon('#2b2b30');
+      if (st.id === 'nm-qq') { // a fryer of bubbling oil, paper bags ready to fill
+        add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.3, 20), steel), 1.05).position.set(-0.8, 1.26, 0.25);
+        const oil = new THREE.Mesh(new THREE.CircleGeometry(0.38, 20).rotateX(-Math.PI / 2), toon('#e2b23c')); oil.position.set(-0.8, 1.4, 0.25); g.add(oil);
+        for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), toon('#f2a541')); b.position.set(-0.8 + Math.cos(k) * 0.2, 1.43, 0.25 + Math.sin(k) * 0.2); g.add(b); }
+        for (let k = 0; k < 3; k++) { const bag = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.12), toon('#f3e6c8')); bag.position.set(0.5 + k * 0.28, 1.25, 0.55); g.add(bag); }
+        show(1.1, 0.2);
+      } else if (st.id === 'nm-corn') { // a charcoal grill with corn turning on it
+        add(g, new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 0.6), black), 1.05).position.set(-0.3, 1.22, 0.3);
+        const coals = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.5).rotateX(-Math.PI / 2), charcoal); coals.position.set(-0.3, 1.34, 0.3); g.add(coals);
+        for (let k = 0; k < 7; k++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.58), steel); bar.position.set(-0.95 + k * 0.22, 1.36, 0.3); g.add(bar); }
+        for (let k = 0; k < 4; k++) { if (!item) break; const it = buildItem(item); it.scale.setScalar(1.3); it.rotation.set(0, 0, Math.PI / 2); it.position.set(-0.8 + k * 0.33, 1.42, 0.3); g.add(it); }
+        add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 12), toon('#b5652b')), 1.08).position.set(1.0, 1.26, 0.4); // a pot of sauce and its brush
+      } else if (st.id === 'nm-tang') { // skewers stuck in a block, ready to pick
+        add(g, new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.25, 0.4), toon('#fff6ea')), 1.05).position.set(0, 1.24, 0.25);
+        for (let k = 0; k < 7; k++) { if (!item) break; const it = buildItem(item); it.scale.setScalar(1.3); it.rotation.z = (k - 3) * 0.08; it.position.set(-0.5 + k * 0.17, 1.28, 0.25 + (k % 2) * 0.08); g.add(it); }
+      } else if (st.id === 'nm-cotton') { // the spinning machine's wide bowl, and finished clouds
+        add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.35, 0.35, 24, 1, true), toon('#ffffff', { side: THREE.DoubleSide })), 1.05).position.set(-0.6, 1.3, 0.3);
+        const fluff = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), toon('#ffd1e3')); fluff.scale.y = 0.4; fluff.position.set(-0.6, 1.3, 0.3); g.add(fluff);
+        show(0.4, 0.2, 0, 1.4); show(0.9, 0.35, 0.5, 1.4);
+      } else if (st.id === 'nm-scallion') { // a flat griddle with pancakes on it, and a spatula
+        add(g, new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.7), black), 1.05).position.set(-0.3, 1.18, 0.3);
+        for (let k = 0; k < 3; k++) { const pc = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 18), toon('#e9c07a')); pc.position.set(-0.75 + k * 0.45, 1.26, 0.3); g.add(pc); }
+        const spat = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.01, 0.22), steel); spat.position.set(0.6, 1.25, 0.45); g.add(spat);
+        show(1.0, 0.25, 0, 1.4);
+      } else if (st.id === 'nm-tea') { // two big tea urns with taps and a row of cups
+        for (const x of [-0.9, -0.3]) {
+          add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.55, 18), steel), 1.05).position.set(x, 1.38, 0.15);
+          const tap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.12), black); tap.position.set(x, 1.2, 0.4); g.add(tap);
+        }
+        for (let k = 0; k < 4; k++) show(0.3 + k * 0.28, 0.45, 0, 1.2);
+      } else {
+        for (let i = 0; i < 4; i++) { const p = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), c), 1.1); p.position.set(-0.9 + i * 0.6, 1.25, 0.5); }
       }
     }
     // the owner behind the counter
@@ -778,6 +814,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       for (const ls of lamps) ls.forEach((m, k) => ((m.material as THREE.MeshBasicMaterial).color.set(k === 2 - phase ? ['#3fdc6a', '#ffd447', '#ff4d3d'][phase] : '#555560')));
       for (const m of lanternMats) m.emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05));
       stallBulb.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), night);
+      charcoal.color.set('#5a2a1a').lerp(new THREE.Color('#ff6a2a'), 0.45 + Math.sin(t * 3) * 0.15);
       // upstairs windows light up after dark
       winM.color.set('#5b7fb8').lerp(new THREE.Color('#ffd98a'), night * 0.85); winM.emissive.set('#ffb547').multiplyScalar(night * 0.55);
     },

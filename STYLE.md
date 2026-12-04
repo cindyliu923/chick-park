@@ -43,6 +43,9 @@ Before calling something done, check it against this list.
   between stones, plastic stools, metal pipes. Use the painted textures; avoid pure flat colour.
 - **Believable scale and proportion.** Doors fit a chick, counters reach chest height, stools
   sit low, lanterns are hand-sized.
+- **Shops show what they sell.** A counter carries the real goods and the gear to make them:
+  the night-market fryer, charcoal grill, skewer block, cotton-candy bowl, griddle and tea urns;
+  cups, a tip jar and flowers on a kiosk. Reuse the item models from `items.ts`.
 - **Small lived-in touches.** A vase of flowers on a café table, a rolled towel on a spa mat,
   a blanket in a nest, stepping stones and mossy rocks by a path.
 - **Light that makes sense.** Light comes from somewhere: a lantern, a window, a bulb. At night
