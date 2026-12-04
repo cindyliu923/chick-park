@@ -531,7 +531,7 @@ export function buildWorld(scene: THREE.Scene): World {
     for (let i = 0; i <= 20; i++) bulbs.push(onShell((i / 20) * Math.PI, 0));
     const bulbI = new THREE.InstancedMesh(bulbGeo, stageBulbs, bulbs.length);
     const bm = new THREE.Matrix4();
-    bulbs.forEach((p, i) => { bulbI.setMatrixAt(i, bm.makeTranslation(p.x, p.y, p.z)); if (i % 3 === 0) glowPoints.push(new THREE.Vector3(STAGE.x + p.x, p.y, STAGE.z + p.z)); });
+    bulbs.forEach((p, i) => { bulbI.setMatrixAt(i, bm.makeTranslation(p.x, p.y, p.z)); if (i % 7 === 0) glowPoints.push(new THREE.Vector3(STAGE.x + p.x, p.y, STAGE.z + p.z)); });
     g.add(bulbI);
     // a warm wash of light on the boards after dark
     const wash = new THREE.Mesh(new THREE.CircleGeometry(STAGE.r - 0.4, 40), lampPool); wash.rotation.x = -Math.PI / 2; wash.position.y = STAGE.h + 0.04; g.add(wash);

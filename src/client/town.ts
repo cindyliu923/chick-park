@@ -427,10 +427,15 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   }
 
   // =========================== 啾啾老街 ===========================
-  const asphalt = toon('#868d99'), lineM = new THREE.MeshBasicMaterial({ color: 0xffffff }), tile = toon('#e6dccd');
+  const paint = (file: string, rx: number, ry: number, color = '#ffffff') => {
+    const t = new THREE.TextureLoader().load(`/scenery/${file}.webp`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return new THREE.MeshLambertMaterial({ map: t, color });
+  };
+  const lineM = new THREE.MeshBasicMaterial({ color: 0xffffff }), tile = paint('tex-sidewalk', (TOWN.x0 - TOWN.x1) / 2.4, 2.2);
   for (const [ax, az, bx, bz, w] of ROADS) {
     const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(w, len), asphalt);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(w, len), paint('tex-asphalt', w / 5, len / 5, '#d8dce4'));
     road.rotation.x = -Math.PI / 2; road.rotation.z = ang; road.position.set((ax + bx) / 2, 0.014, (az + bz) / 2); road.receiveShadow = true;
     scene.add(road);
     for (let d = 1.5; d < len - 1; d += 3) { // dashed centre line
@@ -446,6 +451,33 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(TOWN.x0 - TOWN.x1, TOWN.front + TOWN.arcade - TOWN.road / 2), tile);
     strip.rotation.x = -Math.PI / 2; strip.position.set((TOWN.x0 + TOWN.x1) / 2, 0.013, s * (TOWN.road / 2 + (TOWN.front + TOWN.arcade - TOWN.road / 2) / 2));
     strip.receiveShadow = true; scene.add(strip);
+  }
+  // concrete utility poles with crossarms down both sides of the main road, wires sagging between them
+  {
+    const poleM = toon('#c9c4bc'), armM = toon('#6b6b70');
+    const wires: number[] = [];
+    for (const sd of [-1, 1]) {
+      let prev: THREE.Vector3[] | null = null;
+      for (let x = TOWN.x0 - 2.5; x >= TOWN.x1 + 1; x -= 7) {
+        if (Math.abs(x - TOWN.crossX) < 4.5) continue;
+        const z = sd * (TOWN.road / 2 + 0.45);
+        add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 7.2, 8), poleM)).position.set(x, 3.6, z);
+        add(scene, new THREE.Mesh(box(0.12, 0.12, 1.6), armM)).position.set(x, 6.6, z);
+        const tops = [-0.65, 0, 0.65].map((dz) => new THREE.Vector3(x, 6.72, z + dz));
+        for (const p of tops) { const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 6), toon('#ffffff')); ins.position.copy(p); scene.add(ins); }
+        solid(x, z, 0.22);
+        if (prev) for (let k = 0; k < 3; k++) {
+          const a = prev[k], b = tops[k];
+          for (let t = 0; t < 8; t++) {
+            const u0 = t / 8, u1 = (t + 1) / 8, sag = (u: number) => Math.sin(Math.PI * u) * 0.55;
+            wires.push(a.x + (b.x - a.x) * u0, a.y - sag(u0), a.z, a.x + (b.x - a.x) * u1, a.y - sag(u1), a.z);
+          }
+        }
+        prev = tops;
+      }
+    }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
+    scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x2f2f35 })));
   }
   // zebra crossings on each side of the intersection
   for (const s of [-1, 1]) for (let i = -3; i <= 3; i++) {
@@ -667,6 +699,8 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const phase = Math.floor(t / 4) % 3;
       for (const ls of lamps) ls.forEach((m, k) => ((m.material as THREE.MeshBasicMaterial).color.set(k === 2 - phase ? ['#3fdc6a', '#ffd447', '#ff4d3d'][phase] : '#555560')));
       for (const m of lanternMats) m.emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05));
+      // upstairs windows light up after dark
+      winM.color.set('#5b7fb8').lerp(new THREE.Color('#ffd98a'), night * 0.85); winM.emissive.set('#ffb547').multiplyScalar(night * 0.55);
     },
   };
 }
