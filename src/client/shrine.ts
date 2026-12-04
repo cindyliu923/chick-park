@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildTrees } from './trees';
 import { ITEMS, SHRINE, SHRINE_OMIKUJI, SHRINE_PRAY, ZONES } from '../shared/constants';
 import { outline, toon } from './chick';
 import { FONT } from './fx';
@@ -13,6 +14,30 @@ function add<T extends THREE.Mesh>(p: THREE.Object3D, m: T, ol = 0): T {
 }
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
+/** a painted texture from /scenery, repeated over a surface */
+function painted(file: string, rx: number, ry: number, color = '#ffffff') {
+  const t = new THREE.TextureLoader().load(`/scenery/${file}.webp`); // the browser caches the file
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return new THREE.MeshLambertMaterial({ map: t, color });
+}
+
+/** a twisted straw rope with zigzag paper streamers, hung between two points */
+function shimenawa(width: number, y: number, z: number) {
+  const g = new THREE.Group();
+  const pts: THREE.Vector3[] = [];
+  for (let k = 0; k <= 12; k++) { const u = k / 12; pts.push(new THREE.Vector3(-width / 2 + width * u, y - Math.sin(Math.PI * u) * 0.25, z)); }
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.09, 8), toon('#d9c08a')));
+  const paper = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+  for (const u of [0.25, 0.5, 0.75]) {
+    const p = pts[Math.round(u * 12)];
+    const shape = new THREE.Shape(); shape.moveTo(0, 0);
+    [[0.14, -0.12], [0.02, -0.12], [0.16, -0.26], [0.04, -0.26], [0.18, -0.42], [0.08, -0.42]].forEach(([a, b]) => shape.lineTo(a, b));
+    shape.lineTo(0, -0.3); shape.lineTo(0, 0);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(shape), paper); m.position.set(p.x - 0.08, p.y - 0.06, p.z); g.add(m);
+  }
+  return g;
+}
+
 function torii(scale = 1, plaque = false) {
   const g = new THREE.Group();
   const vermilion = toon('#e8473f'), black = toon('#3b2a20');
@@ -25,6 +50,7 @@ function torii(scale = 1, plaque = false) {
     // the name plaque hangs in the middle, across both beams, readable from either side
     const board = add(g, new THREE.Mesh(box(0.62, 0.95, 0.08), toon('#3b2a20')), 1.05); board.position.set(0, 3.02, 0);
     for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.87), new THREE.MeshBasicMaterial({ map: plaqueTexture() })); p.position.set(0, 3.02, s * 0.045); if (s < 0) p.rotation.y = Math.PI; g.add(p); }
+    g.add(shimenawa(3.0, 2.45, 0.2));
   }
   g.scale.setScalar(scale);
   return g;
@@ -58,7 +84,7 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
 
   // gravel courtyard
   const zone = ZONES.find((z) => z.id === 'shrine')!;
-  const yard = new THREE.Mesh(new THREE.CircleGeometry(zone.r, 48), toon(zone.floor));
+  const yard = new THREE.Mesh(new THREE.CircleGeometry(zone.r, 48), painted('tex-gravel', zone.r / 1.6, zone.r / 1.6, '#f4efe6'));
   yard.rotation.x = -Math.PI / 2; yard.position.set(zone.x, 0.012, zone.z); yard.receiveShadow = true; scene.add(yard);
 
   // torii tunnel along the approach (from the carousel side)
@@ -72,25 +98,54 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
     const s = (i === 5 ? 1.25 : 0.9) * 1.5, c = Math.cos(ry), sn = Math.sin(ry);
     solid(p.x + s * c, p.y - s * sn, 0.25); solid(p.x - s * c, p.y + s * sn, 0.25);
   }
+  // a flagstone path through the gates, with low stone railings on both sides
+  {
+    const len = dir.length(), mid = from.clone().lerp(to, 0.5);
+    const flagM = painted('tex-stone', 1.2, len / 2.2, '#e8e4dc');
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(2.6, len + 2), flagM);
+    path.rotation.x = -Math.PI / 2; path.rotation.z = ry; path.position.set(mid.x, 0.02, mid.y); path.receiveShadow = true; scene.add(path);
+    const railM = toon('#cfcac0'), c = Math.cos(ry), sn = Math.sin(ry);
+    for (const sd of [-1, 1]) {
+      const ox = sd * 2.25 * c, oz = -sd * 2.25 * sn;
+      const rail = add(scene, new THREE.Mesh(box(0.12, 0.12, len + 1.5), railM), 1.06);
+      rail.position.set(mid.x + ox, 0.62, mid.y + oz); rail.rotation.y = ry;
+      for (let k = 0; k <= 7; k++) {
+        const p = from.clone().lerp(to, k / 7);
+        const post = add(scene, new THREE.Mesh(box(0.22, 0.75, 0.22), railM), 1.06); post.position.set(p.x + ox, 0.37, p.y + oz); post.rotation.y = ry;
+        const cap = add(scene, new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.16, 4), railM)); cap.position.set(p.x + ox, 0.82, p.y + oz); cap.rotation.y = ry + Math.PI / 4;
+      }
+      col.segs.push({ ax: from.x + ox, az: from.y + oz, bx: to.x + ox, bz: to.y + oz, r: 0.2 });
+    }
+  }
+  // a low wooden fence round the courtyard, open toward the gates
+  {
+    const fenceM = toon('#a8784a');
+    const R = zone.r + 0.2, gap = Math.atan2(from.x - zone.x, from.y - zone.z);
+    for (let k = 0; k < 28; k++) {
+      const a = (k / 28) * Math.PI * 2, da = Math.atan2(Math.sin(a - gap), Math.cos(a - gap));
+      if (Math.abs(da) < 0.45) continue;
+      const x = zone.x + Math.sin(a) * R, z = zone.z + Math.cos(a) * R;
+      add(scene, new THREE.Mesh(box(0.14, 0.9, 0.14), fenceM), 1.08).position.set(x, 0.45, z);
+      const a2 = ((k + 1) / 28) * Math.PI * 2, da2 = Math.atan2(Math.sin(a2 - gap), Math.cos(a2 - gap));
+      if (Math.abs(da2) < 0.45) continue;
+      const x2 = zone.x + Math.sin(a2) * R, z2 = zone.z + Math.cos(a2) * R, len = Math.hypot(x2 - x, z2 - z);
+      for (const y of [0.4, 0.72]) { const bar = add(scene, new THREE.Mesh(box(0.08, 0.1, len), fenceM), 1.08); bar.position.set((x + x2) / 2, y, (z + z2) / 2); bar.rotation.y = Math.atan2(x2 - x, z2 - z); }
+      col.segs.push({ ax: x, az: z, bx: x2, bz: z2, r: 0.15 });
+    }
+  }
   // stone lanterns line the last stretch, and sakura frame the yard
   for (const [x, z] of [[-32.6, -47.5], [-27.4, -47.5], [-33.5, -51], [-26.5, -51]]) {
     const l = stoneLantern(); l.position.set(x, 0, z); scene.add(l); solid(x, z, 0.4);
     glow.push(new THREE.Vector3(x, 1.2, z));
   }
-  const pink = [toon('#ffc2d6'), toon('#ffd6e4')], trunk = toon('#8a5a3b');
-  for (const [x, z, s] of [[-39, -50, 1.4], [-21, -50, 1.3], [-38, -59, 1.2], [-22, -59, 1.3], [-36, -43, 1.1], [-24, -43, 1.0]]) {
-    const g = new THREE.Group();
-    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.17, 1.1, 8), trunk), 1.1).position.y = 0.55;
-    for (const [px, py, pz, r] of [[0, 1.6, 0, 0.8], [0.45, 1.35, 0.2, 0.55], [-0.4, 1.4, -0.15, 0.6], [0.1, 2.0, -0.2, 0.5]]) {
-      add(g, new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), pink[(px > 0 ? 1 : 0)]), 1.05).position.set(px, py, pz);
-    }
-    g.position.set(x, 0, z); g.scale.setScalar(s); scene.add(g); solid(x, z, 0.3 * s);
-  }
+  const sakura = [[-39, -50, 1.4], [-21, -50, 1.3], [-38, -59, 1.2], [-22, -59, 1.3], [-36, -43, 1.1], [-24, -43, 1.0]];
+  buildTrees(scene, sakura.map(([x, z, sc]) => ({ x, z, s: sc * 0.75 })), 'sakura');
+  for (const [x, z, sc] of sakura) solid(x, z, 0.3 * sc);
 
   // the hall (faces south, toward the approach)
   {
     const g = new THREE.Group();
-    const wood = toon('#e8473f'), white = toon('#fff8ee'), roof = toon('#4f6b5a'), base = toon('#c9c4ba');
+    const wood = toon('#e8473f'), white = toon('#fff8ee'), roof = painted('tex-tile', 4, 1.6, '#8a93a8'), base = toon('#c9c4ba');
     add(g, new THREE.Mesh(box(6.4, 0.5, 4.6), base), 1.02).position.set(0, 0.25, -1.6);
     for (const [x, z] of [[-2.8, 0.3], [2.8, 0.3], [-2.8, -3.5], [2.8, -3.5], [-0.95, 0.3], [0.95, 0.3]]) {
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.6, 10), wood), 1.08).position.set(x, 1.8, z);

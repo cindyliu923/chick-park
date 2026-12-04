@@ -140,7 +140,7 @@ function facingCamera(mat: THREE.Material) {
   };
 }
 
-export function buildTrees(scene: THREE.Scene, trees: { x: number; z: number; s: number }[]) {
+export function buildTrees(scene: THREE.Scene, trees: { x: number; z: number; s: number }[], only?: 'sakura') {
   const kinds: Kind[] = [
     leafy(1, [0, 0, 0, 1]),
     leafy(7, [0, 0, 1], 1.15),
@@ -150,6 +150,7 @@ export function buildTrees(scene: THREE.Scene, trees: { x: number; z: number; s:
     palm(0.4),
   ];
   const pick = (t: { x: number; z: number }, i: number) => {
+    if (only === 'sakura') return 3;
     if (i % 7 === 0) return 3;
     if (Math.hypot(t.x, t.z) > ISLAND_RADIUS - 16 && i % 3 !== 0) return 5;
     return [0, 1, 0, 4, 2][i % 5];
