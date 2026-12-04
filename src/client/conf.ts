@@ -42,25 +42,74 @@ export interface Conference {
   update(t: number, roomId: string | null): void;
 }
 
+/** the lit inside behind the conference hall's glass, and its strip lights */
+export const confInside = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+export const confStrip = new THREE.MeshBasicMaterial({ color: '#f4f6fb' });
+
 export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]): Conference {
   // ---- the building on the island (faces the castle, to the south) ----
   const b = new THREE.Group(); b.position.set(CONF.x, 0, CONF.z); scene.add(b);
   const { w: W, d: D, h: H } = CONF;
-  add(b, new THREE.Mesh(box(W, H, D), toon('#f3f5fb')), 1.01, true).position.y = H / 2;
-  // a big glass front, a curved roof line and the event banner
-  const glass = new THREE.MeshToonMaterial({ color: 0x9fd3f5, emissive: 0x112233 });
-  const front = new THREE.Mesh(box(W - 3, H - 3, 0.1), glass); front.position.set(0, (H - 3) / 2 + 0.2, D / 2 + 0.03); b.add(front);
-  for (let k = -3; k <= 3; k++) { const m = new THREE.Mesh(box(0.08, H - 3, 0.14), INK); m.position.set(k * ((W - 3) / 7), (H - 3) / 2 + 0.2, D / 2 + 0.06); b.add(m); }
-  add(b, new THREE.Mesh(box(W + 0.6, 0.6, D + 0.6), toon('#5b8def')), 1.02).position.y = H;
+  // corrugated blue metal above, a two-storey glass front between concrete pillars below
+  const ribs = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const x = c.getContext('2d')!;
+    for (let k = 0; k < 8; k++) { const gr = x.createLinearGradient(k * 8, 0, k * 8 + 8, 0); gr.addColorStop(0, '#5f86c9'); gr.addColorStop(0.5, '#8fb0e6'); gr.addColorStop(1, '#5f86c9'); x.fillStyle = gr; x.fillRect(k * 8, 0, 8, 8); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(W * 2, 1); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const metal = new THREE.MeshLambertMaterial({ map: ribs }), concrete = toon('#e4e6ea'), white = toon('#f6f7fa');
+  add(b, new THREE.Mesh(box(W, H, D), metal), 1.01, true).position.y = H / 2;
+  add(b, new THREE.Mesh(box(W + 0.5, 0.35, D + 0.5), white), 1.02).position.y = H + 0.1;
+  // the lit inside seen through the glass: two floors with warm walls
+  const fw = W - 2.2, fh = H - 3.2;
+  confInside.map = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d')!;
+    for (const [y0, y1] of [[0, 124], [132, 256]]) {
+      const gr = x.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, '#f3ece0'); gr.addColorStop(1, '#e2d6c4'); x.fillStyle = gr; x.fillRect(0, y0, 512, y1 - y0);
+      x.fillStyle = '#fffbe8'; for (let k = 0; k < 6; k++) x.fillRect(30 + k * 82, y0 + 4, 46, 6); // ceiling lights
+      x.fillStyle = '#c8b8a2'; x.fillRect(0, y1 - 14, 512, 14); // floor
+    }
+    x.fillStyle = '#6a8fd0'; x.fillRect(60, 30, 80, 56); x.fillStyle = '#ffffff'; x.fillRect(68, 38, 64, 8); x.fillRect(68, 52, 44, 6); // a poster
+    x.fillStyle = '#3f7a3c'; x.beginPath(); x.arc(420, 220, 18, 0, Math.PI * 2); x.fill(); x.fillStyle = '#a8784a'; x.fillRect(410, 228, 20, 22); // a plant
+    x.fillStyle = '#d9c7a8'; x.fillRect(200, 196, 110, 40); x.fillStyle = '#b89b74'; x.fillRect(200, 190, 110, 8); // a reception desk
+    x.fillStyle = '#9fb7d9'; x.fillRect(330, 40, 120, 70); x.fillStyle = '#7ee787'; x.fillRect(340, 52, 70, 5); x.fillRect(340, 64, 90, 5); x.fillRect(340, 76, 50, 5); // a code screen
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const inside = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), confInside); inside.position.set(0, fh / 2 + 0.15, D / 2 + 0.01); b.add(inside);
+  
+  const glass = new THREE.MeshBasicMaterial({ color: '#cfe6f5', transparent: true, opacity: 0.28, depthWrite: false });
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), glass); front.position.set(0, fh / 2 + 0.15, D / 2 + 0.03); b.add(front);
+  for (let k = 0; k <= 8; k++) { const m = new THREE.Mesh(box(0.07, fh, 0.1), toon('#4a4f58')); m.position.set(-fw / 2 + k * (fw / 8), fh / 2 + 0.15, D / 2 + 0.05); b.add(m); }
+  for (const y of [0.15, fh / 2 + 0.2, fh + 0.15]) { const m = new THREE.Mesh(box(fw, 0.08, 0.1), toon('#4a4f58')); m.position.set(0, y, D / 2 + 0.05); b.add(m); }
+  for (const x of [-fw / 2 - 0.45, fw / 2 + 0.45, -2.3, 2.3]) add(b, new THREE.Mesh(box(0.7, fh + 0.4, 0.7), concrete), 1.03).position.set(x, (fh + 0.4) / 2, D / 2 + 0.25);
+  // a projecting entrance canopy with a strip of light round its edge
+  add(b, new THREE.Mesh(box(W - 3, 0.35, 2.6), white), 1.02).position.set(0, fh + 0.4, D / 2 + 1.2);
+  const strip = new THREE.Mesh(box(W - 2.9, 0.06, 0.06), confStrip); strip.position.set(0, fh + 0.22, D / 2 + 2.5); b.add(strip);
+  const strip2 = new THREE.Mesh(box(W + 0.5, 0.06, 0.06), confStrip); strip2.position.set(0, H - 0.05, D / 2 + 0.27); b.add(strip2);
+  // a glass vestibule round the doors
+  const vest = new THREE.Group(); vest.position.set(0, 0, D / 2 + 0.9); b.add(vest);
+  for (const sx of [-1, 1]) { const p = new THREE.Mesh(box(0.1, 2.7, 1.4), toon('#4a4f58')); p.position.set(sx * 1.7, 1.35, 0); vest.add(p); }
+  vest.add(new THREE.Mesh(box(3.5, 0.2, 1.5).translate(0, 2.8, 0), toon('#4a4f58')));
+  const doors = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 2.6), new THREE.MeshBasicMaterial({ color: '#e6f3fb', transparent: true, opacity: 0.4 })); doors.position.set(0, 1.3, 0.7); vest.add(doors);
+  const dl = new THREE.Mesh(box(0.05, 2.6, 0.05), toon('#4a4f58')); dl.position.set(0, 1.3, 0.72); vest.add(dl);
   const sign = label('小雞開發者大會 Chick Dev Conf', 12, 1.2, '#ffffff', '#3b5bb5', 96); sign.position.set(0, H - 1.1, D / 2 + 0.08); b.add(sign);
   const code = label('{ 啾 } </> console.log("hi")', 7, 0.7, '#1d2433', '#7ee787', 60); code.position.set(0, H - 2.2, D / 2 + 0.08); b.add(code);
-  const doors = new THREE.Mesh(box(3.2, 2.7, 0.14), new THREE.MeshToonMaterial({ color: 0xcdeeff, emissive: 0x223344 })); doors.position.set(0, 1.35, D / 2 + 0.08); b.add(doors);
-  // flags along the approach
-  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) {
-    const x = s * (3 + k * 2.6), z = D / 2 + 3;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.6, 6), INK); pole.position.set(x, 1.8, z); b.add(pole);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.6), toon(['#ff8a3c', '#5bd18b'][k], { side: THREE.DoubleSide })); flag.position.set(x + 0.42, 2.7, z); b.add(flag);
-    col.circles.push({ x: CONF.x + x, z: CONF.z + z, r: 0.15 });
+  // a stand with today's programme, a bench, uplights at the pillars' feet
+  const board = label('今日議程・歡迎入場', 2.2, 1.4, '#ffffff', '#2f7a3c', 44); board.position.set(-2.6, 1.4, D / 2 + 3.2); b.add(board);
+  add(b, new THREE.Mesh(box(2.3, 1.5, 0.06), toon('#3fae5a')), 1.03).position.set(-2.6, 1.4, D / 2 + 3.16);
+  for (const sx of [-0.9, 0.9]) b.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6).translate(-2.6 + sx, 0.35, D / 2 + 3.16), toon('#4a4f58')));
+  for (const x of [-fw / 2 - 0.45, fw / 2 + 0.45, -2.3, 2.3]) { const u = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.1, 10), confStrip); u.position.set(x, 0.05, D / 2 + 0.75); b.add(u); }
+  for (const x of [-fw / 2 - 0.45, fw / 2 + 0.45, -2.3, 2.3]) glow.push(new THREE.Vector3(CONF.x + x, 0.6, CONF.z + D / 2 + 0.8));
+  {
+    const bench = new THREE.Group(); bench.position.set(3.6, 0, D / 2 + 4); b.add(bench);
+    for (let k = 0; k < 3; k++) bench.add(outline(new THREE.Mesh(box(1.8, 0.07, 0.16), toon('#c08d58')), 1.04).translateY(0.46).translateZ(-0.2 + k * 0.19));
+    for (const sx of [-0.8, 0.8]) bench.add(new THREE.Mesh(box(0.07, 0.46, 0.5).translate(sx, 0.23, 0), toon('#3a3f4a')));
+    col.circles.push({ x: CONF.x + 3.6, z: CONF.z + D / 2 + 4, r: 0.9 });
+  }
+  col.circles.push({ x: CONF.x - 2.6, z: CONF.z + D / 2 + 3.2, r: 0.6 });
+  // flowering shrubs either side of the entrance
+  const shrubCols = ['#c97bd6', '#ff7aa8', '#9ec9ff', '#ffffff', '#e05a8a'];
+  for (let k = 0; k < 18; k++) {
+    const sx = k % 2 ? 1 : -1, x = sx * (4.6 + (k % 5) * 0.9), z = D / 2 + 1.0 + ((k * 7) % 4) * 0.6;
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.55 + (k % 3) * 0.12, 12, 10), toon('#4f9a50')); bush.scale.y = 0.75; bush.position.set(x, 0.4, z); b.add(bush); col.circles.push({ x: CONF.x + x, z: CONF.z + z, r: 0.6 });
+    for (let f = 0; f < 6; f++) { const fl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), toon(shrubCols[(k + f) % shrubCols.length])); fl.position.set(x + Math.cos(f * 1.1 + k) * 0.45, 0.62 + (f % 2) * 0.12, z + Math.sin(f * 1.1 + k) * 0.35); b.add(fl); }
   }
   col.segs.push(
     { ax: CONF.x - W / 2, az: CONF.z + D / 2, bx: CONF.x + W / 2, bz: CONF.z + D / 2, r: 0.35 },
