@@ -491,14 +491,41 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   const shopAt = new Map(TOWN_SHOPS.map((t) => [`${t.side}:${t.street}`, t]));
   let n = 0;
   const glass = toon('#9fd8ff'), winM = toon('#5b7fb8'), frameM = toon('#ffffff'), pillarM = toon('#efe6da'), steel = toon('#d7dde6');
+  const tex = (file: string, rx: number, ry: number) => {
+    const t = new THREE.TextureLoader().load(`/scenery/${file}.webp`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  };
+  const plasterTex = tex('tex-plaster', 1.6, 1.4), brickM = new THREE.MeshLambertMaterial({ map: tex('tex-brick', 2.2, 0.9) });
+  const shutterM = new THREE.MeshLambertMaterial({ map: tex('tex-shutter', 1, 1) });
+  const pipeM = toon('#b9bcc2'), railM = toon('#4a4f58');
+  const awnings = ['#e8473f', '#3f7fd8', '#3fae5a', '#e8a13f'];
+  /** facades: a painted plaster wall tinted with the house colour */
+  const plaster = new Map<string, THREE.MeshLambertMaterial>();
+  const facadeM = (c: string) => { let m = plaster.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ map: plasterTex, color: c }); plaster.set(c, m); } return m; };
   const house = (shopId: string | null) => {
     const g = new THREE.Group();
     const i = n++;
     const floors = 2 + (i % 3 === 0 ? 1 : 0);
     const W = 5, D = 5.5, A = TOWN.arcade, H1 = 2.9, HF = 2.5;
-    const face = toon(facades[i % facades.length]);
+    const face = facadeM(facades[i % facades.length]);
     // upper floors overhang the arcade
     add(g, new THREE.Mesh(box(W, HF * floors, D), face), 1.01).position.set(0, H1 + (HF * floors) / 2, -D / 2);
+    // a parapet with a ledge round the flat roof
+    const roofTop = H1 + HF * floors;
+    add(g, new THREE.Mesh(box(W + 0.12, 0.45, 0.16), face), 1.03).position.set(0, roofTop + 0.22, 0.02);
+    add(g, new THREE.Mesh(box(W + 0.2, 0.08, 0.26), pillarM)).position.set(0, roofTop + 0.47, 0.03);
+    // a drainpipe down one side of the front, with a bend at the top
+    const px = (i % 2 ? -1 : 1) * (W / 2 - 0.12);
+    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, roofTop - H1 + 0.2, 8), pipeM), 1.1).position.set(px, H1 + (roofTop - H1) / 2, 0.16);
+    const bend = add(g, new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.07, 6, 10, Math.PI / 2), pipeM)); bend.position.set(px, roofTop + 0.08, 0.0); bend.rotation.y = Math.PI / 2;
+    for (let k = 0; k < floors; k++) { const clip = new THREE.Mesh(box(0.2, 0.05, 0.1), railM); clip.position.set(px, H1 + 0.7 + k * HF, 0.14); g.add(clip); }
+    // a little balcony with an iron railing on some houses
+    if (i % 3 === 1) {
+      const by = H1 + HF + 0.05;
+      add(g, new THREE.Mesh(box(2.0, 0.1, 0.7), pillarM), 1.05).position.set(-1.25, by, 0.35);
+      add(g, new THREE.Mesh(box(2.0, 0.06, 0.06), railM)).position.set(-1.25, by + 0.75, 0.68);
+      for (let k = 0; k <= 8; k++) add(g, new THREE.Mesh(box(0.03, 0.75, 0.03), railM)).position.set(-2.2 + k * 0.237, by + 0.38, 0.68);
+    }
     add(g, new THREE.Mesh(box(W, 0.25, D + 0.1), pillarM)).position.set(0, H1 + 0.12, -D / 2 + 0.05);
     // shop front at the back of the arcade
     if (shopId) {
@@ -515,10 +542,20 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const frameD = new THREE.Mesh(box(0.06, 2.3, 0.08), INK); frameD.position.set(0, 1.15, -A - 0.1); g.add(frameD);
       const handle = new THREE.Mesh(box(0.05, 0.4, 0.06), toon('#c9c9d1')); handle.position.set(0.25, 1.1, -A - 0.08); g.add(handle);
     } else {
-      const front = toon(['#e8473f', '#5b8def', '#3fae5a', '#f2a541'][i % 4]);
-      add(g, new THREE.Mesh(box(W - 0.2, H1, 0.2), face)).position.set(0, H1 / 2, -A - 0.1);
-      const door = add(g, new THREE.Mesh(box(W * 0.62, H1 * 0.78, 0.05), front));
-      door.position.set(0, H1 * 0.39, -A + 0.02);
+      // a brick base and a pulled-down rolling shutter (half open on some)
+      add(g, new THREE.Mesh(box(W - 0.2, H1, 0.2), brickM)).position.set(0, H1 / 2, -A - 0.1);
+      const open = i % 4 === 2;
+      const door = add(g, new THREE.Mesh(box(W * 0.66, H1 * (open ? 0.4 : 0.82), 0.05), shutterM));
+      door.position.set(0, H1 * (open ? 0.62 : 0.41), -A + 0.02);
+      add(g, new THREE.Mesh(box(W * 0.7, 0.18, 0.18), pipeM)).position.set(0, H1 * 0.84, -A + 0.05);
+      if (open) { const glowIn = new THREE.Mesh(box(W * 0.64, H1 * 0.42, 0.03), new THREE.MeshBasicMaterial({ color: 0xffe6b0 })); glowIn.position.set(0, H1 * 0.21, -A - 0.02); g.add(glowIn); }
+      // a striped tin awning over the arcade on some houses
+      if (i % 2 === 0) {
+        const aw = toon(awnings[i % awnings.length]);
+        for (let k = 0; k < 6; k++) {
+          const st = add(g, new THREE.Mesh(box(W / 6, 0.05, 1.2), k % 2 ? toon('#ffffff') : aw)); st.position.set(-W / 2 + (k + 0.5) * (W / 6), H1 + 0.05, 0.55); st.rotation.x = 0.28;
+        }
+      }
     }
     // pillars of the arcade (騎樓)
     for (const x of [-W / 2 + 0.2, W / 2 - 0.2]) add(g, new THREE.Mesh(box(0.38, H1, 0.38), pillarM), 1.04).position.set(x, H1 / 2, -0.2);
@@ -530,7 +567,11 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       for (let k = -2; k <= 2; k++) {
         const bar = new THREE.Mesh(box(0.035, 1.05, 0.04), INK); bar.position.set(x + k * 0.26, y, 0.12); g.add(bar);
       }
-      if ((i + f) % 3 === 0) add(g, new THREE.Mesh(box(0.7, 0.45, 0.45), white)).position.set(x + 0.4, y - 0.85, 0.25); // AC unit
+      if ((i + f) % 3 === 0) { // an air-con box with a fan grille
+        add(g, new THREE.Mesh(box(0.75, 0.5, 0.42), white), 1.06).position.set(x + 0.4, y - 0.85, 0.25);
+        const fan = new THREE.Mesh(new THREE.CircleGeometry(0.17, 16), railM); fan.position.set(x + 0.5, y - 0.85, 0.465); g.add(fan);
+        const hub = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.015, 4, 16), white); hub.position.set(x + 0.5, y - 0.85, 0.47); g.add(hub);
+      }
     }
     // rooftop water tower — a very Taiwanese skyline
     const roofY = H1 + HF * floors;

@@ -88,14 +88,15 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
   yard.rotation.x = -Math.PI / 2; yard.position.set(zone.x, 0.012, zone.z); yard.receiveShadow = true; scene.add(yard);
 
   // torii tunnel along the approach (from the carousel side)
-  const from = new THREE.Vector2(-27.5, -31), to = new THREE.Vector2(-30, -45);
+  // the gates start a short walk from the carousel, so the two don't run together
+  const from = new THREE.Vector2(-28.6, -36), to = new THREE.Vector2(-30, -45);
   const dir = to.clone().sub(from), ry = Math.atan2(dir.x, dir.y);
-  for (let i = 0; i < 6; i++) {
-    const p = from.clone().lerp(to, i / 5);
-    const t = torii(i === 5 ? 1.25 : 0.9, i === 0 || i === 5);
+  for (let i = 0; i < 5; i++) {
+    const p = from.clone().lerp(to, i / 4);
+    const t = torii(i === 4 ? 1.25 : 0.9, i === 0 || i === 4);
     t.position.set(p.x, 0, p.y); t.rotation.y = ry;
     scene.add(t);
-    const s = (i === 5 ? 1.25 : 0.9) * 1.5, c = Math.cos(ry), sn = Math.sin(ry);
+    const s = (i === 4 ? 1.25 : 0.9) * 1.5, c = Math.cos(ry), sn = Math.sin(ry);
     solid(p.x + s * c, p.y - s * sn, 0.25); solid(p.x - s * c, p.y + s * sn, 0.25);
   }
   // a flagstone path through the gates, with low stone railings on both sides
@@ -109,8 +110,8 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
       const ox = sd * 2.25 * c, oz = -sd * 2.25 * sn;
       const rail = add(scene, new THREE.Mesh(box(0.12, 0.12, len + 1.5), railM), 1.06);
       rail.position.set(mid.x + ox, 0.62, mid.y + oz); rail.rotation.y = ry;
-      for (let k = 0; k <= 7; k++) {
-        const p = from.clone().lerp(to, k / 7);
+      for (let k = 0; k <= 5; k++) {
+        const p = from.clone().lerp(to, k / 5);
         const post = add(scene, new THREE.Mesh(box(0.22, 0.75, 0.22), railM), 1.06); post.position.set(p.x + ox, 0.37, p.y + oz); post.rotation.y = ry;
         const cap = add(scene, new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.16, 4), railM)); cap.position.set(p.x + ox, 0.82, p.y + oz); cap.rotation.y = ry + Math.PI / 4;
       }
