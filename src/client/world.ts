@@ -91,7 +91,7 @@ function buildCinema(scene: THREE.Scene) {
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   screen.position.set(x, bottom + h / 2, sz - 0.12); screen.rotation.y = Math.PI; g.add(screen);
-  const frameM = toon('#5a3d6b');
+  const frameM = new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 2, 1), color: '#7a5a8a' });
   const back = add(g, new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, h + 0.6, 0.2), frameM), 1.02);
   back.position.set(x, bottom + h / 2, sz);
   for (const s of [-1, 1]) {
@@ -100,9 +100,12 @@ function buildCinema(scene: THREE.Scene) {
     // little curtains on each side
     const cur = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.75, h + 0.6, 16, 1, true, 0, Math.PI), toon('#e8475e', { side: THREE.DoubleSide })), 1.02);
     cur.position.set(x + s * (w / 2 + 0.2), bottom + h / 2, sz - 0.35); cur.rotation.y = Math.PI / 2 * -s;
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 16, Math.PI), toon('#e2b23c')); tie.position.set(x + s * (w / 2 + 0.2), bottom + h * 0.35, sz - 0.35); tie.rotation.y = Math.PI / 2 * -s; g.add(tie);
+    const pelmet = add(g, new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.5), toon('#c8324a')), 1.03); pelmet.position.set(x + s * (w / 2 + 0.2), bottom + h + 0.15, sz - 0.35);
   }
   // a marquee on top with a row of bulbs
   const top = add(g, new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.1, 0.3), toon('#ffe066')), 1.04);
+  for (const dy of [-0.58, 0.58]) { const trim = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.1, 0.36), toon('#e2b23c')); trim.position.set(x, bottom + h + 1.0 + dy, sz); g.add(trim); }
   top.position.set(x, bottom + h + 1.0, sz);
   const title = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 0.95), new THREE.MeshBasicMaterial({ map: textTexture([{ text: '露天電影院', size: 84, y: 64 }], 512, 128, '#ffe066', false) }));
   title.position.set(x, bottom + h + 1.0, sz - 0.16); title.rotation.y = Math.PI; g.add(title);
@@ -114,6 +117,7 @@ function buildCinema(scene: THREE.Scene) {
   wall(x, sz + 0.05, 0, w / 2 + 0.3, 0.35);
   // beanbags in pastel colours
   const bagCols = ['#ff9fb6', '#9fd8ff', '#ffe08a', '#b9f0a8', '#d6b8ff'].map((c) => toon(c));
+  const popcornBox = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const x2 = c.getContext('2d')!; for (let k = 0; k < 8; k++) { x2.fillStyle = k % 2 ? '#ffffff' : '#e8473f'; x2.fillRect(k * 8, 0, 8, 8); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t }); })();
   const bagGeo = new THREE.SphereGeometry(0.75, 20, 14);
   CINEMA_SEATS.forEach((s, i) => {
     const ry = Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z);
@@ -121,6 +125,13 @@ function buildCinema(scene: THREE.Scene) {
     bag.scale.set(1, 0.42, 1); bag.position.set(s.x - Math.sin(ry) * 0.3, 0.22, s.z - Math.cos(ry) * 0.3);
     const rest = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), bag.material as THREE.Material), 1.03);
     rest.scale.set(1.2, 0.85, 0.6); rest.position.set(s.x - Math.sin(ry) * 0.75, 0.5, s.z - Math.cos(ry) * 0.75); rest.rotation.y = ry;
+    // a striped box of popcorn and a drink beside some of the seats
+    if (i % 3 === 0) {
+      const px = s.x + Math.cos(ry) * 0.85, pz = s.z - Math.sin(ry) * 0.85;
+      const pop = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.26, 8), popcornBox); pop.position.set(px, 0.13, pz); g.add(pop);
+      for (let k = 0; k < 5; k++) { const kn = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 5), toon('#fff6d8')); kn.position.set(px + Math.cos(k * 1.3) * 0.06, 0.29, pz + Math.sin(k * 1.3) * 0.06); g.add(kn); }
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.2, 10).translate(px + 0.2, 0.1, pz + 0.05), toon('#ff5a4f')));
+    }
   });
   // the projector on a post behind the seats, with a soft beam at night
   const px = PROJECTOR.x, pz = PROJECTOR.z;
@@ -595,12 +606,30 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     const g = new THREE.Group();
     const cream = toon('#fff4d6'), roof = toon('#ff8a80'), yolk = toon('#ffe066');
+    void cream; void roof;
+    const stone = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 3, 2.5), color: '#f4ecdc' });
+    const brick = new THREE.MeshLambertMaterial({ map: groundTex2('tex-brick', 3, 0.5) });
+    const tiles = new THREE.MeshLambertMaterial({ map: groundTex2('tex-roof', 3, 1), color: '#f2b0a0' });
     for (const s of [-1, 1]) {
-      add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 5.5, 20), cream), 1.03).position.set(s * 5, 2.75, 0);
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 0.8, 24), brick), 1.03).position.set(s * 5, 0.4, 0);
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.25, 4.9, 24), stone), 1.03).position.set(s * 5, 3.25, 0);
+      for (const y of [0.85, 5.6]) { const band = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.08, 6, 32), toon('#e2b23c')); band.rotation.x = Math.PI / 2; band.position.set(s * 5, y, 0); g.add(band); }
       const cap = add(g, new THREE.Mesh(new THREE.SphereGeometry(1.2, 20, 14), yolk), 1.03);
       cap.scale.y = 1.3; cap.position.set(s * 5, 6.4, 0);
-      add(g, new THREE.Mesh(softCone(0.5, 1.2, 12), roof), 1.05).position.set(s * 5, 8.2, 0);
+      add(g, new THREE.Mesh(softCone(0.75, 1.3, 16), tiles), 1.05).position.set(s * 5, 8.0, 0);
+      add(g, new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), toon('#e2b23c')), 1.1).position.set(s * 5, 8.72, 0);
+      // a lantern on a bracket on the inner face, and a planter of flowers at the foot
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.06), toon('#4a3a3a')); br.position.set(s * 5 - s * 1.3, 4.2, 0.6); g.add(br);
+      const lan = add(g, new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.3), lampGlass), 1.1); lan.position.set(s * 5 - s * 1.6, 3.9, 0.6);
+      add(g, new THREE.Mesh(softCone(0.28, 0.2, 4), toon('#4a3a3a'))).position.set(s * 5 - s * 1.6, 4.2, 0.6);
+      glowPoints.push(new THREE.Vector3(GATE.x + s * 5 - s * 1.6, 3.9, GATE.z + 0.6));
+      const pot = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.4, 0.5, 16), new THREE.MeshLambertMaterial({ map: groundTex2('tex-brick', 1, 0.3), color: '#e8b89a' })), 1.04); pot.position.set(s * 5 + s * 1.9, 0.25, 0.8);
+      for (let k = 0; k < 7; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), toon(['#ff8fb1', '#ffd447', '#ffffff', '#c9a7ff'][k % 4])); f.position.set(s * 5 + s * 1.9 + Math.cos(k) * 0.28, 0.6 + (k % 2) * 0.08, 0.8 + Math.sin(k) * 0.28); g.add(f); }
+      add(g, new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8), toon('#6cc46f')), 1.04).position.set(s * 5 + s * 1.9, 0.55, 0.8);
+      solid(GATE.x + s * 6.9, GATE.z + 0.8, 0.55);
     }
+    // a wooden frame round the name board
+    add(g, new THREE.Mesh(new THREE.BoxGeometry(8.9, 3.1, 0.24), new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 2, 1), color: '#a8784a' })), 1.02).position.set(0, 5.2, -0.06);
     const board = boardMesh(8.4, 2.6, 0.3, textTexture([{ text: '小雞遊樂園', size: 120, y: 98 }, { text: 'CHICK PARK', size: 44, y: 200, color: '#ff8a80' }], 768, 256, '#fff6df'));
     board.position.y = 5.2; board.castShadow = true; g.add(board);
     g.position.set(GATE.x, 0, GATE.z);
