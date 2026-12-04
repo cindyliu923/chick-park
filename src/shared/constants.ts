@@ -600,7 +600,7 @@ export function ridePose(seat: string, t: number): { x: number; y: number; z: nu
     const R = CAROUSEL.r - 1.3;
     return {
       x: CAROUSEL.x + Math.sin(a) * R, z: CAROUSEL.z + Math.cos(a) * R,
-      y: 0.75 + 0.35 * Math.sin(t * 2.2 + i * 1.3), ry: a + Math.PI / 2,
+      y: 1.1 + 0.18 * Math.sin(t * 2.2 + i * 1.3), ry: a + Math.PI / 2, // the horses' hooves stay above the floor
     };
   }
   return null;
@@ -638,7 +638,7 @@ export const TREES: { x: number; z: number; s: number }[] = (() => {
 
 // Circles you cannot walk through.
 export const OBSTACLES: { x: number; z: number; r: number }[] = [
-  { x: 0, z: 0, r: 2.7 }, // fountain
+  { x: 0, z: 0, r: 2.9 }, // fountain (its basin; the step round it is walkable)
   { x: CASTLE.x, z: CASTLE.z - 0.5, r: 5.6 },
   { x: DRINK_SHOP.x + 0.2, z: DRINK_SHOP.z, r: 1.7 },
   { x: WAFFLE_STAND.x + 0.2, z: WAFFLE_STAND.z, r: 1.7 },

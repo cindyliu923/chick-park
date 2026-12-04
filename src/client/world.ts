@@ -225,6 +225,42 @@ function archWindow(w: number, h: number) {
 }
 
 /** lantern glass (brighter after dark) and the pools of light under the lamps */
+const fountainTime = { value: 0 }, fountainNight = { value: 0 };
+const waterVert = 'varying vec2 vUv; varying vec3 vP; void main() { vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+/** the fountain's pool: turquoise with drifting ripples and glints, glowing softly at night */
+const fountainWater = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { t: fountainTime, night: fountainNight },
+  vertexShader: waterVert,
+  fragmentShader: `uniform float t; uniform float night; varying vec3 vP;
+    void main() {
+      float r = length(vP.xz);
+      float w = sin(r * 14.0 - t * 3.0) * 0.5 + 0.5;
+      float g = sin(vP.x * 9.0 + t * 1.3) * sin(vP.z * 11.0 - t * 1.1);
+      vec3 col = mix(vec3(0.35, 0.75, 0.9), vec3(0.62, 0.9, 1.0), w * 0.5 + 0.25);
+      col += smoothstep(0.75, 0.98, g) * 0.35;
+      col = mix(col, vec3(0.45, 0.85, 1.0) * 1.2, night * 0.5);
+      gl_FragColor = vec4(col, 0.82);
+    }`,
+});
+/** water falling over the bowl's rim and in the jets: bright streaks running downward */
+const fountainFall = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: fountainTime, night: fountainNight },
+  vertexShader: waterVert,
+  fragmentShader: `uniform float t; varying vec2 vUv;
+    void main() {
+      float streak = sin(vUv.x * 120.0) * 0.5 + 0.5;
+      float run = fract(vUv.y * 3.0 + t * 1.6);
+      float a = (0.18 + streak * 0.22) * (0.6 + 0.4 * run) * smoothstep(0.0, 0.15, vUv.y);
+      gl_FragColor = vec4(vec3(0.85, 0.96, 1.0), a);
+    }`,
+});
+const fountainJet = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { t: fountainTime },
+  vertexShader: waterVert,
+  fragmentShader: `uniform float t; varying vec2 vUv;
+    void main() { float run = fract(vUv.x * 4.0 - t * 2.2); gl_FragColor = vec4(vec3(0.88, 0.97, 1.0), 0.45 + run * 0.4); }`,
+});
+
 export const lampGlass = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
 /** the bulbs strung over the stage */
 /** the phone box's glass (lit after dark) */
@@ -303,8 +339,8 @@ function carouselHorse(i: number) {
   const legM = coat;
   for (const [x, z, rx] of [[-0.12, 0.3, -1.2], [0.12, 0.3, -0.9], [-0.12, -0.3, 0.5], [0.12, -0.3, 0.3]] as const) {
     const leg = new THREE.Group(); leg.position.set(x, -0.25, z); leg.rotation.x = rx; lean.add(leg);
-    add(leg, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.36, 8), legM), 1.1).position.y = -0.18;
-    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.07, 8), gold); hoof.position.y = -0.38; leg.add(hoof);
+    add(leg, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 8), legM), 1.1).position.y = -0.15;
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.07, 8), gold); hoof.position.y = -0.32; leg.add(hoof);
   }
   return g;
 }
@@ -420,31 +456,55 @@ export function buildWorld(scene: THREE.Scene): World {
   edges.forEach((e, i) => edgeI.setMatrixAt(i, e));
   edgeI.receiveShadow = true; scene.add(edgeI);
 
-  // fountain
+  // fountain: a wide stone basin on a step, a fluted column with a scalloped bowl whose water
+  // spills over the rim, six jets arcing into the pool and the egg sculpture on top
   const fountain = new THREE.Group();
   const stoneM = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 6, 1), color: '#f4efe6' });
-  add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.85, 0.5, 48), stoneM)).position.y = 0.25;
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.1, 8, 48), stoneM); lip.rotation.x = Math.PI / 2; lip.position.y = 0.5; fountain.add(lip);
-  // an upper bowl the egg sits in
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, 0.3, 32), stoneM); bowl.position.y = 1.3; fountain.add(bowl);
-  const bowlWater = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.03, 32), toon('#9fdcff')); bowlWater.position.y = 1.44; fountain.add(bowlWater);
-  const water = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.05, 40), toon('#7cc9f2'));
-  water.position.y = 0.43; fountain.add(water);
-  add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.1, 16), stoneM)).position.y = 0.9;
-  const eggTop = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 16), toon('#ffe066')), 1.04);
-  eggTop.scale.set(1, 1.3, 1); eggTop.position.y = 1.75;
-  // water: fine droplets arcing out of the egg and falling into the pool, plus ripples
-  const N_DROPS = 220;
+  const stoneTop = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 1.5, 1.5), color: '#efe9df' });
+  const step = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.3, 0.14, 48), stoneTop); step.position.y = 0.07; step.receiveShadow = true; fountain.add(step);
+  add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.88, 0.5, 48, 1, true), stoneM)).position.y = 0.39;
+  // the ledge: a ring of stone blocks
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2, blk = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.14, 0.34), stoneTop);
+    blk.position.set(Math.sin(a) * 1.8, 0.68, Math.cos(a) * 1.8); blk.rotation.y = a; blk.castShadow = true; fountain.add(blk);
+  }
+  // rippling water (a little glow under the surface at night)
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.66, 48).rotateX(-Math.PI / 2), fountainWater); pool.position.y = 0.55; fountain.add(pool);
+  // fluted column and the middle bowl with a scalloped rim
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 1.2, 12), stoneM); col.position.y = 1.15; fountain.add(col);
+  for (let k = 0; k < 12; k++) { const fl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.1, 0.04), stoneTop); const a = (k / 12) * Math.PI * 2; fl.position.set(Math.sin(a) * 0.25, 1.15, Math.cos(a) * 0.25); fl.rotation.y = a; fountain.add(fl); }
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.38, 0.32, 32), stoneM); bowl.position.y = 1.85; fountain.add(bowl);
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2, sc = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), stoneTop);
+    sc.scale.set(1, 0.6, 0.6); sc.position.set(Math.sin(a) * 0.95, 1.99, Math.cos(a) * 0.95); fountain.add(sc);
+  }
+  const bowlWater = new THREE.Mesh(new THREE.CircleGeometry(0.88, 32).rotateX(-Math.PI / 2), fountainWater); bowlWater.position.y = 1.99; fountain.add(bowlWater);
+  // a thin sheet of water spilling over the bowl's rim into the pool
+  const sheet = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 1.42, 40, 1, true), fountainFall); sheet.position.y = 1.29; fountain.add(sheet);
+  // the top: a small bowl, then the egg (cream stone with a gold band and a little gold crown)
+  add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.2, 0.22, 24), stoneM)).position.y = 2.35;
+  const eggTop = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), toon('#fff3d6')), 1.04);
+  eggTop.scale.set(1, 1.3, 1); eggTop.position.y = 2.88;
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.035, 6, 32), toon('#e2b23c')); band.rotation.x = Math.PI / 2; band.position.y = 2.78; fountain.add(band);
+  for (let k = 0; k < 5; k++) { const pt = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), toon('#e2b23c')); const a = (k / 5) * Math.PI * 2; pt.position.set(Math.sin(a) * 0.12, 3.47, Math.cos(a) * 0.12); fountain.add(pt); }
+  // six jets arcing from under the bowl out into the pool
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.26, pts: THREE.Vector3[] = [];
+    for (let t = 0; t <= 12; t++) { const u = t / 12, r = 0.45 + u * 0.95, y = 1.55 + u * 0.75 - u * u * 1.75; pts.push(new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r)); }
+    fountain.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.035, 6), fountainJet));
+  }
+  // spray: fine droplets from the egg's crown falling into the bowl and over its rim
+  const N_DROPS = 140;
   const dropGeo = new THREE.BufferGeometry();
   dropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N_DROPS * 3), 3));
-  const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xdff4ff, size: 0.09, transparent: true, opacity: 0.8, depthWrite: false }));
+  const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xe8f8ff, size: 0.07, transparent: true, opacity: 0.85, depthWrite: false }));
   const dropSeed = Array.from({ length: N_DROPS }, (_, i) => ({ a: (i / N_DROPS) * Math.PI * 2 * 7 + Math.random(), sp: 0.75 + Math.random() * 0.35, ph: Math.random() }));
   fountain.add(drops);
-  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.5, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.5, depthWrite: false }));
-  spout.position.y = 2.55; fountain.add(spout);
+  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 0.45, 10, 1, true), fountainJet);
+  spout.position.y = 3.7; fountain.add(spout);
   const ripples = Array.from({ length: 3 }, () => {
     const r = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
-    r.rotation.x = -Math.PI / 2; r.position.y = 0.47; fountain.add(r); return r;
+    r.rotation.x = -Math.PI / 2; r.position.y = 0.57; fountain.add(r); return r;
   });
   fountain.scale.setScalar(1.45);
   scene.add(fountain);
@@ -915,6 +975,9 @@ export function buildWorld(scene: THREE.Scene): World {
   const turntable = new THREE.Group();
   const roofMats: THREE.Material[] = [];
   const seats: THREE.Group[] = [];
+  const poles: THREE.Group[] = [];
+  /** the poles reach from the turning floor up to the underside of the canopy */
+  const POLE_FOOT = 0.42, POLE_TOP = 5.3; // where the cone roof is, above the horses' ring
   {
     add(scene, new THREE.Mesh(new THREE.CylinderGeometry(CAROUSEL.r + 0.3, CAROUSEL.r + 0.4, 0.3, 48), toon('#fff4d6')), 1.01).position.set(CAROUSEL.x, 0.15, CAROUSEL.z);
     add(turntable, new THREE.Mesh(new THREE.CylinderGeometry(CAROUSEL.r, CAROUSEL.r, 0.12, 48), toon('#ffd1dc'))).position.y = 0.36;
@@ -961,9 +1024,12 @@ export function buildWorld(scene: THREE.Scene): World {
     for (let i = 0; i < 8; i++) {
       const sg = new THREE.Group();
       sg.add(carouselHorse(i));
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5.2, 10), poleM);
-      pole.position.set(0, 2.2, -0.42); sg.add(pole);
-      for (let k = 0; k < 9; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 12), poleM); ring.rotation.x = Math.PI / 2; ring.position.set(0, 0.6 + k * 0.48, -0.42); sg.add(ring); }
+      // the brass pole runs from the floor to the canopy and stays put; the horse slides up and down it
+      const pole = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, POLE_TOP - POLE_FOOT, 10), poleM); shaft.position.y = (POLE_TOP + POLE_FOOT) / 2; pole.add(shaft);
+      for (let k = 0; k < 7; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.022, 6, 12), poleM); ring.rotation.x = Math.PI / 2; ring.position.y = POLE_FOOT + 0.3 + k * ((POLE_TOP - POLE_FOOT - 0.6) / 6); pole.add(ring); }
+      for (const y of [POLE_FOOT + 0.05, POLE_TOP - 0.05]) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 12), poleM); cap.position.y = y; pole.add(cap); }
+      scene.add(pole); poles.push(pole);
       scene.add(sg);
       seats.push(sg);
     }
@@ -984,11 +1050,12 @@ export function buildWorld(scene: THREE.Scene): World {
       // each droplet follows a little parabola from the top of the egg into the pool
       const pos = drops.geometry.attributes.position as THREE.BufferAttribute;
       dropSeed.forEach((d, i) => {
-        const u = (now * d.sp + d.ph) % 1, tt = u * 1.25; // lands in the pool at tt ≈ 1.24
-        const r = 0.15 + tt * 1.0, y = 2.6 + tt * 1.6 - 2.695 * tt * tt;
-        pos.setXYZ(i, Math.cos(d.a) * r, Math.max(0.45, y), Math.sin(d.a) * r);
+        const u = (now * d.sp + d.ph) % 1, tt = u * 1.1;
+        const r = 0.06 + tt * 0.8, y = 3.75 + tt * 0.9 - 2.6 * tt * tt;
+        pos.setXYZ(i, Math.cos(d.a) * r, Math.max(r < 0.9 ? 2.0 : 0.57, y), Math.sin(d.a) * r);
       });
       pos.needsUpdate = true;
+      fountainTime.value = now; fountainNight.value = night;
       ripples.forEach((rp, i) => {
         const u = (now * 0.5 + i / ripples.length) % 1;
         rp.scale.setScalar(0.35 + u * 1.1);
@@ -1004,6 +1071,8 @@ export function buildWorld(scene: THREE.Scene): World {
       seats.forEach((sg, i) => {
         const p = ridePose(`carousel-${i}`, now)!;
         sg.position.set(p.x, p.y, p.z); sg.rotation.y = p.ry;
+        // the pole passes through the horse's rump, which is 0.42 behind the saddle
+        poles[i].position.set(p.x - Math.sin(p.ry) * 0.42, 0, p.z - Math.cos(p.ry) * 0.42);
       });
     },
   };

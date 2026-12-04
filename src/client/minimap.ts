@@ -61,11 +61,23 @@ export class Minimap {
       const fs = Math.max(11, Math.round(px / 38));
       g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const z of ZONES) {
-        const [x, y0] = P(z.x, z.z);
+        const [x0, y0] = P(z.x, z.z);
         const w = g.measureText(z.name).width + fs * 0.9, h = fs * 1.6;
-        // nudge labels apart so they don't sit on top of each other
-        let y = y0;
-        for (let k = 0; k < 6 && this.labels.some((l) => Math.abs(l.x - x) < (l.w + w) / 2 && Math.abs(l.y - y) < h); k++) y += h * 0.95;
+        // if it would cover another label, take the nearest free spot in any direction
+        const clash = (lx: number, ly: number) => this.labels.some((l) => Math.abs(l.x - lx) < (l.w + w) / 2 + 2 && Math.abs(l.y - ly) < (l.h + h) / 2 + 1);
+        let x = x0, y = y0;
+        if (clash(x, y)) {
+          let best: [number, number] | null = null, bestD = Infinity;
+          for (let ring = 1; ring <= 6 && !best; ring++) for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2, cx = x0 + Math.cos(a) * ring * h * 0.9 * 1.6, cy = y0 + Math.sin(a) * ring * h * 0.9;
+            if (clash(cx, cy)) continue;
+            const d = Math.hypot(cx - x0, cy - y0); if (d < bestD) { bestD = d; best = [cx, cy]; }
+          }
+          if (best) [x, y] = best;
+        }
+        // a dot where the place really is, and a short line to the label if it had to move
+        g.fillStyle = '#4a3426'; g.beginPath(); g.arc(x0, y0, Math.max(2.5, px / 220), 0, Math.PI * 2); g.fill();
+        if (x !== x0 || y !== y0) { g.strokeStyle = 'rgba(74,52,38,0.7)'; g.lineWidth = Math.max(1, px / 400); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke(); }
         g.fillStyle = 'rgba(255,255,255,0.92)'; g.strokeStyle = '#4a3426'; g.lineWidth = Math.max(1.5, px / 260);
         g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, h / 2); g.fill(); g.stroke();
         g.fillStyle = '#4a3426'; g.fillText(z.name, x, y + 1);
