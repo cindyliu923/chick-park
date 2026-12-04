@@ -23,7 +23,7 @@ import { Npcs, type Npc } from './npc';
 import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
 import { buildTown, cameraBlockers, moveParked, scooterModel, setParked, shopRoomAt, townEvents } from './town';
-import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
+import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
 import { Net } from './net';
@@ -1426,6 +1426,7 @@ function frame() {
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   lampGlass.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
   lampPool.opacity = sky.night * 0.55;
+  shrineWindow.color.set('#fff4dc').lerp(new THREE.Color('#ffc977'), sky.night); shrineLantern.emissive.set('#ff9a3c').multiplyScalar(sky.night * 0.7);
   carouselBulbs.color.setScalar(0.75 + sky.night * 0.45);
   phoneGlass.color.set('#cfe6ee').lerp(new THREE.Color('#ffcf7a'), sky.night);
   stageBulbs.color.set('#fff6dc').lerp(new THREE.Color('#ffd27a'), sky.night);

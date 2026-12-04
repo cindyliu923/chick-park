@@ -14,6 +14,9 @@ function add<T extends THREE.Mesh>(p: THREE.Object3D, m: T, ol = 0): T {
 }
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
+export const shrineWindow = new THREE.MeshBasicMaterial({ color: '#fff4dc' });
+export const shrineLantern = new THREE.MeshToonMaterial({ color: '#f2e2c0', emissive: '#000000' });
+
 /** a painted texture from /scenery, repeated over a surface */
 function painted(file: string, rx: number, ry: number, color = '#ffffff') {
   const t = new THREE.TextureLoader().load(`/scenery/${file}.webp`); // the browser caches the file
@@ -153,18 +156,70 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
     }
     add(g, new THREE.Mesh(box(5.6, 2.4, 0.15), white)).position.set(0, 1.7, -3.4);
     for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.15, 2.4, 3.6), white)).position.set(s * 2.75, 1.7, -1.6);
-    // sweeping roof: two tilted slabs plus a ridge
-    for (const s of [-1, 1]) {
-      const slab = add(g, new THREE.Mesh(box(7.6, 0.22, 3.4), roof), 1.03);
-      slab.position.set(0, 3.55, -1.6 + s * 1.25); slab.rotation.x = s * 0.42;
+    // white walls with a dark timber frame and lattice windows
+    const timber = toon('#5a3b24');
+    for (const [x, y, w, h] of [[0, 2.95, 5.6, 0.14], [0, 0.55, 5.6, 0.14], [-1.4, 1.75, 0.12, 2.4], [1.4, 1.75, 0.12, 2.4]] as const) {
+      const b = new THREE.Mesh(box(w, h, 0.06), timber); b.position.set(x, y, -3.31); g.add(b);
     }
-    add(g, new THREE.Mesh(box(7.8, 0.3, 0.35), toon('#3b2a20')), 1.03).position.set(0, 4.2, -1.6);
+    for (const sx of [-1, 1]) {
+      const win = new THREE.Group(); win.position.set(sx * 2.84, 1.8, -1.6); win.rotation.y = sx * Math.PI / 2; g.add(win);
+      const fr = new THREE.Mesh(box(1.4, 1.0, 0.05), timber); win.add(fr);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.85), shrineWindow); pane.position.z = 0.03; win.add(pane);
+      for (let k = -2; k <= 2; k++) { const v = new THREE.Mesh(box(0.03, 0.85, 0.03), timber); v.position.set(k * 0.25, 0, 0.05); win.add(v); }
+      for (const y of [-0.2, 0.2]) { const h = new THREE.Mesh(box(1.25, 0.03, 0.03), timber); h.position.set(0, y, 0.05); win.add(h); }
+    }
+    // the front: sliding lattice doors glowing from inside, behind the pillars
+    {
+      const fr = new THREE.Mesh(box(3.6, 2.2, 0.06), timber); fr.position.set(0, 1.65, -0.2); g.add(fr);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.45, 2.05), shrineWindow); pane.position.set(0, 1.65, -0.16); g.add(pane);
+      for (let k = -6; k <= 6; k++) { const v = new THREE.Mesh(box(0.035, 2.05, 0.03), timber); v.position.set(k * 0.27, 1.65, -0.14); g.add(v); }
+      for (let k = -3; k <= 3; k++) { const h = new THREE.Mesh(box(3.45, 0.035, 0.03), timber); h.position.set(0, 1.65 + k * 0.3, -0.14); g.add(h); }
+    }
+    // wooden steps up to the platform
+    for (let k = 0; k < 3; k++) add(g, new THREE.Mesh(box(2.4 - k * 0.2, 0.17, 0.4), toon('#a8784a')), 1.04).position.set(0, 0.085 + k * 0.17, 1.15 - k * 0.38);
+    // a painted-tile roof with gently curved eaves that flick up at the corners
+    const roofGeo = new THREE.PlaneGeometry(7.8, 3.6, 24, 6);
+    {
+      const p = roofGeo.attributes.position as THREE.BufferAttribute;
+      for (let k = 0; k < p.count; k++) {
+        const x = p.getX(k), y = p.getY(k); // y: 0 at the ridge side, down the slope
+        const u = (y + 1.8) / 3.6;            // 0 at the eave, 1 at the ridge
+        const curve = Math.pow(1 - u, 2) * 0.55; // the slope flattens toward the eave
+        const flick = Math.pow(Math.abs(x) / 3.9, 4) * (1 - u) * 0.55;
+        p.setZ(k, curve + flick);
+      }
+      roofGeo.computeVertexNormals();
+    }
+    for (const s of [-1, 1]) {
+      const slab = new THREE.Mesh(roofGeo, roof); slab.material.side = THREE.DoubleSide;
+      slab.rotation.x = -Math.PI / 2 + s * 0.62; if (s < 0) slab.rotation.y = Math.PI;
+      slab.position.set(0, 3.7, -1.6 + s * 1.35);
+      slab.castShadow = true; g.add(slab);
+    }
+    const ridge = add(g, new THREE.Mesh(box(8.0, 0.32, 0.4), toon('#3b3f4a')), 1.03); ridge.position.set(0, 4.75, -1.6);
+    for (const sx of [-1, 1]) {
+      const onigawara = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.5, 12, 1, false, 0, Math.PI), toon('#3b3f4a')), 1.05);
+      onigawara.rotation.z = Math.PI / 2; onigawara.position.set(sx * 3.95, 4.9, -1.6);
+    }
+    // a gable over the entrance with a gold crest
+    {
+      const gable = new THREE.Shape(); gable.moveTo(-1.6, 0); gable.lineTo(0, 1.0); gable.lineTo(1.6, 0); gable.lineTo(-1.6, 0);
+      const gm = add(g, new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: 0.12, bevelEnabled: false }), toon('#fff8ee')), 1.04); gm.position.set(0, 3.35, 0.55);
+      const board = add(g, new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: 0.5, bevelEnabled: false }), roof), 1.03); board.scale.set(1.18, 1.18, 1); board.position.set(0, 3.45, 0.3);
+      const crest = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), toon('#e2b23c')); crest.position.set(0, 3.75, 0.69); g.add(crest);
+    }
+    // paper lanterns hanging from the eaves, a shimenawa across the front
+    for (const sx of [-2.0, 2.0]) {
+      const lan = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), shrineLantern), 1.08); lan.scale.y = 1.35; lan.position.set(sx, 2.75, 0.75);
+      for (const dy of [0.33, -0.33]) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 10), timber); cap.position.set(sx, 2.75 + dy, 0.75); g.add(cap); }
+    }
+    { const rope = shimenawa(4.2, 3.05, 0.55); g.add(rope); }
     // bell rope and offering box
     add(g, new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), toon('#ffd447')), 1.08).position.set(0, 2.8, 0.25);
     const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 8), toon('#e8473f')); rope.position.set(0, 1.6, 0.3); g.add(rope);
     for (let i = 0; i < 3; i++) { const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), toon(['#ffffff', '#e8473f', '#5b8def'][i])); tassel.position.set(-0.12 + i * 0.12, 0.6, 0.3); g.add(tassel); }
-    const sbox = add(g, new THREE.Mesh(box(1.6, 0.8, 0.8), toon('#a8784a')), 1.04); sbox.position.set(0, 0.4, 1.0);
-    for (let i = -3; i <= 3; i++) { const slat = new THREE.Mesh(box(0.06, 0.04, 0.8), toon('#5a3b24')); slat.position.set(i * 0.2, 0.82, 1.0); g.add(slat); }
+    const sbox = add(g, new THREE.Mesh(box(1.6, 0.8, 0.8), toon('#a8784a')), 1.04); sbox.position.set(0, 0.4, 1.95);
+    for (let i = -3; i <= 3; i++) { const slat = new THREE.Mesh(box(0.06, 0.04, 0.8), toon('#5a3b24')); slat.position.set(i * 0.2, 0.82, 1.95); g.add(slat); }
     // a wide name board hanging just under the front eave, above the bell
     const c = document.createElement('canvas'); c.width = 512; c.height = 128;
     const x = c.getContext('2d')!; x.fillStyle = '#3b2a20'; x.fillRect(0, 0, 512, 128);
@@ -181,7 +236,7 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
     wallSeg(hx - 3.2, hz - 3.6, hx + 3.2, hz - 3.6, 0.4);
     wallSeg(hx - 3.2, hz + 0.3, hx - 3.2, hz - 3.6, 0.4);
     wallSeg(hx + 3.2, hz + 0.3, hx + 3.2, hz - 3.6, 0.4);
-    solid(hx, hz + 1.0, 0.75); // offering box
+    solid(hx, hz + 1.95, 0.75); // offering box
   }
 
   // omikuji stand and ema rack

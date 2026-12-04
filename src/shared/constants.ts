@@ -253,7 +253,7 @@ export const ROADS: [number, number, number, number, number][] = [
 // 啾啾神社: north-west, reached through a tunnel of torii gates
 export const SHRINE = { x: -30, z: -55 };
 /** where you pray (in front of the hall) and where you draw a fortune */
-export const SHRINE_PRAY = { x: SHRINE.x, z: SHRINE.z + 1.4 };
+export const SHRINE_PRAY = { x: SHRINE.x, z: SHRINE.z + 2.4 };
 export const SHRINE_OMIKUJI = { x: SHRINE.x - 6, z: SHRINE.z + 4 };
 
 // The castle's great hall is its own room, built out over the sea north of the
