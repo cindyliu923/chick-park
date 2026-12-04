@@ -510,6 +510,10 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     const face = facadeM(facades[i % facades.length]);
     // upper floors overhang the arcade
     add(g, new THREE.Mesh(box(W, HF * floors, D), face), 1.01).position.set(0, H1 + (HF * floors) / 2, -D / 2);
+    // the ground floor behind the shopfront (it was only a thin wall, so the floors above looked like they floated)
+    add(g, new THREE.Mesh(box(W, H1, D - A - 0.2), face), 1.01).position.set(0, H1 / 2, -A - 0.2 - (D - A - 0.2) / 2);
+    // a brick plinth round the ground floor's sides and back
+    for (const sx of [-1, 1]) add(g, new THREE.Mesh(box(0.04, 0.9, D - A - 0.2), brickM)).position.set(sx * (W / 2 + 0.02), 0.45, -A - 0.2 - (D - A - 0.2) / 2);
     // a parapet with a ledge round the flat roof
     const roofTop = H1 + HF * floors;
     add(g, new THREE.Mesh(box(W + 0.12, 0.45, 0.16), face), 1.03).position.set(0, roofTop + 0.22, 0.02);
