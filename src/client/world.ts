@@ -925,8 +925,29 @@ export function buildWorld(scene: THREE.Scene): World {
       const shade = add(g, new THREE.Mesh(softCone(2.6, 0.8, 16, 1, true), toon('#ff8a80', { side: THREE.DoubleSide })), 1.02);
       shade.position.y = 3.5;
       for (let k = 0; k < 8; k += 2) { const st = new THREE.Mesh(softCone(2.62, 0.81, 16, 1, true, (k / 8) * Math.PI * 2, Math.PI / 4), toon('#ffffff', { side: THREE.DoubleSide })); st.position.y = 3.5; g.add(st); }
+      // rope posts round the deck, a lifebuoy on one, a surfboard leaning on another
+      const postW = new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 0.3, 1), color: '#c99a6b' }), rope = toon('#d9c08a');
+      const posts: THREE.Vector3[] = [];
+      for (let k = 0; k < 6; k++) { const a = Math.PI * 0.2 + (k / 5) * Math.PI * 1.1, p = new THREE.Vector3(Math.sin(a) * 4.6, 0, Math.cos(a) * 4.6); posts.push(p); add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.0, 10), postW), 1.08).position.set(p.x, 0.5, p.z); }
+      for (let k = 0; k < posts.length - 1; k++) {
+        const a = posts[k], b = posts[k + 1], pts = [0, 0.25, 0.5, 0.75, 1].map((u) => new THREE.Vector3(a.x + (b.x - a.x) * u, 0.85 - Math.sin(Math.PI * u) * 0.18, a.z + (b.z - a.z) * u));
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.03, 5), rope));
+      }
+      const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.09, 8, 20), toon('#ff5a4f')); buoy.position.set(posts[2].x, 0.62, posts[2].z + 0.14); g.add(outline(buoy, 1.08));
+      for (let k = 0; k < 4; k++) { const band = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.095, 6, 8, 0.5), toon('#ffffff')); band.position.copy(buoy.position); band.rotation.z = k * Math.PI / 2; band.translateX(0.28); g.add(band); }
+      const board = add(g, new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 1.6, 6, 12), toon('#7ec8ff')), 1.05); board.scale.z = 0.25; board.position.set(posts[4].x + 0.3, 1.0, posts[4].z); board.rotation.z = 0.25;
     } else if (m.theme === 'forest') {
       // mossy clearing ringed with mushrooms and ferns
+      {
+        const bark = new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 0.5, 2), color: '#8a5f3c' });
+        const log = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 2.6, 14), bark), 1.04); log.rotation.z = Math.PI / 2; log.rotation.y = 0.5; log.position.set(3.2, 0.3, 2.4);
+        for (const sx of [-1, 1]) { const end = new THREE.Mesh(new THREE.CircleGeometry(0.33, 14), toon('#e8c48f')); end.position.set(3.2 + Math.cos(0.5) * 1.3 * sx, 0.3, 2.4 - Math.sin(0.5) * 1.3 * sx); end.rotation.y = 0.5 + (sx > 0 ? Math.PI / 2 : -Math.PI / 2); g.add(end); }
+        const moss = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 0.5, 0.5), color: '#9fbf86' });
+        for (const [rx, rz, rs] of [[-3.6, 2.2, 0.45], [-3.1, 2.9, 0.3], [3.8, -1.2, 0.4]] as const) { const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), moss); rk.scale.y = 0.65; rk.position.set(rx, rs * 0.35, rz); rk.castShadow = true; g.add(outline(rk, 1.04)); }
+        const post = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.4, 8), bark), 1.08); post.position.set(-3.4, 1.2, -1.6); post.rotation.z = 0.06;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.05), toon('#4a3a3a')); arm.position.set(-3.2, 2.35, -1.6); g.add(arm);
+        const lan = add(g, new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.24), lampGlass), 1.1); lan.position.set(-3.0, 2.1, -1.6);
+      }
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * Math.PI * 2 + 0.2, r = 4.2 + (k % 3) * 0.3;
         if (Math.abs(Math.sin(a - Math.PI)) < 0.35 && Math.cos(a - Math.PI) > 0) continue; // keep the board side clear
@@ -937,16 +958,27 @@ export function buildWorld(scene: THREE.Scene): World {
       }
     } else {
       // garden: a flower arch behind the seats and a ring of flower pots
-      const arch = add(g, new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.12, 8, 32, Math.PI), toon('#8fd66b')), 1.05);
-      arch.position.set(0, 0, 3.6);
-      for (let k = 0; k < 9; k++) {
-        const a = (k / 8) * Math.PI, f = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), toon(['#ff8fb1', '#ffd447', '#ffffff', '#c9a7ff'][k % 4]));
-        f.position.set(Math.cos(a) * 2.0, Math.sin(a) * 2.0, 3.75); g.add(f);
+      const white = toon('#fbf7f0'), leaf = toon('#5fae55'), leaf2 = toon('#78c46a');
+      for (const zz of [3.45, 3.85]) {
+        const arch = add(g, new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.06, 6, 32, Math.PI), white), 1.08); arch.position.set(0, 0.4, zz);
+        for (const sx of [-2, 2]) add(g, new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), white), 1.08).position.set(sx, 0.2, zz);
       }
+      for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI, rung = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.44), white); rung.position.set(Math.cos(a) * 2.0, 0.4 + Math.sin(a) * 2.0, 3.65); g.add(rung); }
+      // climbing roses: clumps of leaves with blooms, thicker at the foot of the arch
+      let seed = 3; const rr = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let k = 0; k < 46; k++) {
+        const a = rr() * Math.PI, rad = 2.0 + (rr() - 0.5) * 0.3, y = 0.4 + Math.sin(a) * rad, x = Math.cos(a) * rad;
+        const l = new THREE.Mesh(new THREE.SphereGeometry(0.13 + rr() * 0.08, 8, 6), k % 3 ? leaf : leaf2); l.position.set(x, y, 3.65 + (rr() - 0.5) * 0.5); l.scale.y = 0.7; g.add(l);
+        if (k % 2 === 0) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), toon(['#ff7aa8', '#ffb3c7', '#ffffff', '#ff5a7a'][k % 4])); b.position.set(x + 0.05, y + 0.05, 3.65 + (rr() - 0.5) * 0.55); g.add(b); }
+      }
+      // a lace tablecloth draped over the round table
+      const cloth = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.5, 0.3, 32, 1, true), toon('#fffaf0', { side: THREE.DoubleSide })); cloth.position.set(0, 0.68, 0); g.add(cloth);
+      for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2, sc = new THREE.Mesh(new THREE.CircleGeometry(0.1, 8, Math.PI, Math.PI), toon('#fffaf0', { side: THREE.DoubleSide })); sc.position.set(Math.sin(a) * 1.5, 0.53, Math.cos(a) * 1.5); sc.rotation.y = a; g.add(sc); }
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2 + 0.5;
         if (Math.cos(a) < -0.6) continue;
-        const pot = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.4, 12), toon('#e08a5a')), 1.06); pot.position.set(Math.sin(a) * 4.3, 0.2, Math.cos(a) * 4.3);
+        const pot = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.42, 14), new THREE.MeshLambertMaterial({ map: groundTex2('tex-brick', 1, 0.3), color: '#e8b89a' })), 1.06); pot.position.set(Math.sin(a) * 4.3, 0.21, Math.cos(a) * 4.3);
+        const lv = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), toon('#5fae55')), 1.04); lv.scale.y = 0.6; lv.position.set(Math.sin(a) * 4.3, 0.5, Math.cos(a) * 4.3);
         const bloom = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 8), toon(['#ff8fb1', '#ffd447', '#c9a7ff'][k % 3])), 1.05); bloom.position.set(Math.sin(a) * 4.3, 0.6, Math.cos(a) * 4.3);
       }
     }
@@ -976,6 +1008,12 @@ export function buildWorld(scene: THREE.Scene): World {
     g.position.set(m.x, 0, m.z);
     g.rotation.y = faceOrigin(m.x, m.z) + Math.PI;
     scene.add(g);
+    // solid props (in the room's own coordinates)
+    g.updateMatrixWorld(true);
+    const props: [number, number, number][] = m.theme === 'forest' ? [[3.2, 2.4, 0.5], [2.2, 3.0, 0.45], [4.2, 1.8, 0.45], [-3.6, 2.2, 0.45], [-3.1, 2.9, 0.3], [3.8, -1.2, 0.4], [-3.4, -1.6, 0.2]]
+      : m.theme === 'beach' ? Array.from({ length: 6 }, (_, k) => { const a = Math.PI * 0.2 + (k / 5) * Math.PI * 1.1; return [Math.sin(a) * 4.6, Math.cos(a) * 4.6, 0.2] as [number, number, number]; })
+      : m.theme === 'garden' ? [[-2, 3.65, 0.2], [2, 3.65, 0.2]] : [];
+    for (const [lx, lz, pr] of props) { const w = g.localToWorld(new THREE.Vector3(lx, 0, lz)); solid(w.x, w.z, pr); }
     wall(m.x, m.z, g.rotation.y, 1.6, 0.2, -3.4);
     const side = new THREE.Vector3(3.8, 0, 3.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), m.id === 'm0' ? 0 : g.rotation.y);
     placeSign(scene, m.name, m.x + side.x, m.z + side.z, 2.6);
