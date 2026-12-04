@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCone } from './soft';
 import { HALL, HALL_DOOR, SPOT_BY_ID } from '../shared/constants';
 import { outline, toon } from './chick';
 import { FONT } from './fx';
@@ -99,7 +100,7 @@ export function buildHall(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   add(g, new THREE.Mesh(box(1.8, 2.6, 0.3), gold), 1.04).position.set(lx, 1.9, lz - 0.85);
   add(g, new THREE.Mesh(box(1.4, 2.0, 0.1), velvet)).position.set(lx, 2.0, lz - 0.68);
   for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), gold), 1.08).position.set(lx + s * 0.8, 3.35, lz - 0.85);
-  const crown = add(g, new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.5, 5), gold), 1.08); crown.position.set(lx, 3.45, lz - 0.85);
+  const crown = add(g, new THREE.Mesh(softCone(0.35, 0.5, 5), gold), 1.08); crown.position.set(lx, 3.45, lz - 0.85);
   // chandelier
   const ch = new THREE.Group();
   add(ch, new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.1, 8, 32), gold)).rotation.x = Math.PI / 2;

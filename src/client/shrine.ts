@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCone } from './soft';
 import { buildTrees } from './trees';
 import { ITEMS, SHRINE, SHRINE_OMIKUJI, SHRINE_PRAY, ZONES } from '../shared/constants';
 import { outline, toon } from './chick';
@@ -77,7 +78,7 @@ function stoneLantern() {
   add(g, new THREE.Mesh(box(0.6, 0.2, 0.6), stone), 1.05).position.y = 0.1;
   add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.8, 8), stone), 1.05).position.y = 0.6;
   add(g, new THREE.Mesh(box(0.55, 0.45, 0.55), toon('#fff1c8')), 1.05).position.y = 1.2;
-  add(g, new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.4, 4), stone), 1.05).position.y = 1.62;
+  add(g, new THREE.Mesh(softCone(0.55, 0.4, 4), stone), 1.05).position.y = 1.62;
   return g;
 }
 
@@ -116,7 +117,7 @@ export function buildShrine(scene: THREE.Scene, col: Colliders, glow: THREE.Vect
       for (let k = 0; k <= 5; k++) {
         const p = from.clone().lerp(to, k / 5);
         const post = add(scene, new THREE.Mesh(box(0.22, 0.75, 0.22), railM), 1.06); post.position.set(p.x + ox, 0.37, p.y + oz); post.rotation.y = ry;
-        const cap = add(scene, new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.16, 4), railM)); cap.position.set(p.x + ox, 0.82, p.y + oz); cap.rotation.y = ry + Math.PI / 4;
+        const cap = add(scene, new THREE.Mesh(softCone(0.17, 0.16, 4), railM)); cap.position.set(p.x + ox, 0.82, p.y + oz); cap.rotation.y = ry + Math.PI / 4;
       }
       col.segs.push({ ax: from.x + ox, az: from.y + oz, bx: to.x + ox, bz: to.y + oz, r: 0.2 });
     }

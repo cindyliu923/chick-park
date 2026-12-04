@@ -1,5 +1,6 @@
 import { sharedNow } from './clock';
 import * as THREE from 'three';
+import { softCone } from './soft';
 import {
   BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, TRAM, inZone, onPath, ridePose,
@@ -319,7 +320,7 @@ function carouselHorse(i: number) {
   head.position.set(0, 0.42, 0.66); head.rotation.x = 1.15;
   const muzzle = add(lean, new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), toon('#ffe0e8')), 1.06); muzzle.position.set(0, 0.3, 0.82);
   for (const s of [-1, 1]) {
-    const ear = add(lean, new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 8), coat), 1.1); ear.position.set(s * 0.07, 0.62, 0.6); ear.rotation.z = -s * 0.2;
+    const ear = add(lean, new THREE.Mesh(softCone(0.045, 0.14, 8), coat), 1.1); ear.position.set(s * 0.07, 0.62, 0.6); ear.rotation.z = -s * 0.2;
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), dark); eye.position.set(s * 0.1, 0.47, 0.71); lean.add(eye);
   }
   // mane down the neck, a forelock and a flowing tail
@@ -441,7 +442,7 @@ export function buildWorld(scene: THREE.Scene): World {
     new THREE.CylinderGeometry(0.06, 0.09, 2.8, 8).translate(0, 1.7, 0),     // post
     new THREE.TorusGeometry(0.1, 0.03, 6, 12).rotateX(Math.PI / 2).translate(0, 1.2, 0),
     new THREE.CylinderGeometry(0.2, 0.12, 0.12, 4).rotateY(Math.PI / 4).translate(0, 3.12, 0), // lantern floor
-    new THREE.ConeGeometry(0.36, 0.38, 4).rotateY(Math.PI / 4).translate(0, 3.85, 0),         // roof
+    softCone(0.36, 0.38, 4).rotateY(Math.PI / 4).translate(0, 3.85, 0),         // roof
     new THREE.SphereGeometry(0.05, 8, 6).translate(0, 4.08, 0),
     ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => new THREE.BoxGeometry(0.035, 0.5, 0.035).translate(sx * 0.15, 3.42, sz * 0.15)),
   ].map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; });
@@ -503,7 +504,7 @@ export function buildWorld(scene: THREE.Scene): World {
   const eggTop = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), toon('#fff3d6')), 1.04);
   eggTop.scale.set(1, 1.3, 1); eggTop.position.y = 2.88;
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.035, 6, 32), toon('#e2b23c')); band.rotation.x = Math.PI / 2; band.position.y = 2.78; fountain.add(band);
-  for (let k = 0; k < 5; k++) { const pt = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), toon('#e2b23c')); const a = (k / 5) * Math.PI * 2; pt.position.set(Math.sin(a) * 0.12, 3.47, Math.cos(a) * 0.12); fountain.add(pt); }
+  for (let k = 0; k < 5; k++) { const pt = new THREE.Mesh(softCone(0.05, 0.16, 6), toon('#e2b23c')); const a = (k / 5) * Math.PI * 2; pt.position.set(Math.sin(a) * 0.12, 3.47, Math.cos(a) * 0.12); fountain.add(pt); }
   // six jets arcing from under the bowl out into the pool
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2 + 0.26, pts: THREE.Vector3[] = [];
@@ -547,7 +548,7 @@ export function buildWorld(scene: THREE.Scene): World {
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 5.5, 20), cream), 1.03).position.set(s * 5, 2.75, 0);
       const cap = add(g, new THREE.Mesh(new THREE.SphereGeometry(1.2, 20, 14), yolk), 1.03);
       cap.scale.y = 1.3; cap.position.set(s * 5, 6.4, 0);
-      add(g, new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.2, 12), roof), 1.05).position.set(s * 5, 8.2, 0);
+      add(g, new THREE.Mesh(softCone(0.5, 1.2, 12), roof), 1.05).position.set(s * 5, 8.2, 0);
     }
     const board = boardMesh(8.4, 2.6, 0.3, textTexture([{ text: '小雞遊樂園', size: 120, y: 98 }, { text: 'CHICK PARK', size: 44, y: 200, color: '#ff8a80' }], 768, 256, '#fff6df'));
     board.position.y = 5.2; board.castShadow = true; g.add(board);
@@ -563,13 +564,13 @@ export function buildWorld(scene: THREE.Scene): World {
     const roof = new THREE.MeshLambertMaterial({ map: roofTex, color: '#f2b0a0' });
     const egg = add(g, new THREE.Mesh(new THREE.SphereGeometry(2.0, 32, 24), cream), 1.02);
     egg.scale.set(1, 1.35, 1); egg.position.y = 2.6;
-    add(g, new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.4, 16), gold), 1.05).position.y = 5.9;
+    add(g, new THREE.Mesh(softCone(0.5, 1.4, 16), gold), 1.05).position.y = 5.9;
     const door = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.2, 24, 1, false, 0, Math.PI), woodM));
     door.rotation.x = Math.PI / 2; door.rotation.y = Math.PI; door.position.set(0, 0, 1.95); door.scale.set(1, 1, 1.6);
     for (const [x, h, z] of [[-2.1, 2.6, 0.4], [2.1, 2.6, 0.4], [-1.4, 3.4, -1.2], [1.4, 3.4, -1.2], [0, 2.0, -1.6]] as const) {
       const lift = z < -1.5 ? 3.6 : 0;
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, h, 16), cream), 1.04).position.set(x, h / 2 + lift, z);
-      add(g, new THREE.Mesh(new THREE.ConeGeometry(0.72, 1.25, 24), roof), 1.04).position.set(x, h + 0.62 + lift, z);
+      add(g, new THREE.Mesh(softCone(0.72, 1.25, 24), roof), 1.04).position.set(x, h + 0.62 + lift, z);
       add(g, new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), gold), 1.1).position.set(x, h + 1.3 + lift, z);
       // a gold rim where the roof meets the tower
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 24), gold); rim.rotation.x = Math.PI / 2; rim.position.set(x, h + lift + 0.02, z); g.add(rim);
@@ -723,7 +724,7 @@ export function buildWorld(scene: THREE.Scene): World {
       add(tg, new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.04, 16), ironM)).position.y = 0.02;
       // the parasol: eight alternating panels, a scalloped valance and a little finial
       const col = i % 2 ? umb2 : umb;
-      for (let k = 0; k < 8; k++) tg.add(new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.45, 2, 1, true, (k / 8) * Math.PI * 2, Math.PI / 4).translate(0, 2.3, 0), k % 2 ? white : col));
+      for (let k = 0; k < 8; k++) tg.add(new THREE.Mesh(softCone(1.15, 0.45, 2, 1, true, (k / 8) * Math.PI * 2, Math.PI / 4).translate(0, 2.3, 0), k % 2 ? white : col));
       for (let k = 0; k < 16; k++) {
         const a = ((k + 0.5) / 16) * Math.PI * 2, sc = new THREE.Mesh(new THREE.CircleGeometry(0.16, 10, Math.PI, Math.PI), k % 2 ? white : col);
         sc.position.set(Math.sin(a) * 1.13, 2.08, Math.cos(a) * 1.13); sc.rotation.y = a; tg.add(sc);
@@ -810,9 +811,9 @@ export function buildWorld(scene: THREE.Scene): World {
       // a wooden deck and a big striped parasol
       for (let k = -4; k <= 4; k++) add(g, new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 9), toon(k % 2 ? '#d9b07a' : '#e2bb86'))).position.set(k * 0.95, 0.04, 0);
       const pole = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 8), INK)); pole.position.y = 1.7;
-      const shade = add(g, new THREE.Mesh(new THREE.ConeGeometry(2.6, 0.8, 16, 1, true), toon('#ff8a80', { side: THREE.DoubleSide })), 1.02);
+      const shade = add(g, new THREE.Mesh(softCone(2.6, 0.8, 16, 1, true), toon('#ff8a80', { side: THREE.DoubleSide })), 1.02);
       shade.position.y = 3.5;
-      for (let k = 0; k < 8; k += 2) { const st = new THREE.Mesh(new THREE.ConeGeometry(2.62, 0.81, 16, 1, true, (k / 8) * Math.PI * 2, Math.PI / 4), toon('#ffffff', { side: THREE.DoubleSide })); st.position.y = 3.5; g.add(st); }
+      for (let k = 0; k < 8; k += 2) { const st = new THREE.Mesh(softCone(2.62, 0.81, 16, 1, true, (k / 8) * Math.PI * 2, Math.PI / 4), toon('#ffffff', { side: THREE.DoubleSide })); st.position.y = 3.5; g.add(st); }
     } else if (m.theme === 'forest') {
       // mossy clearing ringed with mushrooms and ferns
       for (let k = 0; k < 10; k++) {
@@ -940,7 +941,7 @@ export function buildWorld(scene: THREE.Scene): World {
       add(g, new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 2.0), i % 2 ? stripe : lounge), 1.04).position.set(0, 0.32, -0.2);
       const back = add(g, new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.9), i % 2 ? stripe : lounge), 1.04);
       back.position.set(0, 0.7, -1.2); back.rotation.x = -0.9;
-      add(g, new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.5, 16, 1, true), umbM[i % 2])).position.set(1.3, 2.6, -0.6);
+      add(g, new THREE.Mesh(softCone(1.4, 0.5, 16, 1, true), umbM[i % 2])).position.set(1.3, 2.6, -0.6);
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), INK)).position.set(1.3, 1.3, -0.6);
       g.position.set(l.x, 0, l.z); g.rotation.y = Math.atan2(l.x, l.z);
       scene.add(g);
@@ -1097,7 +1098,7 @@ export function buildWorld(scene: THREE.Scene): World {
     const stripes = [toon('#ff8a80', { side: THREE.DoubleSide, transparent: true }), toon('#ffffff', { side: THREE.DoubleSide, transparent: true })];
     roofMats.push(...stripes);
     for (let i = 0; i < 12; i++) {
-      add(roof, new THREE.Mesh(new THREE.ConeGeometry(CAROUSEL.r + 0.8, 1.8, 4, 1, true, (i / 12) * Math.PI * 2, (Math.PI * 2) / 12), stripes[i % 2]));
+      add(roof, new THREE.Mesh(softCone(CAROUSEL.r + 0.8, 1.8, 4, 1, true, (i / 12) * Math.PI * 2, (Math.PI * 2) / 12), stripes[i % 2]));
     }
     add(roof, new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), toon('#ffd447')), 1.06).position.y = 1.1;
     roof.position.set(CAROUSEL.x, 5.6, CAROUSEL.z);

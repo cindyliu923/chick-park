@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
@@ -187,8 +188,8 @@ function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colli
     // a soft-serve machine on the counter, and a magazine rack by the window
     const ice = new THREE.Group(); ice.position.set(-1.3, 1.13, cz); g.add(ice);
     add(ice, new THREE.Mesh(box(0.6, 0.85, 0.55), toon('#ffffff')), 1.05).position.y = 0.42;
-    const swirl = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.28, 12), toon('#fff6e6')); swirl.position.set(0, 1.0, 0.2); ice.add(swirl);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 12), toon('#e0a95a')); cone.rotation.x = Math.PI; cone.position.set(0, 0.75, 0.2); ice.add(cone);
+    const swirl = new THREE.Mesh(softCone(0.12, 0.28, 12), toon('#fff6e6')); swirl.position.set(0, 1.0, 0.2); ice.add(swirl);
+    const cone = new THREE.Mesh(softCone(0.11, 0.28, 12), toon('#e0a95a')); cone.rotation.x = Math.PI; cone.position.set(0, 0.75, 0.2); ice.add(cone);
     const rack = add(g, new THREE.Mesh(box(2.4, 1.2, 0.5), toon('#c08d58')), 1.03); rack.position.set(-4.8, 0.6, D / 2 - 1.0);
     for (let k = 0; k < 6; k++) { const mag = new THREE.Mesh(box(0.34, 0.46, 0.04), toon(goodsCols[k])); mag.position.set(-5.7 + k * 0.36, 1.0, D / 2 - 1.27); mag.rotation.x = 0.25; g.add(mag); }
     solid(-4.8, D / 2 - 1.0, 1.1);
@@ -328,7 +329,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const curl = add(arch, new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.12, 8, 16, Math.PI * 1.2), darkRed), 1.06);
       curl.rotation.y = Math.PI / 2; curl.position.set(0, 6.85, s * 3.9); curl.rotation.z = s > 0 ? 0 : Math.PI;
       // the eaves sweep up at the corners
-      for (const fx of [-1, 1]) { const tip = add(arch, new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.6, 8), darkRed), 1.08); tip.position.set(fx * 1.55, 5.55, s * 4.45); tip.rotation.set(fx * -0.9, 0, s * 0.5); }
+      for (const fx of [-1, 1]) { const tip = add(arch, new THREE.Mesh(softCone(0.12, 0.6, 8), darkRed), 1.08); tip.position.set(fx * 1.55, 5.55, s * 4.45); tip.rotation.set(fx * -0.9, 0, s * 0.5); }
     }
     // lanterns along the beam (both faces)
     for (const fx of [-0.42, 0.42]) for (let k = 0; k < 11; k++) {

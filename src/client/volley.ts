@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCone } from './soft';
 import {
   HIT_EARLY, HIT_LATE, HIT_REACH, TEAM_COLORS, hitRules, needsPartner, partnerHome, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
   type CourtDef, type Side, type Traj, type VbState,
@@ -125,7 +126,7 @@ export class Volley {
     if (def.id === 'volley') {
       // beach umbrellas for the spectators
       for (const [ux, uz, c] of [[cx - 10, cz - 5.5, '#ff8a80'], [cx + 10, cz - 5.5, '#7ec8ff']] as const) {
-        const u = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.55, 16, 1, true), toon(c, { side: THREE.DoubleSide })); u.position.set(ux, 2.6, uz); scene.add(outline(u, 1.03));
+        const u = new THREE.Mesh(softCone(1.5, 0.55, 16, 1, true), toon(c, { side: THREE.DoubleSide })); u.position.set(ux, 2.6, uz); scene.add(outline(u, 1.03));
         const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), INK); p.position.set(ux, 1.3, uz); scene.add(p);
         col.circles.push({ x: ux, z: uz, r: 0.2 });
       }

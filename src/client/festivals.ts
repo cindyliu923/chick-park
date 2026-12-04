@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCone } from './soft';
 import { GATE, OBSTACLES, PLAZA, inZone, onPath, roomAt } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import type { Colliders } from './world';
@@ -118,7 +119,7 @@ function christmas(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[], up
   const greens = [toon('#2f9e5b'), toon('#37b066'), toon('#2a8f52')];
   const tiers = [[3.6, 3.2, 1.4], [2.9, 2.8, 3.3], [2.2, 2.4, 5.0], [1.5, 2.0, 6.5]];
   tiers.forEach(([r, h, y], i) => {
-    const c = outline(new THREE.Mesh(new THREE.ConeGeometry(r, h, 28), greens[i % 3]), 1.03); c.position.y = y + h / 2; c.castShadow = true; tree.add(c);
+    const c = outline(new THREE.Mesh(softCone(r, h, 28), greens[i % 3]), 1.03); c.position.y = y + h / 2; c.castShadow = true; tree.add(c);
   });
   // ornaments on the tiers
   const ballGeo = new THREE.SphereGeometry(0.2, 12, 10);
@@ -163,7 +164,7 @@ function christmas(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[], up
     const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(-p.x, -p.z) + (i - 1.5) * 0.3; scene.add(g);
     const low = outline(new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 14), snowM), 1.04); low.position.y = 0.65; g.add(low);
     const up = outline(new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 14), snowM), 1.04); up.position.y = 1.65; g.add(up);
-    const beak = outline(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.32, 10), toon('#ff9f3d')), 1.1); beak.rotation.x = Math.PI / 2; beak.position.set(0, 1.62, 0.6); g.add(beak);
+    const beak = outline(new THREE.Mesh(softCone(0.1, 0.32, 10), toon('#ff9f3d')), 1.1); beak.rotation.x = Math.PI / 2; beak.position.set(0, 1.62, 0.6); g.add(beak);
     for (const s of [-1, 1]) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), INK); eye.position.set(s * 0.2, 1.8, 0.48); g.add(eye);
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.8, 6), toon('#8a5a3b')); arm.position.set(s * 0.9, 1.0, 0); arm.rotation.z = s * 1.0; g.add(arm);
@@ -335,7 +336,7 @@ function halloween(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[], up
   const bats = Array.from({ length: 7 }, (_, i) => {
     const g = new THREE.Group();
     g.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), batM));
-    const wings = [-1, 1].map((s) => { const w = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 3), batM); w.rotation.z = s * Math.PI / 2; w.position.x = s * 0.4; w.scale.z = 0.2; g.add(w); return w; });
+    const wings = [-1, 1].map((s) => { const w = new THREE.Mesh(softCone(0.35, 0.7, 3), batM); w.rotation.z = s * Math.PI / 2; w.position.x = s * 0.4; w.scale.z = 0.2; g.add(w); return w; });
     scene.add(g);
     return { g, wings, ph: i * 0.9, r: 9 + (i % 3) * 3, h: 14 + (i % 4) * 2 };
   });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCone } from './soft';
 import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, liftOf, type Room } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -255,7 +256,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     const cx = px - POOL.w / 2 - 1.6, cz = pz - 1;
     for (const [ox, oz] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), toon('#ffffff')); leg.position.set(cx + ox, 0.8, cz + oz); g.add(leg); }
     add(g, new THREE.Mesh(box(1.1, 0.1, 1.1), toon('#e8473f')), 1.04).position.set(cx, 1.6, cz);
-    const umb = add(g, new THREE.Mesh(new THREE.ConeGeometry(1.0, 0.4, 12, 1, true), toon('#ffd447', { side: THREE.DoubleSide })), 1.03); umb.position.set(cx, 3.6, cz);
+    const umb = add(g, new THREE.Mesh(softCone(1.0, 0.4, 12, 1, true), toon('#ffd447', { side: THREE.DoubleSide })), 1.03); umb.position.set(cx, 3.6, cz);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 6), INK); pole.position.set(cx, 2.7, cz); g.add(pole);
     // loungers along the far side
     for (let k = 0; k < 4; k++) {

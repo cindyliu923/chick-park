@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCone } from './soft';
 import { DOCK, FISH_SPOTS, dockAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -91,7 +92,7 @@ export class Fishing {
     const hp = dockAt(-3, -(DOCK.w / 2 + 3.4));
     const hut = new THREE.Group(); hut.position.set(hp.x, 0, hp.z); hut.rotation.y = ry + Math.PI / 2; g.add(hut);
     hut.add(outline(new THREE.Mesh(new THREE.BoxGeometry(3, 2.2, 2.4), toon('#7fb3d6')), 1.03)).position.y = 1.1;
-    const roof = outline(new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.1, 4), toon('#e8473f')), 1.04); roof.position.y = 2.75; roof.rotation.y = Math.PI / 4; hut.add(roof);
+    const roof = outline(new THREE.Mesh(softCone(2.3, 1.1, 4), toon('#e8473f')), 1.04); roof.position.y = 2.75; roof.rotation.y = Math.PI / 4; hut.add(roof);
     const hutSign = label('漁具・魚圖鑑', 1.8, 0.45, '#ffffff', '#3b5bb5', 50); hutSign.position.set(0, 1.9, 1.22); hut.add(hutSign);
     for (let k = 0; k < 3; k++) { const fsh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), toon(['#ff8a3c', '#5b8def', '#ffd447'][k])); fsh.scale.set(1.8, 0.8, 0.5); fsh.position.set(-0.8 + k * 0.8, 1.3, 1.25); hut.add(fsh); }
     col.circles.push({ x: hp.x, z: hp.z, r: 1.8 });

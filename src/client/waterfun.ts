@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCone } from './soft';
 import { BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, swanPose } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -75,7 +76,7 @@ export class WaterFun {
     scene.add(this.banana);
     // the speedboat with its penguin driver
     const hull = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 3.4), toon('#ffffff')); hull.position.y = 0.2; this.speedboat.add(outline(hull, 1.04));
-    const bow = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.4, 4), toon('#ffffff')); bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.55); bow.position.set(0, 0.2, 2.35); this.speedboat.add(outline(bow, 1.04));
+    const bow = new THREE.Mesh(softCone(0.8, 1.4, 4), toon('#ffffff')); bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.55); bow.position.set(0, 0.2, 2.35); this.speedboat.add(outline(bow, 1.04));
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.12, 3.44), toon('#e8473f')); stripe.position.y = 0.32; this.speedboat.add(stripe);
     const glass = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 0.06), new THREE.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: 0.6 })); glass.position.set(0, 0.75, 0.6); glass.rotation.x = -0.4; this.speedboat.add(glass);
     this.driver = new Chick({ species: 'penguin', style: 'mochi', color: '#34406a', acc: 'hat', name: '船長企鵝', npc: true });
@@ -91,7 +92,7 @@ export class WaterFun {
       const rim = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.12, 8, 24), toon('#ffb3c7')); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.5, 1); rim.position.y = 0.38; g.add(rim);
       const neck = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0.3, 1.3), V(0, 1.2, 1.7), V(0, 2.0, 1.5), V(0, 2.2, 1.85)]), 12, 0.16, 8), white); g.add(outline(neck, 1.06));
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), white); head.position.set(0, 2.25, 1.85); g.add(outline(head, 1.06));
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.32, 8), toon('#ff8a3c')); beak.rotation.x = Math.PI / 2; beak.position.set(0, 2.2, 2.2); g.add(beak);
+      const beak = new THREE.Mesh(softCone(0.1, 0.32, 8), toon('#ff8a3c')); beak.rotation.x = Math.PI / 2; beak.position.set(0, 2.2, 2.2); g.add(beak);
       for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), INK); e.position.set(s * 0.17, 2.32, 1.98); g.add(e); }
       const wingS = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), white); wingS.scale.set(0.25, 0.6, 1.2); wingS.position.set(0, 0.85, -1.2); g.add(outline(wingS, 1.05));
       scene.add(g); this.swans.push(g);
