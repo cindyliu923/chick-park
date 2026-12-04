@@ -264,6 +264,51 @@ function groundTex2(file: string, rx: number, ry = rx) {
   return t;
 }
 
+/** A prancing carousel horse, nose toward +z; the rider sits on the saddle at the origin. */
+function carouselHorse(i: number) {
+  const coats = ['#fffaf2', '#f3e6ff', '#fffaf2', '#ffe9f1', '#fffaf2', '#e6f4ff', '#fffaf2', '#fff3d6'];
+  const accents = ['#ff7aa8', '#7ec8ff', '#ffb347', '#b48cff', '#5bd18b', '#ff5a4f', '#ffd447', '#5b8def'];
+  const coat = toon(coats[i % coats.length]), acc = toon(accents[i % accents.length]), gold = toon('#e2b23c'), dark = toon('#3b2a20');
+  const g = new THREE.Group();
+  const lean = new THREE.Group(); lean.rotation.x = -0.12; g.add(lean); // rearing a little
+  // body
+  const body = add(lean, new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.62, 6, 14), coat), 1.05);
+  body.rotation.x = Math.PI / 2; body.position.set(0, -0.12, 0.02);
+  // neck and head
+  const neck = add(lean, new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 0.55, 12), coat), 1.06);
+  neck.position.set(0, 0.17, 0.42); neck.rotation.x = 0.55;
+  const head = add(lean, new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.26, 6, 12), coat), 1.06);
+  head.position.set(0, 0.42, 0.66); head.rotation.x = 1.15;
+  const muzzle = add(lean, new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), toon('#ffe0e8')), 1.06); muzzle.position.set(0, 0.3, 0.82);
+  for (const s of [-1, 1]) {
+    const ear = add(lean, new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 8), coat), 1.1); ear.position.set(s * 0.07, 0.62, 0.6); ear.rotation.z = -s * 0.2;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), dark); eye.position.set(s * 0.1, 0.47, 0.71); lean.add(eye);
+  }
+  // mane down the neck, a forelock and a flowing tail
+  for (let k = 0; k < 6; k++) {
+    const m = add(lean, new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), acc), 1.08);
+    m.position.set(0, 0.56 - k * 0.09, 0.56 - k * 0.07);
+  }
+  const tail = add(lean, new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.02, -0.5), new THREE.Vector3(0, -0.1, -0.66), new THREE.Vector3(0, -0.32, -0.72), new THREE.Vector3(0, -0.5, -0.66),
+  ]), 10, 0.06, 8), acc), 1.08);
+  void tail;
+  // saddle, blanket and a strap of gold
+  const blanket = add(lean, new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.42, 16, 1, true, -Math.PI / 2 - 0.9, Math.PI + 1.8), toon(accents[(i + 3) % accents.length], { side: THREE.DoubleSide })), 1.04);
+  blanket.rotation.x = Math.PI / 2; blanket.rotation.y = Math.PI; blanket.position.set(0, -0.1, -0.02);
+  const saddle = add(lean, new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), acc), 1.06);
+  saddle.scale.set(1, 0.35, 1.3); saddle.position.set(0, 0.1, -0.02);
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.02, 6, 20), gold); strap.position.set(0, -0.1, 0.2); lean.add(strap);
+  // legs: front pair tucked up, back pair reaching down, gold hooves
+  const legM = coat;
+  for (const [x, z, rx] of [[-0.12, 0.3, -1.2], [0.12, 0.3, -0.9], [-0.12, -0.3, 0.5], [0.12, -0.3, 0.3]] as const) {
+    const leg = new THREE.Group(); leg.position.set(x, -0.25, z); leg.rotation.x = rx; lean.add(leg);
+    add(leg, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.36, 8), legM), 1.1).position.y = -0.18;
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.07, 8), gold); hoof.position.y = -0.38; leg.add(hoof);
+  }
+  return g;
+}
+
 export function buildWorld(scene: THREE.Scene): World {
   const cinema = buildCinema(scene);
   const conf = buildConference(scene, colliders, glowPoints);
@@ -915,11 +960,10 @@ export function buildWorld(scene: THREE.Scene): World {
     const poleM = toon('#e2b23c');
     for (let i = 0; i < 8; i++) {
       const sg = new THREE.Group();
-      const egg = add(sg, new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 14), toon(seatCols[i])), 1.05);
-      egg.scale.set(1, 0.6, 1.25); egg.position.y = 0.2;
+      sg.add(carouselHorse(i));
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5.2, 10), poleM);
-      pole.position.set(0, 2.2, -0.75); sg.add(pole);
-      for (let k = 0; k < 9; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 12), poleM); ring.rotation.x = Math.PI / 2; ring.position.set(0, 0.6 + k * 0.48, -0.75); sg.add(ring); }
+      pole.position.set(0, 2.2, -0.42); sg.add(pole);
+      for (let k = 0; k < 9; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 12), poleM); ring.rotation.x = Math.PI / 2; ring.position.set(0, 0.6 + k * 0.48, -0.42); sg.add(ring); }
       scene.add(sg);
       seats.push(sg);
     }
