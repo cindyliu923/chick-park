@@ -32,7 +32,8 @@ export class Scenery {
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
     for (const h of HORIZON) {
-      const s = this.sprite(h.pic, h.w, 0.1);
+      // islands sit low in the water (their painted dirt base goes under the sea), boats a little
+      const s = this.sprite(h.pic, h.w, h.pic.startsWith('island') ? 0.24 : h.pic === 'lighthouse' ? 0.16 : 0.1);
       const y = h.pic === 'whale' ? -0.8 : -0.6;
       this.far.push({ s, a: (h.a * Math.PI) / 180, r: h.r, y, bob: h.bob, sail: h.sail });
     }
@@ -40,7 +41,8 @@ export class Scenery {
     let seed = 11;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 18; i++) {
-      const s = this.sprite(`cloud-${i % 6}`, 26 + rnd() * 30, 0.5);
+      const s = this.sprite(`cloud-${i % 5}`, 30 + rnd() * 34, 0.5);
+      (s.material as THREE.SpriteMaterial).opacity = 0.88;
       const a = (i / 18) * Math.PI * 2 + rnd() * 0.3, r = 110 + rnd() * 140;
       s.position.set(Math.cos(a) * r, 42 + rnd() * 38, Math.sin(a) * r);
       this.clouds.push({ s, speed: 0.5 + rnd() * 0.8 });

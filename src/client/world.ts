@@ -5,6 +5,7 @@ import {
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
+import { billboard } from './billboard';
 import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
 import { FONT } from './fx';
 import { FH, FW, drawProgram } from './films';
@@ -144,23 +145,14 @@ function buildCinema(scene: THREE.Scene) {
   };
 }
 const reels: THREE.Mesh[] = [];
-
 // shared tree parts
-const trunkGeo = new THREE.CylinderGeometry(0.1, 0.14, 0.8, 8);
-const leafGeo = new THREE.SphereGeometry(1, 16, 12);
-const trunkM = toon('#b8844f');
-const greens = ['#6fcf7a', '#82d98a', '#5fc46b', '#8fdc7f'].map((c) => toon(c));
-const blossom = toon('#ffc2d6');
+/** a painted tree: cherry blossom now and then, palms by the beach, a mix inland */
 function tree(scene: THREE.Scene, x: number, z: number, s: number, i: number) {
-  const g = new THREE.Group();
-  add(g, new THREE.Mesh(trunkGeo, trunkM), 1.12).position.y = 0.4;
-  const m = i % 7 === 0 ? blossom : greens[i % greens.length];
-  for (const [px, py, pz, r] of [[0, 1.35, 0, 0.7], [0.35, 1.1, 0.15, 0.45], [-0.3, 1.15, -0.1, 0.5]]) {
-    const l = add(g, new THREE.Mesh(leafGeo, m), 1.05);
-    l.position.set(px, py, pz); l.scale.setScalar(r);
-  }
-  g.position.set(x, 0, z); g.scale.setScalar(s * 1.25);
-  scene.add(g);
+  const nearBeach = Math.hypot(x, z) > ISLAND_RADIUS - 16;
+  const pic = i % 7 === 0 ? (i % 2 ? 'tree-sakura' : 'tree-sakura2')
+    : nearBeach && i % 3 !== 0 ? 'tree-palm'
+    : ['tree-round', 'tree-round', 'tree-flower', 'tree-pine', 'tree-round'][i % 5];
+  billboard(scene, pic, x, z, (pic === 'tree-pine' ? 4.4 : pic === 'tree-palm' ? 4.6 : 3.8) * s);
 }
 
 function kiosk(title: string, sub: string, color: string, topper: THREE.Object3D) {
