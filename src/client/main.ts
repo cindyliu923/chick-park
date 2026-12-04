@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
+  GATE, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -307,7 +307,7 @@ function onMessage(m: ServerMsg) {
         me = { id: m.id, chick, x: self.x, z: self.z, ry: self.ry, activity: 'idle', spot: null, item: null };
         // start just behind the chick so the castle is in view down the main street
         controls.target.set(self.x, 1.2, self.z);
-        placeStartCamera(self.x, self.z, self.ry + Math.PI - 0.55);
+        placeStartCamera(self.x, self.z, Math.atan2(self.x - GATE.x, self.z - GATE.z) + 0.15); // behind you, looking at the gate
         logChat(null, `歡迎來到小雞遊樂園！走近設施就能互動。`);
         if (festival) logChat(null, `${festival.greet} ${festival.name}限定佈置登場中！`);
       } else {
@@ -1186,16 +1186,17 @@ function placeStartCamera(x: number, z: number, prefer: number) {
   let best = prefer, bestClear = -1;
   for (let k = 0; k < 16; k++) {
     const a = prefer + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
-    dir.set(Math.sin(a) * 8, 3.4, Math.cos(a) * 8);
+    dir.set(Math.sin(a) * 12, 2.2, Math.cos(a) * 12);
     const dist = dir.length(); dir.normalize();
     camRay.set(from, dir); camRay.far = dist + 0.6;
-    const hit = camRay.intersectObjects(solidOnly, true).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible);
+    let hit: THREE.Intersection | undefined;
+    try { hit = camRay.intersectObjects(solidOnly, true).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible); } catch { hit = undefined; }
     const clear = hit ? hit.distance : dist + 1;
     if (clear > dist) { best = a; bestClear = clear; break; }
     if (clear > bestClear) { bestClear = clear; best = a; }
   }
-  const r = Math.min(8, Math.max(2.5, bestClear - 0.6));
-  camera.position.set(x + Math.sin(best) * r, 1.2 + 3.4 * (r / 8), z + Math.cos(best) * r);
+  const r = Math.min(12, Math.max(2.5, bestClear - 0.6));
+  camera.position.set(x + Math.sin(best) * r, 1.2 + 2.2 * (r / 12), z + Math.cos(best) * r);
 }
 const cutAway: THREE.Object3D[] = [];
 const rideNow = () => sharedNow(); // shared clock so everyone sees rides in the same place

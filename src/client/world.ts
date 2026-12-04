@@ -641,6 +641,9 @@ export function buildWorld(scene: THREE.Scene): World {
     add(g, new THREE.Mesh(new THREE.BoxGeometry(8.9, 3.1, 0.24), new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 2, 1), color: '#a8784a' })), 1.02).position.set(0, 5.2, -0.06);
     const board = boardMesh(8.4, 2.6, 0.3, textTexture([{ text: '小雞遊樂園', size: 120, y: 98 }, { text: 'CHICK PARK', size: 44, y: 200, color: '#ff8a80' }], 768, 256, '#fff6df'));
     board.position.y = 5.2; board.castShadow = true; g.add(board);
+    // the name on the inner side too, for everyone leaving the park
+    const inner = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 2.6), new THREE.MeshBasicMaterial({ map: textTexture([{ text: '小雞遊樂園', size: 120, y: 98 }, { text: '下次再來玩喔！', size: 44, y: 200, color: '#ff8a80' }], 768, 256, '#fff6df') }));
+    inner.position.set(0, 5.2, -0.2); inner.rotation.y = Math.PI; g.add(inner);
     g.position.set(GATE.x, 0, GATE.z);
     scene.add(g);
   }

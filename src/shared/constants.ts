@@ -701,7 +701,8 @@ export function groundHeight(x: number, z: number): number {
 
 /** New chicks appear just inside the gate, facing the castle. */
 export function randomSpawn(): { x: number; z: number; ry: number } {
-  return { x: (Math.random() - 0.5) * 6, z: GATE.z - 6 - Math.random() * 3, ry: Math.PI };
+  // just outside the gate, facing it, so you arrive looking at the park's name and walk in
+  return { x: (Math.random() - 0.5) * 3, z: GATE.z + 6 + Math.random() * 2, ry: Math.PI };
 }
 
 // ---------------------------------------------------------------------------
