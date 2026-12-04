@@ -244,6 +244,20 @@ export interface World {
   glowPoints: THREE.Vector3[];
 }
 
+const texCache = new Map<string, { t: THREE.Texture; copies: THREE.Texture[] }>();
+/** a painted texture from /scenery (fetched once), repeated over a surface */
+function groundTex2(file: string, rx: number, ry = rx) {
+  let b = texCache.get(file);
+  if (!b) {
+    const e: { t: THREE.Texture; copies: THREE.Texture[] } = { t: null as unknown as THREE.Texture, copies: [] };
+    e.t = new THREE.TextureLoader().load(`/scenery/${file}.webp`, () => { for (const c of e.copies) c.needsUpdate = true; });
+    texCache.set(file, e); b = e;
+  }
+  const t = b.t.clone(); b.copies.push(t);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
 export function buildWorld(scene: THREE.Scene): World {
   const cinema = buildCinema(scene);
   const conf = buildConference(scene, colliders, glowPoints);
@@ -357,10 +371,15 @@ export function buildWorld(scene: THREE.Scene): World {
 
   // fountain
   const fountain = new THREE.Group();
-  add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.8, 0.45, 40), toon('#fff4d6')), 1.02).position.y = 0.22;
+  const stoneM = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 6, 1), color: '#f4efe6' });
+  add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.85, 0.5, 48), stoneM)).position.y = 0.25;
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.1, 8, 48), stoneM); lip.rotation.x = Math.PI / 2; lip.position.y = 0.5; fountain.add(lip);
+  // an upper bowl the egg sits in
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, 0.3, 32), stoneM); bowl.position.y = 1.3; fountain.add(bowl);
+  const bowlWater = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.03, 32), toon('#9fdcff')); bowlWater.position.y = 1.44; fountain.add(bowlWater);
   const water = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.05, 40), toon('#7cc9f2'));
   water.position.y = 0.43; fountain.add(water);
-  add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.1, 16), toon('#fff4d6')), 1.05).position.y = 0.9;
+  add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.1, 16), stoneM)).position.y = 0.9;
   const eggTop = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 16), toon('#ffe066')), 1.04);
   eggTop.scale.set(1, 1.3, 1); eggTop.position.y = 1.75;
   // water: fine droplets arcing out of the egg and falling into the pool, plus ripples
@@ -411,7 +430,9 @@ export function buildWorld(scene: THREE.Scene): World {
   // egg castle (north), the big landmark
   {
     const g = new THREE.Group();
-    const cream = toon('#fff4d6'), roof = toon('#ff8a80'), gold = toon('#ffd447');
+    const cream = toon('#fff4d6'), gold = toon('#ffd447');
+    const roofTex = groundTex2('tex-roof', 5, 2);
+    const roof = new THREE.MeshLambertMaterial({ map: roofTex, color: '#f2b0a0' });
     const egg = add(g, new THREE.Mesh(new THREE.SphereGeometry(2.0, 32, 24), cream), 1.02);
     egg.scale.set(1, 1.35, 1); egg.position.y = 2.6;
     add(g, new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.4, 16), gold), 1.05).position.y = 5.9;
@@ -420,7 +441,10 @@ export function buildWorld(scene: THREE.Scene): World {
     for (const [x, h, z] of [[-2.1, 2.6, 0.4], [2.1, 2.6, 0.4], [-1.4, 3.4, -1.2], [1.4, 3.4, -1.2], [0, 2.0, -1.6]] as const) {
       const lift = z < -1.5 ? 3.6 : 0;
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, h, 16), cream), 1.04).position.set(x, h / 2 + lift, z);
-      add(g, new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.1, 16), roof), 1.04).position.set(x, h + 0.55 + lift, z);
+      add(g, new THREE.Mesh(new THREE.ConeGeometry(0.72, 1.25, 24), roof), 1.04).position.set(x, h + 0.62 + lift, z);
+      add(g, new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), gold), 1.1).position.set(x, h + 1.3 + lift, z);
+      // a gold rim where the roof meets the tower
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 24), gold); rim.rotation.x = Math.PI / 2; rim.position.set(x, h + lift + 0.02, z); g.add(rim);
     }
     // arched windows sitting on the egg's curved front, plus small ones on the towers
     const eggAt = (x: number, y: number) => {
@@ -437,6 +461,30 @@ export function buildWorld(scene: THREE.Scene): World {
       put(archWindow(s * 0.42, s * 0.62), p, n);
     }
     for (const x of [-2.1, 2.1]) put(archWindow(0.26, 0.42), new THREE.Vector3(x, 1.7, 0.95), new THREE.Vector3(0, 0, 1));
+    // red swags of cloth hanging round the egg, caught up with gold beads, under a gold band
+    const eggR = (y: number) => 2 * Math.sqrt(Math.max(0, 1 - ((y - 2.6) / 2.7) ** 2));
+    const swagM = toon('#d9414a');
+    for (const [y, n] of [[3.95, 12]] as const) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(eggR(y + 0.12) + 0.02, 0.045, 6, 64), gold); band.rotation.x = Math.PI / 2; band.position.y = y + 0.12; g.add(band);
+      for (let k = 0; k < n; k++) {
+        const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2, pts: THREE.Vector3[] = [];
+        for (let t = 0; t <= 8; t++) {
+          const u = t / 8, a = a0 + (a1 - a0) * u, yy = y - Math.sin(Math.PI * u) * 0.32, rr = eggR(yy) + 0.06;
+          pts.push(new THREE.Vector3(Math.sin(a) * rr, yy, Math.cos(a) * rr));
+        }
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.075, 8), swagM));
+        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), gold); bead.position.set(Math.sin(a0) * (eggR(y) + 0.08), y, Math.cos(a0) * (eggR(y) + 0.08)); g.add(bead);
+      }
+    }
+    // a red star emblem in a gold ring above the door
+    {
+      const { p, n } = eggAt(0, 2.75);
+      const shape = new THREE.Shape();
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, rr = i % 2 ? 0.1 : 0.24; const q = [Math.sin(a) * rr, Math.cos(a) * rr]; if (i) shape.lineTo(q[0], q[1]); else shape.moveTo(q[0], q[1]); }
+      const star = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }), toon('#e8473f'));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 24), gold);
+      const em = new THREE.Group(); em.add(outline(star, 1.08), ring); put(em, p, n);
+    }
     g.position.set(CASTLE.x, 0, CASTLE.z);
     g.scale.setScalar(2.3);
     scene.add(g);
