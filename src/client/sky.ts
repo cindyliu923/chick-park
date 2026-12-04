@@ -94,7 +94,8 @@ export class Sky {
 
     // puffy clouds
     const cm = new THREE.MeshToonMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
-    for (let i = 0; i < 16; i++) {
+    // (the puffy clouds are painted sprites now: see scenery.ts)
+    for (let i = 0; i < 0; i++) {
       const g = new THREE.Group();
       const n = 4 + Math.floor(Math.random() * 3);
       for (let j = 0; j < n; j++) {
