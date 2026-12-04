@@ -459,6 +459,13 @@ test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, 
   a.send({ t: 'move', x: reefEntry.x, z: reefEntry.z, ry: 0 });
   const under = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.z > 300);
   assert.equal(under.z, reefEntry.z);
+  // the swan boats: you board one that is paddling past the jetty, or are told to wait for it
+  const sw = SPOT_BY_ID.swan;
+  a.send({ t: 'move', x: sw.x, z: sw.z, ry: 0 });
+  await b.wait((m) => m.t === 'm' && m.id === wa.id && Math.abs(m.x - sw.x) < 0.01);
+  a.send({ t: 'act', a: 'ride', spot: 'swan' });
+  const got = await a.wait((m) => (m.t === 'a' && m.id === wa.id) || m.t === 'deny');
+  if (got.t === 'a') assert.match(got.spot, /^swan-[0-5]$/); else assert.match(got.msg, /天鵝船/);
   a.ws.close(); b.ws.close();
 });
 

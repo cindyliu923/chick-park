@@ -324,7 +324,7 @@ export class Island extends DurableObject<Env> {
               if (score < best) { best = score; seat = id; }
             }
             if (!seat) return this.send(ws, { t: 'deny', what: 'act', msg: '客滿了，等下一輪喔' });
-            if (spot.pool && best > 9) return this.send(ws, { t: 'deny', what: 'act', msg: '電車還沒到站喔，等一下' });
+            if ((spot.pool || spot.near) && best > (spot.near ?? 9)) return this.send(ws, { t: 'deny', what: 'act', msg: spot.wait ?? '電車還沒到站喔，等一下' });
           } else if (taken.has(spot.id)) {
             return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞在用了，等一下喔' });
           }

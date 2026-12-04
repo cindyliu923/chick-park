@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  SWIMWEAR, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
+  SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -36,6 +36,7 @@ import { buildFestival, currentFestival } from './festivals';
 import { basketball, buildGym } from './gym';
 import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
+import { WaterFun, slideCurve } from './waterfun';
 import { COURTS, TEAM_NAMES, courtAt, courtSide, emptyVb } from '../shared/volley';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -84,6 +85,9 @@ const festDeco = buildFestival(scene, festival, world.colliders, world.glowPoint
 const gym = buildGym(scene, world.colliders, world.glowPoints);
 const fishing = new Fishing(scene, world.colliders, world.glowPoints);
 const reef = new Reef(scene, world.colliders);
+const waterfun = new WaterFun(scene, world.colliders);
+/** sliding down the pool's water slide (just on this device; others see you whoosh along) */
+let slideT = -1;
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -738,7 +742,7 @@ canvas.addEventListener('pointerup', (e) => {
 // ---------------------------------------------------------------------------
 const BAND_LABEL: Record<string, string> = Object.fromEntries(BAND.map((b) => [b.id, b.label]));
 const ACTION_LABEL: Record<Spot['kind'], string> = { fish: '坐下釣魚', play: '演奏', drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘', drive: '騎機車' };
-const RIDE_LABEL: Record<string, string> = { wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
+const RIDE_LABEL: Record<string, string> = { banana: '坐香蕉船 🍌', swan: '坐天鵝船 🦢', wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
 /** is the train at this station right now? (its middle car lines up with the platform) */
 const tramHere = (s: Spot) => { const p = tramPoint(sharedNow(), 1); return Math.hypot(p.x - s.x, p.z - s.z) < 6; };
 let nearSpot: Spot | null = null;
@@ -780,6 +784,11 @@ function dive(what: string) {
   if (what === 'dive') {
     if (!me.chick.wear) return toast('要先換上泳衣才能潛水喔（碼頭旁的潛水店可以換）');
     return goTo(reefEntry, '噗通！潛進珊瑚礁海底了 🐠 找找看三個寶箱在哪裡');
+  }
+  if (what === 'slide') {
+    if (!me.chick.wear) return toast('要先換上泳衣才能溜滑梯喔');
+    slideT = 0; me.chick.activity = 'ride'; drums.chime();
+    return;
   }
   if (what === 'up') {
     const p = dockAt(DOCK.len - 3, 0);
@@ -1027,6 +1036,7 @@ function updateActionButton() {
   else if ((nearPortal = shopPortal(me.x, me.z))) { nearDoor = 'gym'; label = nearPortal.msg.startsWith('回') ? '離開商店' : `進入${SHOPS[nearPortal.shop].name}`; }
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
   else if (Math.hypot(DIVE_POINT.x - me.x, DIVE_POINT.z - me.z) < 1.9) { nearDive = 'dive'; label = '潛水 🤿'; }
+  else if (slideT < 0 && Math.hypot(SLIDE.ladder.x - me.x, SLIDE.ladder.z - me.z) < 1.8) { nearDive = 'slide'; label = '溜滑梯 💦'; }
   else if (inReef(me.x, me.z) && Math.hypot(REEF_ROPE.x - me.x, REEF_ROPE.z - me.z) < 2.4) { nearDive = 'up'; label = '浮上水面'; }
   else if (inReef(me.x, me.z) && reef.chestNear(me.x, me.z)) { nearDive = reef.chestNear(me.x, me.z)!.id; label = '打開寶箱'; }
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
@@ -1170,7 +1180,7 @@ function frame() {
   if (me) {
     // movement relative to the camera
     const mv = input.move();
-    const moving = Math.hypot(mv.x, mv.y) > 0.1;
+    const moving = slideT < 0 && Math.hypot(mv.x, mv.y) > 0.1;
     const SPEED = me.activity === 'drive' ? (mv.run ? 13 : 10) : mv.run ? RUN : WALK;
     if (moving) {
       if (me.activity !== 'idle' && me.activity !== 'drive') standUp();
@@ -1189,8 +1199,19 @@ function frame() {
       const p = ridePose(me.spot, rideNow());
       if (p) { me.x = p.x; me.z = p.z; me.ry = p.ry; my = p.y; }
     }
+    if (slideT >= 0) {
+      // down the chute, faster and faster, then splash
+      slideT += dt;
+      const u = Math.min(1, (slideT / 2.4) ** 1.3), p = slideCurve.getPointAt(u), tg = slideCurve.getTangentAt(u);
+      me.x = p.x; me.z = p.z; my = p.y - 0.25; me.ry = Math.atan2(tg.x, tg.z);
+      if (u >= 1) {
+        slideT = -1; me.chick.activity = 'idle';
+        for (let k = 0; k < 12; k++) fx.spawn(k % 2 ? '∘' : '💦', '#bff0ff', new THREE.Vector3(p.x, 0.4, p.z), new THREE.Vector3(Math.cos(k) * 1.6, 2 + (k % 3) * 0.5, Math.sin(k) * 1.6), 1.0, 0.8);
+        toast('噗通！💦');
+      }
+    }
     place(me.chick, me.x, my, me.z, me.ry, dt);
-    me.chick.swimming = !!me.chick.wear && inPool(me.x, me.z);
+    me.chick.swimming = slideT < 0 && !!me.chick.wear && inPool(me.x, me.z);
     me.chick.diving = inReef(me.x, me.z);
     me.chick.update(dt, t, fx, camDir);
 
@@ -1306,6 +1327,7 @@ function frame() {
   // under the sea: blue haze that swallows the far side of the reef
   const underSea = !!me && inReef(me.x, me.z), fog = scene.fog as THREE.Fog;
   reef.update(t, dt, underSea, fx, camDir);
+  waterfun.update(t, dt, rideNow(), fx, camDir, !!me && Math.hypot(me.x - WATERFUN.center.x, me.z - WATERFUN.center.z) < 70);
   if (underSea) { fog.color.set('#1a6aa0'); fog.near = 2; fog.far = 30; hemi.intensity = 1.7; hemi.color.set('#cdeeff'); hemi.groundColor.set('#5fa8d8'); }
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
   town.update(t, sky.night, dt, fx, camDir, me);

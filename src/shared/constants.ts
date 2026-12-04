@@ -112,7 +112,7 @@ export const REPORT_REASONS = ['不雅言語', '騷擾別人', '洗頻', '其他
 
 export type SpotKind = 'drum' | 'sleep' | 'massage' | 'sit' | 'shop' | 'ride' | 'drive' | 'play' | 'fish';
 /** A place you can use. Rides have several seats: the server hands out `${id}-${n}`. */
-export interface Spot { id: string; kind: SpotKind; x: number; z: number; ry: number; seats?: number; pool?: string }
+export interface Spot { id: string; kind: SpotKind; x: number; z: number; ry: number; seats?: number; pool?: string; /** boarding only when a seat is this close (boats, the tram) */ near?: number; wait?: string }
 
 const face = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z);
 const toward = (from: { x: number; z: number }, to: { x: number; z: number }, d: number) => {
@@ -324,6 +324,38 @@ export const FISH_SPOTS = [7, 10.5, 14, 17.5].flatMap((t, i) => [-1, 1].map((s, 
   return { id: `fish${i * 2 + k}`, ...p, ry: Math.atan2(DOCK.side.x * s, DOCK.side.z * s) };
 }));
 
+// 水上樂園 on the east shore: a banana boat towed by a speedboat, and swan boats paddling in a loop.
+// Both are rides on the shared clock: where every seat is at any moment is pure math.
+const WF_A = (80 / 180) * Math.PI;
+const wfOut = { x: Math.sin(WF_A), z: Math.cos(WF_A) }, wfSide = { x: Math.cos(WF_A), z: -Math.sin(WF_A) };
+/** a point on the water-fun shore: `r` from the island centre, `l` along the shore */
+export const wfAt = (r: number, l = 0) => ({ x: wfOut.x * r + wfSide.x * l, z: wfOut.z * r + wfSide.z * l });
+export const WATERFUN = { a: WF_A, out: wfOut, side: wfSide, center: wfAt(94) };
+/** the banana boat waits at its jetty, then loops out to sea and back */
+export const BANANA = { jetty: wfAt(105, -6), dwell: 9, loop: 34, r1: 16, r2: 10, seats: 5 };
+export const BANANA_BOARD = wfAt(99.5, -6);
+/** three swan boats paddle round a small loop off the second jetty */
+export const SWAN = { center: wfAt(113, 7), r: 6.5, period: 75, boats: 3, jetty: wfAt(105.5, 7) };
+export const SWAN_BOARD = wfAt(99.5, 7);
+const ease = (s: number) => s - Math.sin(2 * Math.PI * s) / (2 * Math.PI) * 0.85;
+/** the banana boat's nose and heading at time t */
+export function bananaPose(t: number) {
+  const P = BANANA.dwell + BANANA.loop, u = ((t % P) + P) % P;
+  const s = u < BANANA.dwell ? 0 : ease((u - BANANA.dwell) / BANANA.loop);
+  const a = s * Math.PI * 2, j = BANANA.jetty;
+  // an ellipse that starts and ends at the jetty, reaching out to sea
+  const x = j.x + wfOut.x * (1 - Math.cos(a)) * BANANA.r1 + wfSide.x * Math.sin(a) * BANANA.r2;
+  const z = j.z + wfOut.z * (1 - Math.cos(a)) * BANANA.r1 + wfSide.z * Math.sin(a) * BANANA.r2;
+  const dx = wfOut.x * Math.sin(a) * BANANA.r1 + wfSide.x * Math.cos(a) * BANANA.r2, dz = wfOut.z * Math.sin(a) * BANANA.r1 + wfSide.z * Math.cos(a) * BANANA.r2;
+  return { x, z, ry: Math.atan2(dx, dz), moving: u >= BANANA.dwell };
+}
+export function swanPose(boat: number, t: number) {
+  const a = (boat / SWAN.boats) * Math.PI * 2 + (t / SWAN.period) * Math.PI * 2;
+  return { x: SWAN.center.x + Math.sin(a) * SWAN.r, z: SWAN.center.z + Math.cos(a) * SWAN.r, ry: a + Math.PI / 2 };
+}
+/** the water slide in the 5F pool: up the ladder, round one turn, and splash into the water */
+export const SLIDE = { x: 224, z: 181.5, top: 3.8, ladder: { x: 222.8, z: 183.6 } };
+
 /** 珊瑚礁海底: an underwater area you dive into from the end of the pier (wearing swimwear) */
 export const REEF: Room = { id: 'reef', name: '珊瑚礁海底', x: 0, z: 400, w: 60, d: 44 };
 export const REEF_SURFACE = 8.5;
@@ -428,6 +460,7 @@ export const ZONES: Zone[] = [
   { id: 'nap', name: '午睡草地', x: -21, z: 19, r: 7, floor: '#c9ebb4' },
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
   { id: 'beach', name: '貝殼海灘', x: 38, z: 88, r: 8, floor: '#f6e3b0' },
+  { id: 'waterfun', name: '水上樂園', x: wfAt(95).x, z: wfAt(95).z, r: 9, floor: '#f6e3b0' },
   { id: 'dock', name: '啾啾釣魚碼頭', ...dockAt(-3), r: 4, floor: '#f6e3b0' },
   { id: 'conf', name: '小雞開發者大會', x: CONF.x, z: CONF.z, r: 10, floor: '#e3e6f2' },
   { id: 'gym', name: '小雞運動中心', x: GYM.x, z: GYM.z, r: 9.5, floor: '#d9e4ef' },
@@ -469,6 +502,8 @@ export const SPOTS: Spot[] = [
   ...STALLS.map((st) => ({ id: st.id, kind: 'shop' as const, x: st.x, z: st.z + (st.z < 0 ? 1.9 : -1.9), ry: st.ry + Math.PI })),
   ...TOWN_SHOPS.map((t) => ({ id: t.id, kind: 'shop' as const, x: t.x, z: t.z, ry: t.ry })),
   { id: 'wheel', kind: 'ride', x: wheelFront.x, z: wheelFront.z, ry: wheelFace, seats: 8 },
+  { id: 'banana', kind: 'ride', x: BANANA_BOARD.x, z: BANANA_BOARD.z, ry: WF_A, seats: BANANA.seats, near: 9, wait: '香蕉船還沒回來喔，等它靠岸' },
+  { id: 'swan', kind: 'ride', x: SWAN_BOARD.x, z: SWAN_BOARD.z, ry: WF_A, seats: SWAN.boats * 2, near: 9, wait: '天鵝船還沒划過來喔，等一下' },
   { id: 'carousel', kind: 'ride', x: carouselEdge.x, z: carouselEdge.z, ry: face(carouselEdge.x, carouselEdge.z, CAROUSEL.x, CAROUSEL.z), seats: 8 },
   ...NESTS.map((n, i) => ({ id: `nest${i}`, kind: 'sleep' as const, x: n.x, z: n.z, ry: face(n.x, n.z, 0, 0) })),
   ...CUSHIONS.map((c, i) => ({ id: `spa${i}`, kind: 'massage' as const, x: c.x, z: c.z, ry: face(c.x, c.z, 0, 0) })),
@@ -528,6 +563,16 @@ export function ridePose(seat: string, t: number): { x: number; y: number; z: nu
     const car = 1 + Math.floor(i / TRAM.seatsPerCar), slot = (i % TRAM.seatsPerCar) - 1;
     const p = tramPoint(t, car, slot * 1.15);
     return { x: p.x, y: 0.55, z: p.z, ry: p.ry };
+  }
+  if (ride === 'banana') {
+    // five riders astride the banana, nose first
+    const p = bananaPose(t), fx = Math.sin(p.ry), fz = Math.cos(p.ry), back = 1.0 + i * 0.85;
+    return { x: p.x - fx * back, z: p.z - fz * back, y: 0.15 + Math.sin(t * 3 + i) * (p.moving ? 0.12 : 0.04), ry: p.ry };
+  }
+  if (ride === 'swan') {
+    // two to a swan, side by side
+    const p = swanPose(Math.floor(i / 2), t), s = i % 2 ? 0.45 : -0.45;
+    return { x: p.x + Math.cos(p.ry) * s, z: p.z - Math.sin(p.ry) * s, y: 0.05 + Math.sin(t * 1.4 + i) * 0.04, ry: p.ry };
   }
   if (ride === 'carousel') {
     const a = (i / 8) * Math.PI * 2 + (t / CAROUSEL.period) * Math.PI * 2;
