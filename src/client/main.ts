@@ -941,6 +941,22 @@ function shopPortal(x: number, z: number) {
   return null;
 }
 
+/** Borrowed rackets and paddles go back when you leave the court (or the sports centre, however you leave). */
+let lastCourt: string | null = null;
+function returnGear() {
+  if (!me) return;
+  const court = myCourt()?.def ?? null;
+  const left = lastCourt !== null && court === null;
+  const held = me.item === 'racket' || me.item === 'paddle';
+  const outside = !roomAt(me.x, me.z)?.id.startsWith('gym');
+  if (held && (left || outside)) {
+    const what = me.item === 'racket' ? '羽毛球拍' : '桌球拍';
+    me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null });
+    toast(left ? `離開球場，${what}還給教練了 👋` : `${what}還給櫃台了，謝謝光臨！`);
+  }
+  lastCourt = court?.id ?? null;
+}
+
 /** fade to black and step somewhere else (through a door, or out of the lift) */
 function goTo(to: { x: number; z: number; ry: number }, msg: string) {
   if (!me) return;
@@ -986,11 +1002,6 @@ GYM_FLOORS.forEach((f, i) => button($('liftGrid'), f.name, () => {
 }));
 button($('liftGrid'), '離開運動中心', () => {
   openSheet(null);
-  // borrowed rackets go back to the desk on the way out
-  if (me && (me.item === 'racket' || me.item === 'paddle')) {
-    me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null });
-    setTimeout(() => toast('球拍還給櫃台了，謝謝光臨！'), 1200);
-  }
   goTo({ x: GYM_DOOR.x + Math.sin(GYM_RY) * 1.2, z: GYM_DOOR.z + Math.cos(GYM_RY) * 1.2, ry: GYM_RY }, '回到遊樂園囉！');
 });
 
@@ -1292,6 +1303,7 @@ function frame() {
     sun.position.set(me.x + 6, 14, me.z + 8);
     sun.target.position.set(me.x, 0, me.z);
     updateActionButton();
+    returnGear();
   }
 
   // remote players
