@@ -7,7 +7,7 @@ import {
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import { buildHedges, buildTrees } from './trees';
-import { buildItem } from './items';
+import { buildItem, placeOn } from './items';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildPlants } from './plants';
 import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
@@ -196,11 +196,23 @@ function kiosk(title: string, sub: string, color: string, topper: THREE.Object3D
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 12).translate(1.0, 1.31, 0.8), new THREE.MeshBasicMaterial({ color: '#d6f0ff', transparent: true, opacity: 0.55 })));
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 10).translate(0.55, 1.28, 0.85), toon('#d9885a')));
   for (const [dx, c] of [[0.5, '#ff8fb1'], [0.6, '#ffd447'], [0.55, '#ffffff']] as const) g.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6).translate(dx, 1.4, 0.85), toon(c)));
-  // a chalkboard A-frame out front
+  // a chalkboard A-frame out front, with today's picks chalked on it
+  const chalk = new THREE.MeshBasicMaterial({ map: (() => {
+    const c = document.createElement('canvas'); c.width = 192; c.height = 256; const x = c.getContext('2d')!;
+    x.fillStyle = '#2f3a35'; x.fillRect(0, 0, 192, 256);
+    x.fillStyle = 'rgba(255,255,255,0.05)'; for (let k = 0; k < 40; k++) x.fillRect((k * 53) % 192, (k * 97) % 256, 30, 3); // smudges
+    x.textAlign = 'center'; x.fillStyle = '#ffe9a8'; x.font = `900 30px ${FONT}`; x.fillText('今日推薦', 96, 42);
+    x.strokeStyle = '#ffe9a8'; x.lineWidth = 2; x.beginPath(); x.moveTo(30, 54); x.lineTo(162, 54); x.stroke();
+    x.font = `700 24px ${FONT}`;
+    sub.split('・').slice(0, 4).forEach((t, k) => { x.fillStyle = ['#ffffff', '#ffb3c7', '#bfe9ff', '#d6ffb8'][k % 4]; x.fillText(`☆ ${t}`, 96, 92 + k * 36); });
+    x.fillStyle = '#ffd447'; x.beginPath(); x.arc(150, 222, 14, 0, Math.PI * 2); x.fill(); // a little chick doodle
+    x.fillStyle = '#2f3a35'; x.fillRect(146, 216, 3, 3); x.fillStyle = '#ff8a3c'; x.beginPath(); x.moveTo(161, 222); x.lineTo(170, 225); x.lineTo(161, 228); x.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })() });
   const ab = new THREE.Group(); ab.position.set(1.9, 0, 1.7); ab.rotation.y = -0.3; g.add(ab);
   for (const s of [-1, 1]) {
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.04), darkWood); leaf.position.set(0, 0.38, s * 0.12); leaf.rotation.x = s * 0.2; ab.add(leaf);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.6), toon('#2f3a35')); board.position.set(0, 0.4, s * 0.15); board.rotation.set(s * 0.2, s > 0 ? 0 : Math.PI, 0); ab.add(board);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.6), chalk); board.position.set(0, 0.4, s * 0.15 + s * 0.012); board.rotation.set(-s * 0.2, s > 0 ? 0 : Math.PI, 0); ab.add(board);
   }
   topper.position.set(0, 2.75, -0.6);
   g.add(topper);
@@ -804,7 +816,7 @@ export function buildWorld(scene: THREE.Scene): World {
     shop.position.set(DRINK_SHOP.x, 0, DRINK_SHOP.z); shop.rotation.y = -Math.PI / 2; scene.add(shop);
     // on the counter: every drink on the menu, ready to go, a sealing machine, and jars of
     // tapioca pearls and fruit on the back shelf
-    SHOPS.drink.items.forEach((id, k) => { const it = buildItem(id); it.scale.setScalar(1.7); it.position.set(-0.4 + k * 0.32, 1.21, 0.95); shop.add(it); });
+    SHOPS.drink.items.forEach((id, k) => { shop.add(placeOn(buildItem(id), -0.4 + k * 0.32, 1.21, 0.95, 1.7)); });
     {
       const sealer = new THREE.Group(); sealer.position.set(-1.15, 1.21, 0.55); shop.add(sealer);
       sealer.add(outline(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.4).translate(0, 0.25, 0), toon('#e8ecf2')), 1.05));
@@ -826,7 +838,7 @@ export function buildWorld(scene: THREE.Scene): World {
     // on the counter: the menu's waffles and cakes on plates, a waffle iron and a jar of syrup
     SHOPS.waffle.items.forEach((id, k) => {
       const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.03, 18), toon('#ffffff')); plate.position.set(-0.25 + k * 0.42, 1.23, 0.95); stand.add(plate);
-      const it = buildItem(id); it.scale.setScalar(1.5); it.position.set(-0.25 + k * 0.42, 1.25, 0.95); stand.add(it);
+      stand.add(placeOn(buildItem(id), -0.25 + k * 0.42, 1.245, 0.95, 1.5));
     });
     {
       const iron = new THREE.Group(); iron.position.set(-1.1, 1.21, 0.55); stand.add(iron);

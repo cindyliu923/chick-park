@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { softCone } from './soft';
-import { BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, swanPose } from '../shared/constants';
+import { BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, swanPose, wfAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
@@ -38,6 +38,11 @@ export const slideCurve = (() => {
   return new THREE.CatmullRomCurve3(pts);
 })();
 
+/** lights of the water park: bollard tops, arch strips (warm at night), and the slide's neon rings */
+export const parkGlow = new THREE.MeshBasicMaterial({ color: '#f4f6fb' });
+const parkWood = new THREE.MeshLambertMaterial({ color: '#b5875a' });
+export const slideRings = ['#ff8fd1', '#7ee7ff', '#c79bff', '#9fffcf'].map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.6 }));
+
 export class WaterFun {
   private banana = new THREE.Group();
   private speedboat = new THREE.Group();
@@ -60,8 +65,47 @@ export class WaterFun {
     // the sign over the beach
     const c = WATERFUN.center;
     const arch = new THREE.Group(); arch.position.set(c.x + WATERFUN.out.x * 2.5, 0, c.z + WATERFUN.out.z * 2.5); arch.rotation.y = ry; scene.add(arch);
-    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 3.2, 8), toon('#5b8def')); p.position.set(s * 3.2, 1.6, 0); arch.add(outline(p, 1.1)); col.circles.push({ x: arch.position.x + WATERFUN.side.x * s * 3.2, z: arch.position.z + WATERFUN.side.z * s * 3.2, r: 0.3 }); }
-    const sign = label('水上樂園 🍌🦢', 5.4, 0.9, '#ffd447', '#3b5bb5', 80); sign.position.y = 3.3; sign.rotation.y = Math.PI; arch.add(sign);
+    const steel = toon('#c9d3de');
+    for (const s of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.2, 12), steel); p.position.set(s * 3.2, 2.1, 0); arch.add(outline(p, 1.08));
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.6, 0.06), parkGlow); strip.position.set(s * 3.2 - s * 0.17, 2.0, 0.1); arch.add(strip);
+      col.circles.push({ x: arch.position.x + WATERFUN.side.x * s * 3.2, z: arch.position.z + WATERFUN.side.z * s * 3.2, r: 0.3 });
+    }
+    const curve = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.1, 8, 40, Math.PI), steel); curve.position.y = 4.2; arch.add(outline(curve, 1.1));
+    for (let k = 1; k < 6; k++) { const a = (k / 6) * Math.PI, sp = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 6), steel); sp.position.set(Math.cos(a) * 2.75, 4.2 + Math.sin(a) * 2.75 - 0.35, 0); sp.rotation.z = a - Math.PI / 2; arch.add(sp); }
+    // a wooden board hung from the arch, with warm letters that glow after dark
+    const board = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.0, 0.14), parkWood); board.position.y = 3.85; arch.add(outline(board, 1.04));
+    for (const sx of [-1.6, 1.6]) arch.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4).translate(sx, 4.6, 0), steel));
+    const sign = label('水上樂園 🍌🦢', 4.2, 0.75, '#f6e7c8', '#3b5bb5', 80); sign.position.set(0, 3.85, -0.08); sign.rotation.y = Math.PI; arch.add(sign);
+    const sign2 = label('水上樂園 🍌🦢', 4.2, 0.75, '#f6e7c8', '#3b5bb5', 80); sign2.position.set(0, 3.85, 0.08); arch.add(sign2);
+    // glowing bollards along the water's edge, leaving the two jetties clear
+    for (let l = -15; l <= 15; l += 3.4) {
+      if (Math.abs(l + 6) < 2 || Math.abs(l - 7) < 2) continue;
+      const p = wfAt(101.2, l), bol = new THREE.Group(); bol.position.set(p.x, 0, p.z); scene.add(bol);
+      bol.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.95, 12).translate(0, 0.47, 0), toon('#3b5bb5')), 1.06));
+      bol.add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12).translate(0, 0.98, 0), parkGlow));
+      col.circles.push({ x: p.x, z: p.z, r: 0.25 });
+    }
+    // a floating platform out in the water, with a tower and a see-through tube slide ringed with neon
+    {
+      const base = wfAt(111, 19), deck = new THREE.Group(); deck.position.set(base.x, 0, base.z); deck.rotation.y = ry; scene.add(deck);
+      deck.add(outline(new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.35, 4.2).translate(0, 0.05, 0), toon('#ffffff')), 1.03));
+      deck.add(new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.14, 4.3).translate(0, 0.25, 0), toon('#e8473f')));
+      for (const [ox, oz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) deck.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 5, 8).translate(ox, 2.7, oz), steel));
+      deck.add(outline(new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 3.2).translate(0, 5.2, 0), toon('#7ec8ff')), 1.04));
+      deck.updateMatrixWorld(true);
+      const L = (x: number, y: number, z: number) => deck.localToWorld(new THREE.Vector3(x, y, z));
+      const path = new THREE.CatmullRomCurve3([L(0, 5.3, 1.4), L(0, 5.0, 4.5), L(4.5, 4.0, 7), L(8, 3.2, 3.5), L(6, 2.4, -1.5), L(9, 1.4, -5), L(13, 0.3, -6)]);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(path, 120, 0.6, 16, false), new THREE.MeshLambertMaterial({ color: '#bfe9ff', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
+      scene.add(tube);
+      for (let k = 1; k < 24; k++) {
+        const u = k / 24, p = path.getPointAt(u), tn = path.getTangentAt(u);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 24), slideRings[k % slideRings.length]);
+        ring.position.copy(p); ring.lookAt(p.clone().add(tn)); scene.add(ring);
+      }
+      // the struts holding the tube up
+      for (const u of [0.3, 0.55, 0.78]) { const p = path.getPointAt(u); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, p.y + 0.6, 6), steel); st.position.set(p.x, (p.y - 0.6) / 2, p.z); scene.add(st); }
+    }
     const b1 = label('香蕉船 🍌', 1.8, 0.5, '#ffffff', '#3b5bb5', 56); b1.position.set(BANANA_BOARD.x - WATERFUN.out.x * 0.8, 1.7, BANANA_BOARD.z - WATERFUN.out.z * 0.8); b1.rotation.y = ry + Math.PI; scene.add(b1);
     const b2 = label('天鵝船 🦢', 1.8, 0.5, '#ffffff', '#ff7aa8', 56); b2.position.set(SWAN_BOARD.x - WATERFUN.out.x * 0.8, 1.7, SWAN_BOARD.z - WATERFUN.out.z * 0.8); b2.rotation.y = ry + Math.PI; scene.add(b2);
     for (const b of [b1, b2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), INK); p.position.set(b.position.x, 0.75, b.position.z); scene.add(p); }
@@ -87,7 +131,7 @@ export class WaterFun {
     // swan boats: white swans with a long neck, two seats inside
     for (let k = 0; k < SWAN.boats; k++) {
       const g = new THREE.Group();
-      const white = toon('#ffffff');
+      const white = toon(k === 0 ? '#ff9fc4' : '#ffffff');
       const hullS = new THREE.Mesh(new THREE.SphereGeometry(1.1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), white); hullS.scale.set(1, 0.7, 1.5); hullS.rotation.x = Math.PI; hullS.position.y = 0.35; g.add(outline(hullS, 1.03));
       const rim = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.12, 8, 24), toon('#ffb3c7')); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.5, 1); rim.position.y = 0.38; g.add(rim);
       const neck = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0.3, 1.3), V(0, 1.2, 1.7), V(0, 2.0, 1.5), V(0, 2.2, 1.85)]), 12, 0.16, 8), white); g.add(outline(neck, 1.06));

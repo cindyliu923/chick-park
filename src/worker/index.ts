@@ -34,7 +34,7 @@ const MAX_REPORTS = 300;
 /** how often each island sends its counts to the dashboard */
 const FLUSH_MS = 5 * 60_000;
 /** things that happen only on a player's device, which they may tell us about for the stats */
-const CLIENT_EVENTS = new Set(['dive', 'treasure', 'slide', 'book', 'fishcatch', 'photo', 'fortune', 'pray', 'hoop', 'map']);
+const CLIENT_EVENTS = new Set(['dive', 'treasure', 'slide', 'book', 'fishcatch', 'photo', 'fortune', 'pray', 'hoop', 'map', 'release']);
 const hashId = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`chick:${s}`)))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });

@@ -10,7 +10,7 @@ import * as THREE from 'three';
  *  the rooms built off the island (the gym floors, the halls), which are hidden but still there. */
 const HORIZON: { a: number; r: number; w: number; pic: string; bob?: number; sail?: number }[] = [
   { a: 64, r: 300, w: 46, pic: 'island-palm' },
-  { a: 84, r: 340, w: 34, pic: 'island-mountain' },
+  { a: 74, r: 330, w: 50, pic: 'island-volcano' }, // behind the water park
   { a: 100, r: 175, w: 6, pic: 'sailboat', sail: 1 },
   { a: 130, r: 320, w: 30, pic: 'island-lighthouse' },
   { a: 160, r: 200, w: 9, pic: 'whale', bob: 1 },

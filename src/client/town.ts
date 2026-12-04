@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
-import { buildItem } from './items';
+import { buildItem, goldfishModel, placeOn } from './items';
 import type { Colliders } from './world';
 
 // 啾啾夜市 (night market) and 啾啾老街 (a Taiwanese street with arcaded shophouses).
@@ -386,10 +386,27 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.CylinderGeometry(0.025, 0.035, 0.42, 6).translate(a * 0.13, 0.21, b * 0.13)),
     ].map((g) => { g.deleteAttribute('uv'); return g.toNonIndexed(); }));
     const spots: [number, number][] = [];
-    for (const st of STALLS) for (const dx of [-1.3, 1.3]) spots.push([st.x + dx, st.z + (st.z < 0 ? 2.6 : -2.6)]);
+    // stools only where people really sit: all along the goldfish pool, and a couple by the stalls
+    // whose food you eat on the spot (take-away snacks and the shooting game have none)
+    const SEATS: Record<string, number[]> = { 'nm-fish': [-1.5, -0.9, -0.3, 0.3, 0.9, 1.5], 'nm-scallion': [-1.0, 1.0], 'nm-corn': [-1.0, 1.0] };
+    const tables: [number, number][] = [];
+    for (const st of STALLS) {
+      const out = st.z < 0 ? 1 : -1, xs = SEATS[st.id] ?? [];
+      const d = st.id === 'nm-fish' ? 1.75 : 2.7; // right at the pool's rim, or out in front of the counter
+      for (const dx of xs) spots.push([st.x + dx, st.z + out * d]);
+      if (st.id === 'nm-scallion' || st.id === 'nm-corn') tables.push([st.x, st.z + out * 2.7]);
+    }
+    // little folding tables between the pairs of stools
+    for (const [x, z] of tables) {
+      const tb = new THREE.Group(); tb.position.set(x, 0, z); scene.add(tb);
+      tb.add(outline(new THREE.Mesh(box(0.8, 0.05, 0.6).translate(0, 0.62, 0), toon('#f3efe6')), 1.04));
+      for (const [lx, lz] of [[-0.35, -0.25], [0.35, -0.25], [-0.35, 0.25], [0.35, 0.25]]) tb.add(new THREE.Mesh(box(0.04, 0.6, 0.04).translate(lx, 0.3, lz), toon('#9aa3ad')));
+      solid(x, z, 0.45);
+    }
     const inst = new THREE.InstancedMesh(stool, toon('#e8473f'), spots.length);
     const m = new THREE.Matrix4();
     spots.forEach(([x, z], i) => inst.setMatrixAt(i, m.makeTranslation(x, 0, z)));
+    for (const [x, z] of spots) solid(x, z, 0.22);
     inst.castShadow = true; scene.add(inst);
   }
   // stall materials: painted wood, a striped cloth texture per colour, bulbs that light up at night
@@ -449,7 +466,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       water.position.set(0, 0.405, 0.25); g.add(water);
       const bottom = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.4).rotateX(-Math.PI / 2), toon('#cfeeff')); bottom.position.set(0, 0.25, 0.25); g.add(bottom);
       for (let i = 0; i < 9; i++) {
-        const f = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), toon(i % 3 ? '#ff9f1c' : '#ff5a4f')); f.scale.set(1.7, 0.6, 0.8);
+        const f = goldfishModel(0.24, ['#ff7a1c', '#ff5a3c', '#ffb347', '#ffffff'][i % 4], i % 4 === 3 ? '#ff7a1c' : '#ffd08a');
         f.position.set(Math.cos(i * 1.1) * 1.1, 0.36, 0.25 + Math.sin(i * 1.7) * 0.45); f.userData.i = i; g.add(f); spin.push(f);
       }
       for (let k = 0; k < 4; k++) {
@@ -469,7 +486,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     } else {
       // the stall's own food, as sold (the same models players get), and its cooking gear
       const item = SHOPS[st.id]?.items[0];
-      const show = (x: number, z: number, ry = 0, sc = 1.6) => { if (!item) return; const it = buildItem(item); it.scale.setScalar(sc); it.position.set(x, 1.11, z); it.rotation.y = ry; g.add(it); };
+      const show = (x: number, z: number, ry = 0, sc = 1.6) => { if (!item) return; const it = buildItem(item); it.rotation.y = ry; g.add(placeOn(it, x, 1.11, z, sc)); };
       const steel = toon('#c9ced6'), black = toon('#2b2b30');
       if (st.id === 'nm-qq') { // a fryer of bubbling oil, paper bags ready to fill
         add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.3, 20), steel), 1.05).position.set(-0.8, 1.26, 0.25);
@@ -485,7 +502,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 12), toon('#b5652b')), 1.08).position.set(1.0, 1.26, 0.4); // a pot of sauce and its brush
       } else if (st.id === 'nm-tang') { // skewers stuck in a block, ready to pick
         add(g, new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.25, 0.4), toon('#fff6ea')), 1.05).position.set(0, 1.24, 0.25);
-        for (let k = 0; k < 7; k++) { if (!item) break; const it = buildItem(item); it.scale.setScalar(1.3); it.rotation.z = (k - 3) * 0.08; it.position.set(-0.5 + k * 0.17, 1.28, 0.25 + (k % 2) * 0.08); g.add(it); }
+        for (let k = 0; k < 7; k++) { if (!item) break; const it = buildItem(item); it.rotation.z = (k - 3) * 0.08; g.add(placeOn(it, -0.5 + k * 0.17, 1.24, 0.25 + (k % 2) * 0.08, 1.3)); }
       } else if (st.id === 'nm-cotton') { // the spinning machine's wide bowl, and finished clouds
         add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.35, 0.35, 24, 1, true), toon('#ffffff', { side: THREE.DoubleSide })), 1.05).position.set(-0.6, 1.3, 0.3);
         const fluff = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), toon('#ffd1e3')); fluff.scale.y = 0.4; fluff.position.set(-0.6, 1.3, 0.3); g.add(fluff);
@@ -827,7 +844,9 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         else if (o.userData.i !== undefined) {
           const k = o.userData.i, a = t * 0.8 + k * 1.3;
           // swim lazy loops round the long pool
-          o.position.x = Math.cos(a) * (0.7 + (k % 3) * 0.2); o.position.z = 0.25 + Math.sin(a * 1.3) * 0.45; o.rotation.y = -a;
+          const rr = 0.7 + (k % 3) * 0.2, nx = Math.cos(a) * rr, nz = 0.25 + Math.sin(a * 1.3) * 0.45;
+          o.rotation.y = Math.atan2(-(nz - o.position.z), nx - o.position.x) + Math.sin(t * 6 + k) * 0.15; // face where it's going, wiggling
+          o.position.x = nx; o.position.z = nz;
         }
       }
       // traffic lights cycle green → yellow → red

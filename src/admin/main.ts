@@ -23,7 +23,7 @@ const twDay = (t = Date.now()) => new Date(t + 8 * 3600_000).toISOString().slice
 const ZONE_NAME: Record<string, string> = Object.fromEntries([...ZONES.map((z) => [z.id, z.name]), ...ROOMS.map((r) => [r.id, r.name])]);
 const RIDE_NAME: Record<string, string> = { wheel: '摩天輪', carousel: '旋轉木馬', tram: '小電車', banana: '香蕉船', swan: '天鵝船' };
 const ACT_NAME: Record<string, string> = { sit: '坐下', sleep: '睡覺', massage: 'SPA', lie: '躺下', play: '玩樂器', drum: '打鼓', drive: '騎滑板車', fish: '釣魚', swing: '盪鞦韆' };
-const EV_NAME: Record<string, string> = { dive: '潛水', treasure: '開寶箱', slide: '溜滑梯', book: '讀繪本', fishcatch: '釣到魚', photo: '拍照', fortune: '抽籤', pray: '參拜', hoop: '投籃', map: '地圖快速移動' };
+const EV_NAME: Record<string, string> = { dive: '潛水', treasure: '開寶箱', slide: '溜滑梯', book: '讀繪本', fishcatch: '釣到魚', photo: '拍照', fortune: '抽籤', pray: '參拜', hoop: '投籃', map: '地圖快速移動', release: '放生金魚' };
 const DENY_NAME: Record<string, string> = { act: '動作被拒', item: '購買被拒', vb: '球場被拒', mat: '野餐墊/泳衣被拒' };
 const COUNTRY: Record<string, string> = { TW: '台灣', JP: '日本', HK: '香港', US: '美國', CN: '中國', MY: '馬來西亞', SG: '新加坡', KR: '韓國', XX: '未知' };
 

@@ -42,6 +42,22 @@ function flan() {
   return g;
 }
 
+/** 地瓜球 as they're really sold: a little paper bag heaped with golden balls and a bamboo pick */
+function qqBag() {
+  const g = new THREE.Group();
+  const bag = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.24, 14, 1, true), toon('#e9d3a6', { side: THREE.DoubleSide }));
+  bag.position.y = 0.12; g.add(outline(bag, 1.06));
+  g.add(new THREE.Mesh(new THREE.CircleGeometry(0.1, 14).rotateX(-Math.PI / 2).translate(0, 0.005, 0), toon('#e9d3a6')));
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.121, 0.115, 0.05, 14, 1, true), toon('#e8473f', { side: THREE.DoubleSide })); stripe.position.y = 0.1; g.add(stripe);
+  const ball = toon('#f2a541'), ball2 = toon('#e8963a');
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.1, r = k < 6 ? 0.06 : 0.02, b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), k % 2 ? ball : ball2);
+    b.position.set(Math.cos(a) * r, 0.25 + (k < 6 ? 0 : 0.05), Math.sin(a) * r); g.add(b);
+  }
+  const pick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.22, 5), toon('#d9b77a')); pick.position.set(0.04, 0.33, 0.02); pick.rotation.z = -0.35; g.add(pick);
+  return g;
+}
+
 function skewer(balls: { r: number; c: string }[], cup?: string) {
   const g = new THREE.Group();
   if (cup) {
@@ -99,14 +115,36 @@ function balloon() {
   return g;
 }
 
+/**
+ * A little goldfish, nose toward +x: a round, deep body, a big floaty double tail, a back fin,
+ * small side fins and dark eyes. `s` is its length in metres.
+ */
+export function goldfishModel(s = 0.16, body = '#ff7a1c', belly = '#ffb347') {
+  const g = new THREE.Group();
+  const bm = toon(body), fm = new THREE.MeshToonMaterial({ color: belly, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  const b = new THREE.Mesh(new THREE.SphereGeometry(s * 0.32, 14, 10), bm); b.scale.set(1.25, 1.0, 0.75); g.add(b);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(s * 0.22, 12, 8), toon(belly)); head.position.set(s * 0.25, -s * 0.02, 0); head.scale.set(1, 0.9, 0.85); g.add(head);
+  // the double tail: two wide, rounded fans splayed apart
+  for (const sz of [-1, 1]) {
+    const fan = new THREE.Mesh(new THREE.CircleGeometry(s * 0.36, 16, -Math.PI / 2.6, Math.PI / 1.3), fm);
+    fan.position.set(-s * 0.36, 0, sz * s * 0.06); fan.rotation.set(0, Math.PI + sz * 0.45, 0); fan.scale.set(1, 1.15, 1); g.add(fan);
+  }
+  const dorsal = new THREE.Mesh(new THREE.CircleGeometry(s * 0.2, 12, 0, Math.PI), fm); dorsal.position.set(-s * 0.02, s * 0.26, 0); dorsal.scale.set(1.3, 0.8, 1); g.add(dorsal);
+  for (const sz of [-1, 1]) {
+    const pec = new THREE.Mesh(new THREE.CircleGeometry(s * 0.1, 10, 0, Math.PI), fm); pec.position.set(s * 0.12, -s * 0.12, sz * s * 0.2); pec.rotation.set(sz * 0.8, 0, -0.6); g.add(pec);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(s * 0.045, 8, 6), INK); eye.position.set(s * 0.36, s * 0.04, sz * s * 0.13); g.add(eye);
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(s * 0.015, 6, 4), toon('#ffffff')); shine.position.set(s * 0.39, s * 0.06, sz * s * 0.15); g.add(shine);
+  }
+  return g;
+}
+
 function goldfishBag() {
   const g = new THREE.Group();
   const bag = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14), new THREE.MeshToonMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.45, depthWrite: false }));
   bag.scale.y = 1.15; g.add(bag);
   const tie = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 10), new THREE.MeshToonMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.6 }));
   tie.position.y = 0.27; g.add(tie);
-  const fish = sph(0.07, '#ff9f1c', 1.1); fish.scale.set(1.5, 0.8, 0.7); fish.position.y = -0.03; g.add(fish);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.09, 4), toon('#ff7a1c')); tail.rotation.z = Math.PI / 2; tail.position.set(-0.13, -0.03, 0); g.add(tail);
+  const fish = goldfishModel(0.2); fish.position.set(0.02, -0.03, 0); g.add(fish);
   const loop = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.008, 6, 16), toon('#e8473f')); loop.position.y = 0.38; g.add(loop);
   g.userData.fish = fish;
   return g;
@@ -393,7 +431,7 @@ function cookies() {
 const STRAW_TIP = V(0.129, 0.661, -0.02);
 const MOUTH: Record<string, THREE.Vector3> = {
   waffle: V(0, 0.22, 0.05), chocowaffle: V(0, 0.22, 0.05), chickcake: V(0, 0.24, 0), flan: V(0, 0.26, 0),
-  qqballs: V(0, 0.54, 0), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
+  qqballs: V(0, 0.36, 0.02), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
   scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), canmilktea: V(0.03, 0.2, 0), sportsdrink: V(0, 0.33, 0), water: V(0, 0.33, 0), juicebox: V(0.07, 0.29, 0), chips: V(0, 0.24, 0), cookies: V(0.04, 0.2, 0.02), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
 };
 export function mouthPoint(id: string): THREE.Vector3 {
@@ -418,7 +456,7 @@ export function buildItem(id: string): THREE.Object3D {
     case 'chocowaffle': return waffle(true);
     case 'chickcake': return chickCakes();
     case 'flan': return flan();
-    case 'qqballs': return skewer([0, 1, 2, 3].map(() => ({ r: 0.06, c: '#f2a541' })), '#fff6df');
+    case 'qqballs': return qqBag();
     case 'grilledcorn': return grilledCorn();
     case 'tanghulu': return skewer([0, 1, 2, 3].map(() => ({ r: 0.075, c: '#ff3b3b' })));
     case 'cottoncandy': return cottonCandy();
@@ -444,4 +482,14 @@ export function buildItem(id: string): THREE.Object3D {
     case 'paddle': return paddle();
   }
   return kind === 'drink' ? buildCup(id) : new THREE.Group();
+}
+
+/** Stand an item on a surface: scale it, then lift it so its lowest point sits at `y`. */
+export function placeOn(it: THREE.Object3D, x: number, y: number, z: number, scale: number) {
+  it.scale.setScalar(scale);
+  it.position.set(x, 0, z);
+  it.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(it);
+  it.position.y = y - box.min.y;
+  return it;
 }

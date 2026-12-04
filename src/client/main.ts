@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  GATE, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
+  STALLS, GATE, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -36,7 +36,7 @@ import { buildFestival, currentFestival } from './festivals';
 import { basketball, buildGym, gymInside } from './gym';
 import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
-import { WaterFun, slideCurve } from './waterfun';
+import { WaterFun, parkGlow, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
 import { confInside, confStrip } from './conf';
 import { Scenery } from './scenery';
@@ -858,12 +858,26 @@ $('bookNext').onclick = () => {
 };
 $('bookBack').onclick = () => openBooks();
 
+/** holding a goldfish by the goldfish pool: you can let it go back where it came from (not the sea: it's a freshwater fish) */
+const FISH_POOL = STALLS.find((st) => st.id === 'nm-fish')!;
+const atFishPool = () => !!me && me.item === 'goldfish' && me.activity === 'idle' && Math.hypot(me.x - FISH_POOL.x, me.z - (FISH_POOL.z + (FISH_POOL.z < 0 ? 1.2 : -1.2))) < 2.6;
+function releaseGoldfish() {
+  if (!me) return;
+  me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null });
+  const px = FISH_POOL.x, pz = FISH_POOL.z + (FISH_POOL.z < 0 ? 0.6 : -0.6);
+  for (let k = 0; k < 10; k++) fx.spawn(k % 3 ? '∘' : '💧', '#bfe9ff', new THREE.Vector3(px + Math.cos(k) * 0.3, 0.5, pz + Math.sin(k) * 0.3), new THREE.Vector3(Math.cos(k) * 0.8, 1.4 + (k % 3) * 0.3, Math.sin(k) * 0.8), 0.9, 0.7);
+  fx.spawn('♥', '#ff7aa8', new THREE.Vector3(px, 0.8, pz), new THREE.Vector3(0, 1.2, 0), 1.6, 1.2);
+  toast('噗通～金魚游回池子了，掰掰 👋🐟');
+  ev('release');
+}
+
 function primaryAction() {
   if (!me) return;
   drums.unlock();
   if (onMat()) return me.item ? useItem() : openShop('picnic');
   if (seatedWithFood()) return useItem();
   if (me.activity === 'fish') return fishing.press(sky.night > 0.5);
+  if (atFishPool()) return releaseGoldfish();
   if (atHoop()) return shoot();
   if (atPodium()) return openBoard('conf');
   if (me.activity === 'idle' && nearDive) return dive(nearDive);
@@ -1096,6 +1110,7 @@ function updateActionButton() {
   if (onMat()) label = me.item ? useLabel(me.item) : '打開野餐籃';
   else if (seatedWithFood()) label = useLabel(me.item);
   else if (me.activity === 'fish') label = fishing.label();
+  else if (atFishPool()) label = '放生金魚 🐟';
   else if (atHoop()) label = '投籃！';
   else if (atPodium()) label = '畫投影片';
   else if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
@@ -1152,6 +1167,7 @@ function updateActionButton() {
       }
     }
   } else vbJoin = null;
+  if (atFishPool()) { label = "放生金魚 🐟"; nearSpot = null; }
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
   const fishingNow = me.activity === 'fish';
@@ -1432,6 +1448,7 @@ function frame() {
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   lampGlass.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
   lampPool.opacity = sky.night * 0.55;
+  parkGlow.color.set('#f4f6fb').lerp(new THREE.Color('#ffe3a0'), sky.night); for (const m of slideRings) m.opacity = 0.45 + sky.night * 0.5;
   confInside.color.set('#e8e8ea').lerp(new THREE.Color('#ffe0a8'), sky.night); confStrip.color.set('#f4f6fb').lerp(new THREE.Color('#fff0c8'), sky.night);
   libraryGlass.color.set('#f3ead8').lerp(new THREE.Color('#ffc977'), sky.night);
   kioskBulb.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
