@@ -2,10 +2,11 @@ import { sharedNow } from './clock';
 import * as THREE from 'three';
 import {
   BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
-  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
+  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import { buildTrees } from './trees';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildPlants } from './plants';
 import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
 import { FONT } from './fx';
@@ -223,6 +224,13 @@ function archWindow(w: number, h: number) {
   return g;
 }
 
+/** lantern glass (brighter after dark) and the pools of light under the lamps */
+export const lampGlass = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
+export const lampPool = new THREE.MeshBasicMaterial({
+  map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,140,1)'); g.addColorStop(0.5, 'rgba(255,190,110,0.45)'); g.addColorStop(1, 'rgba(255,170,90,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(),
+  transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+
 export interface World {
   update(now: number, drumming: boolean, cam: THREE.Vector3, night?: number): void;
   /** where the meeting whiteboard sits, for the drawing feature */
@@ -288,25 +296,64 @@ export function buildWorld(scene: THREE.Scene): World {
   buildPlants(scene);
   buildTrees(scene, TREES);
 
-  // lamp posts along the main street and round the plaza
+  // lamp posts: dark iron posts with square glass lanterns, along the main street, round the
+  // plaza and every so often beside the other paths. At night the glass glows and a warm
+  // pool of light spreads on the ground under each one.
   const lamps: [number, number][] = [];
   for (let z = 32; z >= 12; z -= 5) lamps.push([-3.7, z], [3.7, z]);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
     lamps.push([Math.sin(a) * (PLAZA.r + 0.8), Math.cos(a) * (PLAZA.r + 0.8)]);
   }
-  const poleI = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.1, 3, 8), toon('#f6c1cf'), lamps.length);
-  const headI = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff1b8 }), lamps.length);
-  const capI = new THREE.InstancedMesh(new THREE.ConeGeometry(0.38, 0.3, 12), toon('#ff8a80'), lamps.length);
-  lamps.forEach(([x, z], i) => {
-    solid(x, z, 0.2);
-    poleI.setMatrixAt(i, m4.makeTranslation(x, 1.5, z));
-    headI.setMatrixAt(i, m4.makeTranslation(x, 3.15, z));
-    glowPoints.push(new THREE.Vector3(x, 3.15, z));
-    capI.setMatrixAt(i, m4.makeTranslation(x, 3.5, z));
+  const tooClose = (x: number, z: number) => lamps.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 6)
+    || OBSTACLES.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.2) || TREES.some((t) => Math.hypot(t.x - x, t.z - z) < 1.6);
+  PATHS.slice(1).forEach(([ax, az, bx, bz, w], pi) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 8 || w > 6) return;
+    const ux = (bx - ax) / len, uz = (bz - az) / len, nx = -uz, nz = ux;
+    for (let d = 5, k = 0; d < len - 3; d += 11, k++) {
+      const side = (k + pi) % 2 ? 1 : -1, x = ax + ux * d + nx * side * (w / 2 + 0.7), z = az + uz * d + nz * side * (w / 2 + 0.7);
+      if (inZone(x, z, 1) || tooClose(x, z) || Math.hypot(x, z) > ISLAND_RADIUS - 4) continue;
+      lamps.push([x, z]);
+    }
   });
-  poleI.castShadow = true;
-  scene.add(poleI, headI, capI);
+  const iron = new THREE.MeshLambertMaterial({ color: '#5a4540' });
+  const parts = [
+    new THREE.CylinderGeometry(0.2, 0.26, 0.3, 8).translate(0, 0.15, 0),     // foot
+    new THREE.CylinderGeometry(0.06, 0.09, 2.8, 8).translate(0, 1.7, 0),     // post
+    new THREE.TorusGeometry(0.1, 0.03, 6, 12).rotateX(Math.PI / 2).translate(0, 1.2, 0),
+    new THREE.CylinderGeometry(0.2, 0.12, 0.12, 4).rotateY(Math.PI / 4).translate(0, 3.12, 0), // lantern floor
+    new THREE.ConeGeometry(0.36, 0.38, 4).rotateY(Math.PI / 4).translate(0, 3.85, 0),         // roof
+    new THREE.SphereGeometry(0.05, 8, 6).translate(0, 4.08, 0),
+    ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => new THREE.BoxGeometry(0.035, 0.5, 0.035).translate(sx * 0.15, 3.42, sz * 0.15)),
+  ].map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; });
+  const lampFrame = mergeGeometries(parts);
+  const frameI = new THREE.InstancedMesh(lampFrame, iron, lamps.length);
+  const glassI = new THREE.InstancedMesh(new THREE.BoxGeometry(0.27, 0.46, 0.27).translate(0, 3.42, 0), lampGlass, lamps.length);
+  const poolI = new THREE.InstancedMesh(new THREE.CircleGeometry(2.4, 24).rotateX(-Math.PI / 2).translate(0, 0.03, 0), lampPool, lamps.length);
+  lamps.forEach(([x, z], i) => {
+    solid(x, z, 0.25);
+    m4.makeTranslation(x, 0, z);
+    frameI.setMatrixAt(i, m4); glassI.setMatrixAt(i, m4); poolI.setMatrixAt(i, m4);
+    glowPoints.push(new THREE.Vector3(x, 3.42, z));
+  });
+  frameI.castShadow = true; poolI.renderOrder = 1;
+  scene.add(frameI, glassI, poolI);
+
+  // wooden edging along both sides of the paths
+  const edges: THREE.Matrix4[] = [];
+  for (const [ax, az, bx, bz, w] of PATHS) {
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 4 || w > 6) continue;
+    const ang = Math.atan2(bx - ax, bz - az), nx = Math.cos(ang), nz = -Math.sin(ang);
+    for (const sd of [-1, 1]) {
+      const cx = (ax + bx) / 2 + nx * sd * (w / 2 + 0.06), cz = (az + bz) / 2 + nz * sd * (w / 2 + 0.06);
+      edges.push(new THREE.Matrix4().compose(new THREE.Vector3(cx, 0.06, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang), new THREE.Vector3(1, 1, len)));
+    }
+  }
+  const edgeI = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.12, 1), new THREE.MeshLambertMaterial({ color: '#9a6a44' }), edges.length);
+  edges.forEach((e, i) => edgeI.setMatrixAt(i, e));
+  edgeI.receiveShadow = true; scene.add(edgeI);
 
   // fountain
   const fountain = new THREE.Group();

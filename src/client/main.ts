@@ -27,7 +27,7 @@ import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
 import { Net } from './net';
-import { buildWorld, standProps, windowGlass } from './world';
+import { buildWorld, lampGlass, lampPool, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
 import { matModel } from './picnic';
 import { buildItem } from './items';
@@ -1403,6 +1403,8 @@ function frame() {
   sky.update(t, controls.target);
   scenery.update(t, (scene.fog as THREE.Fog).color, sky.night, !!me && !!roomAt(me.x, me.z));
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
+  lampGlass.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
+  lampPool.opacity = sky.night * 0.55;
   if (me && roomAt(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright
   // under the sea: blue haze that swallows the far side of the reef
   const underSea = !!me && inReef(me.x, me.z), fog = scene.fog as THREE.Fog;
