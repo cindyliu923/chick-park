@@ -39,7 +39,6 @@ import { Reef, TREASURES } from './reef';
 import { WaterFun, slideCurve } from './waterfun';
 import { Library } from './library';
 import { Scenery } from './scenery';
-import { updateBillboards } from './billboard';
 import { BOOKS } from './books';
 import { COURTS, TEAM_NAMES, courtAt, courtSide, emptyVb } from '../shared/volley';
 
@@ -1403,7 +1402,6 @@ function frame() {
   }
   sky.update(t, controls.target);
   scenery.update(t, (scene.fog as THREE.Fog).color, sky.night, !!me && !!roomAt(me.x, me.z));
-  updateBillboards(camera.position, sky.night);
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   if (me && roomAt(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright
   // under the sea: blue haze that swallows the far side of the reef

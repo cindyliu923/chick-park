@@ -5,7 +5,7 @@ import {
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
-import { billboard } from './billboard';
+import { buildTrees } from './trees';
 import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
 import { FONT } from './fx';
 import { FH, FW, drawProgram } from './films';
@@ -146,15 +146,6 @@ function buildCinema(scene: THREE.Scene) {
 }
 const reels: THREE.Mesh[] = [];
 // shared tree parts
-/** a painted tree: cherry blossom now and then, palms by the beach, a mix inland */
-function tree(scene: THREE.Scene, x: number, z: number, s: number, i: number) {
-  const nearBeach = Math.hypot(x, z) > ISLAND_RADIUS - 16;
-  const pic = i % 7 === 0 ? (i % 2 ? 'tree-sakura' : 'tree-sakura2')
-    : nearBeach && i % 3 !== 0 ? 'tree-palm'
-    : ['tree-round', 'tree-round', 'tree-flower', 'tree-pine', 'tree-round'][i % 5];
-  billboard(scene, pic, x, z, (pic === 'tree-pine' ? 4.4 : pic === 'tree-palm' ? 4.6 : 3.8) * s);
-}
-
 function kiosk(title: string, sub: string, color: string, topper: THREE.Object3D) {
   const g = new THREE.Group();
   const wall = toon('#fff4d6'), awn = toon(color), white = toon('#ffffff');
@@ -287,7 +278,7 @@ export function buildWorld(scene: THREE.Scene): World {
     }
     inst.count = n; scene.add(inst);
   }
-  TREES.forEach((t, i) => tree(scene, t.x, t.z, t.s, i));
+  buildTrees(scene, TREES);
 
   // lamp posts along the main street and round the plaza
   const lamps: [number, number][] = [];

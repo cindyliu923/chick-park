@@ -9,17 +9,17 @@ import * as THREE from 'three';
 /** where each picture sits: compass angle (degrees), distance, width. Chosen to stay clear of
  *  the rooms built off the island (the gym floors, the halls), which are hidden but still there. */
 const HORIZON: { a: number; r: number; w: number; pic: string; bob?: number; sail?: number }[] = [
-  { a: 64, r: 300, w: 30, pic: 'island-palm' },
-  { a: 80, r: 330, w: 40, pic: 'island-mountain' },
+  { a: 64, r: 300, w: 46, pic: 'island-palm' },
+  { a: 84, r: 340, w: 34, pic: 'island-mountain' },
   { a: 100, r: 175, w: 6, pic: 'sailboat', sail: 1 },
-  { a: 128, r: 310, w: 30, pic: 'island-lighthouse' },
+  { a: 130, r: 320, w: 30, pic: 'island-lighthouse' },
   { a: 160, r: 200, w: 9, pic: 'whale', bob: 1 },
-  { a: 200, r: 320, w: 42, pic: 'island-village' },
+  { a: 205, r: 330, w: 60, pic: 'island-palm' },
   { a: 245, r: 230, w: 9, pic: 'lighthouse' },
-  { a: 275, r: 320, w: 34, pic: 'island-windmill' },
+  { a: 280, r: 340, w: 40, pic: 'island-mountain' },
   { a: 300, r: 180, w: 5.5, pic: 'sailboat', sail: -1 },
-  { a: 322, r: 300, w: 28, pic: 'island-palm' },
-  { a: 342, r: 340, w: 42, pic: 'island-mountain' },
+  { a: 322, r: 310, w: 52, pic: 'island-palm' },
+  { a: 342, r: 350, w: 32, pic: 'island-lighthouse' },
 ];
 export class Scenery {
   readonly group = new THREE.Group();
@@ -33,17 +33,17 @@ export class Scenery {
     scene.add(this.group);
     for (const h of HORIZON) {
       // islands sit low in the water (their painted dirt base goes under the sea), boats a little
-      const s = this.sprite(h.pic, h.w, h.pic.startsWith('island') ? 0.24 : h.pic === 'lighthouse' ? 0.16 : 0.1);
-      const y = h.pic === 'whale' ? -0.8 : -0.6;
+      const s = this.sprite(h.pic, h.w, h.pic.startsWith('island') ? 0.02 : h.pic === 'lighthouse' ? 0.16 : 0.1);
+      const y = h.pic === 'whale' ? -0.8 : h.r > 230 ? -0.6 : -0.5; // past the near sea, the open sea is a little lower
       this.far.push({ s, a: (h.a * Math.PI) / 180, r: h.r, y, bob: h.bob, sail: h.sail });
     }
     // a sky full of clouds, the same every visit
     let seed = 11;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 7; i++) {
       const s = this.sprite(`cloud-${i % 5}`, 30 + rnd() * 34, 0.5);
       (s.material as THREE.SpriteMaterial).opacity = 0.88;
-      const a = (i / 18) * Math.PI * 2 + rnd() * 0.3, r = 110 + rnd() * 140;
+      const a = (i / 7) * Math.PI * 2 + rnd() * 0.5, r = 130 + rnd() * 130;
       s.position.set(Math.cos(a) * r, 42 + rnd() * 38, Math.sin(a) * r);
       this.clouds.push({ s, speed: 0.5 + rnd() * 0.8 });
     }
@@ -79,7 +79,7 @@ export class Scenery {
     this.group.visible = !indoors;
     if (indoors) return;
     // far things take on the haze of the sky behind them, and darken after sunset
-    this.tint.set('#ffffff').lerp(horizon, 0.32 + night * 0.25).multiplyScalar(1 - night * 0.6);
+    this.tint.set('#ffffff').lerp(horizon, 0.42 + night * 0.3).multiplyScalar(1 - night * 0.62);
     for (const f of this.far) {
       const a = f.a + (f.sail ? Math.sin(t * 0.01) * 0.06 * f.sail + t * 0.002 * f.sail : 0);
       let y = f.y;

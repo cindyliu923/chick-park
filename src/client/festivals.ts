@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { GATE, OBSTACLES, PLAZA, inZone, onPath, roomAt } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import type { Colliders } from './world';
-import { billboard } from './billboard';
 
 // Seasonal decorations. Which festival is on comes from today's date in Taiwan,
 // so everyone sees the same thing. Everything is built in the browser: no
@@ -114,11 +113,47 @@ type Upd = ((dt: number, t: number, night: number, cam: THREE.Vector3) => void)[
 // ---------------------------------------------------------------------------
 function christmas(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[], updates: Upd) {
   const at = findClearing(4.2, { x: 0, z: 18 }, 9, 26);
-  // the big painted Christmas tree (presents and all), turning to face you
-  billboard(scene, 'xmas-tree', at.x, at.z, 10.5, 3.6);
+  const tree = new THREE.Group(); tree.position.set(at.x, 0, at.z); scene.add(tree);
+  const trunk = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 1.6, 12), toon('#8a5a3b')), 1.05); trunk.position.y = 0.8; tree.add(trunk);
+  const greens = [toon('#2f9e5b'), toon('#37b066'), toon('#2a8f52')];
+  const tiers = [[3.6, 3.2, 1.4], [2.9, 2.8, 3.3], [2.2, 2.4, 5.0], [1.5, 2.0, 6.5]];
+  tiers.forEach(([r, h, y], i) => {
+    const c = outline(new THREE.Mesh(new THREE.ConeGeometry(r, h, 28), greens[i % 3]), 1.03); c.position.y = y + h / 2; c.castShadow = true; tree.add(c);
+  });
+  // ornaments on the tiers
+  const ballGeo = new THREE.SphereGeometry(0.2, 12, 10);
+  const ballMats = ['#ff4d4d', '#ffd447', '#5b8def', '#ff8fd1', '#ffffff'].map((c) => toon(c));
+  let n = 0;
+  tiers.forEach(([r, h, y]) => {
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2 + y, f = 0.25 + ((k * 37) % 10) / 20;
+      const rr = r * (1 - f) + 0.05, yy = y + h * f;
+      const b = new THREE.Mesh(ballGeo, ballMats[n++ % ballMats.length]); b.position.set(Math.sin(a) * rr, yy, Math.cos(a) * rr); tree.add(b);
+    }
+  });
+  // a spiral of lights that twinkle at night
   const bulbs: THREE.Mesh[] = [];
-  glow.push(new THREE.Vector3(at.x, 9.6, at.z));
-  for (let i = 0; i < 6; i++) glow.push(new THREE.Vector3(at.x + Math.sin(i) * 1.6, 3 + i, at.z + Math.cos(i) * 1.6));
+  for (let i = 0; i < 70; i++) {
+    const u = i / 70, y = 1.6 + u * 6.6, r = 3.5 * (1 - u) + 0.35, a = u * Math.PI * 9;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: bulbCols[i % bulbCols.length] }));
+    b.position.set(Math.sin(a) * r, y, Math.cos(a) * r); tree.add(b); bulbs.push(b);
+    if (i % 4 === 0) glow.push(new THREE.Vector3(at.x + b.position.x, y, at.z + b.position.z));
+  }
+  // the star
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, rr = i % 2 ? 0.28 : 0.65; const p = [Math.sin(a) * rr, Math.cos(a) * rr]; if (i) shape.lineTo(p[0], p[1]); else shape.moveTo(p[0], p[1]); }
+  const star = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.18, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 }), new THREE.MeshBasicMaterial({ color: 0xffd84d }));
+  star.position.set(0, 9.05, -0.09); tree.add(outline(star, 1.06)); glow.push(new THREE.Vector3(at.x, 9.05, at.z));
+  // presents under the tree
+  const giftCols = [['#ff5a4f', '#ffd447'], ['#5b8def', '#ffffff'], ['#5bd18b', '#ff5a4f'], ['#ff8fd1', '#ffffff'], ['#ffd447', '#5b8def']];
+  giftCols.forEach(([box, ribbon], i) => {
+    const a = (i / giftCols.length) * Math.PI * 2 + 0.4, s = 0.55 + (i % 3) * 0.15;
+    const g = new THREE.Group(); g.position.set(Math.sin(a) * 3.9, s / 2, Math.cos(a) * 3.9); g.rotation.y = a; tree.add(g);
+    g.add(outline(new THREE.Mesh(new THREE.BoxGeometry(s, s, s), toon(box)), 1.05));
+    const rm = toon(ribbon);
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(s + 0.02, s + 0.02, 0.12), rm), new THREE.Mesh(new THREE.BoxGeometry(0.12, s + 0.02, s + 0.02), rm));
+    for (const sd of [-1, 1]) { const bow = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.04, 6, 12), rm); bow.position.set(sd * 0.09, s / 2 + 0.06, 0); bow.rotation.y = Math.PI / 2; g.add(bow); }
+  });
   col.circles.push({ x: at.x, z: at.z, r: 3.7 });
   // snow chicks: two snowballs with a carrot beak, a red comb and a scarf
   const snowM = toon('#ffffff'), scarf = toon('#ff5a4f');
@@ -155,6 +190,7 @@ function christmas(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[], up
   // twinkle
   updates.push((_dt, t) => {
     bulbs.forEach((b, i) => { (b.material as THREE.MeshBasicMaterial).color.setHex(bulbCols[(i + Math.floor(t * 1.5)) % bulbCols.length]); });
+    star.rotation.y = Math.sin(t * 0.8) * 0.3;
   });
 }
 

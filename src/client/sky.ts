@@ -145,7 +145,8 @@ export class Sky {
     farSea.rotation.x = -Math.PI / 2; farSea.position.y = -0.62; scene.add(farSea);
     // far-away islands
     const isl = new THREE.MeshToonMaterial({ color: '#8fd47a' }), sand = new THREE.MeshToonMaterial({ color: '#f6e3b0' });
-    for (let i = 0; i < 6; i++) {
+    // (the far islands are painted now: see scenery.ts)
+    for (let i = 0; i < 0; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.4, r = 150 + (i % 2) * 40;
       const g = new THREE.Group();
       const hill = new THREE.Mesh(new THREE.SphereGeometry(10 + (i % 3) * 4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), isl);
