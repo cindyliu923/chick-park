@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock, isSwimwear,
-  BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
+  ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
 } from '../shared/constants';
@@ -12,10 +12,15 @@ import {
   COURTS, PARTNER_MISS, aimAt, emptyVb, hitRules, needsPartner, partnerHome, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
 } from '../shared/volley';
 import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
+import { Stats, twDay } from './stats';
+export { Stats };
 
 export interface Env {
   ISLAND: DurableObjectNamespace<Island>;
   LOBBY: DurableObjectNamespace<Lobby>;
+  STATS: DurableObjectNamespace<Stats>;
+  /** the dashboard key, set with `wrangler secret put ADMIN_KEY` (never in the code) */
+  ADMIN_KEY?: string;
   ASSETS: Fetcher;
 }
 
@@ -26,8 +31,41 @@ const ISLAND_NAME = /^island-[1-9]\d{0,2}$/;
 const MAX_PER_IP = 20;
 const MAX_SOCKETS = ISLAND_CAPACITY + 15;
 const MAX_REPORTS = 300;
+/** how often each island sends its counts to the dashboard */
+const FLUSH_MS = 5 * 60_000;
+/** things that happen only on a player's device, which they may tell us about for the stats */
+const CLIENT_EVENTS = new Set(['dive', 'treasure', 'slide', 'book', 'fishcatch', 'photo', 'fortune', 'pray', 'hoop', 'map']);
+const hashId = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`chick:${s}`)))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+/** Compare two strings without leaking how much of them matched. */
+function sameKey(a: string, b: string) {
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return d === 0;
+}
+
+/**
+ * The owner's dashboard API. It is switched off unless an ADMIN_KEY secret is set, and the
+ * key must be at least 24 characters. Five wrong keys from one address lock it out for an hour.
+ */
+async function admin(req: Request, env: Env, url: URL): Promise<Response> {
+  const key = env.ADMIN_KEY ?? '';
+  if (key.length < 24) return new Response('Not found', { status: 404 });
+  const stats = env.STATS.get(env.STATS.idFromName('stats'));
+  const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
+  if (await stats.locked(ip)) return json({ error: 'locked' }, 429);
+  const auth = req.headers.get('Authorization') ?? '';
+  if (!sameKey(auth, `Bearer ${key}`)) { await stats.failed(ip); return json({ error: 'key' }, 401); }
+  if (url.pathname === '/api/admin/summary' && req.method === 'GET') {
+    const lobby = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+    const islands = (await (await lobby.fetch('https://lobby/list')).json()) as { island: string; players: number }[];
+    return json({ ...(await stats.summary(30)), islands, now: Date.now() });
+  }
+  return new Response('Not found', { status: 404 });
+}
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -39,6 +77,7 @@ export default {
       return lobby().fetch(`https://lobby/assign?want=${encodeURIComponent(want)}`);
     }
     if (url.pathname === '/api/islands') return lobby().fetch('https://lobby/list');
+    if (url.pathname.startsWith('/api/admin/')) return admin(req, env, url);
 
     const m = url.pathname.match(/^\/ws\/([a-z0-9-]{1,24})$/);
     if (m && !ISLAND_NAME.test(m[1])) return new Response('Unknown island', { status: 404 });
@@ -60,6 +99,7 @@ export default {
 type Counts = Record<string, { n: number; t: number }>;
 
 export class Lobby extends DurableObject<Env> {
+  private peak = { key: '', n: 0 };
   private async counts(): Promise<Counts> {
     const c = (await this.ctx.storage.get<Counts>('counts')) ?? {};
     const now = Date.now();
@@ -75,6 +115,16 @@ export class Lobby extends DurableObject<Env> {
       const c = await this.counts();
       c[island] = { n: Math.max(0, n | 0), t: Date.now() };
       await this.ctx.storage.put('counts', c);
+      // the busiest moment of each hour, for the dashboard (only sent when it goes up)
+      const total = Object.values(c).reduce((s, v) => s + (Date.now() - v.t < 3600_000 ? v.n : 0), 0);
+      const now = Date.now(), day = twDay(now), hour = new Date(now + 8 * 3600_000).getUTCHours();
+      const key = `${day}:${hour}`;
+      if (this.peak.key !== key) this.peak = { key, n: 0 };
+      if (total > this.peak.n) {
+        this.peak.n = total;
+        // not awaited, so two islands reporting at once can't overwrite each other's counts
+        this.env.STATS.get(this.env.STATS.idFromName('stats')).add({ day, max: { peak: total, [`hour:${String(hour).padStart(2, '0')}`]: total } }).catch(() => { /* best effort */ });
+      }
       return new Response('ok');
     }
     if (url.pathname === '/list') {
@@ -136,6 +186,12 @@ interface Att {
   court?: string | null;
   vb?: Side | null;
   lastVb?: number;
+  /** for the stats: phone or computer, country, when you arrived, which area you're in */
+  dev?: 'm' | 'd';
+  cc?: string;
+  joinedAt?: number;
+  zone?: string | null;
+  lastEv?: number;
 }
 
 /** storage keys for a whiteboard; the original board keeps its old keys so nothing drawn is lost */
@@ -159,6 +215,20 @@ export class Island extends DurableObject<Env> {
   private lastCount = 0;
   private parked: Record<string, Parked> | null = null;
 
+  // ---- stats: counted in memory, sent to the Stats object every few minutes ----
+  private counts = new Map<string, number>();
+  private visitors = new Set<string>();
+  private lastFlush = Date.now();
+  private bump(k: string, n = 1) { this.counts.set(k, (this.counts.get(k) ?? 0) + n); }
+  private async flush(force = false) {
+    const now = Date.now();
+    if (!force && now - this.lastFlush < FLUSH_MS) return;
+    if (!this.counts.size && !this.visitors.size) { this.lastFlush = now; return; }
+    const body = { day: twDay(now), counts: Object.fromEntries(this.counts), visitors: [...this.visitors] };
+    this.counts.clear(); this.visitors.clear(); this.lastFlush = now;
+    this.env.STATS.get(this.env.STATS.idFromName('stats')).add(body).catch(() => { /* stats are best effort */ });
+  }
+
   /** where each scooter has been left on this island (kept in storage so it survives sleep) */
   private async scooters(): Promise<Record<string, Parked>> {
     if (!this.parked) this.parked = (await this.ctx.storage.get<Record<string, Parked>>('parked')) ?? {};
@@ -170,8 +240,9 @@ export class Island extends DurableObject<Env> {
     // limit connections per address and per island before accepting anything
     const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
     const open = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN);
-    if (open.length >= MAX_SOCKETS) return new Response('Island busy', { status: 503 });
-    if (open.filter((w) => this.att(w).ip === ip).length >= MAX_PER_IP) return new Response('Too many connections', { status: 429 });
+    if (open.length >= MAX_SOCKETS) { this.bump('conn:busy'); return new Response('Island busy', { status: 503 }); }
+    if (open.filter((w) => this.att(w).ip === ip).length >= MAX_PER_IP) { this.bump('conn:ip'); return new Response('Too many connections', { status: 429 }); }
+    this.bump('conn');
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
@@ -179,6 +250,8 @@ export class Island extends DurableObject<Env> {
       id: rid(), island, joined: false, guest: '', name: '', species: 'chick', style: 'mochi', color: COLORS[0], acc: 'none',
       x: 0, z: 0, ry: 0, a: 'idle', spot: null, item: null, lastChat: 0, lastEmote: 0, moveWin: 0, moveN: 0,
       chats: [], reportedBy: [], mutedUntil: 0, strokeWin: 0, strokeN: 0, ip, lastReport: 0, lastBoard: 0,
+      dev: /Mobi|Android|iPhone|iPad/i.test(req.headers.get('User-Agent') ?? '') ? 'm' : 'd',
+      cc: (req.headers.get('CF-IPCountry') ?? 'XX').slice(0, 2).toUpperCase(),
     };
     server.serializeAttachment(att);
     return new Response(null, { status: 101, webSocket: client });
@@ -199,6 +272,7 @@ export class Island extends DurableObject<Env> {
   }
 
   private send(ws: WebSocket, msg: ServerMsg) {
+    if (msg.t === 'deny') this.bump(`deny:${msg.what}`);
     try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
   }
 
@@ -228,11 +302,13 @@ export class Island extends DurableObject<Env> {
     if (!msg || typeof msg !== 'object') return;
     const a = this.att(ws);
     const now = Date.now();
+    this.bump('msgs');
+    if (now - this.lastFlush > FLUSH_MS) void this.flush();
 
     if (msg.t === 'hello') {
       if (a.joined) return;
       const name = cleanName(String(msg.name ?? ''));
-      if (!name) return this.send(ws, { t: 'err', code: 'name', msg: '這個名字不能用，換一個吧' });
+      if (!name) { this.bump('name:bad'); return this.send(ws, { t: 'err', code: 'name', msg: '這個名字不能用，換一個吧' }); }
       if (this.joined().length >= ISLAND_CAPACITY + 6) {
         this.send(ws, { t: 'err', code: 'full', msg: '這座島客滿了' });
         ws.close(4001, 'full');
@@ -249,8 +325,10 @@ export class Island extends DurableObject<Env> {
       const bx = num(msg.x, -600, 600), bz = num(msg.z, -600, 600), bry = num(msg.ry, -100, 100);
       if (bx !== null && bz !== null && (roomAt(bx, bz) || onDock(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
       else Object.assign(a, randomSpawn());
-      a.joined = true;
+      a.joined = true; a.joinedAt = now;
       ws.serializeAttachment(a);
+      this.bump('join'); this.bump(`dev:${a.dev ?? 'd'}`); this.bump(`cc:${a.cc ?? 'XX'}`);
+      this.visitors.add(await hashId(a.guest));
       this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now() });
       for (const [id, v] of Object.entries(this.courts)) if (v.cur) this.send(ws, { t: 'vb', c: id, s: v });
       this.broadcast({ t: 'join', p: pub(a) }, ws);
@@ -262,13 +340,16 @@ export class Island extends DurableObject<Env> {
     switch (msg.t) {
       case 'move': {
         if (now - a.moveWin > 1000) { a.moveWin = now; a.moveN = 0; }
-        if (++a.moveN > 20) return; // more than 20 updates a second: drop
+        if (++a.moveN > 20) { if (a.moveN === 21) this.bump('ratelimit'); return; } // more than 20 updates a second: drop
         let x = num(msg.x, -600, 600), z = num(msg.z, -600, 600); // radius / hall checks below
         const ry = num(msg.ry, -100, 100);
         if (x === null || z === null || ry === null) return;
         const d = Math.hypot(x, z);
         if (roomAt(x, z) || onDock(x, z, 0.5)) { /* indoors, or out on the pier */ } else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
+        // which area you're in, counted each time you arrive somewhere new
+        const zone = roomAt(a.x, a.z)?.id ?? ZONES.find((zn) => Math.hypot(a.x - zn.x, a.z - zn.z) < zn.r)?.id ?? null;
+        if (zone !== (a.zone ?? null)) { a.zone = zone; if (zone) this.bump(`zone:${zone}`); }
         if (a.a !== 'idle' && a.a !== 'drive') { a.a = 'idle'; a.spot = null; } // riding a scooter keeps going
         const leftCourt = a.court && a.vb != null && (!COURTS[a.court] || !nearCourt(COURTS[a.court], a.x, a.z));
         ws.serializeAttachment(a);
@@ -331,6 +412,7 @@ export class Island extends DurableObject<Env> {
           a.a = act; a.spot = seat; a.x = spot.x; a.z = spot.z; a.ry = spot.ry;
         }
         ws.serializeAttachment(a);
+        if (a.a !== 'idle') this.bump(a.a === 'ride' ? `ride:${(a.spot ?? '').split('-')[0]}` : `act:${a.a}`);
         this.broadcast({ t: 'a', id: a.id, a: a.a, spot: a.spot, x: a.x, z: a.z, ry: a.ry });
         return;
       }
@@ -346,6 +428,7 @@ export class Island extends DurableObject<Env> {
         }
         a.item = item;
         ws.serializeAttachment(a);
+        if (item) this.bump(`item:${item}`);
         this.broadcast({ t: 'i', id: a.id, item });
         return;
       }
@@ -357,19 +440,22 @@ export class Island extends DurableObject<Env> {
         if (e === 'catch' && a.a !== 'fish') return;
         a.lastEmote = now;
         ws.serializeAttachment(a);
+        this.bump('emote');
         this.broadcast({ t: 'e', id: a.id, e });
         return;
       }
       case 'chat':
       case 'quick': {
         if (a.mutedUntil > now) {
+          this.bump('chat:muted');
           const min = Math.ceil((a.mutedUntil - now) / 60000);
           return this.send(ws, { t: 'sys', text: `你被暫時禁言，${min} 分鐘後才能說話` });
         }
-        if (now - a.lastChat < 1200) return this.send(ws, { t: 'sys', text: '說慢一點喔' });
+        if (now - a.lastChat < 1200) { this.bump('chat:fast'); return this.send(ws, { t: 'sys', text: '說慢一點喔' }); }
         const text = msg.t === 'quick' ? QUICK_PHRASES[msg.q | 0] : cleanChat(String(msg.text ?? ''));
-        if (!text) return;
+        if (!text) { if (msg.t === 'chat') this.bump('chat:filtered'); return; }
         a.lastChat = now;
+        this.bump(msg.t === 'quick' ? 'quick' : 'chat');
         a.chats = [...a.chats, text].slice(-5);
         ws.serializeAttachment(a);
         this.broadcast({ t: 'c', id: a.id, text });
@@ -378,6 +464,7 @@ export class Island extends DurableObject<Env> {
       case 'vb': {
         if (now - (a.lastVb ?? 0) < 250) return;
         a.lastVb = now; ws.serializeAttachment(a);
+        if (msg.k === 'join') this.bump(`court:${String(msg.c ?? 'volley').slice(0, 12)}`);
         return this.volley(ws, a, msg.k, String(msg.c ?? 'volley'), 'side' in msg ? msg.side : -1);
       }
       case 'wear': {
@@ -391,6 +478,7 @@ export class Island extends DurableObject<Env> {
           if (!near) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: '要到泳衣店或潛水店才能換泳衣喔' }); }
         }
         a.wear = w;
+        if (w) this.bump('wear');
         ws.serializeAttachment(a);
         this.broadcast({ t: 'w', id: a.id, wear: w });
         return;
@@ -414,6 +502,7 @@ export class Island extends DurableObject<Env> {
         if (why) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: why }); }
         const c = Math.abs((msg.c ?? 0) | 0) % MAT.colors.length;
         a.mat = { x, z, ry: r2(a.ry), c };
+        this.bump('mat');
         ws.serializeAttachment(a);
         this.broadcast({ t: 'mat', id: a.id, mat: a.mat });
         return;
@@ -443,6 +532,7 @@ export class Island extends DurableObject<Env> {
           await this.ctx.storage.delete([...old.keys()]);
         }
         await this.ctx.storage.put(count, Math.min(n, BOARD_MAX_STROKES));
+        this.bump('stroke');
         this.broadcast({ t: 'stroke', b: bd.id, st }, ws);
         return;
       }
@@ -458,6 +548,14 @@ export class Island extends DurableObject<Env> {
         await this.ctx.storage.put(count, 0);
         this.broadcast({ t: 'board', b: bd.id, strokes: [] });
         this.broadcast({ t: 'sys', text: `${a.name} 把${bd.name}的白板擦乾淨了` });
+        return;
+      }
+      case 'ev': {
+        // only a short list of names, at most one a second
+        const e = String(msg.e ?? '');
+        if (!CLIENT_EVENTS.has(e) || now - (a.lastEv ?? 0) < 1000) return;
+        a.lastEv = now; ws.serializeAttachment(a);
+        this.bump(`ev:${e}`);
         return;
       }
       case 'report': {
@@ -476,11 +574,16 @@ export class Island extends DurableObject<Env> {
             await this.ctx.storage.delete([...old.keys()]);
           }
           await this.ctx.storage.put('rcount', Math.min(rn, MAX_REPORTS));
-          await this.ctx.storage.put(`report:${String(now).padStart(14, '0')}:${rid()}`, {
+          const rep = {
             at: new Date(now).toISOString(), island: a.island, reason,
             target: { name: t.name, guest: t.guest, recentChats: t.chats },
             reporter: { name: a.name, guest: a.guest },
-          });
+          };
+          await this.ctx.storage.put(`report:${String(now).padStart(14, '0')}:${rid()}`, rep);
+          this.bump('report');
+          // a copy for the owner's dashboard (kept 30 days). Not awaited: waiting on another
+          // object would let other reports run in between and overwrite this one's changes.
+          this.env.STATS.get(this.env.STATS.idFromName('stats')).report(a.island, rep).catch(() => { /* best effort */ });
           // three different players reporting the same chick mutes it for 10 minutes
           if (t.reportedBy.length >= 3 && t.mutedUntil < now) {
             t.mutedUntil = now + 10 * 60_000;
@@ -652,12 +755,15 @@ export class Island extends DurableObject<Env> {
 
   private async gone(ws: WebSocket) {
     const a = this.att(ws);
+    if (a.joined && a.joinedAt) this.bump('playsec', Math.min(12 * 3600, Math.round((Date.now() - a.joinedAt) / 1000)));
     if (a.joined) {
       if (a.mat) this.foldMat(a.id, ws);
       if (a.vb != null) this.vbLeave(ws, a, Date.now() / 1000, ws);
       this.broadcast({ t: 'leave', id: a.id }, ws);
       await this.reportCount(a.island, ws);
     }
+    // nobody left: send what we counted before the island goes to sleep
+    if (!this.joined(ws).length) void this.flush(true);
   }
 
   async webSocketClose(ws: WebSocket, code: number) {

@@ -44,6 +44,8 @@ export class WaterFun {
   private swans: THREE.Group[] = [];
   private wakeT = 0;
   driver: Chick;
+  /** the pool's slide, shown only on the pool floor */
+  readonly slide = new THREE.Group();
 
   constructor(scene: THREE.Scene, col: Colliders) {
     const ry = WATERFUN.a; // facing out to sea
@@ -96,15 +98,16 @@ export class WaterFun {
     }
 
     // the water slide in the 5F pool: a tower with a ladder and a blue chute
-    const tower = new THREE.Group(); tower.position.set(SLIDE.x - 1.2, 0, SLIDE.z); scene.add(tower);
+    scene.add(this.slide); this.slide.visible = false;
+    const tower = new THREE.Group(); tower.position.set(SLIDE.x - 1.2, 0, SLIDE.z); this.slide.add(tower);
     for (const [ox, oz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, SLIDE.top, 8), toon('#ffffff')); p.position.set(ox, SLIDE.top / 2, oz); tower.add(p); }
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.15, 2.0), toon('#ffd447')); top.position.y = SLIDE.top - 0.1; tower.add(outline(top, 1.04));
     const lad = new THREE.Group(); lad.position.set(0, 0, 0.95); tower.add(lad);
     for (const s of [-1, 1]) { const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, SLIDE.top + 0.6, 6), toon('#d7dde6')); rl.position.set(s * 0.35, (SLIDE.top + 0.6) / 2, 0); lad.add(rl); }
     for (let k = 1; k < 9; k++) { const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 6), toon('#d7dde6')); rung.rotation.z = Math.PI / 2; rung.position.y = k * (SLIDE.top / 8.5); lad.add(rung); }
     const chute = new THREE.Mesh(new THREE.TubeGeometry(slideCurve, 80, 0.45, 12, false), toon('#5b8def', { side: THREE.DoubleSide, transparent: true, opacity: 0.92 }));
-    scene.add(chute);
-    const slideSign = label('溜滑梯 💦', 1.6, 0.45, '#ffffff', '#3b5bb5', 54); slideSign.position.set(SLIDE.ladder.x, 2.4, SLIDE.ladder.z + 0.3); scene.add(slideSign);
+    this.slide.add(chute);
+    const slideSign = label('溜滑梯 💦', 1.6, 0.45, '#ffffff', '#3b5bb5', 54); slideSign.position.set(SLIDE.ladder.x, 2.4, SLIDE.ladder.z + 0.3); this.slide.add(slideSign);
     col.circles.push({ x: tower.position.x, z: tower.position.z, r: 1.5 });
   }
 

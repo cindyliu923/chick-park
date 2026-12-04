@@ -36,6 +36,8 @@ export type ClientMsg =
   | { t: 'clearboard'; b?: string }
   | { t: 'mat'; on: boolean; c?: number }
   | { t: 'wear'; wear: string | null }
+  /** something that happens only on your own device (a dive, a slide, a book read), counted for the stats */
+  | { t: 'ev'; e: string }
   | { t: 'vb'; k: 'join'; c: string; side: number } | { t: 'vb'; k: 'leave' | 'hit' | 'land'; c?: string };
 
 export type ServerMsg =

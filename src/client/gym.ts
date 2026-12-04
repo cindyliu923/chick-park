@@ -113,6 +113,8 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
       if (poolWater && roomId === 'gym4') { const p = poolWater.geometry.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) * 0.9 + t * 2) * 0.03 + Math.cos(p.getY(k) * 1.1 + t * 1.6) * 0.03); p.needsUpdate = true; }
       // the desk keeper and the coaches say hello when you come up to them
       for (const s of staff) {
+        // staff stand on floors far out over the sea: only show them on their own floor
+        s.chick.root.visible = s.floor === roomId;
         if (s.floor !== roomId) continue;
         if (me && Math.hypot(me.x - s.chick.root.position.x, me.z - s.chick.root.position.z) < 4 && t - s.greeted > 40) {
           s.greeted = t; s.chick.say(s.lines[Math.floor(Math.random() * s.lines.length)]); s.chick.playEmote('wave');

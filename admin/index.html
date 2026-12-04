@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>小雞遊樂園後台</title>
+  <link rel="stylesheet" href="/src/admin/admin.css" />
+</head>
+<body>
+  <main class="viz-root">
+    <header class="top">
+      <h1>🐣 小雞遊樂園後台</h1>
+      <span class="muted" id="updated"></span>
+      <button id="refresh" hidden>重新整理</button>
+      <button id="logout" hidden>登出</button>
+    </header>
+    <form id="login" class="card login">
+      <h2>只有你能進來</h2>
+      <p class="muted">輸入你在 Cloudflare 設定的後台金鑰（ADMIN_KEY）。金鑰只會留在這個分頁，關掉就會忘記。</p>
+      <input id="key" type="password" autocomplete="current-password" placeholder="後台金鑰" required minlength="24" />
+      <button type="submit">進入後台</button>
+      <p class="error" id="loginErr" role="alert"></p>
+    </form>
+    <div id="dash" hidden></div>
+  </main>
+  <script type="module" src="/src/admin/main.ts"></script>
+</body>
+</html>

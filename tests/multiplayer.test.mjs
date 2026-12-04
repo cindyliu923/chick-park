@@ -32,7 +32,7 @@ function client(name) {
       if (found) { msgs.splice(msgs.indexOf(found), 1); return Promise.resolve(found); }
       return new Promise((resolve, reject) => {
         const w = { pred, resolve: (m) => { clearTimeout(timer); msgs.splice(msgs.indexOf(m), 1); resolve(m); } };
-        const timer = setTimeout(() => reject(new Error(`${name}: timed out`)), ms);
+        const timer = setTimeout(() => reject(new Error(`${name}: timed out waiting for ${String(pred).slice(0, 90)}`)), ms);
         waiters.push(w);
       });
     },

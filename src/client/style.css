@@ -229,3 +229,6 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
 .book-nav button:disabled { opacity: 0.4; }
 .book-nav span { font-weight: 800; color: #4a3426; }
 .book-back { display: block; margin: 10px auto 0; background: #fff; }
+
+.unwear { display: block; margin: 10px auto 0; padding: 8px 16px; border: 3px solid #4a3426; border-radius: 999px; background: #7ec8ff; font-weight: 900; color: #4a3426; }
+.unwear[hidden] { display: none; }

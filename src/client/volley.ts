@@ -6,6 +6,7 @@ import {
 import { Chick, INK, outline, toon } from './chick';
 import type { FX } from './fx';
 import type { Colliders } from './world';
+import { roomAt } from '../shared/constants';
 
 // A net-game court (beach volleyball, badminton or table tennis): net or table,
 // lines, scoreboard, the ball and the computer team that plays any empty side.
@@ -62,8 +63,16 @@ export class Volley {
   private lastKey = '';
   private lastStart = -1;
 
-  constructor(scene: THREE.Scene, col: Colliders, def: CourtDef) {
+  /** everything the court draws; indoor courts are hidden unless you're on that floor */
+  readonly group = new THREE.Group();
+  /** the room the court is in (null for the beach court) */
+  readonly room: string | null;
+
+  constructor(world: THREE.Scene, col: Colliders, def: CourtDef) {
     this.def = def;
+    world.add(this.group);
+    const scene = this.group;
+    this.room = roomAt(def.x, def.z)?.id ?? null;
     const { x: cx, z: cz, half, w, net } = def;
     const lineM = toon('#ffffff');
     const line = (x: number, z: number, lx: number, lz: number, y = 0.02) => {

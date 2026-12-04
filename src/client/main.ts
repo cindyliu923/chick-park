@@ -395,7 +395,7 @@ function onMessage(m: ServerMsg) {
     case 'w': {
       const c = me && m.id === me.id ? me.chick : remotes.get(m.id)?.chick;
       c?.setWear(m.wear);
-      if (me && c === me.chick) toast(m.wear ? `換上${SWIMWEAR.find((s) => s.id === m.wear)?.label ?? '泳衣'}了！可以下水囉 🏊` : '換回便服了');
+      if (me && c === me.chick) toast(m.wear ? `換上${SWIMWEAR.find((s) => s.id === m.wear)?.label ?? '泳衣'}了！可以下水囉 🏊（想脫掉：表情 → 脫下泳衣）` : '換回便服了');
       break;
     }
     case 'deny': {
@@ -500,7 +500,10 @@ function openFishBook() {
 }
 fishing.onBite = () => { drums.hit('hat', 0.6); navigator.vibrate?.(60); };
 fishing.onMiss = (why) => toast(why === 'early' ? '還沒咬餌，再等等～' : '啊，魚跑掉了……再試一次！', 1600);
+/** tell the server about something that only happened on this device (just counted, for the stats) */
+const ev = (e: string) => net?.send({ t: 'ev', e });
 fishing.onCatch = (f, size, isNew) => {
+  ev('fishcatch');
   if (!me) return;
   me.chick.playEmote('catch'); net?.send({ t: 'emote', e: 'catch' });
   const p = me.chick.root.position;
@@ -606,7 +609,15 @@ BOARD_COLORS.forEach((c, i) => {
 void BOARD_SIZES;
 $('boardClear').onclick = () => net?.send({ t: 'clearboard', b: boardId });
 
-$('btnEmote').onclick = () => openSheet($('emotePanel').hidden ? 'emotePanel' : null);
+// take swimwear off anywhere (except in the water), from the emote sheet
+const unwear = button($('emotePanel'), '👙 脫下泳衣', () => {
+  openSheet(null);
+  if (!me?.chick.wear) return;
+  if (inPool(me.x, me.z) || inReef(me.x, me.z)) return toast('先上岸再換衣服喔');
+  net?.send({ t: 'wear', wear: null });
+});
+unwear.classList.add('unwear');
+$('btnEmote').onclick = () => { unwear.hidden = !me?.chick.wear; openSheet($('emotePanel').hidden ? 'emotePanel' : null); };
 $('btnChat').onclick = () => { openSheet($('chatPanel').hidden ? 'chatPanel' : null); };
 $('btnHelp').onclick = () => openSheet($('helpPanel').hidden ? 'helpPanel' : null);
 $('btnSound').onclick = () => {
@@ -638,6 +649,7 @@ function shutter() {
   } catch { /* no audio */ }
 }
 function takePhoto() {
+  ev('photo');
   openSheet(null);
   document.body.classList.add('shooting');
   renderer.render(scene, camera); // draw now so the buffer still holds the frame
@@ -787,12 +799,13 @@ function dive(what: string) {
   if (!me) return;
   if (what === 'dive') {
     if (!me.chick.wear) return toast('要先換上泳衣才能潛水喔（碼頭旁的潛水店可以換）');
+    ev('dive');
     return goTo(reefEntry, '噗通！潛進珊瑚礁海底了 🐠 找找看三個寶箱在哪裡');
   }
   if (what === 'books') return openBooks();
   if (what === 'slide') {
     if (!me.chick.wear) return toast('要先換上泳衣才能溜滑梯喔');
-    slideT = 0; me.chick.activity = 'ride'; drums.chime();
+    slideT = 0; me.chick.activity = 'ride'; drums.chime(); ev('slide');
     return;
   }
   if (what === 'up') {
@@ -802,6 +815,7 @@ function dive(what: string) {
   const r = reef.open(what, fx);
   if ('wait' in r) return toast(`這個寶箱空空的，${r.wait} 秒後再來看看吧`);
   toast(`${r.t.emoji} 找到了「${r.t.name}」！${r.first ? '（新收藏！）' : ''} 寶物收藏 ${r.found}/${TREASURES.length}`);
+  ev('treasure');
   if (r.letter) logChat(null, `瓶中信寫著：${r.letter}`);
   drums.chime();
 }
@@ -826,7 +840,7 @@ function openBooks() {
   $('bookList').hidden = false; $('bookRead').hidden = true;
   const list = $('bookList'); list.innerHTML = '';
   for (const bk of BOOKS) {
-    const b = button(list, '', () => { reading = { book: bk, page: 0 }; list.hidden = true; $('bookRead').hidden = false; showPage(); });
+    const b = button(list, '', () => { ev('book'); reading = { book: bk, page: 0 }; list.hidden = true; $('bookRead').hidden = false; showPage(); });
     b.style.background = bk.cover; b.style.color = bk.ink;
     const e = document.createElement('b'); e.textContent = bk.emoji; b.append(e, document.createTextNode(bk.title));
   }
@@ -882,6 +896,7 @@ function primaryAction() {
     return;
   }
   if (nearShrine === 'pray') {
+    ev('pray');
     me.chick.playEmote('bow'); net?.send({ t: 'emote', e: 'bow' }); drums.bell();
     const p = me.chick.root.position;
     setTimeout(() => { for (let i = 0; i < 6; i++) fx.spawn(i % 2 ? '✨' : '🌸', '#ff8fb1', new THREE.Vector3(p.x, 2.5, p.z), new THREE.Vector3(Math.cos(i) * 0.8, 1.1, Math.sin(i) * 0.8), 1.8, 0.8); }, 600);
@@ -889,6 +904,7 @@ function primaryAction() {
     return;
   }
   if (nearShrine === 'omikuji') {
+    ev('fortune');
     const f = todaysFortune(guest);
     $('fLevel').textContent = f.level; $('fMsg').textContent = f.message; $('fItem').textContent = f.item;
     $('fPlace').textContent = f.place; $('fColor').textContent = f.color; $('fSwatch').style.background = f.colorHex;
@@ -990,6 +1006,7 @@ minimap.onTravel = (zn) => {
     const x = zn.x - (zn.x / l) * d, z = zn.z - (zn.z / l) * d;
     to = { x, z, ry: Math.atan2(zn.x - x, zn.z - z) };
   }
+  ev('map');
   goTo(to, `✨ 咻～到${zn.name}了！`);
 };
 
@@ -1370,7 +1387,11 @@ function frame() {
   {
     const now = sharedNow();
     const chickOf = (id: string) => (id === me?.id ? me.chick : remotes.get(id)?.chick);
+    const myRoom = me ? roomAt(me.x, me.z)?.id ?? null : null;
     for (const c of courts.values()) {
+      // indoor courts live far out over the sea: only show them on their own floor
+      c.group.visible = !c.room || c.room === myRoom;
+      if (!c.group.visible) continue;
       if (!nearCourtOf(c) && !c.state.cur) continue; // nobody around and no game: nothing to animate
       c.update(dt, t, now, chickOf, fx, camDir, me?.id ?? null);
       // tell the server when the ball has landed unreturned (or a new game is due)
@@ -1383,6 +1404,7 @@ function frame() {
   // under the sea: blue haze that swallows the far side of the reef
   const underSea = !!me && inReef(me.x, me.z), fog = scene.fog as THREE.Fog;
   reef.update(t, dt, underSea, fx, camDir);
+  waterfun.slide.visible = !!me && roomAt(me.x, me.z)?.id === 'gym4';
   waterfun.update(t, dt, rideNow(), fx, camDir, !!me && Math.hypot(me.x - WATERFUN.center.x, me.z - WATERFUN.center.z) < 70);
   if (underSea) { fog.color.set('#1a6aa0'); fog.near = 2; fog.far = 30; hemi.intensity = 1.7; hemi.color.set('#cdeeff'); hemi.groundColor.set('#5fa8d8'); }
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }

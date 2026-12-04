@@ -336,8 +336,10 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     const c = toon(st.color);
     add(g, new THREE.Mesh(box(3.4, 1.0, 1.2), white), 1.03).position.set(0, 0.5, 0.2);
     add(g, new THREE.Mesh(box(3.6, 0.12, 1.5), c), 1.03).position.set(0, 1.06, 0.25);
-    add(g, new THREE.Mesh(box(3.4, 2.4, 0.15), toon('#fff4d6'))).position.set(0, 1.2, -1.75); // back panel, with room for the owner
-    for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, 1.0, 1.2), toon('#fff4d6'))).position.set(s * 1.7, 0.5, -1.15);
+    add(g, new THREE.Mesh(box(3.4, 2.4, 0.15), toon('#fff4d6'))).position.set(0, 1.2, -2.3); // back panel, with room for the owner
+    for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, 1.0, 1.75), toon('#fff4d6'))).position.set(s * 1.7, 0.5, -1.42);
+    // a low wooden step behind the counter, so the owner stands tall enough to see over it
+    add(g, new THREE.Mesh(box(3.2, 0.3, 1.2), wood), 1.03).position.set(0, 0.15, -1.6);
     for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), wood)).position.set(s * 1.65, 1.3, 0.9);
     for (let i = 0; i < 6; i++) { // striped canopy
       const sp = add(g, new THREE.Mesh(box(3.8 / 6, 0.07, 2.0), i % 2 ? white : c));
@@ -350,7 +352,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const cols = ['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#c9a7ff'];
       for (let i = 0; i < 15; i++) {
         const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), toon(cols[i % 5]));
-        b.position.set(-1.2 + (i % 5) * 0.6, 1.45 + Math.floor(i / 5) * 0.4, -1.62); g.add(b);
+        b.position.set(-1.2 + (i % 5) * 0.6, 1.45 + Math.floor(i / 5) * 0.4, -2.17); g.add(b);
       }
     } else if (st.id === 'nm-fish') {
       const tub = add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.0, 0.35, 24), toon('#5b8def')), 1.04);
@@ -369,11 +371,11 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     // the owner behind the counter
     const ow = STALL_OWNERS[st.id];
     const owner = new Chick({ species: ow.species, style: ow.style, color: ow.color, acc: ow.acc, name: ow.name, npc: true });
-    owner.root.position.set(0, 0, -1.05); owner.root.scale.setScalar(0.85); g.add(owner.root);
+    owner.root.position.set(0, 0.3, -1.55); owner.root.scale.setScalar(0.85); g.add(owner.root);
     stallOwners.push({ chick: owner, lines: ow.lines, greeted: -1e9, x: st.x, z: st.z });
     scene.add(placed(g, st.x, st.z, st.ry));
     wall(st.x, st.z, st.ry, 1.7, 0.75, 0);
-    wall(st.x, st.z, st.ry, 1.7, 0.3, -1.75);
+    wall(st.x, st.z, st.ry, 1.7, 0.3, -2.3);
   }
 
   // =========================== 啾啾老街 ===========================

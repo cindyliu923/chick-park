@@ -10,9 +10,13 @@
   "durable_objects": {
     "bindings": [
       { "name": "ISLAND", "class_name": "Island" },
-      { "name": "LOBBY", "class_name": "Lobby" }
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "STATS", "class_name": "Stats" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Island", "Lobby"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Island", "Lobby"] },
+    { "tag": "v2", "new_sqlite_classes": ["Stats"] }
+  ],
   "observability": { "enabled": true }
 }
