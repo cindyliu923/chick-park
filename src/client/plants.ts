@@ -55,7 +55,19 @@ export function buildPlants(scene: THREE.Scene) {
   let seed = 4242;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const blocked = (x: number, z: number) => inZone(x, z, 0.4) || onPath(x, z, 0.35) || OBSTACLES.some((o) => Math.abs(o.x - x) < o.r + 0.3 && Math.abs(o.z - z) < o.r + 0.3);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), sc3 = new THREE.Vector3();
+  // tall tufts of beach grass along the top of the sand
+  {
+    const n = 420, mesh = new THREE.InstancedMesh(card(0, 0.6), mat, n);
+    let k = 0;
+    for (let tries = 0; k < n && tries < n * 6; tries++) {
+      const a = rnd() * Math.PI * 2, r = ISLAND_RADIUS - 9.5 + rnd() * 3.2, x = Math.sin(a) * r, z = Math.cos(a) * r;
+      if (blocked(x, z)) continue;
+      const sc = 1.1 + rnd() * 0.9;
+      mesh.setMatrixAt(k++, m4.compose(p.set(x, 0, z), q, sc3.set(sc, sc * 1.25, sc)));
+    }
+    mesh.count = k; mesh.computeBoundingSphere(); scene.add(mesh);
+  }
   for (const k of KINDS) {
     const mesh = new THREE.InstancedMesh(card(k.cell, k.h), mat, k.n);
     let n = 0;

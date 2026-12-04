@@ -406,10 +406,13 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     const g = new THREE.Group();
     const c = toon(st.color);
     // a wooden cart-style stall: plank counter with the stall's colour on its front panel
-    add(g, new THREE.Mesh(box(3.4, 1.0, 1.2), stallWood), 1.03).position.set(0, 0.5, 0.2);
-    add(g, new THREE.Mesh(box(3.0, 0.62, 0.04), c), 1.02).position.set(0, 0.52, 0.82);
-    for (const sx of [-1.25, 0, 1.25]) { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), gold); stud.position.set(sx, 0.52, 0.85); g.add(stud); }
-    add(g, new THREE.Mesh(box(3.7, 0.1, 1.55), stallWoodDark), 1.03).position.set(0, 1.05, 0.25);
+    const pool = st.id === 'nm-fish'; // goldfish scooping is a pool on the ground, not a counter
+    if (!pool) {
+      add(g, new THREE.Mesh(box(3.4, 1.0, 1.2), stallWood), 1.03).position.set(0, 0.5, 0.2);
+      add(g, new THREE.Mesh(box(3.0, 0.62, 0.04), c), 1.02).position.set(0, 0.52, 0.82);
+      for (const sx of [-1.25, 0, 1.25]) { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), gold); stud.position.set(sx, 0.52, 0.85); g.add(stud); }
+      add(g, new THREE.Mesh(box(3.7, 0.1, 1.55), stallWoodDark), 1.03).position.set(0, 1.05, 0.25);
+    }
     add(g, new THREE.Mesh(box(3.4, 2.4, 0.15), stallWood)).position.set(0, 1.2, -2.3); // back panel, with room for the owner
     for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, 1.0, 1.75), stallWood)).position.set(s * 1.7, 0.5, -1.42);
     // a low wooden step behind the counter, so the owner stands tall enough to see over it
@@ -439,12 +442,29 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         b.position.set(-1.2 + (i % 5) * 0.6, 1.45 + Math.floor(i / 5) * 0.4, -2.17); g.add(b);
       }
     } else if (st.id === 'nm-fish') {
-      const tub = add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.0, 0.35, 24), toon('#5b8def')), 1.04);
-      tub.position.set(0, 1.25, 0.2);
-      const water = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.02, 24), toon('#9fd8ff')); water.position.set(0, 1.42, 0.2); g.add(water);
-      for (let i = 0; i < 5; i++) {
-        const f = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), toon('#ff9f1c')); f.scale.set(1.6, 0.7, 0.8);
-        f.position.set(Math.cos(i * 1.3) * 0.6, 1.45, 0.2 + Math.sin(i * 1.3) * 0.5); f.userData.i = i; g.add(f); spin.push(f);
+      // a wide, shallow blue pool on the ground with a rim to sit at, fish darting about,
+      // paper scoops and little bowls waiting on the rim
+      const rim = add(g, new THREE.Mesh(box(3.3, 0.4, 1.7), toon('#5b8def')), 1.03); rim.position.set(0, 0.2, 0.25);
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#8fd3ff', transparent: true, opacity: 0.85 }));
+      water.position.set(0, 0.405, 0.25); g.add(water);
+      const bottom = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.4).rotateX(-Math.PI / 2), toon('#cfeeff')); bottom.position.set(0, 0.25, 0.25); g.add(bottom);
+      for (let i = 0; i < 9; i++) {
+        const f = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), toon(i % 3 ? '#ff9f1c' : '#ff5a4f')); f.scale.set(1.7, 0.6, 0.8);
+        f.position.set(Math.cos(i * 1.1) * 1.1, 0.36, 0.25 + Math.sin(i * 1.7) * 0.45); f.userData.i = i; g.add(f); spin.push(f);
+      }
+      for (let k = 0; k < 4; k++) {
+        const x = -1.2 + k * 0.8;
+        const scoop = new THREE.Group(); scoop.position.set(x, 0.42, 1.0); scoop.rotation.y = 0.4 * (k % 2 ? 1 : -1); g.add(scoop);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 6, 16), toon('#ffd447')); ring.rotation.x = Math.PI / 2; scoop.add(ring);
+        const paper = new THREE.Mesh(new THREE.CircleGeometry(0.075, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7 })); scoop.add(paper);
+        scoop.add(new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.012, 0.18).translate(0, 0, 0.17), toon('#ffd447')));
+        const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon('#ffffff', { side: THREE.DoubleSide })); bowl.position.set(x + 0.3, 0.49, 0.98); g.add(bowl);
+      }
+      // a few prize bags of goldfish hanging at the back
+      for (let k = 0; k < 4; k++) {
+        const bag = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), new THREE.MeshBasicMaterial({ color: '#d6f0ff', transparent: true, opacity: 0.5 })); bag.scale.y = 1.2; bag.position.set(-0.9 + k * 0.6, 1.75, -2.15); g.add(bag);
+        const fish = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), toon('#ff9f1c')); fish.scale.set(1.6, 0.7, 0.8); fish.position.set(-0.9 + k * 0.6, 1.72, -2.1); g.add(fish);
+        g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.25, 4).translate(-0.9 + k * 0.6, 2.0, -2.15), INK));
       }
     } else {
       // the stall's own food, as sold (the same models players get), and its cooking gear
@@ -806,7 +826,8 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.map) o.material.map.offset.y = (t * 0.4) % 1;
         else if (o.userData.i !== undefined) {
           const k = o.userData.i, a = t * 0.8 + k * 1.3;
-          o.position.x = Math.cos(a) * 0.6; o.position.z = 0.2 + Math.sin(a) * 0.5; o.rotation.y = -a;
+          // swim lazy loops round the long pool
+          o.position.x = Math.cos(a) * (0.7 + (k % 3) * 0.2); o.position.z = 0.25 + Math.sin(a * 1.3) * 0.45; o.rotation.y = -a;
         }
       }
       // traffic lights cycle green → yellow → red

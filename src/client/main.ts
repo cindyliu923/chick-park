@@ -39,6 +39,7 @@ import { Reef, TREASURES } from './reef';
 import { WaterFun, slideCurve } from './waterfun';
 import { Library } from './library';
 import { Scenery } from './scenery';
+import { Fireflies } from './fireflies';
 import { BOOKS } from './books';
 import { COURTS, TEAM_NAMES, courtAt, courtSide, emptyVb } from '../shared/volley';
 
@@ -91,6 +92,7 @@ const reef = new Reef(scene, world.colliders);
 const waterfun = new WaterFun(scene, world.colliders);
 const library = new Library(scene, world.colliders, world.glowPoints);
 const scenery = new Scenery(scene);
+const fireflies = new Fireflies(scene);
 /** sliding down the pool's water slide (just on this device; others see you whoosh along) */
 let slideT = -1;
 const sky = new Sky(scene, hemi, sun);
@@ -1423,6 +1425,7 @@ function frame() {
   }
   sky.update(t, controls.target);
   scenery.update(t, (scene.fog as THREE.Fog).color, sky.night, !!me && !!roomAt(me.x, me.z));
+  fireflies.update(t, sky.night, !!me && !!roomAt(me.x, me.z));
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   lampGlass.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
   lampPool.opacity = sky.night * 0.55;

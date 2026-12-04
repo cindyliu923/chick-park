@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { softCone } from './soft';
 import {
   BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
-  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, TRAM, inZone, onPath, ridePose,
+  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, SHOPS, TRAM, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import { buildTrees } from './trees';
+import { buildItem } from './items';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildPlants } from './plants';
 import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
@@ -400,9 +401,30 @@ export function buildWorld(scene: THREE.Scene): World {
     toon('#7fbf62'), new THREE.MeshLambertMaterial({ map: groundTex('grass', (ISLAND_RADIUS * 2) / 5), color: '#c4d9a6' }), toon('#7fbf62'),
   ]);
   ground.position.y = -0.6; ground.receiveShadow = true; scene.add(ground); // no ink outline: on something this big it shows as a dark band at the shore
-  const sandM = toon('#f6e3b0');
-  const sandRing = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS - 5.5, ISLAND_RADIUS, 160), new THREE.MeshLambertMaterial({ map: groundTex('sand', (ISLAND_RADIUS * 2) / 7) }));
+  const sandM = toon('#ecc98c');
+  const sandRing = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS - 5.5, ISLAND_RADIUS, 160), new THREE.MeshLambertMaterial({ map: groundTex('sand', (ISLAND_RADIUS * 2) / 7), color: '#f6d9a2' }));
   sandRing.rotation.x = -Math.PI / 2; sandRing.position.y = 0.004; sandRing.receiveShadow = true; scene.add(sandRing);
+  // the sand doesn't stop on a perfect circle: an uneven band of sand fades into the lawn,
+  // and the sand by the water is darker and wet
+  {
+    const wave = (ang: number) => Math.sin(ang * 7) * 0.9 + Math.sin(ang * 17 + 1.3) * 0.5 + Math.sin(ang * 41 + 0.4) * 0.25;
+    const band = (r0: number, r1: number, alphaAt: (r: number, ang: number) => number, mat: THREE.Material) => {
+      const geo = new THREE.RingGeometry(r0, r1, 480, 8);
+      const p = geo.attributes.position as THREE.BufferAttribute, cols = new Float32Array(p.count * 4);
+      for (let k = 0; k < p.count; k++) {
+        const x = p.getX(k), y = p.getY(k), r = Math.hypot(x, y), ang = Math.atan2(y, x);
+        cols.set([1, 1, 1, Math.max(0, Math.min(1, alphaAt(r, ang)))], k * 4);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 4));
+      const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; scene.add(m); return m;
+    };
+    const sandTex = groundTex('sand', (ISLAND_RADIUS * 2) / 7);
+    const edge = ISLAND_RADIUS - 5.5;
+    band(edge - 4.5, edge + 0.6, (r, ang) => (r - (edge - 3.2 + wave(ang))) / 1.6,
+      new THREE.MeshLambertMaterial({ map: sandTex, color: '#f6d9a2', vertexColors: true, transparent: true, depthWrite: false })).position.y = 0.006;
+    band(ISLAND_RADIUS - 2.2, ISLAND_RADIUS + 0.2, (r, ang) => (r - (ISLAND_RADIUS - 1.6 + wave(ang * 1.7) * 0.4)) / 1.2,
+      new THREE.MeshLambertMaterial({ map: groundTex('sand', (ISLAND_RADIUS * 2) / 7), color: '#c9a878', vertexColors: true, transparent: true, depthWrite: false })).position.y = 0.007;
+  }
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS + 1.5, ISLAND_RADIUS + 3, 0.4, 160), sandM);
   skirt.position.y = -0.62; scene.add(skirt);
 
@@ -739,9 +761,40 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     const shop = kiosk('啾啾茶飲', '珍奶・冰沙・小雞限定', '#ff9bb8', bobaCup());
     shop.position.set(DRINK_SHOP.x, 0, DRINK_SHOP.z); shop.rotation.y = -Math.PI / 2; scene.add(shop);
+    // on the counter: every drink on the menu, ready to go, a sealing machine, and jars of
+    // tapioca pearls and fruit on the back shelf
+    SHOPS.drink.items.forEach((id, k) => { const it = buildItem(id); it.scale.setScalar(1.7); it.position.set(-0.4 + k * 0.32, 1.21, 0.95); shop.add(it); });
+    {
+      const sealer = new THREE.Group(); sealer.position.set(-1.15, 1.21, 0.55); shop.add(sealer);
+      sealer.add(outline(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.4).translate(0, 0.25, 0), toon('#e8ecf2')), 1.05));
+      sealer.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.3).translate(0, 0.52, 0.04), toon('#ff9bb8')));
+      sealer.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 12).translate(0, 0.08, 0.22), toon('#4a4f58')));
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 0.3), new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 1, 0.2), color: '#8a5f3c' }));
+      shelf.position.set(0, 1.55, -0.05); shop.add(shelf);
+      const jarGlass = new THREE.MeshBasicMaterial({ color: '#e6f6ff', transparent: true, opacity: 0.35, depthWrite: false });
+      ([['#3b2a20', 0.6], ['#ffb347', 0.5], ['#ff6b81', 0.45], ['#3b2a20', 0.7], ['#9be07a', 0.45]] as const).forEach(([c, fill], k) => {
+        const x = -1.0 + k * 0.5;
+        const inside = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3 * fill, 12).translate(x, 1.58 + 0.15 * fill, -0.05), toon(c)); shop.add(inside);
+        shop.add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.32, 12).translate(x, 1.74, -0.05), jarGlass));
+        shop.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 12).translate(x, 1.92, -0.05), toon('#c08d58')));
+      });
+    }
     wall(DRINK_SHOP.x, DRINK_SHOP.z, -Math.PI / 2, 1.5, 0.85, 0.25);
     const stand = kiosk('啾啾鬆餅', '鬆餅・布丁・玉米杯', '#f2a541', waffle());
     stand.position.set(WAFFLE_STAND.x, 0, WAFFLE_STAND.z); stand.rotation.y = -Math.PI / 2; scene.add(stand);
+    // on the counter: the menu's waffles and cakes on plates, a waffle iron and a jar of syrup
+    SHOPS.waffle.items.forEach((id, k) => {
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.03, 18), toon('#ffffff')); plate.position.set(-0.25 + k * 0.42, 1.23, 0.95); stand.add(plate);
+      const it = buildItem(id); it.scale.setScalar(1.5); it.position.set(-0.25 + k * 0.42, 1.25, 0.95); stand.add(it);
+    });
+    {
+      const iron = new THREE.Group(); iron.position.set(-1.1, 1.21, 0.55); stand.add(iron);
+      iron.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.12, 20).translate(0, 0.06, 0), toon('#4a4f58')), 1.05));
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.1, 20), toon('#5a6068')); lid.position.set(0, 0.2, -0.18); lid.rotation.x = -0.9; iron.add(lid);
+      iron.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.35).translate(0, 0.08, 0.4), toon('#3b2a20')));
+      stand.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 12).translate(1.2, 1.32, 0.6), toon('#b5652b')));
+      stand.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 12).translate(1.2, 1.45, 0.6), toon('#ffffff')));
+    }
     wall(WAFFLE_STAND.x, WAFFLE_STAND.z, -Math.PI / 2, 1.5, 0.85, 0.25);
     const tableTop = toon('#fffaf0'), umb = toon('#ff9bb8', { side: THREE.DoubleSide }), umb2 = toon('#ffd447', { side: THREE.DoubleSide });
     void tableTop;
@@ -965,13 +1018,27 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     const lounge = toon('#ffffff'), stripe = toon('#7ec8ff');
     const umbM = [toon('#ff8a80', { side: THREE.DoubleSide }), toon('#7ec8ff', { side: THREE.DoubleSide })];
+    void lounge; void stripe; void umbM;
+    const frameM = new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 0.5, 1), color: '#e8c9a0' });
+    const padM = [toon('#5b8def'), toon('#7ec8ff'), toon('#ff8fb1'), toon('#5bd18b')];
+    const white = toon('#ffffff', { side: THREE.DoubleSide });
+    const parasol = ['#e8473f', '#5b8def', '#ffb347', '#5bd18b'].map((c) => toon(c, { side: THREE.DoubleSide }));
     LOUNGERS.forEach((l, i) => {
       const g = new THREE.Group();
-      add(g, new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 2.0), i % 2 ? stripe : lounge), 1.04).position.set(0, 0.32, -0.2);
-      const back = add(g, new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.9), i % 2 ? stripe : lounge), 1.04);
-      back.position.set(0, 0.7, -1.2); back.rotation.x = -0.9;
-      add(g, new THREE.Mesh(softCone(1.4, 0.5, 16, 1, true), umbM[i % 2])).position.set(1.3, 2.6, -0.6);
-      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), INK)).position.set(1.3, 1.3, -0.6);
+      // a wooden sun lounger with a soft cushion and a raised back
+      add(g, new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 2.0), frameM), 1.04).position.set(0, 0.36, -0.2);
+      for (const [lx, lz] of [[-0.38, 0.7], [0.38, 0.7], [-0.38, -0.95], [0.38, -0.95]]) add(g, new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.36, 0.07), frameM)).position.set(lx, 0.18, lz);
+      const pad = add(g, new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.1, 1.3), padM[i % 4]), 1.04); pad.position.set(0, 0.45, 0.15);
+      const back = add(g, new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.1, 0.85), padM[i % 4]), 1.04); back.position.set(0, 0.72, -0.85); back.rotation.x = -0.75;
+      const towel = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.02, 0.5), toon('#ffffff')); towel.position.set(0, 0.51, 0.45); g.add(towel);
+      // a striped beach parasol, tilted a little, with a scalloped edge and a round top
+      const um = new THREE.Group(); um.position.set(1.3, 0, -0.6); um.rotation.z = 0.08; g.add(um);
+      add(um, new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.7, 6), toon('#f3efe6'))).position.y = 1.35;
+      for (let k = 0; k < 8; k++) um.add(new THREE.Mesh(softCone(1.45, 0.5, 2, 1, true, (k / 8) * Math.PI * 2, Math.PI / 4).translate(0, 2.75, 0), k % 2 ? white : parasol[i % 4]));
+      for (let k = 0; k < 16; k++) {
+        const a = ((k + 0.5) / 16) * Math.PI * 2, sc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 10, Math.PI, Math.PI), k % 2 ? white : parasol[i % 4]);
+        sc.position.set(Math.sin(a) * 1.43, 2.5, Math.cos(a) * 1.43); sc.rotation.y = a; um.add(sc);
+      }
       g.position.set(l.x, 0, l.z); g.rotation.y = Math.atan2(l.x, l.z);
       scene.add(g);
       // the lounger runs along local z, from the backrest to the foot

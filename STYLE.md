@@ -46,6 +46,10 @@ Before calling something done, check it against this list.
 - **Shops show what they sell.** A counter carries the real goods and the gear to make them:
   the night-market fryer, charcoal grill, skewer block, cotton-candy bowl, griddle and tea urns;
   cups, a tip jar and flowers on a kiosk. Reuse the item models from `items.ts`.
+- **It has to make sense.** Ask "is this how it really is?" before placing anything. Goldfish
+  scooping is a shallow pool on the ground with scoops and bowls on its rim, not a tub on a
+  table; food stalls keep their gear behind the counter; a bench faces the path, not a railing;
+  a lantern hangs from something; a sign faces the people reading it; a door leads somewhere.
 - **Small lived-in touches.** A vase of flowers on a café table, a rolled towel on a spa mat,
   a blanket in a nest, stepping stones and mossy rocks by a path.
 - **Light that makes sense.** Light comes from somewhere: a lantern, a window, a bulb. At night
