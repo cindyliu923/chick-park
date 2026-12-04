@@ -23,6 +23,31 @@ old street, beach, carousel and shrine. When changing or adding anything, follow
 6. **Cheap enough for a phone.** Repeated things are `InstancedMesh`. Painted textures are
    512 px WebP (or smaller). No new draw call per tree, flower, stool or bulb.
 
+## Details should look real
+
+The owner's main wish: *details that look like the real thing*, in a soft painted style.
+Before calling something done, check it against this list.
+
+- **Built like the real object.** A stall has posts, a counter, a cloth roof that sags a
+  little, a valance, bulbs and lanterns. A shophouse has a solid ground floor, a parapet,
+  drainpipes, an air-con box with a fan grille, shutters. Copy how the real one is put together.
+- **Everything is attached and grounded.** Nothing floats or sinks: signs hang from posts or
+  brackets, wires run from pole to pole and sag, lamps stand on a foot, buildings meet the
+  ground (no thin walls with nothing behind them), horses and props stay above the floor,
+  poles stop at the roof instead of poking through it.
+- **Things don't collide.** Leave clear space between landmarks (the torii and the carousel),
+  don't wedge benches against railings, keep paths free.
+- **No needle-sharp points.** Use `softCone` (`src/client/soft.ts`) for roofs, spires, caps
+  and parasols. Real things are worn and rounded.
+- **Real materials, worn a little.** Wood grain, brick, plaster with stains, gravel, moss
+  between stones, plastic stools, metal pipes. Use the painted textures; avoid pure flat colour.
+- **Believable scale and proportion.** Doors fit a chick, counters reach chest height, stools
+  sit low, lanterns are hand-sized.
+- **Small lived-in touches.** A vase of flowers on a café table, a rolled towel on a spa mat,
+  a blanket in a nest, stepping stones and mossy rocks by a path.
+- **Light that makes sense.** Light comes from somewhere: a lantern, a window, a bulb. At night
+  those warm up, and big ones leave a pool of light on the ground.
+
 ## Palette
 
 | Use | Colours |

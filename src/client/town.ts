@@ -303,6 +303,8 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   const lights: { mesh: THREE.Mesh; phase: number }[] = [];
   // every lantern colour glows after dark
   const gateLanterns = [toon('#ff5a4f'), toon('#ffb347')];
+  /** the bulbs strung under the stall roofs */
+  const stallBulb = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
   const lanternMats = new Set<THREE.MeshToonMaterial>(gateLanterns);
 
   // =========================== night market ===========================
@@ -350,7 +352,9 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     glow.push(new THREE.Vector3(NIGHT_MARKET.x0 + 0.5, 4.3, 0), new THREE.Vector3(NIGHT_MARKET.x0 + 0.5, 3.35, 0));
     for (const s of [-1, 1]) solid(NIGHT_MARKET.x0 + 0.5, s * 4.4, 0.45);
     // red-brick street
-    const street = new THREE.Mesh(new THREE.PlaneGeometry(NIGHT_MARKET.x1 - NIGHT_MARKET.x0, NIGHT_MARKET.w + 4), toon('#e9b49a'));
+    const brickTex = new THREE.TextureLoader().load('/scenery/tex-brick.webp'); brickTex.wrapS = brickTex.wrapT = THREE.RepeatWrapping;
+    brickTex.repeat.set((NIGHT_MARKET.x1 - NIGHT_MARKET.x0) / 2.2, (NIGHT_MARKET.w + 4) / 2.2); brickTex.colorSpace = THREE.SRGBColorSpace; brickTex.anisotropy = 8;
+    const street = new THREE.Mesh(new THREE.PlaneGeometry(NIGHT_MARKET.x1 - NIGHT_MARKET.x0, NIGHT_MARKET.w + 4), new THREE.MeshLambertMaterial({ map: brickTex, color: '#e6c2b0' }));
     street.rotation.x = -Math.PI / 2; street.position.set((NIGHT_MARKET.x0 + NIGHT_MARKET.x1) / 2, 0.012, 0); street.receiveShadow = true;
     scene.add(street);
     // lantern strings across the street
@@ -385,19 +389,42 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     spots.forEach(([x, z], i) => inst.setMatrixAt(i, m.makeTranslation(x, 0, z)));
     inst.castShadow = true; scene.add(inst);
   }
+  // stall materials: painted wood, a striped cloth texture per colour, bulbs that light up at night
+  const woodTex = new THREE.TextureLoader().load('/scenery/tex-wood.webp'); woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping; woodTex.repeat.set(1.5, 0.6); woodTex.colorSpace = THREE.SRGBColorSpace;
+  const stallWood = new THREE.MeshLambertMaterial({ map: woodTex, color: '#f0dcc0' }), stallWoodDark = new THREE.MeshLambertMaterial({ map: woodTex, color: '#a8784a' });
+  const lanternRed = toon('#ff5a4f');
+  const stallStripe = (col: string) => {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 16; const x = cv.getContext('2d')!;
+    for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffffff' : col; x.fillRect(k * 16, 0, 16, 16); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide });
+  };
   for (const st of STALLS) {
     const g = new THREE.Group();
     const c = toon(st.color);
-    add(g, new THREE.Mesh(box(3.4, 1.0, 1.2), white), 1.03).position.set(0, 0.5, 0.2);
-    add(g, new THREE.Mesh(box(3.6, 0.12, 1.5), c), 1.03).position.set(0, 1.06, 0.25);
-    add(g, new THREE.Mesh(box(3.4, 2.4, 0.15), toon('#fff4d6'))).position.set(0, 1.2, -2.3); // back panel, with room for the owner
-    for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, 1.0, 1.75), toon('#fff4d6'))).position.set(s * 1.7, 0.5, -1.42);
+    // a wooden cart-style stall: plank counter with the stall's colour on its front panel
+    add(g, new THREE.Mesh(box(3.4, 1.0, 1.2), stallWood), 1.03).position.set(0, 0.5, 0.2);
+    add(g, new THREE.Mesh(box(3.0, 0.62, 0.04), c), 1.02).position.set(0, 0.52, 0.82);
+    for (const sx of [-1.25, 0, 1.25]) { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), gold); stud.position.set(sx, 0.52, 0.85); g.add(stud); }
+    add(g, new THREE.Mesh(box(3.7, 0.1, 1.55), stallWoodDark), 1.03).position.set(0, 1.05, 0.25);
+    add(g, new THREE.Mesh(box(3.4, 2.4, 0.15), stallWood)).position.set(0, 1.2, -2.3); // back panel, with room for the owner
+    for (const s of [-1, 1]) add(g, new THREE.Mesh(box(0.12, 1.0, 1.75), stallWood)).position.set(s * 1.7, 0.5, -1.42);
     // a low wooden step behind the counter, so the owner stands tall enough to see over it
     add(g, new THREE.Mesh(box(3.2, 0.3, 1.2), wood), 1.03).position.set(0, 0.15, -1.6);
-    for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), wood)).position.set(s * 1.65, 1.3, 0.9);
-    for (let i = 0; i < 6; i++) { // striped canopy
-      const sp = add(g, new THREE.Mesh(box(3.8 / 6, 0.07, 2.0), i % 2 ? white : c));
-      sp.position.set(-1.9 + (i + 0.5) * (3.8 / 6), 2.7, 0.15); sp.rotation.x = 0.18;
+    // four posts and a cloth roof that sags a little, with a scalloped valance in the stall's colour
+    for (const s of [-1, 1]) for (const pz of [0.9, -2.2]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.7, 8), stallWoodDark), 1.1).position.set(s * 1.7, 1.35, pz);
+    const roofGeo = new THREE.PlaneGeometry(3.9, 3.6, 12, 8);
+    { const p = roofGeo.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) { const x = p.getX(k) / 1.95, y = p.getY(k) / 1.8; p.setZ(k, -(1 - x * x) * (1 - y * y) * 0.18); } roofGeo.computeVertexNormals(); }
+    const cloth = new THREE.Mesh(roofGeo, stallStripe(st.color)); cloth.rotation.x = -Math.PI / 2 + 0.16; cloth.position.set(0, 2.72, -0.65); g.add(cloth);
+    for (let k = 0; k < 12; k++) {
+      const sc = new THREE.Mesh(new THREE.CircleGeometry(0.17, 10, Math.PI, Math.PI), k % 2 ? toon('#ffffff', { side: THREE.DoubleSide }) : toon(st.color, { side: THREE.DoubleSide }));
+      sc.position.set(-1.95 + (k + 0.5) * (3.9 / 12), 2.43, 1.12); g.add(sc);
+    }
+    // a string of little bulbs under the front edge and a paper lantern at each front corner
+    for (let k = 0; k < 9; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), stallBulb); b.position.set(-1.6 + k * 0.4, 2.28 - Math.sin((k / 8) * Math.PI) * 0.12, 1.05); g.add(b); }
+    for (const s of [-1, 1]) {
+      const lan = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), lanternRed), 1.08); lan.scale.y = 1.25; lan.position.set(s * 1.7, 2.0, 1.0);
+      lanternMats.add(lanternRed);
     }
     const sign = label(st.name, 2.6, 0.62, '#fff6df', '#4a3426');
     sign.position.set(0, 3.15, 1.05); g.add(sign);
@@ -750,6 +777,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const phase = Math.floor(t / 4) % 3;
       for (const ls of lamps) ls.forEach((m, k) => ((m.material as THREE.MeshBasicMaterial).color.set(k === 2 - phase ? ['#3fdc6a', '#ffd447', '#ff4d3d'][phase] : '#555560')));
       for (const m of lanternMats) m.emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05));
+      stallBulb.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), night);
       // upstairs windows light up after dark
       winM.color.set('#5b7fb8').lerp(new THREE.Color('#ffd98a'), night * 0.85); winM.emissive.set('#ffb547').multiplyScalar(night * 0.55);
     },
