@@ -27,7 +27,7 @@ import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
 import { Net } from './net';
-import { buildWorld, lampGlass, lampPool, phoneGlass, stageBulbs, standProps, windowGlass } from './world';
+import { buildWorld, carouselBulbs, lampGlass, lampPool, phoneGlass, stageBulbs, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
 import { matModel } from './picnic';
 import { buildItem } from './items';
@@ -1426,6 +1426,7 @@ function frame() {
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   lampGlass.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
   lampPool.opacity = sky.night * 0.55;
+  carouselBulbs.color.setScalar(0.75 + sky.night * 0.45);
   phoneGlass.color.set('#cfe6ee').lerp(new THREE.Color('#ffcf7a'), sky.night);
   stageBulbs.color.set('#fff6dc').lerp(new THREE.Color('#ffd27a'), sky.night);
   if (me && roomAt(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright

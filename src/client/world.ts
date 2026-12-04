@@ -229,6 +229,8 @@ export const lampGlass = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
 /** the bulbs strung over the stage */
 /** the phone box's glass (lit after dark) */
 export const phoneGlass = new THREE.MeshBasicMaterial({ color: '#cfe6ee' });
+/** the carousel's ring of coloured bulbs */
+export const carouselBulbs = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 export const stageBulbs = new THREE.MeshBasicMaterial({ color: '#fff6dc' });
 export const lampPool = new THREE.MeshBasicMaterial({
   map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,140,1)'); g.addColorStop(0.5, 'rgba(255,190,110,0.45)'); g.addColorStop(1, 'rgba(255,170,90,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(),
@@ -620,8 +622,8 @@ export function buildWorld(scene: THREE.Scene): World {
   }
   for (const s of SPOTS.filter((sp) => sp.kind === 'sit' && !sp.id.startsWith('beach') && !sp.id.startsWith('bench'))) {
     const theme = /^m(\d)s\d$/.exec(s.id)?.[1];
-    if (theme === '2') {
-      // forest: a tree stump with rings on top
+    if (theme === '2' || theme === '0' || s.id.startsWith('meet')) {
+      // forest and nest: a tree stump with rings on top
       add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.42, 14), [stumpBark, stumpTop, stumpBark]), 1.06).position.set(s.x, 0.21, s.z);
     } else if (theme === '3') {
       // garden: a little white chair with a back, facing the table
@@ -661,8 +663,14 @@ export function buildWorld(scene: THREE.Scene): World {
     const g = new THREE.Group();
     const tableTop = m.theme === 'forest' ? toon('#c08d58') : m.theme === 'garden' ? toon('#ffffff') : m.theme === 'beach' ? toon('#fff4d6') : toon('#fff4d6');
     if (m.theme === 'nest') {
-      const rim = add(g, new THREE.Mesh(new THREE.TorusGeometry(4.0, 0.2, 8, 64), toon('#b5824a')));
-      rim.rotation.x = Math.PI / 2; rim.position.y = 0.1;
+      // a packed-earth floor inside a curb of stone blocks
+      const dirt = new THREE.Mesh(new THREE.CircleGeometry(4.0, 48), new THREE.MeshLambertMaterial({ map: groundTex2('ground-path', 2.6, 2.6), color: '#e6c9a0' }));
+      dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.012; dirt.receiveShadow = true; g.add(dirt);
+      const curbM = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 1, 0.5), color: '#d9d4cc' });
+      for (let k = 0; k < 22; k++) {
+        const a = (k / 22) * Math.PI * 2, blk = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.26, 0.42), curbM);
+        blk.position.set(Math.sin(a) * 4.2, 0.13, Math.cos(a) * 4.2); blk.rotation.y = a; blk.castShadow = true; blk.receiveShadow = true; g.add(blk);
+      }
     } else if (m.theme === 'beach') {
       // a wooden deck and a big striped parasol
       for (let k = -4; k <= 4; k++) add(g, new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 9), toon(k % 2 ? '#d9b07a' : '#e2bb86'))).position.set(k * 0.95, 0.04, 0);
@@ -698,6 +706,10 @@ export function buildWorld(scene: THREE.Scene): World {
     // the table
     if (m.theme === 'forest') {
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.8, 24), [toon('#8a5a3b'), toon('#e8c48f'), toon('#8a5a3b')]), 1.03).position.y = 0.4;
+    } else if (m.theme === 'nest') {
+      const stoneTop = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 0.6, 0.6), color: '#ebe7e0' });
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.2, 0.18, 32), stoneTop); top.position.y = 0.78; top.castShadow = true; g.add(top);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 0.72, 16), stoneTop); leg.position.y = 0.36; g.add(leg);
     } else {
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 32), tableTop), 1.03).position.y = 0.78;
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.3, 0.75, 12), m.theme === 'garden' ? INK : woodM)).position.y = 0.37;
@@ -707,6 +719,12 @@ export function buildWorld(scene: THREE.Scene): World {
     board.position.set(0, 2.0, -3.4);
     add(g, new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.1, 0.16), m.theme === 'garden' ? toon('#ffffff') : woodM)).position.set(0, 1.0, -3.36);
     for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), INK)).position.set(s * 1.4, 0.5, -3.4);
+    if (m.theme === 'nest') {
+      // a sturdy wooden frame round the board, with brass pins at the corners
+      for (const sx of [-1, 1]) add(g, new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.2, 0.16), woodM), 1.04).position.set(sx * 1.72, 1.6, -3.42);
+      add(g, new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.16, 0.16), woodM), 1.04).position.set(0, 3.02, -3.42);
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const pin = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), toon('#e2b23c')); pin.position.set(sx * 1.5, 2.0 + sy * 0.85, -3.35); g.add(pin); }
+    }
     whiteboards[m.id] = board;
     g.position.set(m.x, 0, m.z);
     g.rotation.y = faceOrigin(m.x, m.z) + Math.PI;
@@ -867,14 +885,41 @@ export function buildWorld(scene: THREE.Scene): World {
     add(roof, new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), toon('#ffd447')), 1.06).position.y = 1.1;
     roof.position.set(CAROUSEL.x, 5.6, CAROUSEL.z);
     scene.add(roof);
+    // the painted frieze round the canopy (pink and gold, with framed mirrors), gold trim and a ring of bulbs
+    {
+      const R = CAROUSEL.r + 0.82, H = 1.05;
+      const fr = groundTex2('tex-frieze', 3, 1); fr.wrapT = THREE.ClampToEdgeWrapping;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 72, 1, true), new THREE.MeshLambertMaterial({ map: fr, side: THREE.DoubleSide }));
+      band.position.set(CAROUSEL.x, 5.6 - 0.9 - H / 2 + 0.05, CAROUSEL.z); scene.add(band);
+      for (const y of [5.6 - 0.9 + 0.05, 5.6 - 0.9 - H + 0.05]) {
+        const trim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.02, 0.07, 8, 72), toon('#e2b23c'));
+        trim.rotation.x = Math.PI / 2; trim.position.set(CAROUSEL.x, y, CAROUSEL.z); scene.add(trim);
+      }
+      // scalloped valance under the band
+      const vy = 5.6 - 0.9 - H + 0.02;
+      for (let k = 0; k < 36; k++) {
+        const a = (k / 36) * Math.PI * 2;
+        const sc = new THREE.Mesh(new THREE.CircleGeometry(0.34, 12, Math.PI, Math.PI), toon(k % 2 ? '#ffd1dc' : '#ffffff', { side: THREE.DoubleSide }));
+        sc.position.set(CAROUSEL.x + Math.sin(a) * (R + 0.01), vy, CAROUSEL.z + Math.cos(a) * (R + 0.01)); sc.rotation.y = a; scene.add(sc);
+      }
+      const n = 48, bulbI = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6), carouselBulbs, n), bm = new THREE.Matrix4();
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2, x = CAROUSEL.x + Math.sin(a) * (R + 0.08), z = CAROUSEL.z + Math.cos(a) * (R + 0.08);
+        bulbI.setMatrixAt(k, bm.makeTranslation(x, vy - 0.42, z));
+        bulbI.setColorAt(k, new THREE.Color(['#ffe9a8', '#ff9ec4', '#a8e4ff', '#c8ffb0'][k % 4]));
+        if (k % 6 === 0) glowPoints.push(new THREE.Vector3(x, vy - 0.42, z));
+      }
+      scene.add(bulbI);
+    }
     const seatCols = ['#ffe066', '#ffc6d9', '#c4e4ff', '#fff3d6', '#ffe066', '#ffc6d9', '#c4e4ff', '#e2bf98'];
-    const poleM = toon('#ffd447');
+    const poleM = toon('#e2b23c');
     for (let i = 0; i < 8; i++) {
       const sg = new THREE.Group();
       const egg = add(sg, new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 14), toon(seatCols[i])), 1.05);
       egg.scale.set(1, 0.6, 1.25); egg.position.y = 0.2;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5.2, 8), poleM);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5.2, 10), poleM);
       pole.position.set(0, 2.2, -0.75); sg.add(pole);
+      for (let k = 0; k < 9; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 12), poleM); ring.rotation.x = Math.PI / 2; ring.position.set(0, 0.6 + k * 0.48, -0.75); sg.add(ring); }
       scene.add(sg);
       seats.push(sg);
     }
