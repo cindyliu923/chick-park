@@ -423,6 +423,35 @@ test('each meeting room has its own whiteboard, and a reconnect keeps your place
   for (const x of [a, b, c, d]) x.ws.close();
 });
 
+test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, async () => {
+  const a = client('pa'), b = client('pb');
+  await Promise.all([a.open, b.open]);
+  a.send({ t: 'hello', name: '泳客雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'pla' });
+  const wa = await a.wait((m) => m.t === 'welcome');
+  b.send({ t: 'hello', name: '看泳雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: 'plb' });
+  await b.wait((m) => m.t === 'welcome');
+  // far from the shop: no
+  a.send({ t: 'wear', wear: 'ring-duck' });
+  const no = await a.wait((m) => m.t === 'deny');
+  assert.match(no.msg, /泳衣店/);
+  // at the shop on 5F: yes, and the friend sees it
+  const shop = SPOT_BY_ID.swimshop;
+  a.send({ t: 'move', x: shop.x, z: shop.z, ry: 0 });
+  await b.wait((m) => m.t === 'm' && m.id === wa.id);
+  await sleep(900);
+  a.send({ t: 'wear', wear: 'ring-duck' });
+  const w = await b.wait((m) => m.t === 'w' && m.id === wa.id);
+  assert.equal(w.wear, 'ring-duck');
+  // made-up swimwear is ignored; taking it off works anywhere
+  await sleep(900);
+  a.send({ t: 'wear', wear: 'gold-armor' });
+  await sleep(900);
+  a.send({ t: 'wear', wear: null });
+  const off = await b.wait((m) => m.t === 'w' && m.id === wa.id && m.wear === null);
+  assert.equal(off.wear, null);
+  a.ws.close(); b.ws.close();
+});
+
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {
   const bad = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/anything-goes`);
   assert.equal(await new Promise((res) => { bad.onopen = () => res('open'); bad.onerror = () => res('refused'); }), 'refused');

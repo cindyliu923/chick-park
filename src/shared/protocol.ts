@@ -18,6 +18,8 @@ export interface PublicPlayer {
   spot: string | null;
   item: string | null;
   mat?: Mat | null;
+  /** swimwear, if wearing any */
+  wear?: string | null;
 }
 
 export type ClientMsg =
@@ -33,6 +35,7 @@ export type ClientMsg =
   | { t: 'stroke'; b?: string; c: number; w: number; p: number[] }
   | { t: 'clearboard'; b?: string }
   | { t: 'mat'; on: boolean; c?: number }
+  | { t: 'wear'; wear: string | null }
   | { t: 'vb'; k: 'join'; c: string; side: number } | { t: 'vb'; k: 'leave' | 'hit' | 'land'; c?: string };
 
 export type ServerMsg =
@@ -51,4 +54,5 @@ export type ServerMsg =
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
   | { t: 'mat'; id: string; mat: Mat | null }
+  | { t: 'w'; id: string; wear: string | null }
   | { t: 'vb'; c: string; s: VbState };

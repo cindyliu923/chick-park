@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
-  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock,
+  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock, isSwimwear,
   BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
@@ -130,6 +130,8 @@ interface Att {
   lastBoard: number;
   mat?: Mat | null;
   lastMat?: number;
+  wear?: string | null;
+  lastWear?: number;
   /** which net game you're playing, and on which side */
   court?: string | null;
   vb?: Side | null;
@@ -144,7 +146,7 @@ const num = (v: unknown, lo: number, hi: number) =>
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 function pub(a: Att): PublicPlayer {
-  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null };
+  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null, wear: a.wear ?? null };
 }
 
 export class Island extends DurableObject<Env> {
@@ -377,6 +379,21 @@ export class Island extends DurableObject<Env> {
         if (now - (a.lastVb ?? 0) < 250) return;
         a.lastVb = now; ws.serializeAttachment(a);
         return this.volley(ws, a, msg.k, String(msg.c ?? 'volley'), 'side' in msg ? msg.side : -1);
+      }
+      case 'wear': {
+        // put swimwear on at the swim shop; take it off anywhere
+        if (now - (a.lastWear ?? 0) < 800) return;
+        a.lastWear = now;
+        const w = msg.wear === null ? null : msg.wear;
+        if (w !== null) {
+          if (!isSwimwear(w)) return;
+          const shop = SPOT_BY_ID.swimshop;
+          if (Math.hypot(a.x - shop.x, a.z - shop.z) > SPOT_REACH + 1) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: '要到泳衣店才能換泳衣喔' }); }
+        }
+        a.wear = w;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'w', id: a.id, wear: w });
+        return;
       }
       case 'mat': {
         if (now - (a.lastMat ?? 0) < 2500) return this.send(ws, { t: 'deny', what: 'mat', msg: '慢慢來，等一下再試' });

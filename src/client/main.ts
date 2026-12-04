@@ -10,6 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
+  SWIMWEAR, inPool,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -270,6 +271,7 @@ function addRemote(p: PublicPlayer) {
   chick.root.rotation.y = p.ry;
   chick.activity = p.a;
   chick.setItem(p.item);
+  chick.setWear(p.wear ?? null);
   chick.root.visible = !blocked.has(p.name);
   chick.hitTarget.userData.playerId = p.id;
   scene.add(chick.root);
@@ -298,6 +300,7 @@ function onMessage(m: ServerMsg) {
       } else {
         // reconnected: keep our chick, take the new id and position
         Object.assign(me, { id: m.id, x: self.x, z: self.z, ry: self.ry, activity: 'idle', spot: null, item: null });
+        me.chick.setWear(null);
         me.chick.activity = 'idle';
         me.chick.setItem(null);
       }
@@ -380,6 +383,12 @@ function onMessage(m: ServerMsg) {
     case 'park': parkScooter(m.id, m); break;
     case 'board': boards.get(m.b ?? 'm0')?.setStrokes(m.strokes); boardLoaded.add(m.b ?? 'm0'); break;
     case 'stroke': boards.get(m.b ?? 'm0')?.add(m.st); break;
+    case 'w': {
+      const c = me && m.id === me.id ? me.chick : remotes.get(m.id)?.chick;
+      c?.setWear(m.wear);
+      if (me && c === me.chick) toast(m.wear ? `換上${SWIMWEAR.find((s) => s.id === m.wear)?.label ?? '泳衣'}了！可以下水囉 🏊` : '換回便服了');
+      break;
+    }
     case 'deny': {
       toast(m.msg);
       if (me && m.what === 'act') { me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle'; }
@@ -532,6 +541,7 @@ const USE_LABEL = { drink: '喝一口', food: '吃一口', keep: '揮一揮' } a
 function openShop(shopId: string) {
   const shop = SHOPS[shopId];
   if (!shop) return;
+  if (shopId === 'swimshop') return openSwimShop();
   $('shopTitle').textContent = shop.name;
   const grid = $('drinkGrid');
   grid.innerHTML = '';
@@ -552,6 +562,19 @@ function openShop(shopId: string) {
     const i = document.createElement('i'); i.style.background = it.color;
     b.append(i, document.createTextNode(game ? `玩一次（獎品：${it.label}）` : it.label));
   }
+  openSheet('drinkPanel');
+}
+
+function openSwimShop() {
+  $('shopTitle').textContent = '泳衣店 🛟';
+  const grid = $('drinkGrid');
+  grid.innerHTML = '';
+  for (const w of SWIMWEAR) {
+    const b = button(grid, '', () => { net?.send({ t: 'wear', wear: w.id }); openSheet(null); });
+    const i = document.createElement('i'); i.style.background = `repeating-linear-gradient(90deg, ${w.color} 0 8px, ${w.stripe} 8px 12px)`;
+    b.append(i, document.createTextNode(w.label));
+  }
+  if (me?.chick.wear) button(grid, '脫下泳衣', () => { net?.send({ t: 'wear', wear: null }); openSheet(null); });
   openSheet('drinkPanel');
 }
 
@@ -888,7 +911,7 @@ GYM_FLOORS.forEach((f, i) => button($('liftGrid'), f.name, () => {
   openSheet(null);
   if (roomAt(me?.x ?? 0, me?.z ?? 0)?.id === f.id) return toast(`你已經在 ${f.name} 了`);
   drums.chime();
-  goTo({ ...liftArrive(f), ry: Math.PI }, ['1F 櫃台大廳到了，可以借球拍喔', '2F 羽毛球館到了 🏸', '3F 桌球室到了 🏓', '4F 籃球場到了 🏀 站上黃色圈圈就能投籃'][i]);
+  goTo({ ...liftArrive(f), ry: Math.PI }, ['1F 櫃台大廳到了，可以借球拍喔', '2F 羽毛球館到了 🏸', '3F 桌球室到了 🏓', '4F 籃球場到了 🏀 站上黃色圈圈就能投籃', '5F 游泳池到了 🏊 先到泳衣店換泳衣再下水'][i]);
 }));
 button($('liftGrid'), '離開運動中心', () => {
   openSheet(null);
@@ -1081,7 +1104,12 @@ function parkScooter(id: string, p: Parked) {
 }
 
 const BODY_R = 0.55; // how wide a chick is
+let poolToast = 0;
 function collide(x: number, z: number) {
+  if (me && !me.chick.wear && inPool(x, z, 0.2) && !inPool(me.x, me.z, 0.2)) {
+    if (performance.now() - poolToast > 2500) { poolToast = performance.now(); toast('要先換上泳衣才能下水喔（泳衣店在池邊）'); }
+    return { x: me.x, z: me.z };
+  }
   const push = (cx: number, cz: number, r: number) => {
     const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz), min = r + BODY_R;
     if (d < min && d > 1e-4) { x = cx + (dx / d) * min; z = cz + (dz / d) * min; }
@@ -1136,6 +1164,7 @@ function frame() {
       if (p) { me.x = p.x; me.z = p.z; me.ry = p.ry; my = p.y; }
     }
     place(me.chick, me.x, my, me.z, me.ry, dt);
+    me.chick.swimming = !!me.chick.wear && inPool(me.x, me.z);
     me.chick.update(dt, t, fx, camDir);
 
     sendT += dt;
@@ -1185,6 +1214,7 @@ function frame() {
   const partOf = (a: string, spot: string | null | undefined) => (a === 'drum' ? 'drum' : a === 'play' && BAND_LABEL[spot ?? ''] ? spot : null);
   for (const r of remotes.values()) {
     const c = r.chick, pos = c.root.position;
+    c.swimming = !!c.wear && inPool(pos.x, pos.z);
     const k = 1 - Math.exp(-10 * dt);
     const pose = c.activity === 'ride' && r.p.spot ? ridePose(r.p.spot, rideNow()) : null;
     if (pose) {

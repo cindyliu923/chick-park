@@ -266,7 +266,7 @@ export function inHall(x: number, z: number, pad = 0) {
 
 // 小雞運動中心: a three-storey building on the north-east shore. Its floors are rooms
 // built far off the island (like the castle hall); a lift takes you between them.
-export const GYM = { x: 63, z: -63, w: 15, d: 11, h: 13.6 };
+export const GYM = { x: 63, z: -63, w: 15, d: 11, h: 17 };
 export const GYM_RY = Math.atan2(-GYM.x, -GYM.z); // the front faces the middle of the island
 export const GYM_DOOR = { x: GYM.x + Math.sin(GYM_RY) * (GYM.d / 2 + 1.3), z: GYM.z + Math.cos(GYM_RY) * (GYM.d / 2 + 1.3) };
 export interface Room { id: string; name: string; x: number; z: number; w: number; d: number }
@@ -275,7 +275,19 @@ export const GYM_FLOORS: Room[] = [
   { id: 'gym1', name: '2F 羽毛球館', x: 0, z: 175, w: 26, d: 20 },
   { id: 'gym2', name: '3F 桌球室', x: 70, z: 175, w: 26, d: 20 },
   { id: 'gym3', name: '4F 籃球場', x: -75, z: 175, w: 32, d: 20 },
+  { id: 'gym4', name: '5F 游泳池', x: 210, z: 175, w: 32, d: 24 },
 ];
+/** 5F: the pool basin (you need swimwear to get in) */
+export const POOL = { x: 210, z: 175 + 1.5, w: 22, d: 11 };
+export const inPool = (x: number, z: number, pad = 0) => Math.abs(x - POOL.x) < POOL.w / 2 + pad && Math.abs(z - POOL.z) < POOL.d / 2 + pad;
+/** swimwear: a swim ring round your middle and goggles; you pick it at the pool's swim shop */
+export const SWIMWEAR = [
+  { id: 'ring-pink', label: '粉紅泳圈', color: '#ff8fb1', stripe: '#ffffff' },
+  { id: 'ring-blue', label: '藍色泳圈', color: '#5b8def', stripe: '#ffffff' },
+  { id: 'ring-duck', label: '小鴨泳圈', color: '#ffd447', stripe: '#ff8a3c' },
+  { id: 'ring-melon', label: '西瓜泳圈', color: '#5bd18b', stripe: '#e8473f' },
+];
+export const isSwimwear = (w: unknown): w is string => typeof w === 'string' && SWIMWEAR.some((s) => s.id === w);
 export const gymFloor = (id: string) => GYM_FLOORS.find((f) => f.id === id)!;
 /** where you borrow rackets: the front desk on 1F, and a coach beside each court */
 export const GYM_LENDERS = [
@@ -360,6 +372,7 @@ export const SHOPS: Record<string, Shop> = {
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
   coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
   confcafe: { name: '咖啡吧', verb: '買咖啡點心', items: ['coffee', 'water', 'cookies', 'chips'] },
+  swimshop: { name: '泳衣店', verb: '選泳衣', items: [] },
   gymvend: { name: '飲料機', verb: '買飲料', items: ['sportsdrink', 'water', 'juicebox', 'canmilktea'] },
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`vend${i}`, { name: '自動販賣機', verb: '買零食飲料', items: ['canmilktea', 'juicebox', 'chips', 'cookies'] }])),
 };
@@ -455,6 +468,8 @@ export const SPOTS: Spot[] = [
   ...CINEMA_SEATS.map((s, i) => ({ id: `cine${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.atan2(CINEMA.x - s.x, CINEMA.screenZ - s.z) })),
   ...HOOPS.map((h) => ({ id: h.id, kind: 'play' as const, x: h.x, z: h.z, ry: Math.atan2(h.rim.x - h.x, h.rim.z - h.z) })),
   ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
+  // the swim shop counter beside the pool
+  { id: 'swimshop', kind: 'shop' as const, x: gymFloor('gym4').x + gymFloor('gym4').w / 2 - 3.2, z: gymFloor('gym4').z - gymFloor('gym4').d / 2 + 3.6, ry: Math.PI },
   // the conference: the speaker's podium, the audience seats and the coffee bar
   { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },
   ...FISH_SPOTS.map((f) => ({ id: f.id, kind: 'fish' as const, x: f.x, z: f.z, ry: f.ry })),

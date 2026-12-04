@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, liftOf, type Room } from '../shared/constants';
+import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, liftOf, type Room } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
@@ -35,6 +35,7 @@ function rectWalls(col: Colliders, cx: number, cz: number, w: number, d: number,
 export interface Gym { floors: Map<string, THREE.Group>; windows: THREE.MeshToonMaterial; update(t: number, dt: number, roomId: string | null, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null): void }
 
 const staff: { floor: string; chick: Chick; lines: string[]; greeted: number }[] = [];
+let poolWater: THREE.Mesh | null = null;
 
 export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]): Gym {
   // ---- the building on the island ----
@@ -43,10 +44,10 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   add(b, new THREE.Mesh(box(W, H, D), toon('#eef3f8')), 1.01, true).position.y = H / 2;
   // a stripe per floor and a band of windows on each
   const windows = new THREE.MeshToonMaterial({ color: 0x9fd3f5, emissive: 0x000000 });
-  const stripes = ['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c'];
-  for (let f = 0; f < 4; f++) {
-    const y = 0.4 + f * (H / 4);
-    add(b, new THREE.Mesh(box(W + 0.1, 0.3, D + 0.1), toon(stripes[f])), 0).position.y = y + H / 4 - 0.55;
+  const stripes = ['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c', '#7ec8ff'];
+  for (let f = 0; f < 5; f++) {
+    const y = 0.4 + f * (H / 5);
+    add(b, new THREE.Mesh(box(W + 0.1, 0.3, D + 0.1), toon(stripes[f])), 0).position.y = y + H / 5 - 0.55;
     for (let k = -2; k <= 2; k++) {
       if (f === 0 && k === 0) continue; // the entrance
       const win = new THREE.Mesh(box(2.1, 1.5, 0.1), windows); win.position.set(k * 2.8, y + 1.5, D / 2 + 0.03); b.add(win);
@@ -59,7 +60,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   const frame = new THREE.Mesh(box(0.08, 2.7, 0.14), INK); frame.position.set(0, 1.35, D / 2 + 0.08); b.add(frame);
   add(b, new THREE.Mesh(box(4.6, 0.25, 1.8), toon('#ff8a3c')), 1.03, true).position.set(0, 3.1, D / 2 + 0.9);
   const sign = label('小雞運動中心', 7.5, 1.3, '#ffffff', '#3b5bb5', 120); sign.position.set(0, H - 1.1, D / 2 + 0.06); b.add(sign);
-  const floorsSign = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 籃球', 4.4, 0.55, '#fff6df', '#4a3426', 46); floorsSign.position.set(0, 3.55, D / 2 + 1.81); b.add(floorsSign);
+  const floorsSign = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 籃球 · 5F 泳池', 5.2, 0.55, '#fff6df', '#4a3426', 44); floorsSign.position.set(0, 3.55, D / 2 + 1.81); b.add(floorsSign);
   // a giant shuttlecock on the roof
   const sc = new THREE.Group(); sc.position.set(-W / 2 + 3, H, 0); b.add(sc);
   add(sc, new THREE.Mesh(new THREE.SphereGeometry(0.8, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffffff')), 1.05).rotation.x = Math.PI;
@@ -88,6 +89,18 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
     col.circles.push({ x: l.keeper.x, z: l.keeper.z, r: 0.7 });
     staff.push({ floor: l.floor, chick: c, lines: d.lines, greeted: -1e9 });
   }
+  // the pool's lifeguard and the swim shop's keeper
+  const pf = GYM_FLOORS[4], shop = SPOT_BY_ID.swimshop;
+  const poolStaff = [
+    { name: '救生員狗狗', species: 'dog' as const, color: '#e9a15b', x: POOL.x - POOL.w / 2 - 1.6, z: POOL.z - 1, lines: ['要先換泳衣才能下水喔！', '游泳前先做暖身操～', '不要在池邊奔跑喔！'] },
+    { name: '泳衣店貓咪', species: 'cat' as const, color: '#c9ccd6', x: shop.x, z: shop.z - 2.2, lines: ['泳圈有四種顏色，要哪一個？', '小鴨泳圈最受歡迎喔', '換好了就可以下水囉～'] },
+  ];
+  for (const p of poolStaff) {
+    const c = new Chick({ species: p.species, style: 'mochi', color: p.color, acc: 'none', name: p.name, npc: true });
+    c.root.position.set(p.x, p === poolStaff[0] ? 1.6 : 0, p.z); c.root.rotation.y = p === poolStaff[0] ? Math.PI / 2 : 0; scene.add(c.root);
+    col.circles.push({ x: p.x, z: p.z, r: 0.7 });
+    staff.push({ floor: pf.id, chick: c, lines: p.lines, greeted: -1e9 });
+  }
   GYM_FLOORS.forEach((room, i) => {
     const g = buildFloor(room, i, col);
     g.visible = false; scene.add(g); floors.set(room.id, g);
@@ -96,6 +109,8 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
     floors, windows,
     update(t, dt, roomId, fx, camDir, me) {
       for (const [id, g] of floors) g.visible = id === roomId;
+      // the pool's surface ripples
+      if (poolWater && roomId === 'gym4') { const p = poolWater.geometry.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) * 0.9 + t * 2) * 0.03 + Math.cos(p.getY(k) * 1.1 + t * 1.6) * 0.03); p.needsUpdate = true; }
       // the desk keeper and the coaches say hello when you come up to them
       for (const s of staff) {
         if (s.floor !== roomId) continue;
@@ -114,13 +129,13 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   // floor: wooden boards
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const x = c.getContext('2d')!;
-  const woods = i === 2 ? ['#c9d6e6', '#bfcde0'] : i === 0 ? ['#f2ede4', '#e9e2d6'] : ['#e6b77e', '#dcae74', '#e9bf88'];
+  const woods = i === 4 ? ['#e8f6fb', '#d6eef7'] : i === 2 ? ['#c9d6e6', '#bfcde0'] : i === 0 ? ['#f2ede4', '#e9e2d6'] : ['#e6b77e', '#dcae74', '#e9bf88'];
   for (let k = 0; k < 16; k++) { x.fillStyle = woods[k % woods.length]; x.fillRect(0, k * 16, 256, 16); x.fillStyle = 'rgba(0,0,0,0.06)'; x.fillRect(((k * 97) % 200), k * 16, 2, 16); }
   const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(W / 6, D / 6); tex.colorSpace = THREE.SRGBColorSpace;
   const floor = new THREE.Mesh(box(W + 1, 0.4, D + 1), [toon('#d9c3a0'), toon('#d9c3a0'), new THREE.MeshToonMaterial({ map: tex }), toon('#d9c3a0'), toon('#d9c3a0'), toon('#d9c3a0')]);
   floor.position.y = -0.2; floor.receiveShadow = true; g.add(floor);
   // walls with a coloured band, windows of sky and a ceiling with lights
-  const wallM = toon('#f6f8fb'), band = toon(['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c'][i]);
+  const wallM = toon('#f6f8fb'), band = toon(['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c', '#7ec8ff'][i]);
   // walls (the camera bumps into them rather than slipping outside)
   const back = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); back.position.set(0, H / 2, -D / 2 - 0.25);
   const front = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); front.position.set(0, H / 2, D / 2 + 0.25);
@@ -176,7 +191,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.3), new THREE.MeshBasicMaterial({ color: 0xdff3ff })); glass.position.set(W / 2 - 1.2, 1.5, -D / 2 + 1.46); g.add(glass);
     col.circles.push({ x: room.x + W / 2 - 1.2, z: room.z - D / 2 + 1, r: 0.9 });
     // a floor guide by the lift
-    const guide = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 籃球', 4.2, 0.5, '#fff6df', '#4a3426', 40); guide.position.set(-W / 2 + 5.4, 2.4, D / 2 - 0.03); guide.rotation.y = Math.PI; g.add(guide);
+    const guide = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 籃球 · 5F 泳池', 4.2, 0.5, '#fff6df', '#4a3426', 40); guide.position.set(-W / 2 + 5.4, 2.4, D / 2 - 0.03); guide.rotation.y = Math.PI; g.add(guide);
   }
   if (i === 1) {
     // a green court under the badminton lines
@@ -217,6 +232,44 @@ function buildFloor(room: Room, i: number, col: Colliders) {
       const bench = add(g, new THREE.Mesh(box(5, 0.45, 0.8), toon('#ff8a3c')), 1.03); bench.position.set(s * 5, 0.45, -D / 2 + 1);
       col.segs.push({ ax: room.x + s * 5 - 2.5, az: room.z - D / 2 + 1, bx: room.x + s * 5 + 2.5, bz: room.z - D / 2 + 1, r: 0.5 });
     }
+  }
+  if (i === 4) {
+    // the pool: blue tiles under rippling water (you sink into it in your swim ring), lane ropes,
+    // ladders, a lifeguard's tall chair, loungers, and the swim shop by the wall
+    const px = POOL.x - room.x, pz = POOL.z - room.z;
+    const rim = new THREE.Mesh(box(POOL.w + 1.2, 0.12, POOL.d + 1.2), toon('#ffffff')); rim.position.set(px, 0.02, pz); g.add(rim);
+    const tiles = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; x.fillStyle = '#3fa9e0'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#7ec8ff'; x.lineWidth = 2; for (let k = 0; k <= 64; k += 16) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, 64); x.moveTo(0, k); x.lineTo(64, k); x.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(POOL.w / 2, POOL.d / 2); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const basin = new THREE.Mesh(new THREE.PlaneGeometry(POOL.w, POOL.d), new THREE.MeshBasicMaterial({ map: tiles })); basin.rotation.x = -Math.PI / 2; basin.position.set(px, 0.09, pz); g.add(basin);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(POOL.w, POOL.d, 24, 12), new THREE.MeshBasicMaterial({ color: 0x9fe3ff, transparent: true, opacity: 0.45, depthWrite: false }));
+    water.rotation.x = -Math.PI / 2; water.position.set(px, 0.16, pz); g.add(water); poolWater = water;
+    for (const lz of [-POOL.d / 6, POOL.d / 6]) for (let k = 0; k < 22; k++) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), toon(k % 2 ? '#ffffff' : '#e8473f')); f.scale.set(1.6, 0.8, 0.8); f.position.set(px - POOL.w / 2 + 0.5 + k * (POOL.w - 1) / 21, 0.2, pz + lz); g.add(f);
+    }
+    for (const s of [-1, 1]) {
+      const lx = px + s * (POOL.w / 2 - 1.5), lz = pz - POOL.d / 2 - 0.1;
+      for (const o of [-0.25, 0.25]) { const rail = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 12, Math.PI), toon('#d7dde6')); rail.position.set(lx + o, 0.3, lz); g.add(rail); }
+    }
+    // the lifeguard's chair on the near side
+    const cx = px - POOL.w / 2 - 1.6, cz = pz - 1;
+    for (const [ox, oz] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), toon('#ffffff')); leg.position.set(cx + ox, 0.8, cz + oz); g.add(leg); }
+    add(g, new THREE.Mesh(box(1.1, 0.1, 1.1), toon('#e8473f')), 1.04).position.set(cx, 1.6, cz);
+    const umb = add(g, new THREE.Mesh(new THREE.ConeGeometry(1.0, 0.4, 12, 1, true), toon('#ffd447', { side: THREE.DoubleSide })), 1.03); umb.position.set(cx, 3.6, cz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 6), INK); pole.position.set(cx, 2.7, cz); g.add(pole);
+    // loungers along the far side
+    for (let k = 0; k < 4; k++) {
+      const lx = px - 6 + k * 4, lz = pz + POOL.d / 2 + 2.2;
+      add(g, new THREE.Mesh(box(0.9, 0.18, 2.0), toon(k % 2 ? '#7ec8ff' : '#ffffff')), 1.04).position.set(lx, 0.32, lz);
+      const back = add(g, new THREE.Mesh(box(0.9, 0.16, 0.8), toon(k % 2 ? '#7ec8ff' : '#ffffff')), 1.04); back.position.set(lx, 0.62, lz + 1.1); back.rotation.x = 0.9;
+      col.circles.push({ x: room.x + lx, z: room.z + lz, r: 0.6 });
+    }
+    // the swim shop: a counter and a rack of swim rings
+    const sx = SPOT_BY_ID.swimshop.x - room.x, sz = SPOT_BY_ID.swimshop.z - room.z - 1.3;
+    add(g, new THREE.Mesh(box(3.2, 1.0, 0.8), toon('#7ec8ff')), 1.03).position.set(sx, 0.5, sz);
+    const sign = label('泳衣店 🛟', 2.4, 0.55, '#ffffff', '#3b5bb5', 56); sign.position.set(sx, 3.0, -D / 2 + 0.03); g.add(sign);
+    for (let k = 0; k < 4; k++) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.1, 10, 20), toon(['#ff8fb1', '#5b8def', '#ffd447', '#5bd18b'][k])); r.position.set(sx - 1.2 + k * 0.8, 2.0, -D / 2 + 0.2); g.add(outline(r, 1.06));
+    }
+    col.segs.push({ ax: room.x + sx - 1.6, az: room.z + sz, bx: room.x + sx + 1.6, bz: room.z + sz, r: 0.5 });
   }
   // the room's walls
   col.segs.push(

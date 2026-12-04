@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
-import { ITEMS } from '../shared/constants';
+import { ITEMS, SWIMWEAR } from '../shared/constants';
 import { buildItem, mouthPoint } from './items';
 import { heldModel } from './instruments';
 import { FX, chatBubble, nameTag } from './fx';
@@ -263,6 +263,10 @@ export class Chick {
   private held = new THREE.Group();
   /** the tip of the right wing (or the right paw): whatever you hold sits here */
   private hand = new THREE.Object3D();
+  private wearG = new THREE.Group();
+  wear: string | null = null;
+  /** in the water: only the head shows, wings paddle */
+  swimming = false;
   /** which band part this chick plays while its activity is 'play' */
   instrument: string | null = null;
   /** where food meets the face: the beak tip, or the front of the muzzle */
@@ -724,6 +728,33 @@ export class Chick {
     return tip.getWorldPosition(out);
   }
 
+  /** Put swimwear on (a striped swim ring round the middle, and goggles), or take it off. */
+  setWear(id: string | null) {
+    if (id === this.wear) return;
+    this.wear = id;
+    this.wearG.clear();
+    if (!this.wearG.parent) this.bodyG.add(this.wearG);
+    const w = SWIMWEAR.find((s) => s.id === id);
+    if (!w) return;
+    const c = document.createElement('canvas'); c.width = 128; c.height = 16;
+    const x = c.getContext('2d')!;
+    for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? w.stripe : w.color; x.fillRect(i * 16, 0, 16, 16); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const ring = outline(new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.26, 14, 40), toon('#ffffff', { map: tex })), 1.04);
+    ring.rotation.x = Math.PI / 2; ring.position.y = -0.22; this.wearG.add(ring);
+    if (id === 'ring-duck') {
+      // a little duck head on the front of the ring
+      const head = outline(new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), toon('#ffd447')), 1.06); head.position.set(0, 0.05, 1.3); this.wearG.add(head);
+      const bill = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), toon('#ff8a3c')); bill.scale.set(1.2, 0.5, 1); bill.position.set(0, 0.02, 1.55); this.wearG.add(bill);
+    }
+    // goggles pushed up on the forehead
+    for (const s of [-1, 1]) {
+      const lens = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), toon('#7ec8ff')), 1.12);
+      lens.rotation.x = Math.PI / 2 - 0.5; lens.position.set(s * 0.22, 0.62, 0.78); this.wearG.add(lens);
+    }
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.035, 6, 36), toon(w.color)); strap.rotation.x = Math.PI / 2 - 0.45; strap.position.y = 0.52; this.wearG.add(strap);
+  }
+
   setItem(item: string | null) {
     this.item = item;
     const d = item ? ITEMS[item] : undefined;
@@ -838,6 +869,12 @@ export class Chick {
       wingL = wingR = 0.08;
     }
 
+    // swimming: sink to the neck, bob, and paddle with both wings
+    if (this.swimming) {
+      ty = -1.15 + Math.sin(t * 2.4) * 0.05; tlean = 0.15; legSwing = Math.sin(t * 8) * 0.6;
+      wingL = 0.9 + Math.sin(t * 6) * 0.5; wingR = 0.9 + Math.sin(t * 6 + Math.PI) * 0.5; wingFwd = -0.6 + Math.sin(t * 6) * 0.3;
+      if (this.spawnT > 0.35 && this.moving) { this.spawnT = 0; fx.spawn('∘', '#ffffff', this.worldPoint(0, -0.9, -0.6), V((Math.random() - 0.5) * 0.4, 0.3, 0), 0.8, 0.5); }
+    }
     // carrying something: bring the right wing forward so it holds it out in front
     if (this.item && this.cup.visible && (act === 'idle' || act === 'sit' || act === 'lie')) { wingFwd = Math.min(wingFwd, -0.5); wingR = Math.max(wingR, 0.3); }
     // emotes play on top of the activity
