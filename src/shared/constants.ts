@@ -679,6 +679,7 @@ export const BENCHES: { x: number; z: number; ry: number }[] = (() => {
       if (SPOTS.some((sp) => Math.hypot(sp.x - x, sp.z - z) < 2.6)) continue;
       if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 7)) continue;
       if (Math.abs(Math.abs(x) - 3.7) < 1.2 && z > 10 && z < 34) continue; // the main street's lamp posts
+      if (Math.hypot(x + 29.2, z + 40) < 7.5) continue; // the shrine's torii approach has stone railings instead
       out.push({ x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ry: Math.atan2(-nx * side, -nz * side) });
     }
   }
