@@ -227,6 +227,8 @@ function archWindow(w: number, h: number) {
 /** lantern glass (brighter after dark) and the pools of light under the lamps */
 export const lampGlass = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
 /** the bulbs strung over the stage */
+/** the phone box's glass (lit after dark) */
+export const phoneGlass = new THREE.MeshBasicMaterial({ color: '#cfe6ee' });
 export const stageBulbs = new THREE.MeshBasicMaterial({ color: '#fff6dc' });
 export const lampPool = new THREE.MeshBasicMaterial({
   map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,140,1)'); g.addColorStop(0.5, 'rgba(255,190,110,0.45)'); g.addColorStop(1, 'rgba(255,170,90,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(),
@@ -767,6 +769,24 @@ export function buildWorld(scene: THREE.Scene): World {
       wall(l.x, l.z, ry + Math.PI / 2, 1.1, 0.55, 0);
       solid(l.x + Math.cos(ry) * 1.3 - Math.sin(ry) * 0.6, l.z - Math.sin(ry) * 1.3 - Math.cos(ry) * 0.6, 0.15);
     });
+    // a red telephone box at the top of the beach (it glows after dark)
+    {
+      const pb = new THREE.Group(), red = toon('#c8302c');
+      const at = { x: 30, z: 80 };
+      add(pb, new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.3, 1.0), red), 1.03).position.y = 1.15;
+      const cap = add(pb, new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.04, 24, 1, false, 0, Math.PI), red), 1.03);
+      cap.rotation.z = Math.PI / 2; cap.position.y = 2.3; cap.scale.set(0.3, 1, 1);
+      for (let sd = 0; sd < 4; sd++) {
+        const side = new THREE.Group(); side.rotation.y = (sd * Math.PI) / 2; pb.add(side);
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.4), phoneGlass); glass.position.set(0, 1.25, 0.505); side.add(glass);
+        for (let k = 1; k < 3; k++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.035, 0.02), red); bar.position.set(0, 0.55 + k * 0.47, 0.515); side.add(bar); }
+        const mid = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.4, 0.02), red); mid.position.set(0, 1.25, 0.515); side.add(mid);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.14), new THREE.MeshBasicMaterial({ color: '#fff6df' })); sign.position.set(0, 2.08, 0.505); side.add(sign);
+      }
+      pb.position.set(at.x, 0, at.z); pb.rotation.y = Math.atan2(at.x, at.z) + Math.PI;
+      scene.add(pb); solid(at.x, at.z, 0.75);
+      glowPoints.push(new THREE.Vector3(at.x, 1.4, at.z));
+    }
     const shells = [toon('#ffd1dc'), toon('#ffffff')];
     for (let i = 0; i < 14; i++) {
       const a = 0.15 + rnd() * 0.9, r = ISLAND_RADIUS - 5 + rnd() * 3.5;

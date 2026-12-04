@@ -112,13 +112,23 @@ export function tramWait(stationId: string, now: number) {
 
 export function buildTram(scene: THREE.Scene, col: Colliders): Tram {
   // rails and sleepers
-  const railM = toon('#9aa3ad');
+  const railM = toon('#6f7784');
+  // a bed of gravel under the track
+  const gravel = new THREE.TextureLoader().load('/scenery/tex-gravel.webp');
+  gravel.wrapS = gravel.wrapT = THREE.RepeatWrapping; gravel.colorSpace = THREE.SRGBColorSpace;
+  const bedGeo = new THREE.RingGeometry(TRAM.r - 1.35, TRAM.r + 1.35, 400, 1);
+  { // map u along the ring and v across it, so the gravel isn't stretched
+    const p = bedGeo.attributes.position as THREE.BufferAttribute, uv = bedGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); uv.setXY(i, (Math.atan2(y, x) / (Math.PI * 2)) * (Math.PI * 2 * TRAM.r / 2.7), (Math.hypot(x, y) - TRAM.r + 1.35) / 2.7); }
+  }
+  const bed = new THREE.Mesh(bedGeo, new THREE.MeshLambertMaterial({ map: gravel }));
+  bed.rotation.x = -Math.PI / 2; bed.position.y = 0.018; bed.receiveShadow = true; scene.add(bed);
   for (const off of [-0.65, 0.65]) {
     const rail = new THREE.Mesh(new THREE.TorusGeometry(TRAM.r + off, 0.06, 4, 400), railM);
     rail.rotation.x = Math.PI / 2; rail.position.y = 0.1; scene.add(rail);
   }
   const n = Math.round((Math.PI * 2 * TRAM.r) / 0.7);
-  const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 0.08, 0.26), toon('#a8784a'), n);
+  const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(1.9, 0.1, 0.3), toon('#8a5f3c'), n);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
