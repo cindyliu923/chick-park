@@ -377,11 +377,26 @@ export function buildWorld(scene: THREE.Scene): World {
   // zone floors and walkways
   for (const zn of ZONES) {
     if (zn.id === 'beach' || zn.id === 'castle' || zn.id === 'town' || zn.id === 'nightmarket') continue;
-    const stone = zn.id === 'plaza' || zn.id === 'gate';
-    const f = new THREE.Mesh(new THREE.CircleGeometry(zn.r, 64), stone
-      ? new THREE.MeshLambertMaterial({ map: groundTex('cobble', (zn.r * 2) / 3.2) })
-      : toon(zn.floor));
+    if (zn.id === 'shrine') continue; // the shrine lays its own gravel
+    // every area gets a painted floor that suits it (see STYLE.md), tinted with the area's colour
+    const FLOOR: Record<string, [string, number, string]> = {
+      plaza: ['ground-cobble', 3.2, '#ffffff'], gate: ['ground-cobble', 3.2, '#ffffff'], music: ['ground-cobble', 3.2, '#f2e6ff'],
+      carousel: ['ground-cobble', 3.2, '#fff0f4'], wheel: ['ground-cobble', 3.2, '#eef6ff'], lib: ['ground-cobble', 3.2, '#fff6ea'],
+      conf: ['ground-cobble', 3.2, '#eef0f8'], gym: ['tex-sidewalk', 2.4, '#ffffff'],
+      food: ['tex-wood', 3, '#ffe6ec'], spa: ['tex-wood', 3, '#fff0f0'], dock: ['tex-wood', 3, '#ffffff'],
+      waterfun: ['ground-sand', 4, '#ffffff'], volley: ['ground-sand', 4, '#ffffff'], beach: ['ground-sand', 4, '#ffffff'],
+      nap: ['ground-grass', 5, '#d8ecb8'], cinema: ['ground-grass', 5, '#d4e6b4'],
+    };
+    const meeting = zn.id.startsWith('meeting');
+    const [file, tile, tint] = FLOOR[zn.id] ?? (meeting ? ['ground-path', 3, zn.floor] : ['ground-path', 3, zn.floor]);
+    const f = new THREE.Mesh(new THREE.CircleGeometry(zn.r, 64), new THREE.MeshLambertMaterial({ map: groundTex2(file, (zn.r * 2) / tile), color: tint }));
     f.rotation.x = -Math.PI / 2; f.position.set(zn.x, 0.008, zn.z); f.receiveShadow = true; scene.add(f);
+    // a ring of stone round the paved areas, a wooden edge round the decks
+    if (file === 'ground-cobble' || file === 'tex-wood') {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(zn.r - 0.05, zn.r + 0.3, 64), file === 'tex-wood'
+        ? new THREE.MeshLambertMaterial({ color: '#8a5f3c' }) : new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 10, 0.4), color: '#e6e0d6' }));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(zn.x, 0.011, zn.z); ring.receiveShadow = true; scene.add(ring);
+    }
   }
   for (const [ax, az, bx, bz, w] of PATHS) {
     const len = Math.hypot(bx - ax, bz - az);
@@ -933,11 +948,37 @@ export function buildWorld(scene: THREE.Scene): World {
       leg.position.set(sx * 1.6, WHEEL.h / 2, sz * 1.0);
       leg.rotation.z = sx * Math.atan2(3.2, WHEEL.h);
     }
+    // rungs between each pair of legs, and a stone plinth under them
+    for (const sz of [-1, 1]) for (let k = 1; k < 6; k++) {
+      const y = (k / 6) * WHEEL.h, half = 3.2 * (1 - y / WHEEL.h) + 0.1;
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, half * 2, 6), steel), 1.1).position.set(0, y, sz * 1.0);
+      g.children[g.children.length - 1].rotation.z = Math.PI / 2;
+    }
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.4, 3.2), new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 4, 1.5), color: '#ece6dc' }));
+    plinth.position.y = 0.2; plinth.receiveShadow = true; g.add(plinth);
     const hub = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 2.2, 16), pink), 1.06);
     hub.rotation.x = Math.PI / 2; hub.position.y = WHEEL.h;
     rim.position.y = WHEEL.h;
     for (const z of [-0.5, 0.5]) add(rim, new THREE.Mesh(new THREE.TorusGeometry(WHEEL.r, 0.14, 8, 96), pink), 1.1).position.z = z;
-    const bulbM = new THREE.MeshBasicMaterial({ color: 0xfff1b8 });
+    const bulbM = carouselBulbs;
+    // cross-braces between the two rims, a lighter inner ring, and bulbs all round the rim
+    const NB = 24;
+    for (let k = 0; k < NB; k++) {
+      const a = (k / NB) * Math.PI * 2;
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6), steel); br.rotation.x = Math.PI / 2; br.position.set(Math.sin(a) * WHEEL.r, Math.cos(a) * WHEEL.r, 0); rim.add(br);
+      const diag = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 6), steel);
+      diag.position.set(Math.sin(a + 0.06) * (WHEEL.r - 0.4), Math.cos(a + 0.06) * (WHEEL.r - 0.4), 0); diag.rotation.set(Math.PI / 2, 0, -a); diag.rotateX(0.75); rim.add(diag);
+    }
+    for (const z of [-0.5, 0.5]) add(rim, new THREE.Mesh(new THREE.TorusGeometry(WHEEL.r - 0.8, 0.07, 6, 96), steel), 1.1).position.z = z;
+    {
+      const n = 64, bi = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 8, 6), bulbM, n), bm = new THREE.Matrix4();
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        bi.setMatrixAt(k, bm.makeTranslation(Math.sin(a) * (WHEEL.r + 0.2), Math.cos(a) * (WHEEL.r + 0.2), k % 2 ? 0.55 : -0.55));
+        bi.setColorAt(k, new THREE.Color(['#ffe9a8', '#ff9ec4', '#a8e4ff', '#c8ffb0'][k % 4]));
+      }
+      rim.add(bi);
+    }
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       for (const z of [-0.5, 0.5]) {
@@ -958,6 +999,9 @@ export function buildWorld(scene: THREE.Scene): World {
       const gd = new THREE.Group();
       add(gd, new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.95, 0.95, 20, 1, true), toon(cabCols[i], { side: THREE.DoubleSide }))).position.y = 0.5;
       add(gd, new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.08, 20), floorM)).position.y = 0.05;
+      const dome = add(gd, new THREE.Mesh(new THREE.SphereGeometry(1.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon(cabCols[i])), 1.04);
+      dome.scale.y = 0.45; dome.position.y = 1.85;
+      const fin = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), toon('#e2b23c')); fin.position.y = 2.42; gd.add(fin);
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8), steel);
       bar.rotation.z = Math.PI / 2; bar.position.y = 2.6; gd.add(bar);
       for (const s of [-1, 1]) {
