@@ -2,7 +2,7 @@ import { sharedNow } from './clock';
 import * as THREE from 'three';
 import {
   BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
-  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, inZone, onPath, ridePose,
+  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, TRAM, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import { buildTrees } from './trees';
@@ -932,6 +932,29 @@ export function buildWorld(scene: THREE.Scene): World {
       shell.scale.y = 0.5; shell.position.set(Math.sin(a) * r, 0.05, Math.cos(a) * r); scene.add(shell);
     }
     placeSign(scene, '貝殼海灘', 30, 81, 2.2);
+    // flat stepping stones down the last stretch of path, across the track and onto the sand,
+    // with a few mossy rocks beside them
+    {
+      const ax = 27.5, az = 60, bx = 36.5, bz = 92;
+      const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+      const stoneM = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 0.35, 0.35), color: '#dcd8d0' });
+      const geo = new THREE.CylinderGeometry(0.5, 0.55, 0.08, 7);
+      const n = Math.floor(len / 1.15), inst = new THREE.InstancedMesh(geo, stoneM, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+      let k = 0;
+      for (let d = 0.6; d < len && k < n; d += 1.15) {
+        const side = (k % 2 ? 1 : -1) * 0.35, x = ax + ux * d - uz * side, z = az + uz * d + ux * side;
+        if (Math.abs(Math.hypot(x, z) - TRAM.r) < 0.9) continue; // leave the rails clear
+        const sc = 0.8 + rnd() * 0.45;
+        inst.setMatrixAt(k++, m.compose(new THREE.Vector3(x, 0.04, z), q.setFromAxisAngle(up, rnd() * 3), new THREE.Vector3(sc, 1, sc * 0.8)));
+      }
+      inst.count = k; inst.receiveShadow = true; scene.add(inst);
+      const rockM = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 0.6, 0.6), color: '#b8b4ac' });
+      for (const [d, side, r] of [[6, 2.2, 0.5], [9, -2.1, 0.4], [13, 2.4, 0.35], [22, -2.3, 0.55], [25, 2.2, 0.4]] as const) {
+        const x = ax + ux * d - uz * side, z = az + uz * d + ux * side;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockM); rock.scale.y = 0.7; rock.position.set(x, r * 0.4, z); rock.rotation.set(rnd(), rnd() * 3, 0);
+        rock.castShadow = true; scene.add(outline(rock, 1.04)); solid(x, z, r * 0.9);
+      }
+    }
     placeSign(scene, '沙灘排球', 3.6, VOLLEY.z - VOLLEY.w - 5.5, 2.2, Math.PI);
   }
 
