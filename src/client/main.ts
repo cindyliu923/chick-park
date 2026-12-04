@@ -27,7 +27,7 @@ import { BLESSINGS, buildShrine, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
 import { Net } from './net';
-import { buildWorld, lampGlass, lampPool, standProps, windowGlass } from './world';
+import { buildWorld, lampGlass, lampPool, stageBulbs, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
 import { matModel } from './picnic';
 import { buildItem } from './items';
@@ -303,9 +303,8 @@ function onMessage(m: ServerMsg) {
         scene.add(chick.root);
         me = { id: m.id, chick, x: self.x, z: self.z, ry: self.ry, activity: 'idle', spot: null, item: null };
         // start just behind the chick so the castle is in view down the main street
-        const ca = self.ry + Math.PI - 0.55;
-        camera.position.set(self.x + Math.sin(ca) * 8, 4.6, self.z + Math.cos(ca) * 8);
         controls.target.set(self.x, 1.2, self.z);
+        placeStartCamera(self.x, self.z, self.ry + Math.PI - 0.55);
         logChat(null, `歡迎來到小雞遊樂園！走近設施就能互動。`);
         if (festival) logChat(null, `${festival.greet} ${festival.name}限定佈置登場中！`);
       } else {
@@ -1173,6 +1172,28 @@ const WALK = 4.6, RUN = 9;
 let skyView = 0; // 0 = normal camera, 1 = looking up at the sky while lying down
 let wasLying = false;
 const camRay = new THREE.Raycaster();
+/**
+ * Put the camera behind the chick when you arrive, turning round until nothing (a gate,
+ * a sign, a building) stands between them; otherwise it can start inside a wall and
+ * the screen is one flat colour until you drag the view.
+ */
+function placeStartCamera(x: number, z: number, prefer: number) {
+  const from = new THREE.Vector3(x, 1.2, z), dir = new THREE.Vector3();
+  const solidOnly = scene.children.filter((o) => o.visible && o !== me?.chick.root && !(o instanceof THREE.Points) && !(o instanceof THREE.Sprite));
+  let best = prefer, bestClear = -1;
+  for (let k = 0; k < 16; k++) {
+    const a = prefer + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+    dir.set(Math.sin(a) * 8, 3.4, Math.cos(a) * 8);
+    const dist = dir.length(); dir.normalize();
+    camRay.set(from, dir); camRay.far = dist + 0.6;
+    const hit = camRay.intersectObjects(solidOnly, true).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible);
+    const clear = hit ? hit.distance : dist + 1;
+    if (clear > dist) { best = a; bestClear = clear; break; }
+    if (clear > bestClear) { bestClear = clear; best = a; }
+  }
+  const r = Math.min(8, Math.max(2.5, bestClear - 0.6));
+  camera.position.set(x + Math.sin(best) * r, 1.2 + 3.4 * (r / 8), z + Math.cos(best) * r);
+}
 const cutAway: THREE.Object3D[] = [];
 const rideNow = () => sharedNow(); // shared clock so everyone sees rides in the same place
 
@@ -1405,6 +1426,7 @@ function frame() {
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   lampGlass.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
   lampPool.opacity = sky.night * 0.55;
+  stageBulbs.color.set('#fff6dc').lerp(new THREE.Color('#ffd27a'), sky.night);
   if (me && roomAt(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright
   // under the sea: blue haze that swallows the far side of the reef
   const underSea = !!me && inReef(me.x, me.z), fog = scene.fog as THREE.Fog;

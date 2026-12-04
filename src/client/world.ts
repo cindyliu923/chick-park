@@ -226,6 +226,8 @@ function archWindow(w: number, h: number) {
 
 /** lantern glass (brighter after dark) and the pools of light under the lamps */
 export const lampGlass = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
+/** the bulbs strung over the stage */
+export const stageBulbs = new THREE.MeshBasicMaterial({ color: '#fff6dc' });
 export const lampPool = new THREE.MeshBasicMaterial({
   map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,140,1)'); g.addColorStop(0.5, 'rgba(255,190,110,0.45)'); g.addColorStop(1, 'rgba(255,170,90,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(),
   transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -495,15 +497,55 @@ export function buildWorld(scene: THREE.Scene): World {
   let cymbal: THREE.Mesh;
   {
     const g = new THREE.Group();
-    add(g, new THREE.Mesh(new THREE.CylinderGeometry(STAGE.r, STAGE.r + 0.1, STAGE.h, 48), toon('#e3b27a')), 1.01).position.y = STAGE.h / 2;
-    // a big band shell behind the players, edged with bulbs
-    const shell = add(g, new THREE.Mesh(new THREE.SphereGeometry(5.6, 40, 18, -Math.PI / 2, Math.PI, 0, Math.PI / 2), toon('#6c8ff0', { side: THREE.DoubleSide })));
+    // a round wooden stage (painted planks) on a ring of stone
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(STAGE.r - 0.25, STAGE.r - 0.25, STAGE.h + 0.02, 48), [
+      toon('#a8784a'), new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 3, 3) }), toon('#a8784a'),
+    ]);
+    deck.position.y = STAGE.h / 2 + 0.01; deck.receiveShadow = true; g.add(deck);
+    const rimStone = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 14, 0.6), color: '#e8d8c4' });
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(STAGE.r + 0.05, STAGE.r + 0.15, STAGE.h + 0.04, 48, 1, true), rimStone);
+    rim.position.y = (STAGE.h + 0.04) / 2; g.add(rim);
+    const rimTop = new THREE.Mesh(new THREE.RingGeometry(STAGE.r - 0.25, STAGE.r + 0.05, 48), rimStone);
+    rimTop.rotation.x = -Math.PI / 2; rimTop.position.y = STAGE.h + 0.035; g.add(rimTop);
+    // a deep-blue band shell behind the players, with a lattice of bulb strings over it
+    const shellR = 5.6;
+    const shell = add(g, new THREE.Mesh(new THREE.SphereGeometry(shellR, 40, 18, -Math.PI / 2, Math.PI, 0, Math.PI / 2), toon('#2d3f8f', { side: THREE.DoubleSide })));
     shell.position.set(-2.9, STAGE.h, 0); shell.scale.set(0.5, 1.0, 1);
-    for (let i = 0; i < 15; i++) {
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffe066 : 0xffffff }));
-      const a = (i / 14) * Math.PI;
-      bulb.position.set(-2.88, STAGE.h + Math.sin(a) * 5.55, -Math.cos(a) * 5.55); g.add(bulb);
-      glowPoints.push(new THREE.Vector3(STAGE.x - 2.88, STAGE.h + Math.sin(a) * 5.55, STAGE.z - Math.cos(a) * 5.55));
+    const frame = new THREE.Mesh(new THREE.TorusGeometry(shellR, 0.09, 8, 48, Math.PI), toon('#c9a86a'));
+    frame.rotation.y = Math.PI / 2; frame.position.set(-2.88, STAGE.h, 0); g.add(frame);
+    // a point on the shell's front edge at angle a (0..PI), pulled out a touch
+    const onShell = (a: number, inset: number) => new THREE.Vector3(-2.9 + 0.5 * shellR * inset, STAGE.h + Math.sin(a) * shellR * (1 - inset * 0.1), -Math.cos(a) * shellR * (1 - inset * 0.1));
+    const bulbGeo = new THREE.SphereGeometry(0.11, 8, 6), wireM = new THREE.LineBasicMaterial({ color: 0x6b4a2a });
+    const bulbs: THREE.Vector3[] = [];
+    // strings that swoop between points on the arch, criss-crossing
+    for (let k = 0; k < 9; k++) {
+      const a0 = (k / 9) * Math.PI, a1 = ((k + 2) / 9) * Math.PI;
+      const pts: THREE.Vector3[] = [];
+      for (let t = 0; t <= 10; t++) {
+        const u = t / 10, a = Math.min(Math.PI, a0 + (a1 - a0) * u);
+        const p = onShell(a, 0.02 + Math.sin(Math.PI * u) * 0.35); p.y -= Math.sin(Math.PI * u) * 0.5;
+        pts.push(p); if (t % 2 === 1) bulbs.push(p.clone());
+      }
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireM));
+    }
+    for (let i = 0; i <= 20; i++) bulbs.push(onShell((i / 20) * Math.PI, 0));
+    const bulbI = new THREE.InstancedMesh(bulbGeo, stageBulbs, bulbs.length);
+    const bm = new THREE.Matrix4();
+    bulbs.forEach((p, i) => { bulbI.setMatrixAt(i, bm.makeTranslation(p.x, p.y, p.z)); if (i % 3 === 0) glowPoints.push(new THREE.Vector3(STAGE.x + p.x, p.y, STAGE.z + p.z)); });
+    g.add(bulbI);
+    // a warm wash of light on the boards after dark
+    const wash = new THREE.Mesh(new THREE.CircleGeometry(STAGE.r - 0.4, 40), lampPool); wash.rotation.x = -Math.PI / 2; wash.position.y = STAGE.h + 0.04; g.add(wash);
+    // two speaker boxes at the front edge
+    for (const sz of [-1, 1]) {
+      const spk = add(g, new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 0.8), toon('#2b2f3a')), 1.04);
+      spk.position.set(2.6, STAGE.h + 0.28, sz * 3.3); spk.rotation.set(0, 0, 0.35);
+      const cone = new THREE.Mesh(new THREE.CircleGeometry(0.2, 16), toon('#4a5060')); cone.rotation.y = Math.PI / 2; cone.position.set(0.31, 0, 0); spk.add(cone);
+    }
+    // stepping stones from the lawn to the stage
+    const stepM = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 0.4, 0.4), color: '#e6e0d6' });
+    for (let k = 0; k < 4; k++) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.08, 7), stepM);
+      st.position.set(STAGE.r + 0.9 + k * 1.3, 0.04, (k % 2 ? 0.35 : -0.35)); st.rotation.y = k; st.receiveShadow = true; g.add(st);
     }
     // instruments: keyboard and mic always stand there; guitar, bass and sax wait on stands
     for (const b of BAND) {

@@ -60,6 +60,7 @@ export class Sky {
   /** hour of day, 0–24 (local time unless overridden for testing) */
   hour = 12;
   night = 0;
+  private aurora!: THREE.Mesh;
   override: number | null = null;
 
   constructor(private scene: THREE.Scene, private hemi: THREE.HemisphereLight, private sunLight: THREE.DirectionalLight) {
@@ -91,6 +92,28 @@ export class Sky {
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
     scene.add(this.stars);
+    // aurora: soft green-to-violet curtains that ripple across the northern night sky
+    {
+      const geo = new THREE.CylinderGeometry(420, 420, 140, 96, 1, true, -Math.PI * 0.55, Math.PI * 1.1);
+      this.aurora = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.BackSide, fog: false, blending: THREE.AdditiveBlending,
+        uniforms: { t: { value: 0 }, k: { value: 0 } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `uniform float t; uniform float k; varying vec2 vUv;
+          void main() {
+            float x = vUv.x * 9.0;
+            float wave = sin(x + t * 0.15) * 0.08 + sin(x * 2.7 - t * 0.22) * 0.04;
+            float band = smoothstep(0.0, 0.25, vUv.y - 0.25 - wave) * smoothstep(0.9, 0.45, vUv.y - wave);
+            float rays = 0.55 + 0.45 * sin(x * 7.0 + sin(x * 1.7 + t * 0.3) * 2.0);
+            float ends = smoothstep(0.0, 0.25, vUv.x) * smoothstep(1.0, 0.75, vUv.x);
+            vec3 col = mix(vec3(0.15, 0.95, 0.6), vec3(0.55, 0.35, 1.0), smoothstep(0.35, 0.95, vUv.y - wave));
+            gl_FragColor = vec4(col * band * rays * ends * k * 0.55, 1.0);
+          }`,
+      }));
+      this.aurora.position.y = 150; this.aurora.rotation.y = Math.PI; // over the north
+      this.aurora.renderOrder = -1;
+      scene.add(this.aurora);
+    }
 
     // puffy clouds
     const cm = new THREE.MeshToonMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
@@ -193,6 +216,10 @@ export class Sky {
     this.moon.visible = this.night > 0.02;
     (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, this.night - 0.2) * (0.85 + Math.sin(t * 2) * 0.15);
     this.stars.visible = this.night > 0.2;
+    const au = this.aurora.material as THREE.ShaderMaterial;
+    au.uniforms.t.value = t; au.uniforms.k.value = Math.max(0, this.night - 0.4) / 0.6;
+    this.aurora.visible = this.night > 0.4;
+    this.aurora.position.x = center.x; this.aurora.position.z = center.z;
     for (const c of this.clouds) {
       c.position.x += c.userData.speed * 0.02;
       if (c.position.x > 260) c.position.x = -260;
