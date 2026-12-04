@@ -270,8 +270,13 @@ function bigStore(scene: THREE.Scene, cx: number, line: number, col: Colliders) 
   const door = () => { const d = new THREE.Mesh(box(1.1, H - 1.0, 0.05), glassM); d.position.y = (H - 1.0) / 2; return d; };
   const dl = door(), dr = door(); dl.position.set(-0.55, dl.position.y, -A + 0.05); dr.position.set(0.55, dr.position.y, -A + 0.05);
   g.add(dl, dr);
-  // behind the glass: the shop lights, and a wall so you can't see the empty lot
+  // behind the glass: the shop lights, and the rest of the ground floor (a full block, so the
+  // floor above doesn't look like it floats)
   add(g, new THREE.Mesh(box(W - 0.4, H, 0.12), toon('#f3fbff'))).position.set(0, H / 2, -A - 0.6);
+  add(g, new THREE.Mesh(box(W, H, D - A - 0.7), toon('#e8f4ee')), 1.01).position.set(0, H / 2, -A - 0.7 - (D - A - 0.7) / 2);
+  for (const [y, m] of [[0.12, toon('#9aa3ad')], [H - 0.35, green], [H - 0.6, orange]] as const) for (const sx of [-1, 1]) {
+    add(g, new THREE.Mesh(box(0.05, y === 0.12 ? 0.24 : 0.2, D - A - 0.7), m)).position.set(sx * (W / 2 + 0.03), y, -A - 0.7 - (D - A - 0.7) / 2);
+  }
   for (const x of [-2.5, 2.5]) { const l = new THREE.Mesh(box(1.8, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff })); l.position.set(x, H - 0.1, -A - 0.3); g.add(l); }
   g.traverse((o) => { o.castShadow = false; });
   for (const o of g.children) if (blocksCamera(o)) cameraBlockers.push(o);
