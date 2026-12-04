@@ -324,7 +324,24 @@ export const FISH_SPOTS = [7, 10.5, 14, 17.5].flatMap((t, i) => [-1, 1].map((s, 
   return { id: `fish${i * 2 + k}`, ...p, ry: Math.atan2(DOCK.side.x * s, DOCK.side.z * s) };
 }));
 
-export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL];
+/** 珊瑚礁海底: an underwater area you dive into from the end of the pier (wearing swimwear) */
+export const REEF: Room = { id: 'reef', name: '珊瑚礁海底', x: 0, z: 400, w: 60, d: 44 };
+export const REEF_SURFACE = 8.5;
+/** you land here after diving, beside the anchor rope that takes you back up */
+export const reefEntry = { x: REEF.x - REEF.w / 2 + 10, z: REEF.z + REEF.d / 2 - 9, ry: Math.PI * 0.7 };
+export const REEF_ROPE = { x: REEF.x - REEF.w / 2 + 12.5, z: REEF.z + REEF.d / 2 - 12 };
+export const inReef = (x: number, z: number) => Math.abs(x - REEF.x) <= REEF.w / 2 && Math.abs(z - REEF.z) <= REEF.d / 2;
+/** the diving board at the end of the pier, and the dive shop on the sand beside it */
+export const DIVE_POINT = dockAt(DOCK.len - 0.9, 0);
+export const DIVE_SHOP = dockAt(-4, DOCK.w / 2 + 4.6);
+/** treasure chests on the sea floor; what's inside is decided on your own device */
+export const REEF_CHESTS = [
+  { id: 'chest0', x: REEF.x + 10, z: REEF.z - 9 },  // by the shipwreck
+  { id: 'chest1', x: REEF.x - 17, z: REEF.z - 12 }, // in the coral garden
+  { id: 'chest2', x: REEF.x + 22, z: REEF.z + 12 }, // past the kelp forest
+];
+
+export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL, REEF];
 /** the indoor room a point is in, if any */
 export function roomAt(x: number, z: number, pad = 0): Room | null {
   return ROOMS.find((r) => Math.abs(x - r.x) <= r.w / 2 + pad && Math.abs(z - r.z) <= r.d / 2 + pad) ?? null;
@@ -373,6 +390,7 @@ export const SHOPS: Record<string, Shop> = {
   coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
   confcafe: { name: '咖啡吧', verb: '買咖啡點心', items: ['coffee', 'water', 'cookies', 'chips'] },
   swimshop: { name: '泳衣店', verb: '選泳衣', items: [] },
+  diveshop: { name: '潛水店', verb: '選泳衣', items: [] },
   gymvend: { name: '飲料機', verb: '買飲料', items: ['sportsdrink', 'water', 'juicebox', 'canmilktea'] },
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`vend${i}`, { name: '自動販賣機', verb: '買零食飲料', items: ['canmilktea', 'juicebox', 'chips', 'cookies'] }])),
 };
@@ -470,6 +488,7 @@ export const SPOTS: Spot[] = [
   ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
   // the swim shop counter beside the pool
   { id: 'swimshop', kind: 'shop' as const, x: gymFloor('gym4').x + gymFloor('gym4').w / 2 - 3.2, z: gymFloor('gym4').z - gymFloor('gym4').d / 2 + 3.6, ry: Math.PI },
+  { id: 'diveshop', kind: 'shop' as const, x: dockAt(-4, DOCK.w / 2 + 4.6).x, z: dockAt(-4, DOCK.w / 2 + 4.6).z, ry: (228 / 180) * Math.PI },
   // the conference: the speaker's podium, the audience seats and the coffee bar
   { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },
   ...FISH_SPOTS.map((f) => ({ id: f.id, kind: 'fish' as const, x: f.x, z: f.z, ry: f.ry })),

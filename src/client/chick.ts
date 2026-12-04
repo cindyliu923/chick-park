@@ -267,6 +267,8 @@ export class Chick {
   wear: string | null = null;
   /** in the water: only the head shows, wings paddle */
   swimming = false;
+  /** under the sea: float above the sand, lean into a swim, kick, and breathe bubbles */
+  diving = false;
   /** which band part this chick plays while its activity is 'play' */
   instrument: string | null = null;
   /** where food meets the face: the beak tip, or the front of the muzzle */
@@ -874,6 +876,11 @@ export class Chick {
       ty = -1.15 + Math.sin(t * 2.4) * 0.05; tlean = 0.15; legSwing = Math.sin(t * 8) * 0.6;
       wingL = 0.9 + Math.sin(t * 6) * 0.5; wingR = 0.9 + Math.sin(t * 6 + Math.PI) * 0.5; wingFwd = -0.6 + Math.sin(t * 6) * 0.3;
       if (this.spawnT > 0.35 && this.moving) { this.spawnT = 0; fx.spawn('∘', '#ffffff', this.worldPoint(0, -0.9, -0.6), V((Math.random() - 0.5) * 0.4, 0.3, 0), 0.8, 0.5); }
+    }
+    if (this.diving) {
+      ty = 1.4 + Math.sin(t * 1.6) * 0.15; tlean = this.moving ? 0.75 : 0.2; legSwing = Math.sin(t * (this.moving ? 9 : 3)) * 0.7;
+      wingL = 0.7 + Math.sin(t * 3.5) * 0.5; wingR = 0.7 + Math.sin(t * 3.5 + Math.PI) * 0.5; wingFwd = -0.3 + Math.sin(t * 3.5) * 0.25;
+      if (this.spawnT > 0.9) { this.spawnT = 0; for (let k = 0; k < 2; k++) fx.spawn('∘', '#e6f7ff', this.worldPoint(0.05 * k, 0.55, 0.55), V((Math.random() - 0.5) * 0.2, 0.9 + k * 0.2, 0), 2.2, 0.5 + k * 0.2); }
     }
     // carrying something: bring the right wing forward so it holds it out in front
     if (this.item && this.cup.visible && (act === 'idle' || act === 'sit' || act === 'lie')) { wingFwd = Math.min(wingFwd, -0.5); wingR = Math.max(wingR, 0.3); }

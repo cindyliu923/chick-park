@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  SWIMWEAR, inPool,
+  SWIMWEAR, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -35,6 +35,7 @@ import { Volley } from './volley';
 import { buildFestival, currentFestival } from './festivals';
 import { basketball, buildGym } from './gym';
 import { FISH, Fishing } from './fishing';
+import { Reef, TREASURES } from './reef';
 import { COURTS, TEAM_NAMES, courtAt, courtSide, emptyVb } from '../shared/volley';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -82,6 +83,7 @@ setFestiveWear(festival?.wear ?? null);
 const festDeco = buildFestival(scene, festival, world.colliders, world.glowPoints);
 const gym = buildGym(scene, world.colliders, world.glowPoints);
 const fishing = new Fishing(scene, world.colliders, world.glowPoints);
+const reef = new Reef(scene, world.colliders);
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -541,7 +543,7 @@ const USE_LABEL = { drink: '喝一口', food: '吃一口', keep: '揮一揮' } a
 function openShop(shopId: string) {
   const shop = SHOPS[shopId];
   if (!shop) return;
-  if (shopId === 'swimshop') return openSwimShop();
+  if (shopId === 'swimshop' || shopId === 'diveshop') return openSwimShop(shopId);
   $('shopTitle').textContent = shop.name;
   const grid = $('drinkGrid');
   grid.innerHTML = '';
@@ -565,8 +567,8 @@ function openShop(shopId: string) {
   openSheet('drinkPanel');
 }
 
-function openSwimShop() {
-  $('shopTitle').textContent = '泳衣店 🛟';
+function openSwimShop(id: string) {
+  $('shopTitle').textContent = id === 'diveshop' ? '潛水店 🤿' : '泳衣店 🛟';
   const grid = $('drinkGrid');
   grid.innerHTML = '';
   for (const w of SWIMWEAR) {
@@ -745,6 +747,7 @@ let nearBoard = false;
 let nearShrine: 'pray' | 'omikuji' | null = null;
 let nearDoor: 'in' | 'out' | 'gym' | 'lift' | null = null;
 /** a shop door: into the shop from the street, or back out */
+let nearDive: 'dive' | 'up' | string | null = null;
 let nearPortal: { shop: string; to: { x: number; z: number; ry: number }; msg: string } | null = null;
 let camTurn: { ry: number; t: number; dist?: number; h?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
@@ -771,6 +774,24 @@ function standUp() {
   net?.send({ t: 'act', a: 'idle' });
 }
 
+/** dive off the pier, come back up the anchor rope, or open a treasure chest on the sea floor */
+function dive(what: string) {
+  if (!me) return;
+  if (what === 'dive') {
+    if (!me.chick.wear) return toast('要先換上泳衣才能潛水喔（碼頭旁的潛水店可以換）');
+    return goTo(reefEntry, '噗通！潛進珊瑚礁海底了 🐠 找找看三個寶箱在哪裡');
+  }
+  if (what === 'up') {
+    const p = dockAt(DOCK.len - 3, 0);
+    return goTo({ x: p.x, z: p.z, ry: Math.atan2(-DOCK.dir.x, -DOCK.dir.z) }, '浮上水面，回到碼頭了！');
+  }
+  const r = reef.open(what, fx);
+  if ('wait' in r) return toast(`這個寶箱空空的，${r.wait} 秒後再來看看吧`);
+  toast(`${r.t.emoji} 找到了「${r.t.name}」！${r.first ? '（新收藏！）' : ''} 寶物收藏 ${r.found}/${TREASURES.length}`);
+  if (r.letter) logChat(null, `瓶中信寫著：${r.letter}`);
+  drums.chime();
+}
+
 function primaryAction() {
   if (!me) return;
   drums.unlock();
@@ -779,6 +800,7 @@ function primaryAction() {
   if (me.activity === 'fish') return fishing.press(sky.night > 0.5);
   if (atHoop()) return shoot();
   if (atPodium()) return openBoard('conf');
+  if (me.activity === 'idle' && nearDive) return dive(nearDive);
   if (me.activity !== 'idle') return standUp();
   // beach volleyball: hit the ball, or join the team on the half you're standing on
   const mc = myCourt();
@@ -982,6 +1004,7 @@ function updateActionButton() {
   nearShrine = null;
   nearDoor = null;
   nearPortal = null;
+  nearDive = null;
   // load a whiteboard's drawing once you're close enough to see it (asking again if the answer got lost)
   let dBoard = Infinity;
   for (const b of BOARDS) {
@@ -1003,6 +1026,9 @@ function updateActionButton() {
   else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 1.4, ry: 0 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
   else if ((nearPortal = shopPortal(me.x, me.z))) { nearDoor = 'gym'; label = nearPortal.msg.startsWith('回') ? '離開商店' : `進入${SHOPS[nearPortal.shop].name}`; }
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
+  else if (Math.hypot(DIVE_POINT.x - me.x, DIVE_POINT.z - me.z) < 1.9) { nearDive = 'dive'; label = '潛水 🤿'; }
+  else if (inReef(me.x, me.z) && Math.hypot(REEF_ROPE.x - me.x, REEF_ROPE.z - me.z) < 2.4) { nearDive = 'up'; label = '浮上水面'; }
+  else if (inReef(me.x, me.z) && reef.chestNear(me.x, me.z)) { nearDive = reef.chestNear(me.x, me.z)!.id; label = '打開寶箱'; }
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
   else if (Math.hypot(SHRINE_OMIKUJI.x - me.x, SHRINE_OMIKUJI.z - me.z) < 2.6) { nearShrine = 'omikuji'; label = '抽籤'; }
   if (me.activity === 'idle' && !nearBoard && !nearShrine && !nearDoor) {
@@ -1165,6 +1191,7 @@ function frame() {
     }
     place(me.chick, me.x, my, me.z, me.ry, dt);
     me.chick.swimming = !!me.chick.wear && inPool(me.x, me.z);
+    me.chick.diving = inReef(me.x, me.z);
     me.chick.update(dt, t, fx, camDir);
 
     sendT += dt;
@@ -1215,6 +1242,7 @@ function frame() {
   for (const r of remotes.values()) {
     const c = r.chick, pos = c.root.position;
     c.swimming = !!c.wear && inPool(pos.x, pos.z);
+    c.diving = inReef(pos.x, pos.z);
     const k = 1 - Math.exp(-10 * dt);
     const pose = c.activity === 'ride' && r.p.spot ? ridePose(r.p.spot, rideNow()) : null;
     if (pose) {
@@ -1275,6 +1303,11 @@ function frame() {
   sky.update(t, controls.target);
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   if (me && roomAt(me.x, me.z)) { hemi.intensity = 2.3; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffe9d6'); } // indoors stays bright
+  // under the sea: blue haze that swallows the far side of the reef
+  const underSea = !!me && inReef(me.x, me.z), fog = scene.fog as THREE.Fog;
+  reef.update(t, dt, underSea, fx, camDir);
+  if (underSea) { fog.color.set('#1a6aa0'); fog.near = 2; fog.far = 30; hemi.intensity = 1.7; hemi.color.set('#cdeeff'); hemi.groundColor.set('#5fa8d8'); }
+  else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
   town.update(t, sky.night, dt, fx, camDir, me);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
@@ -1290,7 +1323,7 @@ function frame() {
     // indoors, the camera never leaves the room or rises above its ceiling, so you never see outside
     const room = roomAt(controls.target.x, controls.target.z);
     if (room) {
-      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : 4.1;
+      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : room.id === 'reef' ? 7.6 : 4.1;
       camera.position.x = Math.min(room.x + room.w / 2 - 0.4, Math.max(room.x - room.w / 2 + 0.4, camera.position.x));
       camera.position.z = Math.min(room.z + room.d / 2 - 0.4, Math.max(room.z - room.d / 2 + 0.4, camera.position.z));
       camera.position.y = Math.min(ceiling, camera.position.y);

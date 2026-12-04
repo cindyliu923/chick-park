@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
+import { reefEntry, HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -449,6 +449,16 @@ test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, 
   a.send({ t: 'wear', wear: null });
   const off = await b.wait((m) => m.t === 'w' && m.id === wa.id && m.wear === null);
   assert.equal(off.wear, null);
+  // the dive shop by the pier sells swimwear too, and the reef under the sea is somewhere you can be
+  const dive = SPOT_BY_ID.diveshop;
+  a.send({ t: 'move', x: dive.x, z: dive.z, ry: 0 });
+  await b.wait((m) => m.t === 'm' && m.id === wa.id && Math.abs(m.x - dive.x) < 0.01);
+  await sleep(900);
+  a.send({ t: 'wear', wear: 'ring-blue' });
+  assert.equal((await b.wait((m) => m.t === 'w' && m.id === wa.id && m.wear)).wear, 'ring-blue');
+  a.send({ t: 'move', x: reefEntry.x, z: reefEntry.z, ry: 0 });
+  const under = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.z > 300);
+  assert.equal(under.z, reefEntry.z);
   a.ws.close(); b.ws.close();
 });
 

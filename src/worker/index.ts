@@ -246,7 +246,7 @@ export class Island extends DurableObject<Env> {
       a.acc = (ACCESSORIES as readonly string[]).includes(msg.acc) ? (msg.acc as Accessory) : 'none';
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
       // coming back after a dropped connection: carry on where you were, if that's somewhere you can be
-      const bx = num(msg.x, -400, 400), bz = num(msg.z, -400, 400), bry = num(msg.ry, -100, 100);
+      const bx = num(msg.x, -600, 600), bz = num(msg.z, -600, 600), bry = num(msg.ry, -100, 100);
       if (bx !== null && bz !== null && (roomAt(bx, bz) || onDock(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
       else Object.assign(a, randomSpawn());
       a.joined = true;
@@ -263,7 +263,7 @@ export class Island extends DurableObject<Env> {
       case 'move': {
         if (now - a.moveWin > 1000) { a.moveWin = now; a.moveN = 0; }
         if (++a.moveN > 20) return; // more than 20 updates a second: drop
-        let x = num(msg.x, -400, 400), z = num(msg.z, -400, 400); // radius / hall checks below
+        let x = num(msg.x, -600, 600), z = num(msg.z, -600, 600); // radius / hall checks below
         const ry = num(msg.ry, -100, 100);
         if (x === null || z === null || ry === null) return;
         const d = Math.hypot(x, z);
@@ -387,8 +387,8 @@ export class Island extends DurableObject<Env> {
         const w = msg.wear === null ? null : msg.wear;
         if (w !== null) {
           if (!isSwimwear(w)) return;
-          const shop = SPOT_BY_ID.swimshop;
-          if (Math.hypot(a.x - shop.x, a.z - shop.z) > SPOT_REACH + 1) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: '要到泳衣店才能換泳衣喔' }); }
+          const near = [SPOT_BY_ID.swimshop, SPOT_BY_ID.diveshop].some((s) => Math.hypot(a.x - s.x, a.z - s.z) <= SPOT_REACH + 1);
+          if (!near) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: '要到泳衣店或潛水店才能換泳衣喔' }); }
         }
         a.wear = w;
         ws.serializeAttachment(a);
