@@ -27,7 +27,7 @@ import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } fr
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
 import { Net } from './net';
-import { buildWorld, carouselBulbs, lampGlass, lampPool, phoneGlass, stageBulbs, standProps, windowGlass } from './world';
+import { buildWorld, carouselBulbs, spaCandle, lampGlass, lampPool, phoneGlass, stageBulbs, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
 import { matModel } from './picnic';
 import { buildItem } from './items';
@@ -1426,6 +1426,7 @@ function frame() {
   windowGlass.emissive.set('#ffc86b').multiplyScalar(sky.night * 0.9);
   lampGlass.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
   lampPool.opacity = sky.night * 0.55;
+  spaCandle.color.set('#f6e6c8').lerp(new THREE.Color('#ffb45a'), sky.night);
   shrineWindow.color.set('#fff4dc').lerp(new THREE.Color('#ffc977'), sky.night); shrineLantern.emissive.set('#ff9a3c').multiplyScalar(sky.night * 0.7);
   carouselBulbs.color.setScalar(0.75 + sky.night * 0.45);
   phoneGlass.color.set('#cfe6ee').lerp(new THREE.Color('#ffcf7a'), sky.night);

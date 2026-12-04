@@ -267,6 +267,8 @@ export const lampGlass = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
 export const phoneGlass = new THREE.MeshBasicMaterial({ color: '#cfe6ee' });
 /** the carousel's ring of coloured bulbs */
 export const carouselBulbs = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+/** spa candle jars (glow after dark) */
+export const spaCandle = new THREE.MeshBasicMaterial({ color: '#f6e6c8' });
 export const stageBulbs = new THREE.MeshBasicMaterial({ color: '#fff6dc' });
 export const lampPool = new THREE.MeshBasicMaterial({
   map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,140,1)'); g.addColorStop(0.5, 'rgba(255,190,110,0.45)'); g.addColorStop(1, 'rgba(255,170,90,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(),
@@ -712,12 +714,25 @@ export function buildWorld(scene: THREE.Scene): World {
     stand.position.set(WAFFLE_STAND.x, 0, WAFFLE_STAND.z); stand.rotation.y = -Math.PI / 2; scene.add(stand);
     wall(WAFFLE_STAND.x, WAFFLE_STAND.z, -Math.PI / 2, 1.5, 0.85, 0.25);
     const tableTop = toon('#fffaf0'), umb = toon('#ff9bb8', { side: THREE.DoubleSide }), umb2 = toon('#ffd447', { side: THREE.DoubleSide });
+    void tableTop;
+    const woodTop = new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 0.6, 0.6) }), ironM = toon('#4a3a3a'), white = toon('#ffffff', { side: THREE.DoubleSide });
     CAFE_TABLES.forEach((t, i) => {
       const tg = new THREE.Group();
-      add(tg, new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 24), tableTop), 1.05).position.y = 0.75;
-      add(tg, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.75, 8), woodM)).position.y = 0.37;
-      add(tg, new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.45, 16, 1, true), i % 2 ? umb2 : umb)).position.y = 2.3;
-      add(tg, new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), INK)).position.y = 1.5;
+      add(tg, new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.07, 28), woodTop), 1.04).position.y = 0.76;
+      add(tg, new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.72, 8), ironM)).position.y = 0.37;
+      add(tg, new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.04, 16), ironM)).position.y = 0.02;
+      // the parasol: eight alternating panels, a scalloped valance and a little finial
+      const col = i % 2 ? umb2 : umb;
+      for (let k = 0; k < 8; k++) tg.add(new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.45, 2, 1, true, (k / 8) * Math.PI * 2, Math.PI / 4).translate(0, 2.3, 0), k % 2 ? white : col));
+      for (let k = 0; k < 16; k++) {
+        const a = ((k + 0.5) / 16) * Math.PI * 2, sc = new THREE.Mesh(new THREE.CircleGeometry(0.16, 10, Math.PI, Math.PI), k % 2 ? white : col);
+        sc.position.set(Math.sin(a) * 1.13, 2.08, Math.cos(a) * 1.13); sc.rotation.y = a; tg.add(sc);
+      }
+      tg.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8).translate(0, 2.56, 0), toon('#e2b23c')));
+      add(tg, new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.65, 6), ironM)).position.y = 1.52;
+      // a little vase of flowers on the table
+      tg.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.16, 10).translate(0.18, 0.87, 0.1), toon('#bfe3ff')));
+      for (const [dx, dz, c] of [[0.16, 0.08, '#ff8fb1'], [0.21, 0.12, '#ffd447'], [0.18, 0.05, '#ffffff']] as const) tg.add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6).translate(dx, 1.0, dz), toon(c)));
       tg.position.set(t.x, 0, t.z); scene.add(tg);
     });
     placeSign(scene, '美食街', 18.5, -4.5, 2.2);
@@ -857,11 +872,18 @@ export function buildWorld(scene: THREE.Scene): World {
   whiteboards.conf = conf.screen;
 
   // nap garden
-  const nestM = toon('#c08d58'), nestBase = toon('#a8784a'), pillowM = toon('#ffffff');
+  const nestBase = toon('#a8784a'), pillowM = toon('#ffffff');
+  const nestTwig = ['#a8784a', '#8a5f3c', '#c08d58', '#7a5232'].map((c) => toon(c));
   for (const n of NESTS) {
     const g = new THREE.Group();
-    const ring = add(g, new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.32, 12, 40), nestM), 1.03);
-    ring.rotation.x = Math.PI / 2; ring.position.y = 0.3;
+    // woven from twigs: several thin tilted rings in different browns, and a soft blanket inside
+    for (let k = 0; k < 9; k++) {
+      const tw = new THREE.Mesh(new THREE.TorusGeometry(0.85 + (k % 3) * 0.06, 0.07 + (k % 2) * 0.03, 6, 40), nestTwig[k % nestTwig.length]);
+      tw.rotation.set(Math.PI / 2 + Math.sin(k * 1.7) * 0.18, Math.cos(k * 2.3) * 0.18, k);
+      tw.position.y = 0.12 + (k % 5) * 0.08; g.add(tw);
+    }
+    const blanket = new THREE.Mesh(new THREE.SphereGeometry(0.78, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon(['#ffd6e4', '#d6ecff', '#fff3c8', '#e6dcff'][NESTS.indexOf(n) % 4]));
+    blanket.scale.y = 0.3; blanket.position.y = 0.32; blanket.rotation.x = Math.PI; g.add(blanket);
     add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.8, 0.15, 32), nestBase)).position.y = 0.08;
     const pil = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 10), pillowM), 1.06);
     pil.scale.set(1.3, 0.5, 0.8); pil.position.set(0, 0.55, -0.75);
@@ -879,8 +901,28 @@ export function buildWorld(scene: THREE.Scene): World {
 
   // spa
   {
-    const cush = toon('#ffc2d1');
-    for (const c of CUSHIONS) add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.14, 36), cush), 1.03).position.set(c.x, 0.07, c.z);
+    const cush = toon('#ffc2d1'), cush2 = toon('#ffe0e8');
+    for (const c of CUSHIONS) {
+      add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.14, 36), cush), 1.03).position.set(c.x, 0.07, c.z);
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.02, 32), cush2); top.position.set(c.x, 0.15, c.z); scene.add(top);
+      // a rolled towel at the head
+      const towel = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.6, 14), toon('#ffffff')), 1.08);
+      const a = Math.atan2(c.x - 22, c.z - 20.5); towel.rotation.set(0, a + Math.PI / 2, Math.PI / 2); towel.position.set(c.x + Math.sin(a) * 0.62, 0.22, c.z + Math.cos(a) * 0.62);
+    }
+    // a curved bamboo screen behind the mats
+    {
+      const bamboo = [toon('#b9c46a'), toon('#a7b85a'), toon('#c9d27c')];
+      for (let k = 0; k < 28; k++) {
+        const a = Math.PI * 0.08 + (k / 27) * Math.PI * 0.7, x = 22 + Math.sin(a) * 6.3, z = 20.5 + Math.cos(a) * 6.3, h = 1.8 + (k % 3) * 0.12;
+        const stalk = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, h, 8), bamboo[k % 3]), 1.08); stalk.position.set(x, h / 2, z);
+        for (const y of [0.5, 1.1]) { const node = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 4, 10), bamboo[1]); node.rotation.x = Math.PI / 2; node.position.set(x, y + (k % 2) * 0.1, z); scene.add(node); }
+      }
+      // candle jars that glow after dark, and two potted palms
+      for (const [x, z] of [[19.2, 24.5], [25.2, 17.2], [18.2, 18.8], [26.6, 23.4]]) {
+        const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.22, 12), spaCandle); jar.position.set(x, 0.11, z); scene.add(jar);
+        glowPoints.push(new THREE.Vector3(x, 0.25, z));
+      }
+    }
     for (let i = 0; i < 3; i++) {
       const tw = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.5, 16), toon(i % 2 ? '#ffffff' : '#bfe3ff')), 1.06);
       tw.rotation.z = Math.PI / 2; tw.position.set(25.5, 0.22 + i * 0.4, 21.5 - i * 0.1);
