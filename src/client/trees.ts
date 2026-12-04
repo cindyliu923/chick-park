@@ -42,7 +42,7 @@ const BARK = new THREE.Color('#9a6a44');
  * whole crown is lit like one soft round mass while its edge stays leafy.
  * `cells` picks pictures from the 2x2 leaf atlas (0 bright green, 1 deep green, 2 blossom, 3 flowers).
  */
-function canopy(seed: number, cells: number[], center: THREE.Vector3, radii: THREE.Vector3, count: number, size: number) {
+function canopy(seed: number, cells: number[], center: THREE.Vector3, radii: THREE.Vector3, count: number, size: number, tint = new THREE.Color(1, 1, 1)) {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [], cor: number[] = [];
   const v = new THREE.Vector3(), out = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion(), tw = new THREE.Quaternion();
   const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
@@ -70,7 +70,7 @@ function canopy(seed: number, cells: number[], center: THREE.Vector3, radii: THR
       uv.push(cu + (cx + 0.5) * 0.5, cv + (cy + 0.5) * 0.5);
       // darker inside and underneath, a touch of variety
       const h = (a.y - (center.y - radii.y)) / (2 * radii.y), shade = 0.62 + Math.min(1, Math.max(0, h)) * 0.42 + (hash(k, seed, 10) - 0.5) * 0.1;
-      col.push(shade, shade, shade);
+      col.push(shade * tint.r, shade * tint.g, shade * tint.b);
     }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -87,7 +87,7 @@ function canopy(seed: number, cells: number[], center: THREE.Vector3, radii: THR
 
 interface Kind { wood: THREE.BufferGeometry; leaves?: THREE.BufferGeometry }
 
-function leafy(seed: number, cells: number[], tall = 1): Kind {
+function leafy(seed: number, cells: number[], tall = 1, tint?: THREE.Color): Kind {
   const parts: THREE.BufferGeometry[] = [trunk(1.55 * tall, 0.17, 0.07, BARK)];
   // a few branches reaching up into the crown
   for (let k = 0; k < 4; k++) {
@@ -97,26 +97,7 @@ function leafy(seed: number, cells: number[], tall = 1): Kind {
     parts.push(paint(br, BARK, 1, 2, k, 0.2));
   }
   const center = new THREE.Vector3(0, 1.55 * tall + 0.55, 0), radii = new THREE.Vector3(1.25, 1.05 * tall, 1.25);
-  return { wood: join(parts), leaves: canopy(seed, cells, center, radii, 120, 0.68) };
-}
-
-function pine(seed: number): Kind {
-  const parts: THREE.BufferGeometry[] = [trunk(1.0, 0.14, 0.02, BARK)];
-  const green = new THREE.Color('#3f8f5a');
-  [[1.15, 1.3, 0.7], [0.92, 1.2, 1.4], [0.7, 1.1, 2.05], [0.45, 0.95, 2.65]].forEach(([r, h, y], k) => {
-    const g = new THREE.ConeGeometry(r, h, 11, 3);
-    const p = g.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const rad = Math.hypot(v.x, v.z);
-      if (rad > 0.01) { const j = 1 + (hash(v.x * 9 + k, v.y, v.z * 9 + seed) - 0.5) * 0.35; v.x *= j; v.z *= j; }
-      if (v.y < -h / 2 + 0.01) v.y -= 0.12 * hash(v.x, k, v.z); // ragged, drooping hem
-      p.setXYZ(i, v.x, v.y + y + h / 2, v.z);
-    }
-    g.computeVertexNormals();
-    parts.push(paint(g, green, 0.6, 3.4, seed + k));
-  });
-  return { wood: join(parts) };
+  return { wood: join(parts), leaves: canopy(seed, cells, center, radii, 120, 0.68, tint) };
 }
 
 function palm(seed: number): Kind {
@@ -165,7 +146,7 @@ export function buildTrees(scene: THREE.Scene, trees: { x: number; z: number; s:
     leafy(7, [0, 0, 1], 1.15),
     leafy(13, [3, 3, 0]),
     leafy(19, [2, 2, 2, 0]), // cherry blossom
-    pine(3),
+    leafy(23, [2, 2, 2, 1], 1.05, new THREE.Color(0.82, 0.72, 1.0)), // lilac
     palm(0.4),
   ];
   const pick = (t: { x: number; z: number }, i: number) => {

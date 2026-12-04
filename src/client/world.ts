@@ -6,6 +6,7 @@ import {
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import { buildTrees } from './trees';
+import { buildPlants } from './plants';
 import { heldModel, keyboardModel, micStandModel, onStand } from './instruments';
 import { FONT } from './fx';
 import { FH, FW, drawProgram } from './films';
@@ -239,45 +240,52 @@ export function buildWorld(scene: THREE.Scene): World {
   const cinema = buildCinema(scene);
   const conf = buildConference(scene, colliders, glowPoints);
   // sea, island, beach
-  const ground = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS - 1, 1.2, 160), toon('#a8e48a'));
+  // painted ground textures (FLUX.2 [klein] 4B, made seamless): each tile covers `size` metres
+  const texLoader = new THREE.TextureLoader();
+  // each picture is fetched once; every surface gets its own copy with its own repeat
+  const texBase = new Map<string, { t: THREE.Texture; copies: THREE.Texture[] }>();
+  const groundTex = (name: string, repeatX: number, repeatY = repeatX) => {
+    let b = texBase.get(name);
+    if (!b) {
+      const entry: { t: THREE.Texture; copies: THREE.Texture[] } = { t: null as unknown as THREE.Texture, copies: [] };
+      entry.t = texLoader.load(`/scenery/ground-${name}.webp`, () => { for (const c of entry.copies) c.needsUpdate = true; });
+      texBase.set(name, entry); b = entry;
+    }
+    const t = b.t.clone(); b.copies.push(t);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeatX, repeatY); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  };
+  const ground = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS - 1, 1.2, 160), [
+    toon('#7fbf62'), new THREE.MeshLambertMaterial({ map: groundTex('grass', (ISLAND_RADIUS * 2) / 5), color: '#c4d9a6' }), toon('#7fbf62'),
+  ]);
   ground.position.y = -0.6; ground.receiveShadow = true; scene.add(ground); // no ink outline: on something this big it shows as a dark band at the shore
   const sandM = toon('#f6e3b0');
-  const sandRing = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS - 5.5, ISLAND_RADIUS, 160), sandM);
+  const sandRing = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS - 5.5, ISLAND_RADIUS, 160), new THREE.MeshLambertMaterial({ map: groundTex('sand', (ISLAND_RADIUS * 2) / 7) }));
   sandRing.rotation.x = -Math.PI / 2; sandRing.position.y = 0.004; sandRing.receiveShadow = true; scene.add(sandRing);
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS + 1.5, ISLAND_RADIUS + 3, 0.4, 160), sandM);
   skirt.position.y = -0.62; scene.add(skirt);
 
   // zone floors and walkways
-  const pathM = toon('#f6e8c0');
   for (const zn of ZONES) {
     if (zn.id === 'beach' || zn.id === 'castle' || zn.id === 'town' || zn.id === 'nightmarket') continue;
-    const f = new THREE.Mesh(new THREE.CircleGeometry(zn.r, 64), zn.id === 'plaza' || zn.id === 'gate' ? pathM : toon(zn.floor));
+    const stone = zn.id === 'plaza' || zn.id === 'gate';
+    const f = new THREE.Mesh(new THREE.CircleGeometry(zn.r, 64), stone
+      ? new THREE.MeshLambertMaterial({ map: groundTex('cobble', (zn.r * 2) / 3.2) })
+      : toon(zn.floor));
     f.rotation.x = -Math.PI / 2; f.position.set(zn.x, 0.008, zn.z); f.receiveShadow = true; scene.add(f);
   }
   for (const [ax, az, bx, bz, w] of PATHS) {
     const len = Math.hypot(bx - ax, bz - az);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, len + w * 0.6), pathM);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, len + w * 0.6), new THREE.MeshLambertMaterial({ map: groundTex('path', w / 3, (len + w * 0.6) / 3) }));
     p.rotation.x = -Math.PI / 2; p.rotation.z = Math.atan2(bx - ax, bz - az);
     p.position.set((ax + bx) / 2, 0.006, (az + bz) / 2); p.receiveShadow = true; scene.add(p);
   }
   const bedRing = new THREE.Mesh(new THREE.RingGeometry(PLAZA.r - 2.2, PLAZA.r - 1.4, 64), toon('#7fcf6a'));
   bedRing.rotation.x = -Math.PI / 2; bedRing.position.y = 0.01; scene.add(bedRing);
 
-  // flowers (one instanced mesh per colour)
-  const fGeo = new THREE.SphereGeometry(0.08, 8, 6);
   const m4 = new THREE.Matrix4();
-  for (const c of ['#ff8fb1', '#ffffff', '#ffd84d', '#9ec9ff', '#c9a7ff']) {
-    const per = 520, inst = new THREE.InstancedMesh(fGeo, toon(c), per);
-    let n = 0;
-    for (let tries = 0; n < per && tries < per * 8; tries++) {
-      const a = rnd() * Math.PI * 2, r = 3 + rnd() * (ISLAND_RADIUS - 9);
-      const x = Math.sin(a) * r, z = Math.cos(a) * r;
-      const bed = Math.abs(Math.hypot(x, z) - (PLAZA.r - 1.8)) < 0.35;
-      if (!bed && (inZone(x, z, 0.5) || onPath(x, z, 0.4))) continue;
-      inst.setMatrixAt(n++, m4.makeTranslation(x, 0.06, z));
-    }
-    inst.count = n; scene.add(inst);
-  }
+  // grass tufts and flower clumps
+  buildPlants(scene);
   buildTrees(scene, TREES);
 
   // lamp posts along the main street and round the plaza
