@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -294,26 +295,60 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   const solid = (x: number, z: number, r: number) => col.circles.push({ x, z, r });
   const spin: THREE.Object3D[] = [];
   const lights: { mesh: THREE.Mesh; phase: number }[] = [];
+  // every lantern colour glows after dark
+  const gateLanterns = [toon('#ff5a4f'), toon('#ffb347')];
+  const lanternMats = new Set<THREE.MeshToonMaterial>(gateLanterns);
 
   // =========================== night market ===========================
   const red = toon('#e8473f'), gold = toon('#ffd447'), white = toon('#ffffff'), wood = toon('#c08d58');
   {
-    // entrance arch
+    // entrance gate, temple-style: red pillars on stone bases, a slate-blue tiled roof with
+    // upturned eaves, a row of round lanterns under it and a framed red sign with gold letters
     const arch = new THREE.Group();
-    for (const s of [-1, 1]) add(arch, new THREE.Mesh(box(0.6, 5.2, 0.6), red), 1.06).position.set(0, 2.6, s * 4.4);
-    add(arch, new THREE.Mesh(box(0.7, 0.5, 10), red), 1.04).position.set(0, 5.3, 0);
-    const sign = label('啾啾夜市', 6.4, 1.6, '#e8473f', '#ffd447');
-    sign.rotation.y = -Math.PI / 2; sign.position.set(-0.4, 4.3, 0); arch.add(sign);
-    const sign2 = sign.clone(); sign2.rotation.y = Math.PI / 2; sign2.position.x = 0.4; arch.add(sign2);
+    const darkRed = toon('#b8322b'), stoneBase = toon('#cfc6b8');
+    for (const s of [-1, 1]) {
+      add(arch, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 5.2, 16), darkRed), 1.05).position.set(0, 2.6, s * 4.4);
+      add(arch, new THREE.Mesh(box(0.95, 0.5, 0.95), stoneBase), 1.04).position.set(0, 0.25, s * 4.4);
+    }
+    add(arch, new THREE.Mesh(box(0.6, 0.45, 9.6), darkRed), 1.04).position.set(0, 5.05, 0);
+    add(arch, new THREE.Mesh(box(0.5, 0.3, 9.2), gold), 1.04).position.set(0, 4.7, 0);
+    // the roof: a low tiled hip with curling ends
+    const tileTex = new THREE.TextureLoader().load('/scenery/tex-tile.webp');
+    tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping; tileTex.repeat.set(6, 1.2); tileTex.colorSpace = THREE.SRGBColorSpace;
+    const tileM = new THREE.MeshLambertMaterial({ map: tileTex, color: '#b9c6e8' });
+    const roofGeo = new THREE.CylinderGeometry(0.9, 2.1, 1.3, 4, 1).rotateY(Math.PI / 4);
+    const roofM = new THREE.Mesh(roofGeo, tileM); roofM.scale.set(0.95, 1, 4.1); roofM.position.set(0, 5.95, 0); arch.add(outline(roofM, 1.02));
+    const ridge = add(arch, new THREE.Mesh(box(0.35, 0.3, 7.6), darkRed), 1.05); ridge.position.set(0, 6.65, 0);
+    for (const s of [-1, 1]) {
+      const curl = add(arch, new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.12, 8, 16, Math.PI * 1.2), darkRed), 1.06);
+      curl.rotation.y = Math.PI / 2; curl.position.set(0, 6.85, s * 3.9); curl.rotation.z = s > 0 ? 0 : Math.PI;
+      // the eaves sweep up at the corners
+      for (const fx of [-1, 1]) { const tip = add(arch, new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.6, 8), darkRed), 1.08); tip.position.set(fx * 1.55, 5.55, s * 4.45); tip.rotation.set(fx * -0.9, 0, s * 0.5); }
+    }
+    // lanterns along the beam (both faces)
+    for (const fx of [-0.42, 0.42]) for (let k = 0; k < 11; k++) {
+      const l = add(arch, new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), gateLanterns[k % 2]), 1.08);
+      l.scale.y = 1.2; l.position.set(fx, 4.3, -4 + k * 0.8);
+      lights.push({ mesh: l, phase: k });
+    }
+    // the framed sign
+    const frame = add(arch, new THREE.Mesh(box(0.25, 1.75, 6.0), toon('#7a1f1a')), 1.04); frame.position.set(0, 3.35, 0);
+    const sign = label('啾啾夜市', 5.6, 1.4, '#b8322b', '#ffd447');
+    sign.rotation.y = -Math.PI / 2; sign.position.set(-0.14, 3.35, 0); arch.add(sign);
+    const sign2 = sign.clone(); sign2.rotation.y = Math.PI / 2; sign2.position.x = 0.14; arch.add(sign2);
+    for (const fx of [-0.14, 0.14]) for (const sz of [-1, 1]) for (const sy of [-1, 1]) {
+      const cor = new THREE.Mesh(box(0.04, 0.2, 0.2), gold); cor.position.set(fx * 1.05, 3.35 + sy * 0.58, sz * 2.7); arch.add(cor);
+    }
     arch.position.set(NIGHT_MARKET.x0 + 0.5, 0, 0);
     scene.add(arch);
+    glow.push(new THREE.Vector3(NIGHT_MARKET.x0 + 0.5, 4.3, 0), new THREE.Vector3(NIGHT_MARKET.x0 + 0.5, 3.35, 0));
     for (const s of [-1, 1]) solid(NIGHT_MARKET.x0 + 0.5, s * 4.4, 0.45);
     // red-brick street
     const street = new THREE.Mesh(new THREE.PlaneGeometry(NIGHT_MARKET.x1 - NIGHT_MARKET.x0, NIGHT_MARKET.w + 4), toon('#e9b49a'));
     street.rotation.x = -Math.PI / 2; street.position.set((NIGHT_MARKET.x0 + NIGHT_MARKET.x1) / 2, 0.012, 0); street.receiveShadow = true;
     scene.add(street);
     // lantern strings across the street
-    const lanternM = toon('#ff4d3d'), capM = toon('#ffd447');
+    const lanternM = toon('#ff4d3d'), capM = toon('#ffd447'); lanternMats.add(lanternM);
     const wire: number[] = [];
     for (let x = NIGHT_MARKET.x0 + 3; x < NIGHT_MARKET.x1; x += 3.5) {
       wire.push(x, 4.8, -5, x, 4.4, 0, x, 4.4, 0, x, 4.8, 5);
@@ -330,6 +365,19 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     for (let x = NIGHT_MARKET.x0 + 3; x < NIGHT_MARKET.x1; x += 7) for (const s of [-1, 1]) {
       add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 4.9, 8), wood)).position.set(x, 2.45, s * 5.2);
     }
+  }
+  // little red plastic stools out front of the stalls (decoration you can walk past)
+  {
+    const stool = mergeGeometries([
+      new THREE.CylinderGeometry(0.2, 0.2, 0.06, 14).translate(0, 0.42, 0),
+      ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.CylinderGeometry(0.025, 0.035, 0.42, 6).translate(a * 0.13, 0.21, b * 0.13)),
+    ].map((g) => { g.deleteAttribute('uv'); return g.toNonIndexed(); }));
+    const spots: [number, number][] = [];
+    for (const st of STALLS) for (const dx of [-1.3, 1.3]) spots.push([st.x + dx, st.z + (st.z < 0 ? 2.6 : -2.6)]);
+    const inst = new THREE.InstancedMesh(stool, toon('#e8473f'), spots.length);
+    const m = new THREE.Matrix4();
+    spots.forEach(([x, z], i) => inst.setMatrixAt(i, m.makeTranslation(x, 0, z)));
+    inst.castShadow = true; scene.add(inst);
   }
   for (const st of STALLS) {
     const g = new THREE.Group();
@@ -618,7 +666,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       // traffic lights cycle green → yellow → red
       const phase = Math.floor(t / 4) % 3;
       for (const ls of lamps) ls.forEach((m, k) => ((m.material as THREE.MeshBasicMaterial).color.set(k === 2 - phase ? ['#3fdc6a', '#ffd447', '#ff4d3d'][phase] : '#555560')));
-      if (lights.length) (lights[0].mesh.material as THREE.MeshToonMaterial).emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05));
+      for (const m of lanternMats) m.emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05));
     },
   };
 }
