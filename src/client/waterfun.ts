@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { softCone } from './soft';
-import { BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, swanPose, wfAt } from '../shared/constants';
+import { SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, swanPose, wfAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
+import { bananaBoat, speedboat, swanBoat } from './boats';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
 
@@ -49,6 +50,7 @@ export class WaterFun {
   private rope: THREE.Mesh;
   private swans: THREE.Group[] = [];
   private wakeT = 0;
+  private prop: THREE.Group | null = null;
   driver: Chick;
   /** the pool's slide, shown only on the pool floor */
   readonly slide = new THREE.Group();
@@ -56,11 +58,21 @@ export class WaterFun {
   constructor(scene: THREE.Scene, col: Colliders) {
     const ry = WATERFUN.a; // facing out to sea
     // two little jetties
-    const plank = toon('#c49a6c'), post = toon('#8a6a4a');
+    const post = toon('#8a6a4a');
     for (const [b, len] of [[BANANA_BOARD, 7], [SWAN_BOARD, 7]] as const) {
       const j = new THREE.Group(); j.position.set(b.x, 0, b.z); j.rotation.y = ry; scene.add(j);
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, len), plank); deck.position.set(0, 0.25, len / 2 - 0.5); j.add(outline(deck, 1.03));
-      for (const s of [-1, 1]) for (const k of [1, 3.5, 6]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.3, 8), post); p.position.set(s * 1.1, -0.3, k); j.add(p); }
+      // planks laid across two stringers, each a slightly different shade, with gaps between
+      for (const sx of [-0.85, 0.85]) j.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, len).translate(sx, 0.1, len / 2 - 0.5), post));
+      for (let k = 0, n = Math.floor(len / 0.3); k < n; k++) {
+        const pl = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.07, 0.26), toon(['#c79a6a', '#b98a5a', '#d1a676'][k % 3]));
+        pl.position.set(0, 0.31, -0.5 + 0.15 + k * 0.3); pl.rotation.y = ((k * 7) % 5 - 2) * 0.004; j.add(pl);
+      }
+      for (const s of [-1, 1]) for (const k of [1, 3.5, 6]) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 1.6, 10), post); p.position.set(s * 1.1, -0.15, k); j.add(p);
+        // old tyres hung on the posts as fenders, and a cleat on the deck
+        const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.08, 8, 16), toon('#2b2b30')); tyre.rotation.y = Math.PI / 2; tyre.position.set(s * 1.26, -0.05, k); j.add(tyre);
+        const cleat = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.14, 3, 6), toon('#8f969e')); cleat.rotation.x = Math.PI / 2; cleat.position.set(s * 1.0, 0.37, k + 0.4); j.add(cleat);
+      }
     }
     // the sign over the beach
     const c = WATERFUN.center;
@@ -110,37 +122,17 @@ export class WaterFun {
     const b2 = label('天鵝船 🦢', 1.8, 0.5, '#ffffff', '#ff7aa8', 56); b2.position.set(SWAN_BOARD.x - WATERFUN.out.x * 0.8, 1.7, SWAN_BOARD.z - WATERFUN.out.z * 0.8); b2.rotation.y = ry + Math.PI; scene.add(b2);
     for (const b of [b1, b2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), INK); p.position.set(b.position.x, 0.75, b.position.z); scene.add(p); }
 
-    // the banana boat: a long yellow float with handles, a curled nose and two side floats
-    const yel = toon('#ffd447');
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 4.2, 6, 14), yel); body.rotation.x = Math.PI / 2; body.position.z = -2.4; this.banana.add(outline(body, 1.04));
-    const nose = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.3, 10, 16, Math.PI), yel); nose.rotation.y = Math.PI / 2; nose.position.set(0, 0.5, 0.1); this.banana.add(outline(nose, 1.05));
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), toon('#7a5a2a')); tip.position.set(0, 1.0, -0.4); this.banana.add(tip);
-    for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 3.0, 4, 10), yel); f.rotation.x = Math.PI / 2; f.position.set(s * 0.75, -0.1, -2.6); this.banana.add(outline(f, 1.05)); }
-    for (let k = 0; k < BANANA.seats; k++) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12, Math.PI), toon('#e8473f')); h.position.set(0, 0.45, -0.7 - k * 0.85); this.banana.add(h); }
+    // the banana boat, and the speedboat that tows it (boats.ts)
+    this.banana.add(bananaBoat(BANANA.seats));
     scene.add(this.banana);
-    // the speedboat with its penguin driver
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 3.4), toon('#ffffff')); hull.position.y = 0.2; this.speedboat.add(outline(hull, 1.04));
-    const bow = new THREE.Mesh(softCone(0.8, 1.4, 4), toon('#ffffff')); bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.55); bow.position.set(0, 0.2, 2.35); this.speedboat.add(outline(bow, 1.04));
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.12, 3.44), toon('#e8473f')); stripe.position.y = 0.32; this.speedboat.add(stripe);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 0.06), new THREE.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: 0.6 })); glass.position.set(0, 0.75, 0.6); glass.rotation.x = -0.4; this.speedboat.add(glass);
+    const sbHull = speedboat(); this.speedboat.add(sbHull); this.prop = sbHull.userData.prop as THREE.Group;
     this.driver = new Chick({ species: 'penguin', style: 'mochi', color: '#34406a', acc: 'hat', name: '船長企鵝', npc: true });
-    this.driver.activity = 'drive'; this.driver.root.position.set(0, 0.1, -0.2); this.speedboat.add(this.driver.root);
+    this.driver.activity = 'drive'; this.driver.root.position.set(0.28, 0.12, -0.2); this.speedboat.add(this.driver.root);
     scene.add(this.speedboat);
     this.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 5), toon('#fff6df')); scene.add(this.rope);
 
-    // swan boats: white swans with a long neck, two seats inside
-    for (let k = 0; k < SWAN.boats; k++) {
-      const g = new THREE.Group();
-      const white = toon(k === 0 ? '#ff9fc4' : '#ffffff');
-      const hullS = new THREE.Mesh(new THREE.SphereGeometry(1.1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), white); hullS.scale.set(1, 0.7, 1.5); hullS.rotation.x = Math.PI; hullS.position.y = 0.35; g.add(outline(hullS, 1.03));
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.12, 8, 24), toon('#ffb3c7')); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.5, 1); rim.position.y = 0.38; g.add(rim);
-      const neck = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0.3, 1.3), V(0, 1.2, 1.7), V(0, 2.0, 1.5), V(0, 2.2, 1.85)]), 12, 0.16, 8), white); g.add(outline(neck, 1.06));
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), white); head.position.set(0, 2.25, 1.85); g.add(outline(head, 1.06));
-      const beak = new THREE.Mesh(softCone(0.1, 0.32, 8), toon('#ff8a3c')); beak.rotation.x = Math.PI / 2; beak.position.set(0, 2.2, 2.2); g.add(beak);
-      for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), INK); e.position.set(s * 0.17, 2.32, 1.98); g.add(e); }
-      const wingS = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), white); wingS.scale.set(0.25, 0.6, 1.2); wingS.position.set(0, 0.85, -1.2); g.add(outline(wingS, 1.05));
-      scene.add(g); this.swans.push(g);
-    }
+    // swan pedal boats
+    for (let k = 0; k < SWAN.boats; k++) { const g = swanBoat(k === 0); scene.add(g); this.swans.push(g); }
 
     // the water slide in the 5F pool: a tower with a ladder and a blue chute
     scene.add(this.slide); this.slide.visible = false;
@@ -159,16 +151,17 @@ export class WaterFun {
   update(t: number, dt: number, now: number, fx: FX, camDir: THREE.Vector3, near: boolean) {
     const p = bananaPose(now);
     const bob = Math.sin(now * 3) * (p.moving ? 0.08 : 0.03);
-    this.banana.position.set(p.x, 0.05 + bob, p.z); this.banana.rotation.set(0, p.ry, p.moving ? Math.sin(now * 2.3) * 0.05 : 0);
+    this.banana.position.set(p.x, SEA_Y + 0.22 + bob, p.z); this.banana.rotation.set(0, p.ry, p.moving ? Math.sin(now * 2.3) * 0.05 : 0);
     const fx_ = Math.sin(p.ry), fz = Math.cos(p.ry);
     const sb = V(p.x + fx_ * 6.5, 0, p.z + fz * 6.5);
-    this.speedboat.position.set(sb.x, -0.05 + Math.sin(now * 3.4) * 0.06, sb.z); this.speedboat.rotation.set(p.moving ? -0.06 : 0, p.ry, 0);
+    this.speedboat.position.set(sb.x, SEA_Y + 0.1 + Math.sin(now * 3.4) * 0.05, sb.z); this.speedboat.rotation.set(p.moving ? -0.07 : 0, p.ry, p.moving ? Math.sin(now * 1.7) * 0.03 : 0);
+    if (this.prop) this.prop.rotation.z += dt * (p.moving ? 40 : 0);
     // tow rope from the speedboat's stern to the banana's nose
-    const a = V(p.x, 0.75, p.z), b = V(sb.x - fx_ * 1.7, 0.5, sb.z - fz * 1.7), mid = a.clone().add(b).multiplyScalar(0.5);
+    const a = V(p.x + fx_ * 0.86, SEA_Y + 0.84, p.z + fz * 0.86), b = V(sb.x - fx_ * 1.8, SEA_Y + 0.55, sb.z - fz * 1.8), mid = a.clone().add(b).multiplyScalar(0.5);
     this.rope.position.copy(mid); this.rope.scale.y = a.distanceTo(b); this.rope.lookAt(b); this.rope.rotateX(Math.PI / 2);
     for (const [k, g] of this.swans.entries()) {
       const s = swanPose(k, now);
-      g.position.set(s.x, -0.15 + Math.sin(now * 1.4 + k) * 0.05, s.z); g.rotation.y = s.ry;
+      g.position.set(s.x, SEA_Y + 0.12 + Math.sin(now * 1.4 + k) * 0.04, s.z); g.rotation.y = s.ry;
     }
     if (!near) return;
     this.driver.update(dt, t, fx, camDir);
