@@ -30,9 +30,10 @@ const SNIPPETS = [
   ['// 小雞打招呼', 'function greet(name) {', '  return `啾！你好，${name}`;', '}', '', 'greet("小雞");'],
   ['# 數數看今天來了幾隻小雞', 'chicks = ["小黃", "小粉", "小藍"]', 'for i, c in enumerate(chicks):', '    print(i + 1, c, "到！")'],
   ['// 一起擊掌', 'const friends = await island.players();', 'for (const f of friends) {', '  me.highFive(f);', '}', 'console.log("❤️ x", friends.length);'],
+  ['# Ruby：讓每隻小雞都開心', 'chicks = %w[小黃 小粉 小藍]', 'chicks.each_with_index do |c, i|', '  puts "#{i + 1}. #{c} 啾～"', 'end', '3.times { print "💎" }'],
   ['-- 最受歡迎的飲料', 'SELECT drink, COUNT(*) AS cups', 'FROM orders', 'GROUP BY drink', 'ORDER BY cups DESC;'],
 ];
-const KEYWORDS = /\b(function|return|const|for|of|await|in|SELECT|FROM|GROUP|BY|ORDER|DESC|AS|COUNT)\b/g;
+const KEYWORDS = /\b(function|return|const|for|of|await|in|do|end|puts|SELECT|FROM|GROUP|BY|ORDER|DESC|AS|COUNT)\b/g;
 
 export interface Conference {
   /** the slide screen: the shared whiteboard is attached to it */
@@ -178,9 +179,10 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
     col.circles.push({ x: s.x, z: s.z + 0.35, r: 0.3 });
   }
   // booths down the left wall: one per language or tool, each with a poster and a little table
-  const BOOTHS: [string, string, string][] = [['TypeScript', '#3178c6', '#ffffff'], ['Python', '#ffd447', '#3b5bb5'], ['Rust', '#e8743b', '#ffffff'], ['Go', '#5bc8e8', '#1d2433'], ['Web 3D', '#9b6bff', '#ffffff']];
+  const BOOTHS: [string, string, string][] = [['Ruby 💎', '#cc342d', '#ffffff'], ['TypeScript', '#3178c6', '#ffffff'], ['Python', '#ffd447', '#3b5bb5'], ['Rust', '#e8743b', '#ffffff'], ['Go', '#5bc8e8', '#1d2433'], ['Web 3D', '#9b6bff', '#ffffff']];
   BOOTHS.forEach(([name, bg, fg], i) => {
-    const z = -RD / 2 + 7 + i * 3.4, x = -RW / 2 + 0.8;
+    const z = -RD / 2 + 5.5 + i * 2.9, x = -RW / 2 + 0.8;
+    if (i === 0) rubyBooth(g, x + 0.4, z);
     const poster = label(name, 2.2, 1.0, bg, fg, 80); poster.position.set(-RW / 2 + 0.03, 2.4, z); poster.rotation.y = Math.PI / 2; g.add(poster); decor(sides[0], poster);
     add(g, new THREE.Mesh(box(1.0, 0.9, 2.2), toon('#ffffff')), 1.03).position.set(x + 0.4, 0.45, z);
     const cloth = new THREE.Mesh(box(1.02, 0.35, 2.22), toon(bg)); cloth.position.set(x + 0.4, 0.75, z); g.add(cloth);
@@ -239,7 +241,26 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
       g.visible = inside;
       if (!inside) return;
       if (t - lastPaint > 1 / 15) { lastPaint = t; paintCode(t); }
+      if (roomId === "conf") spinRubies(t);
       if (captionUntil && performance.now() / 1000 > captionUntil) { captionUntil = 0; drawCaption(''); }
     },
   };
+}
+
+/** the Ruby booth's table top: a big faceted red gem on a little stand (it slowly turns), a
+ *  stack of "Ruby 入門" books, a bowl of gem stickers and a "Hello, Ruby!" card */
+const rubyGems: THREE.Object3D[] = [];
+export function spinRubies(t: number) { for (const gm of rubyGems) gm.rotation.y = t * 0.6; }
+function rubyBooth(g: THREE.Group, x: number, z: number) {
+  const ruby = new THREE.MeshPhongMaterial({ color: '#d1242f', shininess: 120, specular: '#ffd0d0', flatShading: true });
+  // a brilliant-cut gem: a flat table, a crown of facets and a pointed pavilion
+  const prof = [new THREE.Vector2(0, -0.28), new THREE.Vector2(0.26, 0.0), new THREE.Vector2(0.2, 0.1), new THREE.Vector2(0.12, 0.14), new THREE.Vector2(0, 0.14)];
+  const gem = new THREE.Mesh(new THREE.LatheGeometry(prof, 8), ruby);
+  const holder = new THREE.Group(); holder.position.set(x, 1.38, z); holder.add(gem); g.add(holder); rubyGems.push(holder);
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.3, 16), new THREE.MeshPhongMaterial({ color: '#2b2d33', shininess: 60 })); stand.position.set(x, 1.07, z); g.add(stand);
+  // books, stickers and a card
+  for (let k = 0; k < 3; k++) { const b = new THREE.Mesh(box(0.3, 0.05, 0.42), toon(['#cc342d', '#ffffff', '#cc342d'][k])); b.position.set(x - 0.15, 0.95 + k * 0.05, z + 0.65); b.rotation.y = k * 0.08; g.add(b); }
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.08, 16, 1, true), toon('#ffffff', { side: THREE.DoubleSide })); bowl.position.set(x - 0.1, 0.96, z - 0.7); g.add(bowl);
+  for (let k = 0; k < 5; k++) { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.04), ruby); st.position.set(x - 0.1 + Math.cos(k * 1.3) * 0.07, 1.0, z - 0.7 + Math.sin(k * 1.3) * 0.07); g.add(st); }
+  const card = label('Hello, Ruby!', 0.5, 0.18, '#ffffff', '#cc342d', 40); card.position.set(x + 0.5, 1.0, z - 0.3); card.rotation.y = Math.PI / 2; card.rotation.order = 'YXZ'; card.rotation.x = -0.4; g.add(card);
 }
