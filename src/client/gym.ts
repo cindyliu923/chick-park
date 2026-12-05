@@ -107,9 +107,10 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   const doors = new THREE.Mesh(box(3.2, 2.7, 0.12), new THREE.MeshBasicMaterial({ color: '#dff2fb', transparent: true, opacity: 0.6 }));
   doors.position.set(0, 1.35, D / 2 + 0.05); b.add(doors);
   const frame = new THREE.Mesh(box(0.08, 2.7, 0.14), INK); frame.position.set(0, 1.35, D / 2 + 0.08); b.add(frame);
-  const sign = label('★ 小雞運動中心 ★', 6.4, 1.1, '#1f2d4a', '#ffd447', 100); sign.position.set(0, 4.15, D / 2 + 1.0); b.add(sign);
-  add(b, new THREE.Mesh(box(6.6, 1.7, 0.12), toon('#f28b3c')), 1.02).position.set(0, 3.95, D / 2 + 0.92);
-  const floorsSign = label('泳池 · 羽球 · 桌球 · 籃球', 6.4, 0.55, '#1f2d4a', '#ffffff', 52); floorsSign.position.set(0, 3.38, D / 2 + 1.0); b.add(floorsSign);
+  // the sign hangs above the portal beam (whose top is at 3.28), so nothing in front hides its lines
+  const sign = label('★ 小雞運動中心 ★', 6.4, 1.1, '#1f2d4a', '#ffd447', 100); sign.position.set(0, 4.75, D / 2 + 1.0); b.add(sign);
+  add(b, new THREE.Mesh(box(6.6, 1.75, 0.12), toon('#f28b3c')), 1.02).position.set(0, 4.5, D / 2 + 0.92);
+  const floorsSign = label('羽球 · 桌球 · 籃球 · 游泳 · 拳擊', 6.4, 0.55, '#1f2d4a', '#ffffff', 48); floorsSign.position.set(0, 3.95, D / 2 + 1.0); b.add(floorsSign);
   // out front: a bike rack with bikes, a notice board with posters, two deck chairs
   {
     const steel = toon('#c9ced6');
@@ -270,10 +271,8 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     const big = label(`${i + 1}F`, 0.9, 0.7, '#2b2f3a', '#ffffff', 70); big.position.set(1.05, 3.4, 0.07); liftG.add(big);
     const arrow = label(i < GYM_FLOORS.length - 1 ? '▲' : '▼', 0.32, 0.4, '#2b2f3a', '#ff5a4f', 34); arrow.position.set(1.6, 1.85, 0.06); liftG.add(arrow);
   }
-  // every floor: its name high on the back wall, a water dispenser, a clock and a first-aid box
+  // every floor: a water dispenser, a clock and a first-aid box (its name is already high on the back wall)
   {
-    const names = GYM_FLOORS.map((f) => f.name);
-    const nm = label(names[i], 4.2, 0.9, '#ffffff', '#3b5bb5', 80); nm.position.set(0, 4.6, -D / 2 + 0.03); g.add(nm);
     const wx = W / 2 - 0.6, wz = D / 2 - 3.2;
     const disp = new THREE.Group(); disp.position.set(wx, 0, wz); disp.rotation.y = -Math.PI / 2; g.add(disp);
     disp.add(outline(new THREE.Mesh(box(0.5, 1.0, 0.45).translate(0, 0.5, 0), toon('#f4f6f8')), 1.04));
@@ -314,7 +313,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
       const nb = new THREE.Group(); nb.position.set(-W / 2 + 6.4, 2.3, -D / 2 + 0.06); g.add(nb);
       nb.add(outline(new THREE.Mesh(box(2.2, 1.4, 0.06), toon('#c99a6b')), 1.04));
       ['#3b5bb5', '#ff8a3c', '#5bd18b'].forEach((pc, k) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), toon(pc)); p.position.set(-0.6 + k * 0.6, 0, 0.04); nb.add(p); const w = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.12), toon('#ffffff')); w.position.set(-0.6 + k * 0.6, 0.18, 0.045); nb.add(w); });
-      for (const [t, y] of [['↑ 搭電梯上樓：羽球・桌球・籃球・泳池', 3.0], ['← 出口', 2.45]] as const) { const sg = label(t, t.length > 6 ? 4.2 : 1.4, 0.42, '#3a3f4a', '#ffffff', 36); sg.rotation.y = -Math.PI / 2; sg.position.set(W / 2 - 0.05, y, D / 2 - 5); g.add(sg); }
+      for (const [t, y] of [['↑ 搭電梯上樓：羽球・桌球・籃球・泳池・拳擊', 3.0], ['← 出口', 2.45]] as const) { const sg = label(t, t.length > 6 ? 4.8 : 1.4, 0.42, '#3a3f4a', '#ffffff', 36); sg.rotation.y = -Math.PI / 2; sg.position.set(W / 2 - 0.05, y, D / 2 - 5); g.add(sg); }
     }
     // rackets hanging on the back wall either side of the sign
     for (let k = 0; k < 10; k++) {
