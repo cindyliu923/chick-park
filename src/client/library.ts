@@ -15,6 +15,7 @@ function add<T extends THREE.Mesh>(p: THREE.Object3D, m: T, ol = 0): T {
   m.receiveShadow = true; p.add(m); return m;
 }
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 function label(text: string, w: number, h: number, bg: string, fg: string, size: number) {
   const c = document.createElement('canvas'); c.width = Math.round(w * 128); c.height = Math.round(h * 128);
@@ -69,55 +70,183 @@ export class Library {
     // ---- the building on the island ----
     const b = new THREE.Group(); b.position.set(LIB.x, 0, LIB.z); b.rotation.y = LIB_RY; scene.add(b);
     const { w: W, d: D, h: H } = LIB;
-    add(b, new THREE.Mesh(box(W, H, D), toon('#c8775a')), 1.01).position.y = H / 2;
-    // brick lines
-    const bc = document.createElement('canvas'); bc.width = 128; bc.height = 64; const bx = bc.getContext('2d')!;
-    bx.fillStyle = '#c8775a'; bx.fillRect(0, 0, 128, 64); bx.strokeStyle = '#a95f45'; bx.lineWidth = 2;
-    for (let r = 0; r < 4; r++) { bx.beginPath(); bx.moveTo(0, r * 16); bx.lineTo(128, r * 16); bx.stroke(); for (let k = 0; k < 4; k++) { const xx = k * 32 + (r % 2) * 16; bx.beginPath(); bx.moveTo(xx, r * 16); bx.lineTo(xx, r * 16 + 16); bx.stroke(); } }
-    const bt = new THREE.CanvasTexture(bc); bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.repeat.set(W / 2, H / 2); bt.colorSpace = THREE.SRGBColorSpace;
-    const bricks = new THREE.Mesh(new THREE.PlaneGeometry(W, H), toon('#ffffff', { map: bt })); bricks.position.set(0, H / 2, D / 2 + 0.02); b.add(bricks);
-    // a pointed roof with a cream trim
-    // a low hipped roof of grey slate with deep eaves (a ridge, not a point)
+    // red brick on every side (the painted brick, laid to scale), on a stone plinth
+    const tex = (file: string, rx: number, ry: number) => {
+      const t = new THREE.TextureLoader().load(`/scenery/${file}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+    };
+    const brickFB = new THREE.MeshLambertMaterial({ map: tex('tex-brick', W / 2.2, H / 0.9), color: '#f2cdb8' });
+    const brickLR = new THREE.MeshLambertMaterial({ map: tex('tex-brick', D / 2.2, H / 0.9), color: '#f2cdb8' });
+    const walls = new THREE.Mesh(box(W, H, D), [brickLR, brickLR, toon('#8a5a46'), toon('#8a5a46'), brickFB, brickFB]);
+    walls.position.y = H / 2; walls.castShadow = true; walls.receiveShadow = true; b.add(walls);
     const slateTex = new THREE.TextureLoader().load('/scenery/tex-tile.webp'); slateTex.wrapS = slateTex.wrapT = THREE.RepeatWrapping; slateTex.repeat.set(5, 2); slateTex.colorSpace = THREE.SRGBColorSpace;
     const slate = new THREE.MeshLambertMaterial({ map: slateTex, color: '#c9cdd4', side: THREE.DoubleSide });
+    const stone = new THREE.MeshLambertMaterial({ map: tex('tex-stone', 2, 2), color: '#f1e9da' });
+    const stoneM = (w: number, h: number, d: number) => new THREE.Mesh(box(w, h, d), stone);
+    const put = (m: THREE.Object3D, x: number, y: number, z: number) => { m.position.set(x, y, z); b.add(m); return m; };
+    put(stoneM(W + 0.3, 0.6, D + 0.3), 0, 0.3, 0);                       // plinth
+    put(stoneM(W + 0.14, 0.2, D + 0.14), 0, 3.85, 0);                    // band course between the floors
+    // stone quoins up every corner, long and short in turn
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let k = 0; k < 13; k++) {
+      const long = k % 2 === 0, y = 0.6 + k * 0.52 + 0.24;
+      if (y > H - 0.2) break;
+      put(stoneM(long ? 0.7 : 0.42, 0.46, 0.08), sx * (W / 2 - (long ? 0.35 : 0.21)), y, sz * (D / 2 + 0.03));
+      put(stoneM(0.08, 0.46, long ? 0.42 : 0.7), sx * (W / 2 + 0.03), y, sz * (D / 2 - (long ? 0.21 : 0.35)));
+    }
+    // the cornice under the eaves, with a row of dentils
+    put(stoneM(W + 0.6, 0.32, D + 0.6), 0, H - 0.02, 0);
+    put(stoneM(W + 0.36, 0.14, D + 0.36), 0, H - 0.24, 0);
+    for (let x = -W / 2 + 0.2; x <= W / 2 - 0.2; x += 0.34) for (const sz of [-1, 1]) put(stoneM(0.16, 0.16, 0.12), x, H - 0.4, sz * (D / 2 + 0.06));
+    for (let z = -D / 2 + 0.2; z <= D / 2 - 0.2; z += 0.34) for (const sx of [-1, 1]) put(stoneM(0.12, 0.16, 0.16), sx * (W / 2 + 0.06), H - 0.4, z);
+
+    // windows: white sashes divided into panes, a stone sill below and a lintel with a keystone above
+    const glassM = libraryGlass, sash = toon('#fbf8f1'), reveal = toon('#5a3a2c');
+    const windowAt = (x: number, y: number, face: 'f' | 'b' | 'l' | 'r', w: number, h: number, arched: boolean) => {
+      const g = new THREE.Group();
+      const off = face === 'f' || face === 'b' ? D / 2 : W / 2;
+      g.rotation.y = { f: 0, b: Math.PI, r: Math.PI / 2, l: -Math.PI / 2 }[face];
+      g.position.y = y;
+      const holder = new THREE.Group(); holder.position.set(x, 0, off); g.add(holder);
+      holder.add(new THREE.Mesh(box(w + 0.16, h + 0.16, 0.04), reveal));
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassM); gl.position.z = 0.03; holder.add(gl);
+      const cols = w > 1.1 ? 3 : 2, rows = Math.round(h / 0.55);
+      for (let i = 0; i <= cols; i++) { const bar = new THREE.Mesh(box(i % cols ? 0.04 : 0.09, h, 0.05), sash); bar.position.set(-w / 2 + (i / cols) * w, 0, 0.05); holder.add(bar); }
+      for (let j = 0; j <= rows; j++) { const bar = new THREE.Mesh(box(w, j % rows ? 0.04 : 0.09, 0.05), sash); bar.position.set(0, -h / 2 + (j / rows) * h, 0.05); holder.add(bar); }
+      const meet = new THREE.Mesh(box(w, 0.08, 0.07), sash); meet.position.set(0, 0, 0.06); holder.add(meet); // where the two sashes meet
+      const sill = new THREE.Mesh(box(w + 0.4, 0.12, 0.26), stone); sill.position.set(0, -h / 2 - 0.1, 0.1); holder.add(sill);
+      if (arched) {
+        const ar = new THREE.Mesh(new THREE.CircleGeometry(w / 2, 20, 0, Math.PI), glassM); ar.position.set(0, h / 2, 0.03); holder.add(ar);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(w / 2 + 0.12, 0.12, 6, 20, Math.PI), stone); rim.position.set(0, h / 2, 0.06); holder.add(rim);
+        for (let k = 1; k < 4; k++) { const a = (k / 4) * Math.PI, sp = new THREE.Mesh(box(0.04, w / 2, 0.05), sash); sp.position.set(Math.cos(a) * w / 4, h / 2 + Math.sin(a) * w / 4, 0.05); sp.rotation.z = a - Math.PI / 2; holder.add(sp); }
+        const key = new THREE.Mesh(box(0.26, 0.34, 0.14), stone); key.position.set(0, h / 2 + w / 2 + 0.12, 0.08); holder.add(key);
+      } else {
+        const lin = new THREE.Mesh(box(w + 0.5, 0.26, 0.14), stone); lin.position.set(0, h / 2 + 0.16, 0.07); holder.add(lin);
+        const key = new THREE.Mesh(box(0.24, 0.36, 0.18), stone); key.position.set(0, h / 2 + 0.18, 0.1); holder.add(key);
+      }
+      b.add(g);
+    };
+    for (const sx of [-1, 1]) {
+      windowAt(sx * 4.4, 2.2, 'f', 1.3, 2.1, true);   // tall arched windows either side of the porch
+      windowAt(sx * 4.4, 5.4, 'f', 1.2, 1.6, false);  // upstairs
+      windowAt(sx * 2.0, 5.4, 'f', 0.9, 1.6, false);
+    }
+    for (const x of [-4.4, 0, 4.4]) { windowAt(x, 2.2, 'b', 1.3, 2.1, true); windowAt(x, 5.4, 'b', 1.2, 1.6, false); }
+    for (const face of ['l', 'r'] as const) for (const z of [-2.4, 2.4]) { windowAt(z, 2.2, face, 1.3, 2.1, true); windowAt(z, 5.4, face, 1.2, 1.6, false); }
+    // a round window high in the middle of the front
     {
-      const ew = W / 2 + 1.0, ed = D / 2 + 1.0, rh = 2.4, rl = W / 2 - D / 2 + 0.6; // eaves half-sizes, rise, half ridge length
+      const cy = H - 1.35;
+      const round = new THREE.Mesh(new THREE.CircleGeometry(0.75, 28), glassM); round.position.set(0, cy, D / 2 + 0.04); b.add(round);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.13, 8, 28), stone); ring.position.set(0, cy, D / 2 + 0.06); b.add(ring);
+      for (let k = 0; k < 4; k++) { const bar = new THREE.Mesh(box(0.05, 1.5, 0.05), sash); bar.position.set(0, cy, D / 2 + 0.07); bar.rotation.z = (k * Math.PI) / 4; b.add(bar); }
+      const hub = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), sash); hub.position.set(0, cy, D / 2 + 0.09); b.add(hub);
+    }
+    // the porch: two columns holding up a pediment, on a low stone step
+    const PZ = D / 2 + 1.6;
+    put(stoneM(5.6, 0.12, 2.3), 0, 0.06, D / 2 + 1.0);
+    for (const sx of [-1, 1]) {
+      const cx = sx * 2.2;
+      put(stoneM(0.62, 0.22, 0.62), cx, 0.23, PZ);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 2.9, 16), stone); put(shaft, cx, 1.79, PZ);
+      for (let k = 0; k < 8; k++) { const fl = new THREE.Mesh(box(0.03, 2.8, 0.03), toon('#d9cfbf')); const a = (k / 8) * Math.PI * 2; fl.position.set(cx + Math.sin(a) * 0.215, 1.79, PZ + Math.cos(a) * 0.215); b.add(fl); }
+      put(stoneM(0.56, 0.18, 0.56), cx, 3.33, PZ);
+      put(stoneM(0.3, 0.2, 0.3), cx, 3.17, D / 2 + 0.12);              // pilaster cap where the beam meets the wall
+    }
+    put(stoneM(5.4, 0.42, 1.95), 0, 3.63, D / 2 + 0.85);                // the beam across the columns
+    const plaque = label('啾啾圖書館  LIBRARY', 4.4, 0.34, '#f1e9da', '#5a4632', 34); plaque.position.set(0, 3.63, D / 2 + 1.83); b.add(plaque);
+    {
+      const sh = new THREE.Shape([new THREE.Vector2(-2.9, 0), new THREE.Vector2(2.9, 0), new THREE.Vector2(0, 1.15)]);
+      const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 2.0, bevelEnabled: false }), stone); ped.position.set(0, 3.84, D / 2 - 0.15); b.add(ped);
+      const tym = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-2.3, 0.12), new THREE.Vector2(2.3, 0.12), new THREE.Vector2(0, 0.95)])), toon('#e6dccb')); tym.position.set(0, 3.84, D / 2 + 1.86); b.add(tym);
+      // an open book carved in the middle of the pediment
+      const bk = new THREE.Group(); bk.position.set(0, 4.25, D / 2 + 1.88); b.add(bk);
+      for (const s of [-1, 1]) { const pg = new THREE.Mesh(box(0.42, 0.3, 0.04), toon('#f7f1e4')); pg.position.x = s * 0.22; pg.rotation.y = s * -0.25; bk.add(pg); }
+      for (const s of [-1, 1]) { const rf = new THREE.Mesh(box(3.3, 0.14, 2.2), slate); rf.position.set(s * 1.48, 3.84 + 0.57, D / 2 + 0.85); rf.rotation.z = -s * Math.atan2(1.15, 2.9); b.add(rf); }
+    }
+    // a panelled double door under a fanlight, with brass handles
+    {
+      put(stoneM(2.5, 3.6, 0.1), 0, 1.8, D / 2 + 0.03);                // stone surround
+      const wood = toon('#5a3624'), panel = toon('#6e4430');
+      for (const s of [-1, 1]) {
+        const leaf = new THREE.Mesh(box(0.98, 2.6, 0.08), wood); leaf.position.set(s * 0.5, 1.42, D / 2 + 0.1); b.add(leaf);
+        for (const py of [0.8, 1.9]) { const pn = new THREE.Mesh(box(0.66, py > 1 ? 0.9 : 0.8, 0.04), panel); pn.position.set(s * 0.5, py, D / 2 + 0.15); b.add(pn); }
+        const h = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 8), toon('#e2b23c')); h.position.set(s * 0.1, 1.4, D / 2 + 0.2); b.add(h);
+      }
+      const fan = new THREE.Mesh(new THREE.CircleGeometry(1.0, 20, 0, Math.PI), glassM); fan.position.set(0, 2.78, D / 2 + 0.1); b.add(fan);
+      for (let k = 1; k < 6; k++) { const a = (k / 6) * Math.PI, sp = new THREE.Mesh(box(0.035, 0.95, 0.04), sash); sp.position.set(Math.cos(a) * 0.5, 2.78 + Math.sin(a) * 0.5, D / 2 + 0.12); sp.rotation.z = a - Math.PI / 2; b.add(sp); }
+      const tr = new THREE.Mesh(box(2.1, 0.1, 0.06), sash); tr.position.set(0, 2.76, D / 2 + 0.13); b.add(tr);
+      // wall lanterns either side, glowing at night
+      for (const s of [-1, 1]) {
+        const lx = s * 1.55;
+        const arm = new THREE.Mesh(box(0.06, 0.06, 0.32), INK); arm.position.set(lx, 2.55, D / 2 + 0.2); b.add(arm);
+        const lan = new THREE.Mesh(box(0.24, 0.36, 0.24), glassM); lan.position.set(lx, 2.36, D / 2 + 0.36); b.add(lan);
+        const capL = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.16, 4), INK); capL.rotation.y = Math.PI / 4; capL.position.set(lx, 2.62, D / 2 + 0.36); b.add(capL);
+        for (const [ex, ez] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]]) { const e = new THREE.Mesh(box(0.025, 0.38, 0.025), INK); e.position.set(lx + ex, 2.36, D / 2 + 0.36 + ez); b.add(e); }
+      }
+    }
+    // roof: slate, hipped, with two dormers, a chimney, and gutters with downpipes
+    const ew = W / 2 + 0.7, ed = D / 2 + 0.7, rh = 2.6, rl = W / 2 - D / 2 + 0.4, R0 = H + 0.14;
+    {
       const v = [[-ew, 0, -ed], [ew, 0, -ed], [ew, 0, ed], [-ew, 0, ed], [-rl, rh, 0], [rl, rh, 0]];
       const tri = [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [2, 1, 5], [0, 3, 4]];
       const pos: number[] = [], uv: number[] = [];
       for (const t of tri) for (const k of t) { pos.push(...v[k]); uv.push(v[k][0] / 3, (v[k][1] + Math.abs(v[k][2])) / 3); }
       const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g2.computeVertexNormals();
-      const roof = new THREE.Mesh(g2, slate); roof.position.y = H + 0.15; roof.castShadow = true; b.add(roof);
-      const fascia = add(b, new THREE.Mesh(box(W + 2.0, 0.22, D + 2.0), toon('#f4efe6')), 1.02); fascia.position.y = H + 0.08;
-      const ridge = add(b, new THREE.Mesh(box(rl * 2 + 0.3, 0.16, 0.3), toon('#9aa0aa')), 1.03); ridge.position.y = H + 0.15 + rh;
+      const roof = new THREE.Mesh(g2, slate); roof.position.y = R0; roof.castShadow = true; b.add(roof);
+      const ridge = new THREE.Mesh(box(rl * 2 + 0.3, 0.14, 0.26), toon('#8e959f')); ridge.position.y = R0 + rh + 0.02; b.add(ridge);
+      // hips: the four sloping ridges down to the corners
+      for (const [cx, cz, ex] of [[-1, -1, -rl], [1, -1, rl], [1, 1, rl], [-1, 1, -rl]] as const) {
+        const a = V3(ex, R0 + rh, 0), c = V3(cx * ew, R0, cz * ed), d = c.clone().sub(a);
+        const hip = new THREE.Mesh(box(0.2, d.length(), 0.14), toon('#8e959f')); hip.position.copy(a).add(c).multiplyScalar(0.5);
+        hip.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize()); b.add(hip);
+      }
+      // dormers on the front slope
+      const roofY = (z: number) => R0 + rh * (1 - z / ed);
+      for (const sx of [-1, 1]) {
+        const dx = sx * 3.4, fz = D / 2 - 0.1, base = roofY(fz) - 0.05, dh = 1.1;
+        const front = new THREE.Mesh(box(1.4, dh, 1.9), toon('#f4efe6')); front.position.set(dx, base + dh / 2, fz - 0.95); b.add(front);
+        const dg = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.7), glassM); dg.position.set(dx, base + 0.5, fz + 0.01); b.add(dg);
+        for (const [w, hh, ox, oy] of [[0.05, 0.7, 0, 0], [0.8, 0.05, 0, 0], [0.92, 0.07, 0, -0.38]] as const) { const m = new THREE.Mesh(box(w, hh, 0.04), sash); m.position.set(dx + ox, base + 0.5 + oy, fz + 0.03); b.add(m); }
+        for (const s of [-1, 1]) { const rf = new THREE.Mesh(box(0.95, 0.06, 2.1), slate); rf.position.set(dx + s * 0.38, base + dh + 0.25, fz - 0.95); rf.rotation.z = -s * 0.62; b.add(rf); }
+        const gable = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.7, 0), new THREE.Vector2(0.7, 0), new THREE.Vector2(0, 0.5)])), toon('#f4efe6')); gable.position.set(dx, base + dh, fz + 0.001); b.add(gable);
+      }
+      // a brick chimney with a stone cap and two pots
+      const ch = new THREE.Mesh(box(0.9, 2.4, 0.7), brickLR); ch.position.set(-rl + 0.6, R0 + rh + 0.2, -0.9); b.add(ch);
+      const cc = new THREE.Mesh(box(1.05, 0.14, 0.85), stone); cc.position.set(-rl + 0.6, R0 + rh + 1.45, -0.9); b.add(cc);
+      for (const ox of [-0.2, 0.2]) { const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.32, 10), toon('#b76a4a')); pot.position.set(-rl + 0.6 + ox, R0 + rh + 1.68, -0.9); b.add(pot); }
+      // gutters along the eaves and downpipes down the front corners
+      const metal = toon('#5d6670');
+      for (const sz of [-1, 1]) { const gt = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, ew * 2, 8, 1, true, 0, Math.PI), metal); gt.rotation.z = Math.PI / 2; gt.rotation.x = Math.PI; gt.position.set(0, R0 + 0.02, sz * (ed + 0.05)); b.add(gt); }
+      for (const sx of [-1, 1]) {
+        const x = sx * (W / 2 - 0.25);
+        const bend = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), metal); bend.position.set(x, R0 - 0.3, D / 2 + 0.45); bend.rotation.x = 0.85; b.add(bend);
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, R0 - 0.6, 8), metal); pipe.position.set(x, (R0 - 0.6) / 2, D / 2 + 0.12); b.add(pipe);
+        const shoe = new THREE.Mesh(box(0.14, 0.12, 0.24), metal); shoe.position.set(x, 0.12, D / 2 + 0.2); b.add(shoe);
+        for (let yy = 1; yy < R0 - 1; yy += 1.8) { const clip = new THREE.Mesh(box(0.16, 0.05, 0.1), metal); clip.position.set(x, yy, D / 2 + 0.08); b.add(clip); }
+      }
     }
-    // a white stone plinth round the foot of the walls
-    add(b, new THREE.Mesh(box(W + 0.3, 0.55, D + 0.3), toon('#f4efe6')), 1.02).position.y = 0.27;
-    add(b, new THREE.Mesh(box(W + 0.5, 0.35, D + 0.5), toon('#fff3d6')), 1.02).position.y = H;
-    // round window over the door and two tall windows
-    const glassM = libraryGlass;
-    const round = new THREE.Mesh(new THREE.CircleGeometry(1.1, 28), glassM); round.position.set(0, H - 2.0, D / 2 + 0.05); b.add(round);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.12, 8, 28), toon('#fff3d6')); ring.position.copy(round.position); b.add(ring);
-    for (let k = 0; k < 4; k++) { const bar = new THREE.Mesh(box(0.06, 2.2, 0.06), INK); bar.position.copy(round.position); bar.rotation.z = (k * Math.PI) / 4; b.add(bar); }
-    for (const s of [-1, 1]) {
-      const win = new THREE.Mesh(box(1.4, 2.6, 0.1), glassM); win.position.set(s * 4.2, 2.6, D / 2 + 0.04); b.add(win);
-      const arch = new THREE.Mesh(new THREE.CircleGeometry(0.7, 16, 0, Math.PI), glassM); arch.position.set(s * 4.2, 3.9, D / 2 + 0.05); b.add(arch);
+    // a book-return box and clipped bay trees in pots by the door
+    {
+      const ret = new THREE.Group(); ret.position.set(5.7, 0, D / 2 + 0.75); b.add(ret);
+      const bodyR = add(ret, new THREE.Mesh(box(0.8, 0.9, 0.6), toon('#2f5fa8')), 1.03); bodyR.position.y = 0.6;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.8, 16, 1, false, 0, Math.PI), toon('#2f5fa8')); top.rotation.z = Math.PI / 2; top.position.y = 1.05; ret.add(top);
+      const slot = new THREE.Mesh(box(0.5, 0.05, 0.02), INK); slot.position.set(0, 0.95, 0.31); ret.add(slot);
+      for (const sx of [-0.3, 0.3]) { const leg = new THREE.Mesh(box(0.08, 0.15, 0.5), INK); leg.position.set(sx, 0.08, 0); ret.add(leg); }
+      const rl2 = label('還書箱', 0.6, 0.22, '#ffffff', '#2f5fa8', 30); rl2.position.set(0, 0.7, 0.31); ret.add(rl2);
+      for (const s of [-1, 1]) {
+        const px = s * 3.0, pz = D / 2 + 0.55;
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.25, 0.55, 14), toon('#b76a4a')); pot.position.set(px, 0.28, pz); b.add(pot);
+        const rimP = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 16), toon('#a55c3e')); rimP.rotation.x = Math.PI / 2; rimP.position.set(px, 0.55, pz); b.add(rimP);
+        const soil = new THREE.Mesh(new THREE.CircleGeometry(0.3, 14), toon('#4a3426')); soil.rotation.x = -Math.PI / 2; soil.position.set(px, 0.52, pz); b.add(soil);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.8, 6), toon('#6b4a30')); stem.position.set(px, 0.9, pz); b.add(stem);
+        const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), new THREE.MeshLambertMaterial({ color: '#4f8f45' })); ball.position.set(px, 1.5, pz); b.add(ball);
+      }
     }
-    const door = new THREE.Mesh(box(2.2, 2.8, 0.14), toon('#6b4a30')); door.position.set(0, 1.4, D / 2 + 0.08); b.add(door);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), toon('#e2b23c')); knob.position.set(0.7, 1.4, D / 2 + 0.18); b.add(knob);
-    const sign = label('啾啾圖書館 📚', 5, 0.8, '#fff3d6', '#3b5bb5', 78); sign.position.set(0, H - 0.55, D / 2 + 0.08); b.add(sign);
-    const steps = add(b, new THREE.Mesh(box(3.6, 0.2, 1.2), toon('#e8d8b8')), 1.03); steps.position.set(0, 0.1, D / 2 + 0.6);
-    // a little book-return box and potted plants by the door
-    const ret = add(b, new THREE.Mesh(box(0.9, 1.1, 0.7), toon('#3b5bb5')), 1.04); ret.position.set(2.6, 0.55, D / 2 + 1.1);
-    const rl = label('還書箱', 0.8, 0.3, '#ffffff', '#3b5bb5', 34); rl.position.set(2.6, 0.85, D / 2 + 1.46); b.add(rl);
-    for (const s of [-1, 1]) { const pot = add(b, new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 12), toon('#c8775a')), 1.05); pot.position.set(s * 1.9, 0.3, D / 2 + 0.8); const bush = add(b, new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), toon('#5bd18b')), 1.05); bush.position.set(s * 1.9, 0.95, D / 2 + 0.8); }
     b.updateMatrixWorld(true);
     const corner = (lx: number, lz: number) => b.localToWorld(new THREE.Vector3(lx, 0, lz));
     const c1 = corner(-W / 2, -D / 2), c2 = corner(W / 2, -D / 2), c3 = corner(W / 2, D / 2), c4 = corner(-W / 2, D / 2);
     for (const [p, q] of [[c1, c2], [c2, c3], [c3, c4], [c4, c1]]) col.segs.push({ ax: p.x, az: p.z, bx: q.x, bz: q.z, r: 0.35 });
-    const rp = corner(2.6, D / 2 + 1.1); col.circles.push({ x: rp.x, z: rp.z, r: 0.6 });
-    for (const s of [-1, 1]) { const pp = corner(s * 1.9, D / 2 + 0.8); col.circles.push({ x: pp.x, z: pp.z, r: 0.45 }); }
-    glow.push(corner(0, D / 2 + 0.3).setY(H - 2), corner(-4.2, D / 2 + 0.3).setY(2.6), corner(4.2, D / 2 + 0.3).setY(2.6));
+    const rp = corner(5.7, D / 2 + 0.75); col.circles.push({ x: rp.x, z: rp.z, r: 0.55 });
+    for (const s of [-1, 1]) { const pp = corner(s * 3.0, D / 2 + 0.55); col.circles.push({ x: pp.x, z: pp.z, r: 0.4 }); const cp = corner(s * 2.2, D / 2 + 1.6); col.circles.push({ x: cp.x, z: cp.z, r: 0.35 }); }
+    glow.push(corner(0, D / 2 + 0.3).setY(H - 1.35), corner(-4.4, D / 2 + 0.3).setY(2.4), corner(4.4, D / 2 + 0.3).setY(2.4), corner(-1.55, D / 2 + 0.4).setY(2.36), corner(1.55, D / 2 + 0.4).setY(2.36));
 
     // ---- the reading room (off the island, shown only while you're inside) ----
     const r = LIB_HALL, HH = 6.4, RW = r.w, RD = r.d;
