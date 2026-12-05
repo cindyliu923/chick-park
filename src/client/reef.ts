@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DIVE_POINT, DIVE_SHOP, DOCK, REEF, REEF_CHESTS, REEF_ROPE, REEF_SURFACE, dockAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
+import { buildDiveShop } from './diveshop';
 import { anemone, boulder, brainCoral, branchCoral, causticsTexture, fishModel, kelpPlant, seaFan, starfish, tubeSponge } from './reefparts';
 import { loft } from './boats';
 import { FONT, type FX } from './fx';
@@ -238,19 +239,16 @@ export class Reef {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), INK); pole.position.set(ds.x, 0.75, ds.z); scene.add(pole);
     const shop = new THREE.Group(); shop.position.set(DIVE_SHOP.x, 0, DIVE_SHOP.z); shop.rotation.y = ry + Math.PI; scene.add(shop);
     const shopPos = V(0, 0, -2.2);
-    const hut = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 2.4), toon('#ffd447')); hut.position.set(shopPos.x, 1.2, shopPos.z); shop.add(outline(hut, 1.03));
-    const awn = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 1.2), toon('#5b8def')); awn.position.set(0, 2.3, shopPos.z + 1.6); awn.rotation.x = 0.25; shop.add(outline(awn, 1.04));
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 0.6), toon('#ffffff')); counter.position.set(0, 0.45, shopPos.z + 1.5); shop.add(outline(counter, 1.04));
-    const sname = label('潛水店 🤿 泳衣・蛙鏡', 3.0, 0.55, '#3b5bb5', '#ffffff', 52); sname.position.set(0, 2.75, shopPos.z + 1.25); shop.add(sname);
-    for (let k = 0; k < 3; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.09, 8, 16), toon(['#ff8fb1', '#5bd18b', '#5b8def'][k])); r.position.set(-0.9 + k * 0.9, 1.75, shopPos.z + 1.22); shop.add(outline(r, 1.08)); }
+    buildDiveShop(shop, shopPos.z);
     shop.updateMatrixWorld(true);
     const hutW = shop.localToWorld(shopPos.clone());
-    col.circles.push({ x: hutW.x, z: hutW.z, r: 1.9 });
-    const kp = shop.localToWorld(V(0, 0, shopPos.z + 1.0));
+    col.circles.push({ x: hutW.x, z: hutW.z, r: 2.0 });
+    for (const lp of [V(2.3, 0, shopPos.z + 1.8), V(-2.6, 0, shopPos.z + 2.2), V(-2.1, 0, shopPos.z - 0.3)]) { const w = shop.localToWorld(lp); col.circles.push({ x: w.x, z: w.z, r: 0.6 }); }
+    const kp = shop.localToWorld(V(0, 0, shopPos.z + 0.55));
     this.diveKeeper = new Chick({ species: 'penguin', style: 'mochi', color: '#34406a', acc: 'none', name: '潛水教練企鵝', npc: true });
     this.diveKeeper.setWear('ring-blue');
     col.circles.push({ x: kp.x, z: kp.z, r: 0.6 });
-    this.diveKeeper.root.position.set(kp.x, 0, kp.z); this.diveKeeper.root.rotation.y = ry + Math.PI; scene.add(this.diveKeeper.root);
+    this.diveKeeper.root.position.set(kp.x, 0.4, kp.z); this.diveKeeper.root.rotation.y = ry + Math.PI; scene.add(this.diveKeeper.root);
   }
 
   /** the chest you're standing next to, if any */
