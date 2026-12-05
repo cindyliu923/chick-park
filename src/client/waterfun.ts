@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { markDynamic, mergeGroup } from './bake';
 import { softCone } from './soft';
-import { SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, swanPose, wfAt } from '../shared/constants';
+import { SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, shelfY, swanPose, wfAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { bananaBoat, speedboat, swanBoat } from './boats';
 import { FONT, type FX } from './fx';
@@ -39,6 +39,18 @@ export const slideCurve = (() => {
   pts.push(V(last.x - 2.2, 0.9, last.z - 1.0), V(last.x - 4.6, 0.2, last.z - 2.2));
   return new THREE.CatmullRomCurve3(pts);
 })();
+
+/** the beach slide on the water-fun shore: a tower at (r, l) with stairs running `run` along the
+ *  shore toward +l; you start at the stairs' foot, and wade back to `land` after the splash */
+export const SEA_SLIDE = (() => {
+  const r = 96.3, l = 20.5, top = 3.3, run = 4.2;
+  return { r, l, top, run, tower: wfAt(r, l), base: wfAt(r, l + 1.25 + run + 0.7), land: wfAt(98.3, l - 1.5) };
+})();
+/** the beach slide's path: off the deck's sea side, a swoop along the shore and back, into the sea */
+export const seaSlideCurve = new THREE.CatmullRomCurve3([
+  [SEA_SLIDE.r + 1.3, SEA_SLIDE.l, SEA_SLIDE.top + 0.6], [SEA_SLIDE.r + 3.1, SEA_SLIDE.l - 0.8, SEA_SLIDE.top], [SEA_SLIDE.r + 4.7, SEA_SLIDE.l - 2.6, SEA_SLIDE.top - 0.7],
+  [SEA_SLIDE.r + 6.5, SEA_SLIDE.l - 3.0, SEA_SLIDE.top - 1.4], [SEA_SLIDE.r + 8.1, SEA_SLIDE.l - 1.4, SEA_SLIDE.top - 2.2], [SEA_SLIDE.r + 9.6, SEA_SLIDE.l + 0.6, 0.15],
+].map(([r, l, y]) => { const p = wfAt(r, l); return V(p.x, y, p.z); }));
 
 /** the frame at u along a curve: tangent, sideways (level), and "up" across the chute */
 function frameAt(c: THREE.Curve<THREE.Vector3>, u: number) {
@@ -170,25 +182,52 @@ export class WaterFun {
       bol.add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12).translate(0, 0.98, 0), parkGlow));
       col.circles.push({ x: p.x, z: p.z, r: 0.25 });
     }
-    // a floating platform out in the water, with a tower and a see-through tube slide ringed with neon
+    // the beach slide: a tower on the sand with stairs up the side, and an open chute that curls
+    // out over the surf and drops you into deep water off the water-fun jetties
     {
-      const base = wfAt(111, 19), deck = new THREE.Group(); deck.position.set(base.x, 0, base.z); deck.rotation.y = ry; scene.add(deck);
-      deck.add(outline(new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.35, 4.2).translate(0, 0.05, 0), toon('#ffffff')), 1.03));
-      deck.add(new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.14, 4.3).translate(0, 0.25, 0), toon('#e8473f')));
-      for (const [ox, oz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) deck.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 5, 8).translate(ox, 2.7, oz), steel));
-      deck.add(outline(new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 3.2).translate(0, 5.2, 0), toon('#7ec8ff')), 1.04));
-      deck.updateMatrixWorld(true);
-      const L = (x: number, y: number, z: number) => deck.localToWorld(new THREE.Vector3(x, y, z));
-      const path = new THREE.CatmullRomCurve3([L(0, 5.3, 1.4), L(0, 5.0, 4.5), L(4.5, 4.0, 7), L(8, 3.2, 3.5), L(6, 2.4, -1.5), L(9, 1.4, -5), L(13, 0.3, -6)]);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(path, 120, 0.6, 16, false), new THREE.MeshLambertMaterial({ color: '#bfe9ff', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
-      scene.add(tube);
-      for (let k = 1; k < 24; k++) {
-        const u = k / 24, p = path.getPointAt(u), tn = path.getTangentAt(u);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 24), slideRings[k % slideRings.length]);
-        ring.position.copy(p); ring.lookAt(p.clone().add(tn)); scene.add(ring);
+      const T = SEA_SLIDE.tower, tower = new THREE.Group(); tower.position.set(T.x, 0, T.z); tower.rotation.y = ry; scene.add(tower);
+      // (tower frame: +z is out to sea, +x is along the shore toward the stairs)
+      const post = toon('#ffffff'), deckM = toon('#3fb6c9'), rail = toon('#ffd447'), H = SEA_SLIDE.top;
+      for (const [ox, oz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) {
+        tower.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, H + 1.6, 10).translate(ox, (H + 1.6) / 2, oz), post), 1.04));
+        tower.add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.12, 12).translate(ox, 0.06, oz), toon('#c9ced6'))); // footing
       }
-      // the struts holding the tube up
-      for (const u of [0.3, 0.55, 0.78]) { const p = path.getPointAt(u); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, p.y + 0.6, 6), steel); st.position.set(p.x, (p.y - 0.6) / 2, p.z); scene.add(st); }
+      for (const [a2, b2] of [[[-1.1, -1.1], [1.1, 1.1]], [[1.1, -1.1], [-1.1, 1.1]]]) { // cross braces on two sides
+        tower.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(V(a2[0], 0.3, -1.1), V(b2[0], H - 0.3, -1.1)), 1, 0.04, 6), toon('#c9ced6')));
+        tower.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(V(-1.1, 0.3, a2[1]), V(-1.1, H - 0.3, b2[1])), 1, 0.04, 6), toon('#c9ced6')));
+      }
+      tower.add(outline(new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.16, 2.5).translate(0, H, 0), deckM), 1.03));
+      // railings round the deck, open at the stairs (+x) and at the chute (+z)
+      const railRun = (ax: number, az: number, bx: number, bz: number) => {
+        for (const y of [H + 0.55, H + 1.0]) tower.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(V(ax, y, az), V(bx, y, bz)), 1, 0.035, 6), rail));
+      };
+      railRun(-1.2, -1.2, 1.2, -1.2); railRun(-1.2, -1.2, -1.2, 1.2); railRun(-1.2, 1.2, -0.45, 1.2); railRun(1.2, -1.2, 1.2, 0.4);
+      // a sun canopy on top, scalloped
+      const canopy = new THREE.Mesh(new THREE.ConeGeometry(2.0, 0.7, 8, 1, true), toon('#ff7aa8', { side: THREE.DoubleSide })); canopy.position.y = H + 2.0; tower.add(outline(canopy, 1.03));
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + Math.PI / 8; const sc = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon(k % 2 ? '#ffffff' : '#ff7aa8')); sc.scale.y = 0.6; sc.position.set(Math.sin(a) * 1.75, H + 1.66, Math.cos(a) * 1.75); tower.add(sc); }
+      // the stairs: two stringers, treads, and a handrail each side, from the sand up to the deck
+      const run = SEA_SLIDE.run, steps = 12;
+      for (const sz of [-0.5, 0.5]) {
+        tower.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(V(1.25 + run, 0, sz), V(1.25, H, sz)), 1, 0.06, 6), toon('#c9ced6')));
+        tower.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(V(1.25 + run, 0.95, sz * 1.1), V(1.25, H + 0.95, sz * 1.1)), 1, 0.03, 6), rail));
+        for (const f of [0.15, 0.5, 0.85]) { const px = 1.25 + run * (1 - f), py = H * f; tower.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 6).translate(px, py + 0.47, sz * 1.1), rail)); }
+      }
+      for (let k = 1; k <= steps; k++) { const f = k / (steps + 1); tower.add(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 1.0).translate(1.25 + run * (1 - f), H * f, 0), toon('#3fb6c9'))); }
+      // the chute itself: open trough, rolled lips, a film of water, posts down to the sand / sea bed
+      const chute = new THREE.Mesh(troughGeo(seaSlideCurve, 140, 0.62, 1.25), toon('#ff9e3a', { side: THREE.DoubleSide })); scene.add(chute);
+      for (const sd of [-1, 1]) scene.add(new THREE.Mesh(new THREE.TubeGeometry(edgeCurve(seaSlideCurve, 0.62, 1.25 * sd), 140, 0.06, 8, false), toon('#ffd447')));
+      scene.add(new THREE.Mesh(troughGeo(seaSlideCurve, 140, 0.6, 0.5), new THREE.MeshBasicMaterial({ color: '#bfeaff', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })));
+      for (const u of [0.22, 0.42, 0.62, 0.8]) {
+        const p = seaSlideCurve.getPointAt(u), bed = shelfY(p.x, p.z), h = p.y - 0.62 - bed;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, h, 8), post); leg.position.set(p.x, bed + h / 2, p.z); scene.add(leg);
+        if (bed >= 0) col.circles.push({ x: p.x, z: p.z, r: 0.2 });
+      }
+      col.circles.push({ x: T.x, z: T.z, r: 1.6 });
+      const s0 = wfAt(SEA_SLIDE.r, SEA_SLIDE.l + 1.25 + 0.3), s1 = wfAt(SEA_SLIDE.r, SEA_SLIDE.l + 1.25 + run - 0.6);
+      col.segs.push({ ax: s0.x, az: s0.z, bx: s1.x, bz: s1.z, r: 0.6 });
+      const sg = label('海灘溜滑梯 💦 請穿泳衣', 2.4, 0.5, '#ffffff', '#ff7aa8', 52); const sp = wfAt(SEA_SLIDE.r - 1.3, SEA_SLIDE.l + 1.25 + run + 0.3);
+      sg.position.set(sp.x, 1.7, sp.z); sg.rotation.y = ry + Math.PI; scene.add(sg);
+      for (const sd of [-1, 1]) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.95, 6), toon('#c9ced6')); lg.position.set(sp.x + WATERFUN.side.x * sd * 1.1, 0.97, sp.z + WATERFUN.side.z * sd * 1.1); scene.add(lg); }
     }
     const b1 = label('香蕉船 🍌', 1.8, 0.5, '#ffffff', '#3b5bb5', 56); b1.position.set(BANANA_BOARD.x - WATERFUN.out.x * 0.8, 1.7, BANANA_BOARD.z - WATERFUN.out.z * 0.8); b1.rotation.y = ry + Math.PI; scene.add(b1);
     const b2 = label('天鵝船 🦢', 1.8, 0.5, '#ffffff', '#ff7aa8', 56); b2.position.set(SWAN_BOARD.x - WATERFUN.out.x * 0.8, 1.7, SWAN_BOARD.z - WATERFUN.out.z * 0.8); b2.rotation.y = ry + Math.PI; scene.add(b2);

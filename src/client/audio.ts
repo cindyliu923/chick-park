@@ -196,6 +196,70 @@ export class Band {
 
   get playing() { return Object.values(this.vol).some((v) => (v ?? 0) > 0.03); }
 
+  // Notes for the piano and guitar are rendered once into buffers (and kept), so each can be built
+  // the way the real instrument sounds without costing anything per note.
+  private bufs = new Map<string, AudioBuffer>();
+  private guitarBus: AudioNode | null = null;
+
+  /** a piano note: a hammer's thump, then two slightly detuned strings whose partials sit a hair
+   *  sharp of whole multiples (stiff steel), the high ones dying away first, with a long soft tail */
+  private pianoBuf(m: number) {
+    const key = `p${m}`, have = this.bufs.get(key); if (have) return have;
+    const a = this.drums.ctx!, sr = a.sampleRate, len = Math.floor(sr * 2.4), buf = a.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    const f = hz(m), B = 0.00035;
+    for (let n = 1; n <= 9; n++) {
+      const fn = f * n * Math.sqrt(1 + B * n * n);
+      if (fn > sr / 2.2) break;
+      const amp = (1 / Math.pow(n, 1.1)) * (0.35 + Math.abs(Math.sin(Math.PI * n * 0.13))); // struck about 1/8 along the string
+      const tau = 1.9 / (1 + 0.45 * (n - 1));
+      for (const det of [-0.0006, 0.0006]) {
+        const w = 2 * Math.PI * fn * (1 + det), ph = Math.random() * 6;
+        for (let k = 0; k < len; k++) { const t = k / sr; d[k] += amp * 0.5 * Math.sin(w * t + ph) * (0.65 * Math.exp(-t / (tau * 0.22)) + 0.35 * Math.exp(-t / tau)); }
+      }
+    }
+    // the hammer: a tiny burst of soft noise
+    let lp = 0; for (let k = 0; k < sr * 0.012; k++) { lp += ((Math.random() * 2 - 1) - lp) * 0.25; d[k] += lp * 0.5 * (1 - k / (sr * 0.012)); }
+    for (let k = 0; k < Math.floor(sr * 0.003); k++) d[k] *= k / (sr * 0.003); // no click
+    let peak = 0; for (let k = 0; k < len; k++) peak = Math.max(peak, Math.abs(d[k]));
+    for (let k = 0; k < len; k++) d[k] /= peak;
+    this.bufs.set(key, buf); return buf;
+  }
+
+  /** a guitar string: a plucked burst of noise travelling up and down the string (Karplus-Strong),
+   *  softened at each reflection, so it rings bright and mellows as it fades */
+  private guitarBuf(m: number) {
+    const key = `g${m}`, have = this.bufs.get(key); if (have) return have;
+    const a = this.drums.ctx!, sr = a.sampleRate, len = Math.floor(sr * 1.6), buf = a.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    const N = Math.max(2, Math.round(sr / hz(m)));
+    // the pluck: noise, a little softened, with the pick near the bridge (a comb)
+    let lp = 0;
+    for (let k = 0; k < N; k++) { lp += ((Math.random() * 2 - 1) - lp) * 0.6; d[k] = lp; }
+    for (let k = N - 1; k >= Math.floor(N * 0.15); k--) d[k] -= d[k - Math.floor(N * 0.15)] * 0.5;
+    for (let k = N; k < len; k++) d[k] = 0.4985 * (d[k - N] + (k - N - 1 >= 0 ? d[k - N - 1] : 0)); // each pass averaged: highs fade first
+    for (let k = 0; k < Math.floor(sr * 0.002); k++) d[k] *= k / (sr * 0.002);
+    let peak = 0; for (let k = 0; k < len; k++) peak = Math.max(peak, Math.abs(d[k]));
+    for (let k = 0; k < len; k++) d[k] /= peak || 1;
+    this.bufs.set(key, buf); return buf;
+  }
+
+  /** play a rendered note: from t, held for `hold` seconds, then let go (dampers / fingers) */
+  private play(buf: AudioBuffer, t: number, hold: number, vol: number, dest: AudioNode, release = 0.12) {
+    const a = this.drums.ctx!, src = a.createBufferSource(), g = a.createGain();
+    src.buffer = buf; g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + hold + release);
+    src.connect(g); g.connect(dest); src.start(t); src.stop(t + hold + release + 0.05);
+  }
+
+  /** the guitar's wooden body: a warm low resonance, a little air, the harsh top rolled off */
+  private guitarOut() {
+    if (this.guitarBus) return this.guitarBus;
+    const a = this.drums.ctx!, low = a.createBiquadFilter(), mid = a.createBiquadFilter(), top = a.createBiquadFilter();
+    low.type = 'peaking'; low.frequency.value = 110; low.Q.value = 1.4; low.gain.value = 6;
+    mid.type = 'peaking'; mid.frequency.value = 230; mid.Q.value = 1.2; mid.gain.value = 3;
+    top.type = 'highshelf'; top.frequency.value = 3500; top.gain.value = -7;
+    low.connect(mid); mid.connect(top); top.connect(this.out!);
+    this.guitarBus = low; return low;
+  }
+
   private tone(f: number, t: number, dur: number, vol: number, type: OscillatorType, filter?: number, vib = 0) {
     const a = this.drums.ctx!, o = a.createOscillator(), g = a.createGain();
     o.type = type; o.frequency.value = f;
@@ -291,13 +355,18 @@ export class Band {
       }
       const gv = v.guitar ?? 0;
       if (gv > 0.02 && (i === 2 || i === 6 || i === 7)) {
-        chord.slice(1).forEach((m, k) => this.tone(hz(m + 12), t + k * 0.014, i === 7 ? 0.12 : 0.22, 0.09 * gv, 'sawtooth', 2200));
+        // strummed: down strokes low string to high, the quick up stroke high to low and lighter
+        const strings = [chord[0] + 12, ...chord.slice(1).map((m) => m + 12), chord[1] + 24];
+        const up = i === 7, order = up ? [...strings].reverse().slice(0, 4) : strings;
+        order.forEach((m, k) => this.play(this.guitarBuf(m), t + k * (up ? 0.012 : 0.018), up ? STEP * 0.9 : STEP * 1.8, (up ? 0.1 : 0.15) * gv * (1 - k * 0.06), this.guitarOut(), 0.08));
       }
       const kv = v.keys ?? 0;
       if (kv > 0.02) {
+        // the right hand plays the chord's notes in turn; at the start of each bar the left hand
+        // adds the chord underneath, softly
         const m = chord[[1, 2, 3, 2][i % 4]] + 12;
-        this.tone(hz(m), t, STEP * 1.6, 0.16 * kv, 'sine');
-        this.tone(hz(m + 12), t, STEP * 0.6, 0.04 * kv, 'triangle');
+        this.play(this.pianoBuf(m), t, STEP * 1.5, 0.2 * kv, this.out!, 0.25);
+        if (i === 0) chord.slice(1).forEach((c, k) => this.play(this.pianoBuf(c), t + k * 0.006, STEP * 3.6, 0.09 * kv, this.out!, 0.3));
       }
       const sv = v.sax ?? 0, sm = SAX[bar][i];
       if (sv > 0.02 && sm !== null) this.blow(hz(sm), t, STEP * 1.5, 0.15 * sv);

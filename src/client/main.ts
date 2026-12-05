@@ -7,7 +7,7 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_FLOORS, GYM_RY, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
-  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
+  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, SEA_Y, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
@@ -40,7 +40,7 @@ import { buildFestival, currentFestival } from './festivals';
 import { basketball, buildGym, gymInside } from './gym';
 import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
-import { WaterFun, parkGlow, slideCurve, slideRings } from './waterfun';
+import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
 import { FIGHTERS, FIGHT_CLOSE, MuayThai, buildMuayThai, loadRecord } from './muaythai';
 import { confInside, confStrip } from './conf';
@@ -107,6 +107,8 @@ const scenery = new Scenery(scene);
 const fireflies = new Fireflies(scene);
 /** sliding down the pool's water slide (just on this device; others see you whoosh along) */
 let slideT = -1;
+let slideSea = false; // the beach slide (else the pool's)
+let wade: { t: number; from: THREE.Vector3 } | null = null; // walking back out of the sea after the beach slide
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -1068,8 +1070,9 @@ function dive(what: string) {
     return goTo(reefEntry, '噗通！潛進珊瑚礁海底了 🐠 找找看三個寶箱在哪裡');
   }
   if (what === 'books') return openBooks();
-  if (what === 'slide') {
-    if (!me.chick.wear) return toast('要先換上泳衣才能溜滑梯喔');
+  if (what === 'slide' || what === 'seaslide') {
+    if (!me.chick.wear) return toast(what === 'seaslide' ? '要先換上泳衣才能溜滑梯喔（潛水店或運動中心泳衣店都有）' : '要先換上泳衣才能溜滑梯喔');
+    slideSea = what === 'seaslide';
     slideT = 0; me.chick.activity = 'sit'; drums.chime(); ev('slide'); // sit down and go, feet first
     return;
   }
@@ -1400,6 +1403,7 @@ function updateActionButton() {
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
   else if (Math.hypot(DIVE_POINT.x - me.x, DIVE_POINT.z - me.z) < 1.9) { nearDive = 'dive'; label = '潛水 🤿'; }
   else if (slideT < 0 && Math.hypot(SLIDE.ladder.x - me.x, SLIDE.ladder.z - me.z) < 1.8) { nearDive = 'slide'; label = '溜滑梯 💦'; }
+  else if (slideT < 0 && !wade && Math.hypot(SEA_SLIDE.base.x - me.x, SEA_SLIDE.base.z - me.z) < 1.8) { nearDive = 'seaslide'; label = '溜滑梯 💦'; }
   else if (inReef(me.x, me.z) && Math.hypot(REEF_ROPE.x - me.x, REEF_ROPE.z - me.z) < 2.4) { nearDive = 'up'; label = '浮上水面'; }
   else if (inReef(me.x, me.z) && reef.chestNear(me.x, me.z)) { nearDive = reef.chestNear(me.x, me.z)!.id; label = '打開寶箱'; }
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
@@ -1584,7 +1588,7 @@ function frame() {
   if (me) {
     // movement relative to the camera
     const mv = input.move();
-    const moving = slideT < 0 && Math.hypot(mv.x, mv.y) > 0.1;
+    const moving = slideT < 0 && !wade && Math.hypot(mv.x, mv.y) > 0.1;
     const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : mv.run ? 13 : 10) : mv.run ? RUN : WALK;
     if (moving && performance.now() < tripUntil) { /* on the ground for a moment */ }
     else if (moving) {
@@ -1623,16 +1627,27 @@ function frame() {
     if (slideT >= 0) {
       // down the chute, faster and faster, then splash
       slideT += dt;
-      const u = Math.min(1, (slideT / 2.4) ** 1.3), p = slideCurve.getPointAt(u), tg = slideCurve.getTangentAt(u);
+      const curve = slideSea ? seaSlideCurve : slideCurve;
+      const u = Math.min(1, (slideT / (slideSea ? 3.0 : 2.4)) ** 1.3), p = curve.getPointAt(u), tg = curve.getTangentAt(u);
       me.x = p.x; me.z = p.z; my = p.y - 0.6; me.ry = Math.atan2(tg.x, tg.z); // sitting in the bottom of the open chute
       if (u >= 1) {
         slideT = -1; me.chick.activity = 'idle';
-        for (let k = 0; k < 12; k++) fx.spawn(k % 2 ? '∘' : '💦', '#bff0ff', new THREE.Vector3(p.x, 0.4, p.z), new THREE.Vector3(Math.cos(k) * 1.6, 2 + (k % 3) * 0.5, Math.sin(k) * 1.6), 1.0, 0.8);
-        toast('噗通！💦');
+        for (let k = 0; k < 12; k++) fx.spawn(k % 2 ? '∘' : '💦', '#bff0ff', new THREE.Vector3(p.x, slideSea ? SEA_Y + 0.4 : 0.4, p.z), new THREE.Vector3(Math.cos(k) * 1.6, 2 + (k % 3) * 0.5, Math.sin(k) * 1.6), 1.0, 0.8);
+        toast(slideSea ? '噗通！💦 游回岸邊囉' : '噗通！💦');
+        if (slideSea) wade = { t: 0, from: new THREE.Vector3(p.x, SEA_Y - 0.6, p.z) };
       }
     }
+    if (wade) {
+      // swim back to the beach from where the slide dropped you, then walk up onto the sand
+      wade.t += dt;
+      const u = Math.min(1, wade.t / 2.6), to = SEA_SLIDE.land;
+      me.x = wade.from.x + (to.x - wade.from.x) * u; me.z = wade.from.z + (to.z - wade.from.z) * u;
+      my = Math.max(wade.from.y + (0 - wade.from.y) * Math.min(1, u * 1.4), groundHeight(me.x, me.z) - 0.6);
+      me.ry = Math.atan2(to.x - wade.from.x, to.z - wade.from.z);
+      if (u >= 1) { wade = null; my = 0; }
+    }
     place(me.chick, me.x, my, me.z, me.ry, dt);
-    me.chick.swimming = slideT < 0 && !!me.chick.wear && inPool(me.x, me.z);
+    me.chick.swimming = (slideT < 0 && !!me.chick.wear && inPool(me.x, me.z)) || (!!wade && wade.t < 2.0);
     me.chick.diving = inReef(me.x, me.z);
     me.chick.update(dt, t, fx, camDir);
 
@@ -1859,5 +1874,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), look: (v: number[] | null) => { debugLook = v; }, cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
+  Object.assign(window, { __chick: { card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, slide: () => ({ slideT, slideSea, wade: wade && wade.t }), face: (ry: number) => (camTurn = { ry, t: 3 }), look: (v: number[] | null) => { debugLook = v; }, cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
 }
