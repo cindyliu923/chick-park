@@ -611,6 +611,11 @@ export const SPOTS: Spot[] = [
   ...CONF_SEATS.map((s, i) => ({ id: `conf${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.PI })),
   ...LIB_SEATS.map((s, i) => ({ id: `lib${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: s.ry })),
   ...LIB_BEANBAGS.map((s, i) => ({ id: `bean${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: s.ry })),
+  // 啾早餐: the stools either side of its four tables (see interiors.ts), facing the table
+  ...(() => {
+    const r = SHOP_ROOMS.find((q) => q.id === 'breakfast')!;
+    return [[-4, 1.2], [4, 1.2], [-4, -1.6], [4, -1.6]].flatMap(([tx, tz], i) => [-1, 1].map((sd) => ({ id: `bf${i}${sd < 0 ? 'a' : 'b'}`, kind: 'sit' as const, x: r.x + tx + sd * 0.85, z: r.z + tz, ry: sd < 0 ? Math.PI / 2 : -Math.PI / 2 })));
+  })(),
   { id: 'libdesk', kind: 'shop' as const, x: LIB_DESK.x, z: LIB_DESK.z + 1.4, ry: Math.PI },
   { id: 'confcafe', kind: 'shop' as const, x: CONF_HALL.x + CONF_HALL.w / 2 - 3, z: CONF_HALL.z + CONF_HALL.d / 2 - 4.6, ry: Math.PI / 2 },
   // the drinks machine in the sports centre lobby (it stands in the back-right corner, facing the room)
