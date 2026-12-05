@@ -286,3 +286,4 @@ body.fighting #hud .actions { display: none; }
 .balloon-game .bg-result b { font-size: 30px; }
 .balloon-game .bg-result em { font-style: normal; font-weight: 900; color: #e8473f; font-size: 22px; }
 .balloon-game .bg-result button { justify-self: center; font: inherit; font-weight: 900; padding: 10px 26px; border-radius: 999px; border: 3px solid #4a3426; background: #ffd447; box-shadow: 0 4px 0 #4a3426; color: #4a3426; }
+.fight-word.long { font-size: min(9vw, 46px); white-space: nowrap; max-width: 94vw; }

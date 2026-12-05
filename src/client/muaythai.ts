@@ -147,6 +147,11 @@ export class MuayThai {
   private crowd: Chick[] = [];
   private bags: THREE.Object3D[] = [];
   private coach: Chick;
+  private coachHome = new THREE.Vector3(); private coachRy = 0; private pendingEnd: (() => void) | null = null;
+  /** after a knockout: the coach climbs in and raises the winner's wing */
+  private ceremony: { t: number; win: Chick; lose: Chick; name: string; announced: boolean } | null = null;
+  /** the chick whose wing is being raised (main.ts turns you to the crowd if it's you) */
+  get champion() { return this.ceremony && this.ceremony.t > 1.2 ? this.ceremony.win : null; }
   private greeted = -1e9;
   private jabs = 0;
   fight: { f: Fighter; you: number; them: number; t: number; next: number; tele: number; move: string; over: number; youCd: number; blocking: boolean; combo: number } | null = null;
@@ -245,6 +250,7 @@ export class MuayThai {
     // the trainer, and a few fighters watching from the bench
     this.coach = new Chick({ species: 'bear', style: 'mochi', color: '#c98e5a', acc: 'headphones', name: '泰拳教練', npc: true });
     this.coach.root.position.set(r.x + R.x - half - 2.4, 0, r.z + R.z + 2.2); this.coach.root.rotation.y = Math.PI / 2; scene.add(this.coach.root);
+    this.coachHome.copy(this.coach.root.position); this.coachRy = this.coach.root.rotation.y;
     col.circles.push({ x: this.coach.root.position.x, z: this.coach.root.position.z, r: 0.7 });
     FIGHTERS.slice(0, 3).forEach((f, k) => {
       const c = new Chick({ species: f.species, style: 'mochi', color: f.color, acc: f.acc, name: f.name, npc: true });
@@ -316,14 +322,60 @@ export class MuayThai {
     for (const c of this.crowd) { c.playEmote(won ? 'jump' : 'heart'); c.say(won ? '好厲害！🎉' : '再接再厲！'); }
     if (this.opp) this.opp.fight = { move: won ? 'ko' : 'win', t: 0 };
     const rec = loadRecord(); const e = rec[F.f.id] ?? { w: 0, l: 0 }; if (won) e.w++; else e.l++; rec[F.f.id] = e; saveRecord(rec);
-    setTimeout(() => this.onEnd(won, F.f), 1800);
+    // the bout ends when the ceremony does (on the game's own clock, however slow the device)
+    if (this.opp) { this.crown(won ? me : this.opp, won ? this.opp : me, won ? '你' : F.f.name); this.pendingEnd = () => this.onEnd(won, F.f); }
+    else setTimeout(() => this.onEnd(won, F.f), 1800);
+  }
+
+  /** the coach comes into the ring and holds the winner's wing up for the crowd */
+  crown(win: Chick, lose: Chick, name: string) {
+    this.ceremony = { t: 0, win, lose, name, announced: false };
+  }
+  private updateCeremony(dt: number, t: number, fx: FX) {
+    const c = this.ceremony; if (!c) return;
+    c.t += dt;
+    const R = MUAY_RING, co = this.coach.root, w = c.win.root.position;
+    // stand at the winner's right (they face the crowd at +z, so that's -x of them)
+    const to = new THREE.Vector3(w.x - 2.0, R.h + 0.005, w.z + 0.05);
+    if (c.t < 1.2) {
+      // over to the ring and up through the ropes
+      const u = c.t / 1.2, e = u * u * (3 - 2 * u);
+      co.position.lerpVectors(this.coachHome, to, e); co.position.y = (R.h + 0.005) * Math.min(1, Math.max(0, (u - 0.55) / 0.3)) + Math.sin(Math.min(1, u) * Math.PI) * 0.35;
+      co.rotation.y = Math.atan2(to.x - this.coachHome.x, to.z - this.coachHome.z);
+      this.coach.moving = true;
+    } else if (c.t < 4.8) {
+      this.coach.moving = false;
+      co.position.copy(to); co.rotation.y = 0; c.win.root.rotation.y = 0;
+      this.coach.fight = { move: 'ref', t: 0 }; c.win.fight = { move: 'raised', t: c.t };
+      if (!c.announced) {
+        c.announced = true;
+        this.onAnnounce(`WINNER 🏆 ${c.name}`, 'big'); this.onSound('cheer'); this.onSound('bell');
+        this.coach.say(c.name === '你' ? '勝者——就是你！' : `勝者——${c.name}！`);
+        for (const cr of this.crowd) { cr.playEmote('jump'); cr.say(['好棒！👏', '冠軍！', '太強了！', '🎉🎉'][Math.floor(Math.random() * 4)]); }
+      }
+      if (Math.floor(c.t / 0.25) !== Math.floor((c.t - dt) / 0.25)) {
+        for (let k = 0; k < 4; k++) fx.spawn(['▮', '★', '✦', '▮'][k], ['#ff5a6e', '#ffd447', '#5bb8f0', '#7ed36a'][k], new THREE.Vector3(w.x + (Math.random() - 0.5) * 3, R.h + 3.6, w.z + (Math.random() - 0.5) * 2), new THREE.Vector3((Math.random() - 0.5) * 0.8, -1.2, 0), 1.0, 1.6);
+      }
+    } else {
+      // back to the corner of the hall
+      co.position.copy(this.coachHome); co.rotation.y = this.coachRy; this.coach.fight = null;
+      if (c.win.fight?.move === 'raised') c.win.fight = { move: 'win', t: 0 };
+      this.ceremony = null;
+      const end = this.pendingEnd; this.pendingEnd = null; end?.();
+    }
+    void t;
   }
 
   /** leave the ring: the opponent goes back to the bench */
   stop(me: Chick | null) {
+    if (this.ceremony) { this.coach.root.position.copy(this.coachHome); this.coach.root.rotation.y = this.coachRy; this.coach.fight = null; this.ceremony = null; }
+    this.pendingEnd = null;
     if (this.opp) { this.opp.dispose(); this.opp = null; }
     this.fight = null; if (me) me.fight = null;
   }
+
+  /** while the winner is being crowned: the point between them and the coach, for the camera */
+  ceremonyMid() { const c = this.ceremony; if (!c || c.t < 1.0) return null; const a = c.win.root.position, b = this.coach.root.position; return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }; }
 
   /** where the opponent stands (for facing it, and for footwork) */
   oppPos() { return this.opp ? this.opp.root.position : null; }
@@ -334,6 +386,7 @@ export class MuayThai {
     if (this.opp) this.opp.root.visible = inside;
     if (!inside) return;
     this.coach.update(dt, t, fx, camDir);
+    this.updateCeremony(dt, t, fx);
     for (const c of this.crowd) { c.update(dt, t, fx, camDir); if (this.fight && Math.random() < dt * 0.4) c.playEmote(Math.random() < 0.5 ? 'jump' : 'heart'); }
     for (const [k, b] of this.bags.entries()) b.rotation.z = Math.sin(t * 1.3 + k) * 0.03;
     if (me && !this.fight && Math.hypot(me.x - this.coach.root.position.x, me.z - this.coach.root.position.z) < 4 && t - this.greeted > 40) {

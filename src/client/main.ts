@@ -579,7 +579,7 @@ muay.onSound = (k) => {
   else drums.hit(k === 'kick' ? 'kick' : k === 'block' ? 'hat' : 'snare', k === 'block' ? 0.6 : 1);
 };
 muay.onAnnounce = (text, kind = 'big') => {
-  const el = document.createElement('div'); el.className = `fight-word ${kind}`; el.textContent = text; document.body.append(el);
+  const el = document.createElement('div'); el.className = `fight-word ${kind}${text.length > 7 ? ' long' : ''}`; el.textContent = text; document.body.append(el);
   setTimeout(() => el.remove(), kind === 'combo' ? 900 : 1400);
 };
 muay.onEnd = (won, f) => {
@@ -609,7 +609,9 @@ const pvpBase = new Map<string, { x: number; z: number }>(); // where an opponen
 const fighting = () => !!muay.fight || !!pvp;
 /** the point between the two fighters, for the ringside camera */
 function fightMid() {
-  const R = MUAY_RING, o = muay.oppPos() ?? (pvp ? remotes.get(pvp.opp)?.chick.root.position : null);
+  const R = MUAY_RING, cm = muay.ceremonyMid();
+  if (cm) return new THREE.Vector3(cm.x, R.h + 1.2, cm.z); // the winner and the coach, side by side
+  const o = muay.oppPos() ?? (pvp ? remotes.get(pvp.opp)?.chick.root.position : null);
   if (!me || !o) return new THREE.Vector3(R.x, R.h + 1.0, R.z);
   return new THREE.Vector3((me.x + o.x) / 2, R.h + 1.0, (me.z + o.z) / 2);
 }
@@ -621,6 +623,7 @@ function fightStance(cornerId: string, ox: number, oz: number, step: number, kno
   let ux = ox - b.x, uz = oz - b.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
   const f = step * 0.5 - knock, bob = Math.sin(t * 1.7) * 0.08;
   me.x = b.x + ux * f - uz * bob; me.z = b.z + uz * f + ux * bob; me.ry = Math.atan2(ux, uz);
+  if (muay.champion === me.chick) me.ry = 0; // the winner turns to the crowd with the coach
 }
 let pvpApproach = 0, pvpReady = 0, pvpGuard = false, pvpJabs = 0, pvpWaitToast = -1e9, oppStep = 0, oppKnock = 0;
 const otherCorner = (s: string | null | undefined) => (s === 'ringmt' ? 'ringmt2' : s === 'ringmt2' ? 'ringmt' : null);
@@ -630,7 +633,7 @@ function ringOpponent() {
   for (const r of remotes.values()) if (r.p.spot === oc) return r;
   return null;
 }
-const settle = (c: Chick) => { if (c.fight && !['block', 'guard', 'ko', 'win'].includes(c.fight.move) && c.fight.t > 0.6) c.fight = { move: 'guard', t: 0 }; };
+const settle = (c: Chick) => { if (c.fight && !['block', 'guard', 'ko', 'win', 'raised'].includes(c.fight.move) && c.fight.t > 0.6) c.fight = { move: 'guard', t: 0 }; };
 function pvpTick(t: number, dt: number) {
   if (!me) return;
   const r = ringOpponent();
@@ -663,7 +666,7 @@ function pvpTick(t: number, dt: number) {
   const theirs = pvpBase.get(r.p.id) ?? SPOT_BY_ID[r.p.spot!];
   fightStance(me.spot!, theirs.x, theirs.z, muay.meStep, muay.meKnock, t);
   let ux = me.x - theirs.x, uz = me.z - theirs.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
-  r.tx = theirs.x + ux * (oppStep * 0.5 - oppKnock); r.tz = theirs.z + uz * (oppStep * 0.5 - oppKnock); r.try = Math.atan2(ux, uz);
+  r.tx = theirs.x + ux * (oppStep * 0.5 - oppKnock); r.tz = theirs.z + uz * (oppStep * 0.5 - oppKnock); r.try = muay.champion === r.chick ? 0 : Math.atan2(ux, uz);
   settle(me.chick); settle(r.chick);
 }
 function onRingMsg(m: Extract<ServerMsg, { t: 'mt' }>) {
@@ -707,6 +710,8 @@ function onRingMsg(m: Extract<ServerMsg, { t: 'mt' }>) {
     if (mine && m.hp && me && pvp) { const [ha, hb] = m.hp; if (m.id === me.id) { pvp.you = ha; pvp.them = hb; } else { pvp.you = hb; pvp.them = ha; } }
     if (m.ko) {
       B.fight = { move: 'ko', t: 0 }; A.fight = { move: 'win', t: 0 };
+      // the coach comes into the ring and raises the winner's wing (everyone in the hall sees it)
+      muay.crown(A, B, me && m.id === me.id ? '你' : remotes.get(m.id)?.p.name ?? '');
       if (mine && me && pvp) {
         pvp.over = true;
         const won = m.id === me.id, name = remotes.get(pvp.opp)?.p.name ?? '對手';

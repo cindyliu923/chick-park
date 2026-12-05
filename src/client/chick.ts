@@ -263,7 +263,7 @@ export class Chick {
   private wings: THREE.Group[] = [];
   private gloves: THREE.Object3D[] = [];
   /** a fight move playing on top of everything (Thai boxing): set by the fight, timed here */
-  fight: { move: 'guard' | 'jab' | 'cross' | 'kick' | 'knee' | 'block' | 'hit' | 'ko' | 'win'; t: number } | null = null;
+  fight: { move: 'guard' | 'jab' | 'cross' | 'kick' | 'knee' | 'block' | 'hit' | 'ko' | 'win' | 'raised' | 'ref'; t: number } | null = null;
   private legs: THREE.Group[] = [];
   private sticks: THREE.Group[] = [];
   private hands: THREE.Mesh[] = [];
@@ -964,7 +964,7 @@ export class Chick {
     // carrying something: bring the right wing forward so it holds it out in front
     if (this.item && this.cup.visible && (act === 'idle' || act === 'sit' || act === 'lie')) { wingFwd = Math.min(wingFwd, -0.5); wingR = Math.max(wingR, 0.3); }
     // Thai boxing moves, on top of whatever else
-    let kickLeg = 0;
+    let kickLeg = 0, reachL = 1, reachR = 1; // how far each wing is stretched (1 = at rest)
     if (this.fight) {
       const f = this.fight, baseY = ty; f.t += dt;
       const u = (d: number) => Math.min(1, f.t / d), out = (d: number) => Math.sin(u(d) * Math.PI);
@@ -977,6 +977,10 @@ export class Chick {
         case 'block': wingFwd = -1.5; wingL = wingR = 0.05; tlean = -0.05; eyeY = 0.3; bob = 0; break;
         case 'hit': tlean = -0.35 * out(0.4); eyeY = 0.1; wingL = wingR = 0.6; spin = Math.sin(f.t * 30) * 0.1 * (1 - u(0.4)); break;
         case 'ko': tilt = -1.35 * u(0.5); ty = baseY + 0.62 * u(0.5); eyeY = 0.05; wingL = wingR = 1.0; bob = 0; break;
+        // the referee (on the winner's -x side) holds the winner's wing up: each reaches the wing
+        // nearest the other high overhead, stretched out, so they meet above the gap between them
+        case 'raised': wingL = 2.3; wingR = 0.35; wingFwd = 0.55; reachL = 2.0; bob = Math.abs(Math.sin(t * 5)) * 0.08; eyeY = 0.35; tlean = -0.12; break;
+        case 'ref': wingR = 2.3; wingL = 0.25; wingFwd = 0.55; reachR = 2.0; bob = 0; eyeY = 0.8; tlean = -0.05; break;
         case 'win': wingL = wingR = 2.6; wingFwd = 0; bob = Math.abs(Math.sin(f.t * 6)) * 0.25; eyeY = 0.4; tlean = -0.1; break;
       }
     }
@@ -1052,6 +1056,8 @@ export class Chick {
       const sd = i ? 1 : -1, up = i ? wingR : wingL;
       w.rotation.z = damp(w.rotation.z, sd * up, 14, dt);
       w.rotation.x = damp(w.rotation.x, wingFwd + (i ? punchR : punchL), 18, dt);
+      const st = damp(w.scale.y, i ? reachR : reachL, 10, dt); w.scale.set(1, st, 1);
+      if (this.gloves[i]) this.gloves[i].scale.y = 1 / st; // the glove keeps its shape on a stretched arm
     });
     this.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, i === 1 && kickLeg ? -kickLeg : legSit || legSwing * (i ? 1 : -1), 22, dt); });
     const show = (o: THREE.Object3D, on: boolean, s = 1) => {
