@@ -233,10 +233,55 @@ export class Reef {
 
     // ---- on the island: a diving board at the end of the pier, and the dive shop ----
     const ry = Math.atan2(DOCK.dir.x, DOCK.dir.z);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 2.4), toon('#5b8def')); board.position.set(DIVE_POINT.x + DOCK.dir.x * 1.6, 0.75, DIVE_POINT.z + DOCK.dir.z * 1.6); board.rotation.y = ry; scene.add(outline(board, 1.05));
-    const diveSign = label('潛水點 🤿', 1.6, 0.45, '#ffffff', '#3b5bb5', 54); const ds = dockAt(DOCK.len - 1.6, DOCK.w / 2 - 0.2);
-    diveSign.position.set(ds.x, 1.7, ds.z); diveSign.rotation.y = ry + Math.PI; scene.add(diveSign);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), INK); pole.position.set(ds.x, 0.75, ds.z); scene.add(pole);
+    // a springboard bolted to the end of the pier: a hinge block on the planks, the board resting
+    // on a fulcrum stand and running out past the end over the water, a rail either side of its
+    // root, and a swim ladder down the pier's side into the sea
+    {
+      const sb = new THREE.Group(); const o = dockAt(DOCK.len - 0.5, 0); sb.position.set(o.x, 0.06, o.z); sb.rotation.y = ry; scene.add(sb);
+      const steel = new THREE.MeshPhongMaterial({ color: '#dfe4ea', shininess: 80 }), base = toon('#8a8f98');
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.18, 0.3), base); hinge.position.set(0, 0.09, 0); sb.add(hinge);
+      const fulcrum = new THREE.Group(); fulcrum.position.z = 0.9; sb.add(fulcrum);
+      for (const s2 of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.5), base); leg.position.set(s2 * 0.3, 0.09, 0); fulcrum.add(leg); }
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.62, 12).rotateZ(Math.PI / 2), steel); roller.position.y = 0.17; // just under the board, which rises a little toward its tip fulcrum.add(roller);
+      // the board: a long rounded plank, thicker at the root, blue with a sandy non-slip top
+      const shape = new THREE.Shape(); const L = 2.9, Wd = 0.5;
+      shape.moveTo(-Wd / 2, 0); shape.lineTo(Wd / 2, 0); shape.lineTo(Wd / 2, L - 0.25); shape.quadraticCurveTo(Wd / 2, L, 0, L); shape.quadraticCurveTo(-Wd / 2, L, -Wd / 2, L - 0.25); shape.lineTo(-Wd / 2, 0);
+      const bg = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 }); bg.rotateX(Math.PI / 2); // lies flat, running along +z
+      const board = new THREE.Mesh(bg, toon('#3b6fd8')); board.position.set(0, 0.25, -0.1); board.rotation.x = -0.06; sb.add(outline(board, 1.03));
+      const grip = new THREE.Mesh(new THREE.PlaneGeometry(Wd - 0.08, L - 0.4), toon('#e8dcc0')); grip.rotation.x = -Math.PI / 2; grip.position.set(0, 0.017, L / 2 - 0.1); board.add(grip);
+      for (const s2 of [-1, 1]) {
+        // a bent steel rail each side of the root: up from the planks, along, and back down
+        const pts = [new THREE.Vector3(s2 * 0.42, 0, -0.35), new THREE.Vector3(s2 * 0.42, 0.85, -0.25), new THREE.Vector3(s2 * 0.42, 0.9, 0.3), new THREE.Vector3(s2 * 0.42, 0.55, 0.75), new THREE.Vector3(s2 * 0.42, 0, 0.8)];
+        sb.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.025, 8), steel));
+        for (const z of [-0.35, 0.8]) { const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10), steel); foot.position.set(s2 * 0.42, 0.01, z); sb.add(foot); }
+      }
+      // the ladder over the side, down into the water
+      const lad = new THREE.Group(); const lp = dockAt(DOCK.len - 2.6, DOCK.w / 2 + 0.12); lad.position.set(lp.x, 0, lp.z); lad.rotation.y = ry + Math.PI / 2; scene.add(lad);
+      for (const s2 of [-1, 1]) lad.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(s2 * 0.25, -1.6, 0.12), new THREE.Vector3(s2 * 0.25, 0.1, 0.12), new THREE.Vector3(s2 * 0.25, 0.75, 0.05), new THREE.Vector3(s2 * 0.25, 0.8, -0.2), new THREE.Vector3(s2 * 0.25, 0.06, -0.3)]), 30, 0.025, 8), steel));
+      for (let k = 0; k < 4; k++) { const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 8).rotateZ(Math.PI / 2), steel); rung.position.set(0, -1.4 + k * 0.38, 0.12); lad.add(rung); }
+    }
+    // the sign: a painted board on two posts at the end of the pier
+    const ds = dockAt(DOCK.len - 1.0, 1.1); // facing you as you walk out, beside the board (the life ring is on the other side)
+    const signG = new THREE.Group(); signG.position.set(ds.x, 0.06, ds.z); signG.rotation.y = ry + Math.PI; scene.add(signG);
+    for (const s2 of [-1, 1]) { const lp = dockAt(DOCK.len - 1.0, 1.1 + s2 * 0.62); col.circles.push({ x: lp.x, z: lp.z, r: 0.15 }); }
+    const face = (() => {
+      const c = document.createElement('canvas'); c.width = 400; c.height = 240; const x = c.getContext('2d')!;
+      x.fillStyle = '#fff6df'; x.fillRect(0, 0, 400, 240);
+      x.fillStyle = '#2a5fc8'; x.fillRect(0, 0, 400, 86);
+      x.fillStyle = '#ffffff'; x.font = `900 52px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('潛水點', 150, 46);
+      x.font = `900 24px ${FONT}`; x.fillText('DIVE POINT', 316, 46);
+      // the diver-down flag: red with a white diagonal stripe
+      x.fillStyle = '#d8262e'; x.fillRect(24, 106, 96, 72); x.strokeStyle = '#ffffff'; x.lineWidth = 14; x.beginPath(); x.moveTo(24, 106); x.lineTo(120, 178); x.stroke();
+      x.fillStyle = '#4a3426'; x.textAlign = 'left'; x.font = `900 28px ${FONT}`; x.fillText('水深約 5 公尺', 140, 122); x.fillText('穿好泳衣再下水', 140, 160);
+      x.font = `700 20px ${FONT}`; x.fillStyle = '#8a6a4e'; x.fillText('裝備請到岸邊潛水店', 140, 206);
+      x.strokeStyle = '#4a3426'; x.lineWidth = 8; x.strokeRect(4, 4, 392, 232);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.78), new THREE.MeshLambertMaterial({ map: t }));
+    })();
+    face.position.set(0, 1.45, 0.045); signG.add(face);
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.88, 0.07), toon('#7a5536')); backing.position.set(0, 1.45, 0); signG.add(backing);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.06, 0.24), toon('#5c3f28')); roof.position.set(0, 1.93, 0.02); roof.rotation.x = -0.15; signG.add(roof);
+    for (const s2 of [-1, 1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.95, 8), toon('#7a5536')); leg.position.set(s2 * 0.62, 0.97, -0.06); signG.add(leg); }
     const shop = new THREE.Group(); shop.position.set(DIVE_SHOP.x, 0, DIVE_SHOP.z); shop.rotation.y = ry + Math.PI; scene.add(shop);
     const shopPos = V(0, 0, -2.2);
     buildDiveShop(shop, shopPos.z);

@@ -15,25 +15,36 @@ export class Minimap {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
-    canvas.addEventListener('click', (e) => {
-      if (this.big) {
-        const k = this.size / (canvas.clientWidth || 1), px = e.offsetX * k, py = e.offsetY * k;
-        const hit = this.labels.find((l) => Math.abs(px - l.x) <= l.w / 2 + 4 && Math.abs(py - l.y) <= l.h / 2 + 4);
-        if (hit) this.onTravel(hit.zone);
-      }
-      this.setBig(!this.big);
-    });
+    canvas.addEventListener('click', (e) => this.tapAt(e.clientX, e.clientY));
     // a tap anywhere else folds the big map away (and does nothing else, so it can't walk you
     // off or press a button by accident); so does Esc
     let swallow = false;
     document.addEventListener('pointerdown', (e) => {
       if (!this.big || e.target === canvas) return;
       e.stopPropagation(); e.preventDefault(); swallow = true;
-      this.setBig(false);
+      // the round map's corners (and a label poking past its edge) still count as the map
+      const r = canvas.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) this.tapAt(e.clientX, e.clientY);
+      else this.setBig(false);
     }, true);
     document.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
     document.addEventListener('pointerup', () => setTimeout(() => (swallow = false), 400), true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.big) this.setBig(false); });
+  }
+
+  /** a tap on the map: on the big map, go to the place name nearest the finger (a little slack
+   *  for fingers), then fold the map; on the small one, open it */
+  private tapAt(clientX: number, clientY: number) {
+    if (this.big) {
+      const r = this.canvas.getBoundingClientRect(), k = this.size / (r.width || 1), px = (clientX - r.left) * k, py = (clientY - r.top) * k;
+      let hit: (typeof this.labels)[number] | null = null, best = Infinity;
+      for (const l of this.labels) {
+        const d = Math.hypot(Math.max(0, Math.abs(px - l.x) - l.w / 2), Math.max(0, Math.abs(py - l.y) - l.h / 2));
+        if (d < best) { best = d; hit = l; }
+      }
+      if (hit && best <= hit.h * 0.6) this.onTravel(hit.zone);
+    }
+    this.setBig(!this.big);
   }
 
   setBig(on: boolean) { this.big = on; this.canvas.classList.toggle('big', on); this.size = 0; }
@@ -89,6 +100,9 @@ export class Minimap {
           }
           if (best) [x, y] = best;
         }
+        // never let a label hang past the round edge, where it can't be tapped
+        const out = Math.hypot(x - c, y - c) - (c - Math.hypot(w / 2, h / 2) - 4);
+        if (out > 0) { const d = Math.hypot(x - c, y - c); x -= ((x - c) / d) * out; y -= ((y - c) / d) * out; }
         // a dot where the place really is, and a short line to the label if it had to move
         g.fillStyle = '#4a3426'; g.beginPath(); g.arc(x0, y0, Math.max(2.5, px / 220), 0, Math.PI * 2); g.fill();
         if (x !== x0 || y !== y0) { g.strokeStyle = 'rgba(74,52,38,0.7)'; g.lineWidth = Math.max(1, px / 400); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke(); }
