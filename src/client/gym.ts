@@ -472,16 +472,19 @@ function hallDetail(g: THREE.Group, room: Room, i: number, col: Colliders) {
     const man = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.22), new THREE.MeshBasicMaterial({ color: '#ffffff' })); man.position.set(-W / 2 + 6.7, 3.3, D / 2 - 0.09); man.rotation.y = Math.PI; g.add(man);
   }
   const bleachers = (cx: number, z: number, len: number, colA: string) => {
-    // three tiers of seats stepping up against the back wall, with a rail on top
+    // three tiers against the wall (+z side): the front row lowest and nearest the court, each row
+    // higher and further back, seats facing the court with their backs toward the wall
     for (let r = 0; r < 3; r++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(len, 0.45, 0.8), toon('#9aa3ad')); step.position.set(cx, 0.22 + r * 0.45, z + 0.35 - r * 0.7); step.scale.y = 1 + r * 1.0; step.position.y = (0.45 * (r + 1)) / 2; g.add(step);
+      const rz = z - 0.7 + r * 0.7, top = 0.45 * (r + 1);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(len, top, 0.7), toon('#9aa3ad')); step.position.set(cx, top / 2, rz); g.add(step);
       for (let k = 0; k < Math.floor(len / 0.6); k++) {
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.4), toon(k % 2 ? colA : '#ffffff')); seat.position.set(cx - len / 2 + 0.3 + k * 0.6, 0.45 * (r + 1) + 0.04, z + 0.35 - r * 0.7); g.add(seat);
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.05), toon(k % 2 ? colA : '#ffffff')); back.position.set(cx - len / 2 + 0.3 + k * 0.6, 0.45 * (r + 1) + 0.22, z + 0.35 - r * 0.7 - 0.2); g.add(back);
+        const sx = cx - len / 2 + 0.3 + k * 0.6, c = toon(k % 2 ? colA : '#ffffff');
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.4), c); seat.position.set(sx, top + 0.04, rz - 0.05); g.add(seat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.05), c); back.position.set(sx, top + 0.22, rz + 0.17); back.rotation.x = 0.12; g.add(back);
       }
     }
-    rodT(V3(cx - len / 2, 1.95, z - 1.1), V3(cx + len / 2, 1.95, z - 1.1), 0.03, steel);
-    col.segs.push({ ax: room.x + cx - len / 2, az: room.z + z - 0.3, bx: room.x + cx + len / 2, bz: room.z + z - 0.3, r: 1.0 });
+    rodT(V3(cx - len / 2, 0.45 * 3 + 0.9, z + 0.75), V3(cx + len / 2, 0.45 * 3 + 0.9, z + 0.75), 0.03, steel);
+    col.segs.push({ ax: room.x + cx - len / 2, az: room.z + z, bx: room.x + cx + len / 2, bz: room.z + z, r: 1.1 });
   };
   const scoreboard = (x: number, z: number, ry: number, label: string) => {
     const sb = new THREE.Group(); sb.position.set(x, 4.6, z); sb.rotation.y = ry; g.add(sb);

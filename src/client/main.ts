@@ -26,6 +26,7 @@ import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvent
 import { vehicleModel } from './vehicles';
 import { Baker } from './bake';
 import { playGoldfish } from './goldfish-game';
+import { FISH_NOTES, drawFish } from './fishart';
 import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
@@ -503,13 +504,16 @@ function openFishBook() {
     const d = fishing.dex[f.id], el = document.createElement('div');
     el.className = d ? 'fish' : 'fish unknown';
     if (d) got++;
-    const dot = document.createElement('i'); dot.style.background = f.color; el.append(dot);
-    el.append(document.createTextNode(d ? f.name : '？？？'));
+    const pic = drawFish(f.id, f.color, !!d); pic.className = 'fish-pic'; el.append(pic);
+    const name = document.createElement('b'); name.textContent = d ? f.name : '？？？'; el.append(name);
+    const stars = document.createElement('span'); stars.className = 'fish-stars'; stars.textContent = f.junk ? '雜物' : '★'.repeat(f.stars) + '☆'.repeat(4 - f.stars); el.append(stars);
     const small = document.createElement('small');
-    small.textContent = d ? `${STARS[f.stars]} · ${d.n} 隻 · 最大 ${d.best} cm` : f.night ? '只在晚上出現' : STARS[f.stars];
-    el.append(small); grid.append(el);
+    small.textContent = d ? (f.junk ? `釣到 ${d.n} 次` : `${d.n} 隻 · 最大 ${d.best} cm`) : f.night ? '🌙 只在晚上出現' : '還沒釣到';
+    el.append(small);
+    if (d) { const note = document.createElement('p'); note.textContent = FISH_NOTES[f.id] ?? ''; el.append(note); }
+    grid.append(el);
   }
-  $('fishCount').textContent = `已經釣到 ${got} / ${FISH.length} 種`;
+  $('fishCount').innerHTML = `已經釣到 <b>${got}</b> / ${FISH.length} 種<i class="fish-bar"><em style="width:${Math.round((got / FISH.length) * 100)}%"></em></i>`;
   openSheet('fishPanel');
 }
 fishing.onBite = () => { drums.hit('hat', 0.6); navigator.vibrate?.(60); };
