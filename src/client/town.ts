@@ -8,6 +8,7 @@ import { FONT, type FX } from './fx';
 import { buildItem, goldfishModel, placeOn } from './items';
 import { vehicleModel } from './vehicles';
 import { furnish } from './interiors';
+import { postBoxModel } from './props';
 import type { Colliders } from './world';
 
 // 啾啾夜市 (night market) and 啾啾老街 (a Taiwanese street with arcaded shophouses).
@@ -710,10 +711,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     g.position.set(TOWN.x0 - 2, 0, TOWN.road / 2 + 1.3);
     scene.add(g); solid(g.position.x, g.position.z, 0.2); solid(g.position.x + 1.6, g.position.z - 0.3, 0.5);
     for (const [c, dx] of [['#3fae5a', 0], ['#e8473f', 0.8]] as const) {
-      const mb = new THREE.Group();
-      add(mb, new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.1, 16), toon(c)), 1.06).position.y = 0.55;
-      add(mb, new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(c)), 1.06).position.y = 1.1;
-      add(mb, new THREE.Mesh(box(0.35, 0.06, 0.02), INK)).position.set(0, 0.85, 0.31);
+      const mb = postBoxModel(c === '#3fae5a' ? 'green' : 'red');
       mb.position.set(TOWN.crossX + 5 + dx, 0, -(TOWN.road / 2 + 1.0));
       scene.add(mb); solid(mb.position.x, mb.position.z, 0.35);
     }

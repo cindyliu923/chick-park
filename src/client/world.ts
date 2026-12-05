@@ -1,6 +1,7 @@
 import { sharedNow } from './clock';
 import * as THREE from 'three';
 import { markDynamic, mergeGroup } from './bake';
+import { futonModel, stoolModel, vendingModel } from './props';
 import { softCone } from './soft';
 import {
   BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, SEA_Y, shelfY, MEETINGS, NESTS, PATHS, PLAZA,
@@ -888,8 +889,7 @@ export function buildWorld(scene: THREE.Scene): World {
   }
 
   // stools for every "sit" spot (beach loungers are built below)
-  const stoolMeet = toon('#c08d58'), stoolCafe = toon('#ffd1dc');
-  const stumpTop = toon('#e8c48f'), stumpBark = toon('#8a5a3b'), beachStool = toon('#7ec8ff'), gardenChair = toon('#ffffff');
+  const stumpTop = toon('#e8c48f'), stumpBark = toon('#8a5a3b'), gardenChair = toon('#ffffff');
   // park benches along the paths: wooden slats on curly iron legs
   {
     const slat = toon('#c08d58'), iron = toon('#3a3f4a');
@@ -916,27 +916,16 @@ export function buildWorld(scene: THREE.Scene): World {
       add(g, new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 0.06), gardenChair), 1.06).position.set(0, 0.72, -0.32);
       for (const [lx, lz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), INK)).position.set(lx, 0.21, lz);
     } else {
-      add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.42, 16), theme === '1' ? beachStool : s.id.startsWith('meet') ? stoolMeet : stoolCafe), 1.06).position.set(s.x, 0.21, s.z);
+      const st = stoolModel(theme === '1' ? '#7ec8ff' : s.id.startsWith('meet') ? '#c08d58' : '#ffb3c7'); st.position.set(s.x, 0, s.z); st.rotation.y = s.ry; scene.add(st);
     }
     solid(s.x, s.z, 0.3);
   }
 
   // vending machines: a lit front of drinks and snacks, a coin slot and a pick-up flap
   {
-    const bodyM = [toon('#ff5a4f'), toon('#5b8def'), toon('#3fae5a')];
-    const goodsCols = ['#c99a6b', '#ff6b6b', '#ffd447', '#e0a95a', '#7ec8ff', '#ffffff'];
     VENDING.forEach((v, i) => {
       const g = new THREE.Group(); g.position.set(v.x, 0, v.z); g.rotation.y = v.ry; scene.add(g);
-      add(g, new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 0.9), bodyM[i % 3]), 1.03).position.y = 1.1;
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.1), new THREE.MeshBasicMaterial({ color: 0xeef9ff })); win.position.set(-0.08, 1.45, 0.451); g.add(win);
-      for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) {
-        const it = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 8), toon(goodsCols[(r * 4 + k + i) % goodsCols.length]));
-        it.position.set(-0.4 + k * 0.21, 1.1 + r * 0.33, 0.43); g.add(it);
-        const btn = new THREE.Mesh(new THREE.CircleGeometry(0.025, 8), new THREE.MeshBasicMaterial({ color: 0xffd447 })); btn.position.set(-0.4 + k * 0.21, 0.98 + r * 0.33, 0.452); g.add(btn);
-      }
-      const slot = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.3), new THREE.MeshBasicMaterial({ color: 0x2b2b30 })); slot.position.set(0.52, 1.4, 0.452); g.add(slot);
-      const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), new THREE.MeshBasicMaterial({ color: 0x2b2b30 })); flap.position.set(0, 0.4, 0.452); g.add(flap);
-      const top = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.25), new THREE.MeshBasicMaterial({ color: 0xffffff })); top.position.set(0, 2.05, 0.452); g.add(top);
+      g.add(vendingModel(['#e8473f', '#3b5bb5', '#3fae5a'][i % 3], i));
       glowPoints.push(new THREE.Vector3(v.x + Math.sin(v.ry) * 0.5, 1.5, v.z + Math.cos(v.ry) * 0.5));
     });
   }
@@ -1088,13 +1077,9 @@ export function buildWorld(scene: THREE.Scene): World {
 
   // spa
   {
-    const cush = toon('#ffc2d1'), cush2 = toon('#ffe0e8');
     for (const c of CUSHIONS) {
-      add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.14, 36), cush), 1.03).position.set(c.x, 0.07, c.z);
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.02, 32), cush2); top.position.set(c.x, 0.15, c.z); scene.add(top);
-      // a rolled towel at the head
-      const towel = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.6, 14), toon('#ffffff')), 1.08);
-      const a = Math.atan2(c.x - 22, c.z - 20.5); towel.rotation.set(0, a + Math.PI / 2, Math.PI / 2); towel.position.set(c.x + Math.sin(a) * 0.62, 0.22, c.z + Math.cos(a) * 0.62);
+      // a quilted futon pointing in toward the middle of the spa, a rolled towel at its head
+      const f = futonModel('#ffc2d1', '#ffe0e8'); f.position.set(c.x, 0, c.z); f.rotation.y = Math.atan2(c.x - 22, c.z - 20.5); scene.add(f);
     }
     // a curved bamboo screen behind the mats
     {
