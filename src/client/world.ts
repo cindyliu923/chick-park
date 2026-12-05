@@ -2,7 +2,7 @@ import { sharedNow } from './clock';
 import * as THREE from 'three';
 import { softCone } from './soft';
 import {
-  BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, MEETINGS, NESTS, PATHS, PLAZA,
+  BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, SEA_Y, shelfY, MEETINGS, NESTS, PATHS, PLAZA,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, SHOPS, TRAM, LIB_DOOR, CONF_DOOR, GYM_DOOR, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
@@ -427,7 +427,6 @@ export function buildWorld(scene: THREE.Scene): World {
     toon('#7fbf62'), new THREE.MeshLambertMaterial({ map: groundTex('grass', (ISLAND_RADIUS * 2) / 5), color: '#c4d9a6' }), toon('#7fbf62'),
   ]);
   ground.position.y = -0.6; ground.receiveShadow = true; scene.add(ground); // no ink outline: on something this big it shows as a dark band at the shore
-  const sandM = toon('#ecc98c');
   const sandRing = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS - 5.5, ISLAND_RADIUS, 160), new THREE.MeshLambertMaterial({ map: groundTex('sand', (ISLAND_RADIUS * 2) / 7), color: '#f6d9a2' }));
   sandRing.rotation.x = -Math.PI / 2; sandRing.position.y = 0.004; sandRing.receiveShadow = true; scene.add(sandRing);
   // the sand doesn't stop on a perfect circle: an uneven band of sand fades into the lawn,
@@ -451,8 +450,24 @@ export function buildWorld(scene: THREE.Scene): World {
     band(ISLAND_RADIUS - 2.2, ISLAND_RADIUS + 0.2, (r, ang) => (r - (ISLAND_RADIUS - 1.6 + wave(ang * 1.7) * 0.4)) / 1.2,
       new THREE.MeshLambertMaterial({ map: groundTex('sand', (ISLAND_RADIUS * 2) / 7), color: '#c9a878', vertexColors: true, transparent: true, depthWrite: false })).position.y = 0.007;
   }
-  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_RADIUS + 1.5, ISLAND_RADIUS + 3, 0.4, 160), sandM);
-  skirt.position.y = -0.62; scene.add(skirt);
+  // the beach shelving down under the sea: dry sand at the top, dark wet sand where the waves
+  // reach, and pale sand under the shallows
+  {
+    const geo = new THREE.RingGeometry(ISLAND_RADIUS - 0.05, ISLAND_RADIUS + 26, 540, 40);
+    geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position, cols: number[] = [];
+    const dry = new THREE.Color('#ffffff'), wet = new THREE.Color('#b99a72'), under = new THREE.Color('#d9cba0');
+    for (let i = 0; i < p.count; i++) {
+      const y = shelfY(p.getX(i), p.getZ(i)); p.setY(i, y);
+      const c = y > SEA_Y + 0.1 ? dry.clone().lerp(wet, Math.max(0, Math.min(1, (SEA_Y + 0.3 - y) / 0.15)))
+        : wet.clone().lerp(under, Math.max(0, Math.min(1, (SEA_Y - 0.1 - y) / 0.4)));
+      cols.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    const shelf = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: groundTex('sand', (ISLAND_RADIUS * 2) / 7), color: '#f6d9a2', vertexColors: true }));
+    shelf.receiveShadow = true; scene.add(shelf);
+  }
 
   // zone floors and walkways
   for (const zn of ZONES) {

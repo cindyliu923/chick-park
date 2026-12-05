@@ -346,6 +346,24 @@ const WF_A = (80 / 180) * Math.PI;
 const wfOut = { x: Math.sin(WF_A), z: Math.cos(WF_A) }, wfSide = { x: Math.cos(WF_A), z: -Math.sin(WF_A) };
 /** a point on the water-fun shore: `r` from the island centre, `l` along the shore */
 export const wfAt = (r: number, l = 0) => ({ x: wfOut.x * r + wfSide.x * l, z: wfOut.z * r + wfSide.z * l });
+
+/** The sand under the sea. Past the island's edge the beach shelves gently down into the water,
+ *  so waves run up it and slide back. By the pier and the water-fun jetties it drops away at
+ *  once, so boats there float in real water. The shoreline wanders a little, like a real one. */
+export function shelfY(x: number, z: number) {
+  const r = Math.hypot(x, z);
+  if (r <= ISLAND_RADIUS) return 0;
+  const a = Math.atan2(x, z);
+  const near = (c: number, w: number) => {
+    const d = Math.abs(((a - c) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
+    return Math.max(0, Math.min(1, (w + 0.08 - d) / 0.08));
+  };
+  const steep = Math.max(near(WF_A, 0.2), near(DOCK_A, 0.1));
+  const d = Math.max(0, r - ISLAND_RADIUS + (Math.sin(a * 5) * 0.5 + Math.sin(a * 13 + 1) * 0.25) * (1 - steep));
+  return Math.max(-3, -d * (0.13 + steep * 0.9));
+}
+/** the sea's resting level (the waves rise and fall around it) */
+export const SEA_Y = -0.45;
 export const WATERFUN = { a: WF_A, out: wfOut, side: wfSide, center: wfAt(94) };
 /** the banana boat waits at its jetty, then loops out to sea and back */
 export const BANANA = { jetty: wfAt(105, -6), dwell: 9, loop: 34, r1: 16, r2: 10, seats: 5 };
