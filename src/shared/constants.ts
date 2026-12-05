@@ -708,7 +708,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   { x: STAGE.x - 1.4, z: STAGE.z, r: 0.95 }, // drum kit
   { x: STAGE.x - 0.5, z: STAGE.z - 2.6, r: 0.5 }, // keyboard
   ...MEETINGS.map((m) => ({ x: m.x, z: m.z, r: 1.3 })),
-  ...VENDING.map((v) => ({ x: v.x, z: v.z, r: 0.75 })),
+  ...VENDING.flatMap((v) => [{ x: v.x, z: v.z, r: 0.75 }, { x: v.x + Math.cos(v.ry) * 0.95 + Math.sin(v.ry) * 0.12, z: v.z - Math.sin(v.ry) * 0.95 + Math.cos(v.ry) * 0.12, r: 0.3 }]), // and its recycling bin
   { x: CAROUSEL.x, z: CAROUSEL.z, r: CAROUSEL.r + 0.3 },
   ...[-1, 1].map((s) => ({ x: WHEEL.x + Math.cos(wheelFace) * s * 3.2, z: WHEEL.z - Math.sin(wheelFace) * s * 3.2, r: 0.9 })),
   ...[-1, 1].map((s) => ({ x: GATE.x + s * 5, z: GATE.z, r: 1.4 })),

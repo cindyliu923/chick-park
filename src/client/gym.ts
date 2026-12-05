@@ -6,6 +6,7 @@ import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
 import { cutaway, decor } from './town';
+import { waterCoolerModel } from './props';
 
 // 小雞運動中心: the building on the island, and its three floors, which are rooms
 // built far away from the island and shown only while you are inside one.
@@ -275,9 +276,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   {
     const wx = W / 2 - 0.6, wz = D / 2 - 3.2;
     const disp = new THREE.Group(); disp.position.set(wx, 0, wz); disp.rotation.y = -Math.PI / 2; g.add(disp);
-    disp.add(outline(new THREE.Mesh(box(0.5, 1.0, 0.45).translate(0, 0.5, 0), toon('#f4f6f8')), 1.04));
-    disp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.45, 14).translate(0, 1.25, 0), new THREE.MeshBasicMaterial({ color: '#9fd8f5', transparent: true, opacity: 0.7 })));
-    for (const [tx, c] of [[-0.1, '#5b8def'], [0.1, '#e8473f']] as const) disp.add(new THREE.Mesh(box(0.06, 0.08, 0.06).translate(tx, 0.78, 0.25), toon(c)));
+    disp.add(waterCoolerModel()); disp.scale.setScalar(1.2); // the island's things are a touch bigger than life, like the chicks
     col.circles.push({ x: room.x + wx, z: room.z + wz, r: 0.4 });
     const clock = new THREE.Group(); clock.position.set(-W / 2 + 4, 4.2, -D / 2 + 0.06); g.add(clock);
     clock.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 24).rotateX(Math.PI / 2), toon('#ffffff')), 1.08));
@@ -522,9 +521,18 @@ function hallDetail(g: THREE.Group, room: Room, i: number, col: Colliders) {
     bleachers(0, D / 2 - 1.3, 12, '#ff8a3c');
     for (const s of [-1, 1]) { const sc = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.6), dark); sc.position.set(s * (W / 2 - 1.6), 4.6, 0); g.add(sc); const d = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.25), new THREE.MeshBasicMaterial({ color: '#ff5a4f' })); d.rotation.y = -s * Math.PI / 2; d.position.set(s * (W / 2 - 1.66), 4.6, 0); g.add(d); }
     scoreboard(0, -D / 2 + 0.1, 0, 'HOME  ·  GUEST');
-    const rack = new THREE.Group(); rack.position.set(-W / 2 + 1.4, 0, -D / 2 + 2.5); g.add(rack); // in the back corner, away from the lift
-    for (const y of [0.35, 0.8]) { rodT(V3(-0.6, y, -0.2), V3(0.6, y, -0.2), 0.02, steel); rodT(V3(-0.6, y, 0.2), V3(0.6, y, 0.2), 0.02, steel); for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), toon('#e8743b')); b.position.set(-0.45 + k * 0.3, y + 0.17, 0); rack.add(b); } }
-    for (const [x, z] of [[-0.6, -0.2], [0.6, -0.2], [-0.6, 0.2], [0.6, 0.2]]) rodT(V3(x, 0, z), V3(x, 1.0, z), 0.02, steel);
+    // a two-tier ball cart in the back corner, away from the lift: each tier is two rails close
+    // enough together that the balls sit in the gap between them (all in the cart's own frame)
+    const rx = -W / 2 + 1.4, rz = -D / 2 + 2.5, R = 0.17, gap = 0.12, sit = Math.sqrt(R * R - gap * gap) + 0.02;
+    const RV = (x: number, y: number, z: number) => V3(rx + x, y, rz + z);
+    for (const y of [0.35, 0.8]) {
+      for (const z of [-gap, gap]) rodT(RV(-0.72, y, z), RV(0.72, y, z), 0.02, steel);
+      for (const z of [-gap, gap]) for (const x of [-0.72, 0.72]) rodT(RV(x, y, z), RV(x, y, z * 2.2), 0.015, steel);
+      for (let k = 0; k < 4; k++) { const ball = basketball(); ball.scale.setScalar(R / 0.245); ball.position.copy(RV(-0.54 + k * 0.36, y + sit, 0)); ball.rotation.set(k, k * 2, 0); g.add(ball); }
+    }
+    for (const [x, z] of [[-0.72, -0.26], [0.72, -0.26], [-0.72, 0.26], [0.72, 0.26]]) rodT(RV(x, 0.06, z), RV(x, 1.0, z), 0.02, steel);
+    for (const [x, z] of [[-0.72, -0.26], [0.72, -0.26], [-0.72, 0.26], [0.72, 0.26]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12).rotateZ(Math.PI / 2), dark); w.position.copy(RV(x, 0.05, z)); g.add(w); } // castors
+    for (const z of [-0.26, 0.26]) for (const y of [0.35, 0.8]) rodT(RV(-0.72, y, z), RV(0.72, y, z), 0.012, steel);
     col.circles.push({ x: room.x - W / 2 + 1.4, z: room.z - D / 2 + 2.5, r: 0.8 });
   }
   if (i === 4) {
