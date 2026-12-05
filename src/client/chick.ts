@@ -865,7 +865,7 @@ export class Chick {
         const ph2 = (t / 0.35) % 2, side = ph2 < 1 ? 0 : 1, ext = Math.pow(Math.sin((ph2 % 1) * Math.PI), 2);
         wingFwd = -1.05; wingL = wingR = 0.3; punchL = side === 0 ? -0.75 * ext : 0; punchR = side === 1 ? -0.75 * ext : 0;
         bob = Math.abs(Math.sin(t * 6)) * 0.05; tlean = 0.12 + ext * 0.05; eyeY = 0.7; combRot = Math.sin(t * 6) * 0.12;
-        if (ins.startsWith('ring')) ty = ins === 'ringmt' ? 0.62 : 0.45; // up on the canvas
+        if (ins.startsWith('ring')) ty = ins.startsWith('ringmt') ? 0.62 : 0.45; // up on the canvas
         if (ins.startsWith('bag') && ext > 0.95 && this.spawnT > 0.6) { this.spawnT = 0; fx.spawn('💥', '#ff8a3c', this.worldPoint((side ? 1 : -1) * 0.25, 0.5, 1.1), V(0, 0.6, 0.3), 1.0, 0.5); }
       } else if (ins?.startsWith('hoop')) {
         // ready to shoot: a little bounce on the spot, wings ready

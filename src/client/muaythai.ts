@@ -316,7 +316,7 @@ export class MuayThai {
     for (const c of this.crowd) { c.update(dt, t, fx, camDir); if (this.fight && Math.random() < dt * 0.4) c.playEmote(Math.random() < 0.5 ? 'jump' : 'heart'); }
     for (const [k, b] of this.bags.entries()) b.rotation.z = Math.sin(t * 1.3 + k) * 0.03;
     if (me && !this.fight && Math.hypot(me.x - this.coach.root.position.x, me.z - this.coach.root.position.z) < 4 && t - this.greeted > 40) {
-      this.greeted = t; this.coach.say(['想打一場嗎？走進紅色角就可以挑戰！', '下巴收好，看準對手出招的時機！', '對手舉手準備出招時，按「防守」就擋得住', '踢腿最痛，但動作比較慢喔'][Math.floor(Math.random() * 4)]); this.coach.playEmote('wave');
+      this.greeted = t; this.coach.say(['想打一場嗎？走進紅色角就可以挑戰！', '下巴收好，看準對手出招的時機！', '對手舉手準備出招時，按「防守」就擋得住', '踢腿最痛，但動作比較慢喔', '找朋友來！一個站紅角、一個站藍角就能對打'][Math.floor(Math.random() * 5)]); this.coach.playEmote('wave');
     }
     const F = this.fight;
     if (!F || !this.opp || !me) return;

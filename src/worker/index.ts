@@ -169,6 +169,13 @@ interface Att {
   lastChat: number;
   lastEmote: number;
   lastGive?: number;
+  // 泰拳 against another player: who you're fighting, your health, when you put your guard up, when you can strike again
+  mtVs?: string;
+  mtHp?: number;
+  mtBlock?: number;
+  mtCd?: number;
+  mtKo?: number;
+  mtBlockMsg?: number;
   moveWin: number; // start of the current 1s rate window
   moveN: number;
   chats: string[];
@@ -412,6 +419,7 @@ export class Island extends DurableObject<Env> {
           }
           a.a = act; a.spot = seat; a.x = spot.x; a.z = spot.z; a.ry = spot.ry;
         }
+        a.mtVs = undefined; // stepping into (or out of) the ring starts a fresh bout
         ws.serializeAttachment(a);
         if (a.a !== 'idle') this.bump(a.a === 'ride' ? `ride:${(a.spot ?? '').split('-')[0]}` : `act:${a.a}`);
         this.broadcast({ t: 'a', id: a.id, a: a.a, spot: a.spot, x: a.x, z: a.z, ry: a.ry });
@@ -449,6 +457,42 @@ export class Island extends DurableObject<Env> {
         this.broadcast({ t: 'i', id: a.id, item: null });
         this.broadcast({ t: 'i', id: tp.id, item });
         this.broadcast({ t: 'gift', from: a.id, to: tp.id, item });
+        return;
+      }
+      case 'mt': {
+        // 泰拳, player against player: red corner vs blue corner. Nothing runs between messages;
+        // each strike is checked (cooldown, both in the ring) and settled right here.
+        const m = String(msg.m);
+        if (!['jab', 'knee', 'kick', 'block', 'unblock'].includes(m)) return;
+        if (a.spot !== 'ringmt' && a.spot !== 'ringmt2') return;
+        const other = a.spot === 'ringmt' ? 'ringmt2' : 'ringmt';
+        const pair = this.joined(ws).find(([, p]) => p.spot === other);
+        if (!pair) return;
+        const [ows, o] = pair;
+        const fresh = a.mtVs !== o.id || o.mtVs !== a.id;
+        // a new bout: a new opponent, or a few seconds after a knockout
+        if (fresh || ((a.mtHp ?? 0) <= 0 || (o.mtHp ?? 0) <= 0) && now - (a.mtKo ?? 0) > 3000) {
+          if (m === 'block' || m === 'unblock') { if (!fresh) return; }
+          a.mtVs = o.id; o.mtVs = a.id; a.mtHp = 100; o.mtHp = 100; a.mtBlock = 0; o.mtBlock = 0; a.mtKo = 0; o.mtKo = 0;
+        }
+        if ((a.mtHp ?? 0) <= 0 || (o.mtHp ?? 0) <= 0) return;
+        if (m === 'block' || m === 'unblock') {
+          if (now - (a.mtBlockMsg ?? 0) < 250) return;
+          a.mtBlockMsg = now; a.mtBlock = m === 'block' ? now : 0;
+          ws.serializeAttachment(a); ows.serializeAttachment(o);
+          this.broadcast({ t: 'mt', id: a.id, to: o.id, m });
+          return;
+        }
+        const [cd, base] = ({ jab: [350, 6], knee: [600, 11], kick: [850, 16] } as Record<string, [number, number]>)[m];
+        if (now < (a.mtCd ?? 0)) return;
+        a.mtCd = now + cd - 80; a.mtBlock = 0; // a little slack for network jitter
+        const blocked = !!o.mtBlock && now - o.mtBlock < 4000; // a guard can't be held up forever
+        const dmg = blocked ? Math.max(1, Math.round(base * 0.15)) : Math.round(base * (0.9 + Math.random() * 0.2));
+        o.mtHp = Math.max(0, (o.mtHp ?? 100) - dmg);
+        const ko = o.mtHp <= 0;
+        if (ko) { a.mtKo = now; o.mtKo = now; this.bump('muay:ko'); }
+        ws.serializeAttachment(a); ows.serializeAttachment(o);
+        this.broadcast({ t: 'mt', id: a.id, to: o.id, m, dmg, blocked, hp: [a.mtHp ?? 100, o.mtHp], ko });
         return;
       }
       case 'emote': {

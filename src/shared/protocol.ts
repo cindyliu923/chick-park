@@ -29,6 +29,7 @@ export type ClientMsg =
   | { t: 'item'; item: string | null }
   /** hand what you're holding to someone standing next to you */
   | { t: 'give'; to: string }
+  | { t: 'mt'; m: 'jab' | 'knee' | 'kick' | 'block' | 'unblock' }
   | { t: 'emote'; e: string }
   | { t: 'chat'; text: string }
   | { t: 'quick'; q: number }
@@ -51,6 +52,8 @@ export type ServerMsg =
   | { t: 'a'; id: string; a: Activity; spot: string | null; x: number; z: number; ry: number }
   | { t: 'i'; id: string; item: string | null }
   | { t: 'gift'; from: string; to: string; item: string }
+  /** 泰拳 between two players: who did what to whom, and both health bars after it (attacker first) */
+  | { t: 'mt'; id: string; to: string; m: string; dmg?: number; blocked?: boolean; hp?: [number, number]; ko?: boolean }
   | { t: 'e'; id: string; e: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }

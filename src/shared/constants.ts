@@ -602,6 +602,7 @@ export const SPOTS: Spot[] = [
   { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },
   // step into the Thai boxing ring (red corner) to take on an opponent
   { id: 'ringmt', kind: 'play' as const, x: MUAY_RING.x - 1.6, z: MUAY_RING.z, ry: Math.PI / 2 },
+  { id: 'ringmt2', kind: 'play' as const, x: MUAY_RING.x + 1.6, z: MUAY_RING.z, ry: -Math.PI / 2 }, // blue corner: wait here for a player to take the red
   ...BOX_BAGS.map((b) => ({ id: b.id, kind: 'play' as const, x: b.x - 1.15, z: b.z, ry: Math.PI / 2 })),
   { id: 'ring0', kind: 'play' as const, x: BOX_RING.x - 1.1, z: BOX_RING.z, ry: Math.PI / 2 },
   { id: 'ring1', kind: 'play' as const, x: BOX_RING.x + 1.1, z: BOX_RING.z, ry: -Math.PI / 2 },

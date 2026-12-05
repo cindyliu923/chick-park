@@ -372,10 +372,12 @@ function onMessage(m: ServerMsg) {
       const r = remotes.get(m.id);
       if (!r) break;
       if ((m.a === 'ride') !== (r.p.a === 'ride')) r.chick.blend = 0.9;
+      if (m.a !== r.p.a || m.spot !== r.p.spot) r.chick.fight = null;
       r.p.a = m.a; r.p.spot = m.spot; r.chick.activity = m.a;
       r.tx = m.x; r.tz = m.z; r.try = m.ry;
       break;
     }
+    case 'mt': onRingMsg(m); break;
     case 'gift': {
       // someone handed someone else what they were holding: hearts between them, and a word for the two of them
       const who = (pid: string) => (me && pid === me.id ? me.chick : remotes.get(pid)?.chick);
@@ -541,10 +543,29 @@ function fightHud(on: boolean) {
   fightEl.querySelectorAll('button').forEach((b) => {
     const m = b.dataset.m!;
     if (m === 'block') {
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (me) muay.act('block', me.chick, fx); });
-      for (const ev2 of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev2, () => { if (me) muay.release(me.chick); });
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); if (!me) return;
+        if (pvp) { if (!pvp.over) { me.chick.fight = { move: 'block', t: 0 }; net?.send({ t: 'mt', m: 'block' }); pvpGuard = true; } }
+        else muay.act('block', me.chick, fx);
+      });
+      for (const ev2 of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev2, () => {
+        if (!me) return;
+        if (pvp) { if (pvpGuard) { pvpGuard = false; net?.send({ t: 'mt', m: 'unblock' }); if (me.chick.fight?.move === 'block') me.chick.fight = { move: 'guard', t: 0 }; } }
+        else muay.release(me.chick);
+      });
     } else if (m === 'quit') b.addEventListener('click', () => { standUp(); });
-    else b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!me) return; const r = muay.act(m as 'jab' | 'knee' | 'kick', me.chick, fx); if (r) toast(r, 900); });
+    else b.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); if (!me) return;
+      if (pvp) {
+        // the server settles every strike; wait out the same cooldown here so presses aren't wasted
+        const now = performance.now(), cd = { jab: 350, knee: 600, kick: 850 }[m as 'jab' | 'knee' | 'kick'];
+        if (now < pvpReady) return;
+        pvpReady = now + cd; pvpGuard = false;
+        net?.send({ t: 'mt', m: m as 'jab' | 'knee' | 'kick' });
+        return;
+      }
+      const r = muay.act(m as 'jab' | 'knee' | 'kick', me.chick, fx); if (r) toast(r, 900);
+    });
   });
 }
 let shakeK = 0;
@@ -561,13 +582,110 @@ muay.onEnd = (won, f) => {
   if (won) { drums.chime(); toast(`🏆 KO！你打贏了${f.name}！`, 3500); me?.chick.playEmote('jump'); net?.send({ t: 'emote', e: 'jump' }); }
   else toast(`被${f.name}擊倒了……休息一下再挑戰吧！`, 3500);
   fightHud(false);
-  setTimeout(() => { if (me && me.spot === 'ringmt') { muay.stop(me.chick); openFighterPicker(); } }, 600);
+  setTimeout(() => { if (me && me.spot === 'ringmt' && !pvp) { muay.stop(me.chick); openFighterPicker(); } }, 600);
 };
 function updateFightHud() {
+  if (pvp && fightEl) {
+    (fightEl.querySelector('.fh-you') as HTMLElement).style.width = `${pvp.you}%`;
+    (fightEl.querySelector('.fh-them') as HTMLElement).style.width = `${pvp.them}%`;
+    (fightEl.querySelector('.fh-name') as HTMLElement).textContent = remotes.get(pvp.opp)?.p.name ?? '對手';
+    return;
+  }
   const F = muay.fight; if (!F || !fightEl) return;
   (fightEl.querySelector('.fh-you') as HTMLElement).style.width = `${F.you}%`;
   (fightEl.querySelector('.fh-them') as HTMLElement).style.width = `${(F.them / F.f.hp) * 100}%`;
   (fightEl.querySelector('.fh-name') as HTMLElement).textContent = F.f.name;
+}
+// 泰拳 against another player: red corner (ringmt) vs blue corner (ringmt2). The server keeps the
+// health and settles each strike; here we only show it.
+let pvp: { opp: string; you: number; them: number; over: boolean } | null = null;
+let pvpReady = 0, pvpGuard = false, pvpJabs = 0, pvpWaitToast = -1e9, oppStep = 0, oppKnock = 0;
+const otherCorner = (s: string | null | undefined) => (s === 'ringmt' ? 'ringmt2' : s === 'ringmt2' ? 'ringmt' : null);
+function ringOpponent() {
+  const oc = otherCorner(me?.spot);
+  if (!oc) return null;
+  for (const r of remotes.values()) if (r.p.spot === oc) return r;
+  return null;
+}
+const settle = (c: Chick) => { if (c.fight && !['block', 'guard', 'ko', 'win'].includes(c.fight.move) && c.fight.t > 0.6) c.fight = { move: 'guard', t: 0 }; };
+function pvpTick(t: number, dt: number) {
+  if (!me) return;
+  const r = ringOpponent();
+  if (r && (!pvp || pvp.opp !== r.p.id)) {
+    // someone stepped into the other corner: fight them (instead of any practice bout)
+    if (muay.fight) { muay.stop(me.chick); toast(`${r.p.name} 上台挑戰你了！`, 2500); }
+    openSheet(null); // close the opponent picker
+    pvp = { opp: r.p.id, you: 100, them: 100, over: false };
+    fightHud(true); camTurn = null;
+    fightEl?.classList.toggle('flip', me.spot === 'ringmt2'); // in the blue corner you stand on the right
+    me.chick.fight = { move: 'guard', t: 0 }; r.chick.fight = { move: 'guard', t: 0 };
+    muay.meStep = 0; muay.meKnock = 0; oppStep = 0; oppKnock = 0;
+    muay.onSound('bell'); muay.onAnnounce('ROUND 1', 'big');
+    setTimeout(() => { if (pvp && !pvp.over) { muay.onAnnounce('FIGHT!', 'big'); muay.onSound('cheer'); } }, 1100);
+  } else if (!r && pvp) {
+    const was = remotes.get(pvp.opp);
+    if (was) { was.chick.fight = null; const sp = SPOT_BY_ID[was.p.spot ?? '']; if (sp) was.tx = sp.x; }
+    pvp = null; pvpGuard = false; fightHud(false);
+    if (me.spot === 'ringmt' || me.spot === 'ringmt2') {
+      me.chick.fight = null; toast('對手下台了', 2000);
+      if (me.spot === 'ringmt') setTimeout(() => { if (me?.spot === 'ringmt' && !pvp && !muay.fight) openFighterPicker(); }, 900);
+    }
+  }
+  if (!pvp && me.spot === 'ringmt2' && t - pvpWaitToast > 15) { pvpWaitToast = t; toast('在藍角等挑戰者～有人站上紅角就開打 🥊', 3000); }
+  if (!pvp || !r) return;
+  updateFightHud();
+  // footwork: step in to strike, get knocked back when hit, a light bounce; the opponent too
+  muay.meStep *= Math.exp(-dt * 7); muay.meKnock *= Math.exp(-dt * 6); oppStep *= Math.exp(-dt * 7); oppKnock *= Math.exp(-dt * 6);
+  const mine = SPOT_BY_ID[me.spot!], theirs = SPOT_BY_ID[r.p.spot!], dir = me.spot === 'ringmt' ? 1 : -1;
+  me.x = mine.x + dir * (muay.meStep * 0.8 - muay.meKnock); me.z = mine.z + Math.sin(t * 1.7) * 0.15;
+  r.tx = theirs.x - dir * (oppStep * 0.8 - oppKnock);
+  settle(me.chick); settle(r.chick);
+}
+function onRingMsg(m: Extract<ServerMsg, { t: 'mt' }>) {
+  const who = (pid: string) => (me && pid === me.id ? me.chick : remotes.get(pid)?.chick);
+  const A = who(m.id), B = who(m.to);
+  if (!A || !B) return;
+  const mine = !!me && (m.id === me.id || m.to === me.id) && !!pvp;
+  const hear = mine || (!!me && roomAt(me.x, me.z)?.id === 'muay');
+  if (m.m === 'block') { if (!(me && m.id === me.id)) A.fight = { move: 'block', t: 0 }; return; }
+  if (m.m === 'unblock') { if (A.fight?.move === 'block') A.fight = { move: 'guard', t: 0 }; return; }
+  if (mine && pvp!.over) {
+    // a new bout after a knockout
+    pvp!.over = false; A.fight = { move: 'guard', t: 0 }; B.fight = { move: 'guard', t: 0 };
+    muay.onAnnounce('FIGHT!', 'big'); muay.onSound('bell');
+  }
+  A.fight = { move: m.m === 'jab' ? (pvpJabs++ % 2 ? 'cross' : 'jab') : (m.m as 'kick' | 'knee'), t: 0 };
+  const step = m.m === 'kick' ? 0.55 : 0.75;
+  if (me && m.id === me.id) muay.meStep = step; else if (pvp && m.id === pvp.opp) oppStep = step;
+  const hitAt = ({ jab: 150, knee: 250, kick: 300 } as Record<string, number>)[m.m] ?? 200;
+  setTimeout(() => {
+    const p = B.root.position, V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const knock = m.blocked ? 0.2 : m.m === 'kick' ? 0.7 : 0.45;
+    if (me && m.to === me.id) muay.meKnock = knock; else if (pvp && m.to === pvp.opp) oppKnock = knock;
+    if (m.blocked) {
+      B.fight = { move: 'block', t: 0 };
+      fx.spawn('擋！', '#9fb4d8', V3(p.x, 2.4, p.z), V3(0, 0.8, 0), 1.2, 0.7);
+      if (hear) muay.onSound('block');
+    } else {
+      B.fight = { move: 'hit', t: 0 };
+      const hp = V3(p.x, 1.4 + Math.random() * 0.5, p.z);
+      fx.spawn(m.m === 'kick' ? '💥' : '👊', '#ff8a3c', hp, V3(0, 1, 0), m.m === 'kick' ? 1.8 : 1.3, 0.6);
+      fx.spawn(`-${m.dmg ?? 0}`, me && m.to === me.id ? '#ff5a4f' : '#ffffff', hp.clone().add(V3(0, 0.5, 0)), V3(0.3, 1.3, 0), 1.2, 0.9);
+      if (hear) muay.onSound(m.m === 'kick' ? 'kick' : 'punch');
+      if (mine) muay.onShake(m.m === 'kick' ? 0.5 : 0.25);
+    }
+    if (mine && m.hp && me && pvp) { const [ha, hb] = m.hp; if (m.id === me.id) { pvp.you = ha; pvp.them = hb; } else { pvp.you = hb; pvp.them = ha; } }
+    if (m.ko) {
+      B.fight = { move: 'ko', t: 0 }; A.fight = { move: 'win', t: 0 };
+      if (mine && me && pvp) {
+        pvp.over = true;
+        const won = m.id === me.id, name = remotes.get(pvp.opp)?.p.name ?? '對手';
+        muay.onAnnounce(won ? 'K.O.!' : 'DOWN…', 'ko'); muay.onSound('bell'); muay.onShake(0.8);
+        if (won) { drums.chime(); muay.onSound('cheer'); }
+        toast(won ? `🏆 KO！你打贏了 ${name}！出招就能再來一場` : `被 ${name} 擊倒了……出招就能再來一場`, 4000);
+      }
+    }
+  }, hitAt);
 }
 function openFishBook() {
   const grid = $('fishGrid'); grid.innerHTML = '';
@@ -1076,7 +1194,7 @@ function primaryAction() {
       : { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
     if (s.id.startsWith('cine')) { const ns = nowShowing(sharedNow()); toast(`🎬 正在播放《${ns.film.title}》，下一部《${ns.next.title}》`, 3500); }
     net?.send({ t: 'act', a: s.kind, spot: s.id });
-    if (s.id === 'ringmt') openFighterPicker();
+    if (s.id === 'ringmt' && !ringOpponent()) openFighterPicker();
     return;
   }
   useItem();
@@ -1523,7 +1641,7 @@ function frame() {
     controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? 10 : inGym ? 14 : 22;
     controls.minPolarAngle = Math.PI * 0.12;
     const atMovie = me.activity === 'sit' && !!me.spot?.startsWith('cine'); // look up at the screen
-    const target = muay.fight ? new THREE.Vector3(MUAY_RING.x, MUAY_RING.h + 1.0, MUAY_RING.z) : new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
+    const target = muay.fight || pvp ? new THREE.Vector3(MUAY_RING.x, MUAY_RING.h + 1.0, MUAY_RING.z) : new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
     const nt = controls.target.clone().lerp(target, 1 - Math.exp(-8 * dt));
     camera.position.add(nt.clone().sub(controls.target));
@@ -1539,7 +1657,7 @@ function frame() {
       camera.position.set(controls.target.x + Math.sin(a) * r, controls.target.y + oy, controls.target.z + Math.cos(a) * r);
       if (camTurn.t <= 0) camTurn = null;
     }
-    if (muay.fight) {
+    if (muay.fight || pvp) {
       // ringside view: both fighters side by side, like watching from the front row
       camTurn = null;
       const k = 1 - Math.exp(-4 * dt), R = MUAY_RING;
@@ -1599,6 +1717,7 @@ function frame() {
   world.conf.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, dt, fx, camDir, rideNow(), me?.spot === 'podium' || [...remotes.values()].some((r) => r.p.spot === 'podium'));
   library.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   muay.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
+  pvpTick(t, dt);
   if (muay.fight && (!me || me.spot !== 'ringmt')) { muay.stop(me?.chick ?? null); fightHud(false); }
   if (muay.fight && me) {
     updateFightHud();
