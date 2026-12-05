@@ -27,6 +27,8 @@ export type ClientMsg =
   | { t: 'move'; x: number; z: number; ry: number }
   | { t: 'act'; a: string; spot?: string | null }
   | { t: 'item'; item: string | null }
+  /** hand what you're holding to someone standing next to you */
+  | { t: 'give'; to: string }
   | { t: 'emote'; e: string }
   | { t: 'chat'; text: string }
   | { t: 'quick'; q: number }
@@ -48,10 +50,11 @@ export type ServerMsg =
   | { t: 'm'; id: string; x: number; z: number; ry: number }
   | { t: 'a'; id: string; a: Activity; spot: string | null; x: number; z: number; ry: number }
   | { t: 'i'; id: string; item: string | null }
+  | { t: 'gift'; from: string; to: string; item: string }
   | { t: 'e'; id: string; e: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }

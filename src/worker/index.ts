@@ -168,6 +168,7 @@ interface Att {
   item: string | null;
   lastChat: number;
   lastEmote: number;
+  lastGive?: number;
   moveWin: number; // start of the current 1s rate window
   moveN: number;
   chats: string[];
@@ -430,6 +431,24 @@ export class Island extends DurableObject<Env> {
         ws.serializeAttachment(a);
         if (item) this.bump(`item:${item}`);
         this.broadcast({ t: 'i', id: a.id, item });
+        return;
+      }
+      case 'give': {
+        // hand what you're holding to someone right next to you (not borrowed things)
+        if (!a.item || now - (a.lastGive ?? 0) < 2000) return;
+        if (['book', 'racket', 'paddle'].includes(a.item)) return this.send(ws, { t: 'deny', what: 'give', msg: '借來的東西要還回去，不能送人喔' });
+        const to = this.joined(ws).find(([, p]) => p.id === String(msg.to));
+        if (!to) return;
+        const [tws, tp] = to;
+        if (Math.hypot(tp.x - a.x, tp.z - a.z) > 3.5) return this.send(ws, { t: 'deny', what: 'give', msg: '再走近一點才能送喔' });
+        if (tp.item) return this.send(ws, { t: 'deny', what: 'give', msg: `${tp.name}手上已經有東西了` });
+        const item = a.item;
+        a.lastGive = now; a.item = null; tp.item = item;
+        ws.serializeAttachment(a); tws.serializeAttachment(tp);
+        this.bump('gift');
+        this.broadcast({ t: 'i', id: a.id, item: null });
+        this.broadcast({ t: 'i', id: tp.id, item });
+        this.broadcast({ t: 'gift', from: a.id, to: tp.id, item });
         return;
       }
       case 'emote': {
