@@ -630,6 +630,17 @@ function openShop(shopId: string) {
   const grid = $('drinkGrid');
   grid.innerHTML = '';
   const game = shopId === 'nm-balloon' || shopId === 'nm-fish';
+  // the convenience store: at the counter, pay for what you picked up first
+  if (shopId === 'store' && me && unpaid && me.item === unpaid) {
+    const pay = button(grid, '', () => {
+      if (!me) return;
+      const it = ITEMS[unpaid!]; unpaid = null; openSheet(null); drums.chime();
+      toast(`嗶！「${it.label}」結帳完成，謝謝光臨～ 按「${USE_LABEL[it.kind]}」`, 3000);
+    });
+    const i = document.createElement('i'); i.style.background = '#3fae5a';
+    pay.append(i, document.createTextNode(`結帳：${ITEMS[unpaid].label} 🛒`));
+    pay.classList.add('pay');
+  }
   for (const id of shop.items) {
     const it = ITEMS[id];
     const b = button(grid, '', () => {
@@ -650,6 +661,9 @@ function openShop(shopId: string) {
       me.item = id; me.chick.setItem(id); sips = 0;
       net?.send({ t: 'item', item: id });
       openSheet(null);
+      // in the store, taking something off the fridge or shelf isn't buying it yet
+      unpaid = shopId === 'storefridge' || shopId === 'storeshelf' ? id : null;
+      if (unpaid) { toast(`拿了「${it.label}」🛒 記得到櫃台結帳喔`, 3000); return; }
       if (game) {
         const p = me.chick.root.position;
         for (let i = 0; i < 8; i++) fx.spawn(['★', '✨', '♥'][i % 3], ['#ffd447', '#ff7aa8', '#7ec8ff'][i % 3], new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(i) * 1.2, 1.4, Math.sin(i) * 1.2), 1.4, 0.8);
@@ -991,7 +1005,10 @@ function primaryAction() {
     return;
   }
   if (nearBoard) return openBoard(nearBoardId);
-  if (nearPortal) return goTo(nearPortal.to, nearPortal.msg);
+  if (nearPortal) {
+    if (unpaid && me.item === unpaid && shopRoomAt(me.x, me.z) === 'store') return toast('還沒結帳喔！先拿到櫃台結帳 🛒', 2500);
+    return goTo(nearPortal.to, nearPortal.msg);
+  }
   if (nearDoor === 'lift') return openSheet('liftPanel');
   if (nearDoor === 'gym') return goTo({ ...liftArrive(GYM_FLOORS[0]), ry: Math.PI }, '歡迎來到小雞運動中心！櫃台可以借球拍 🏸 搭電梯上樓打球');
   if (nearDoor) {
@@ -1036,6 +1053,7 @@ function primaryAction() {
 function useItem() {
   if (!me) return;
   if (me.item) {
+    if (unpaid && me.item === unpaid) return toast('要先到櫃台結帳才能吃喔 🛒', 2200);
     const kind = ITEMS[me.item]?.kind ?? 'food';
     if (me.item === 'book') return openBooks();
     if (kind === 'keep') return doEmote(me.item === 'racket' || me.item === 'paddle' ? 'swing' : 'wave');
@@ -1275,6 +1293,8 @@ function updateActionButton() {
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
 let placeT = 0;
+/** something picked up in the convenience store that hasn't been paid for yet */
+let unpaid: string | null = null;
 /** remember where you are, to come back there (not in the water or under the sea, where you'd need swimwear) */
 function savePlace() {
   if (!me || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.wear) return;

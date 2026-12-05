@@ -471,7 +471,7 @@ export const SHOPS: Record<string, Shop> = {
   'nm-tea': { name: '珍珠紅茶攤', verb: '買紅茶', items: ['blacktea'] },
   'nm-balloon': { name: '射氣球', verb: '玩射氣球', items: ['balloon'] },
   'nm-fish': { name: '撈金魚', verb: '玩撈金魚', items: ['goldfish'] },
-  store: { name: '啾啾便利商店・櫃台', verb: '在櫃台結帳', items: ['icecream', 'onigiri', 'teaegg', 'coffee', 'cupnoodle'] },
+  store: { name: '啾啾便利商店・櫃台', verb: '櫃台結帳・點熱食', items: ['icecream', 'teaegg', 'coffee'] },
   storefridge: { name: '啾啾便利商店・冰箱', verb: '打開冰箱拿飲料', items: ['greentea', 'milk', 'soymilk', 'sportsdrink', 'water', 'juicebox', 'canmilktea'] },
   storeshelf: { name: '啾啾便利商店・零食架', verb: '拿零食', items: ['chips', 'cookies', 'cupnoodle', 'onigiri'] },
   breakfast: { name: '啾早餐', verb: '買早餐', items: ['toast', 'soymilk'] },
