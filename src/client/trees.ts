@@ -100,22 +100,36 @@ function leafy(seed: number, cells: number[], tall = 1, tint?: THREE.Color): Kin
   return { wood: join(parts), leaves: canopy(seed, cells, center, radii, 120, 0.68, tint) };
 }
 
+/** the same surface facing the other way (for thin things seen from both sides) */
+function flipped(g: THREE.BufferGeometry) {
+  const f = (g.index ? g.toNonIndexed() : g.clone());
+  for (const name of Object.keys(f.attributes)) {
+    const a = f.attributes[name] as THREE.BufferAttribute, n = a.itemSize, arr = a.array as Float32Array;
+    for (let t = 0; t < a.count; t += 3) for (let c = 0; c < n; c++) { const x = arr[(t + 1) * n + c]; arr[(t + 1) * n + c] = arr[(t + 2) * n + c]; arr[(t + 2) * n + c] = x; }
+  }
+  const nn = f.attributes.normal as THREE.BufferAttribute;
+  for (let i = 0; i < nn.count; i++) nn.setXYZ(i, -nn.getX(i), -nn.getY(i), -nn.getZ(i));
+  return f;
+}
+
 function palm(seed: number): Kind {
   const parts: THREE.BufferGeometry[] = [trunk(2.8, 0.15, 0.35, new THREE.Color('#b08a5a'))];
   const leaf = new THREE.Color('#5fae55');
-  for (let k = 0; k < 8; k++) {
-    // a drooping frond: a narrow strip bent down along its length
-    const g = new THREE.PlaneGeometry(0.42, 1.7, 1, 6);
+  for (let k = 0; k < 10; k++) {
+    // a drooping frond: a strip bent down along its length and folded up along its midrib
+    const len = 1.6 + hash(k, seed, 2) * 0.4;
+    const g = new THREE.PlaneGeometry(0.6, len, 2, 8);
     const p = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
-      const t = (p.getY(i) + 0.85) / 1.7; // 0 at the trunk, 1 at the tip
-      const w = Math.sin(Math.PI * Math.min(1, t * 1.1)) * (p.getX(i) > 0 ? 1 : -1) * 0.22;
-      p.setXYZ(i, w, -t * t * 0.9, t * 1.7);
+      const t = (p.getY(i) + len / 2) / len, side = p.getX(i) / 0.3; // t: 0 at the trunk, 1 at the tip; side: -1..1
+      const w = Math.sin(Math.PI * Math.min(1, t * 1.08)) * 0.3;
+      p.setXYZ(i, side * w, -t * t * (0.8 + hash(k, seed, 3) * 0.4) - Math.abs(side) * w * 0.35, t * len);
     }
-    g.rotateY((k / 8) * Math.PI * 2 + seed);
-    g.translate(Math.sin(2.2) * 0.35, 2.8, 0);
+    g.rotateY((k / 10) * Math.PI * 2 + seed + hash(k, seed, 4) * 0.3);
+    g.translate(Math.sin(2.2) * 0.35, 2.8 - (k % 2) * 0.08, 0);
     g.computeVertexNormals();
-    parts.push(paint(g, leaf, 1.6, 2.9, k, 0.35));
+    const top = paint(g, leaf, 1.6, 2.9, k, 0.35);
+    parts.push(top, flipped(top)); // seen from above or below
   }
   for (let k = 0; k < 3; k++) { const c = new THREE.IcosahedronGeometry(0.12, 1); c.translate(0.3 + Math.cos(k * 2) * 0.12, 2.7, Math.sin(k * 2) * 0.12); parts.push(paint(c, new THREE.Color('#7a5a3a'), 2.5, 2.9, k, 0.1)); }
   return { wood: join(parts) };

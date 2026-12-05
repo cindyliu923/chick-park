@@ -499,8 +499,18 @@ export function buildWorld(scene: THREE.Scene): World {
     p.rotation.x = -Math.PI / 2; p.rotation.z = Math.atan2(bx - ax, bz - az);
     p.position.set((ax + bx) / 2, 0.006, (az + bz) / 2); p.receiveShadow = true; scene.add(p);
   }
-  const bedRing = new THREE.Mesh(new THREE.RingGeometry(PLAZA.r - 2.2, PLAZA.r - 1.4, 64), toon('#7fcf6a'));
-  bedRing.rotation.x = -Math.PI / 2; bedRing.position.y = 0.01; scene.add(bedRing);
+  // round the fountain: a band of darker granite setts laid flush in the cobbles, between two
+  // lines of pale kerb stone (it's paving you walk across, not a painted stripe)
+  {
+    const band = new THREE.Mesh(new THREE.RingGeometry(PLAZA.r - 2.2, PLAZA.r - 1.4, 96, 1),
+      new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 9), color: '#9d9488' }));
+    band.rotation.x = -Math.PI / 2; band.position.y = 0.012; band.receiveShadow = true; scene.add(band);
+    for (const r of [PLAZA.r - 2.2, PLAZA.r - 1.4]) {
+      const kerb = new THREE.Mesh(new THREE.RingGeometry(r - 0.07, r + 0.07, 96, 1),
+        new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 30), color: '#eee6d8' }));
+      kerb.rotation.x = -Math.PI / 2; kerb.position.y = 0.014; kerb.receiveShadow = true; scene.add(kerb);
+    }
+  }
 
   const m4 = new THREE.Matrix4();
   // grass tufts and flower clumps

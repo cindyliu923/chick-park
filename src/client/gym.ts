@@ -106,17 +106,56 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   // out front: a bike rack with bikes, a notice board with posters, two deck chairs
   {
     const steel = toon('#c9ced6');
-    const rack = new THREE.Group(); rack.position.set(-4.8, 0, D / 2 + 2.6); b.add(rack);
-    for (let k = 0; k < 4; k++) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.03, 6, 16, Math.PI), steel); hoop.position.set(-0.9 + k * 0.6, 0, 0); rack.add(hoop); }
-    for (let k = 0; k < 3; k++) {
-      const bike = new THREE.Group(); bike.position.set(-0.9 + k * 0.6, 0, 0.35); bike.rotation.y = Math.PI / 2; rack.add(bike);
-      const fr = toon(['#e8478a', '#5b8def', '#e8478a'][k]);
-      for (const wz of [-0.42, 0.42]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 6, 18), INK); w.rotation.y = Math.PI / 2; w.position.set(0, 0.32, wz); bike.add(w); }
-      bike.add(new THREE.Mesh(box(0.04, 0.04, 0.8).translate(0, 0.55, 0), fr));
-      bike.add(new THREE.Mesh(box(0.04, 0.42, 0.04).translate(0, 0.45, -0.18), fr));
-      bike.add(new THREE.Mesh(box(0.2, 0.04, 0.1).translate(0, 0.68, -0.2), INK));
-      bike.add(new THREE.Mesh(box(0.4, 0.03, 0.03).translate(0, 0.78, 0.38), steel));
+    // a row of hoop stands side by side, each bike parked upright beside its stand, front wheel forward
+    const rack = new THREE.Group(); rack.position.set(-4.6, 0, D / 2 + 2.7); b.add(rack);
+    const tube = (g: THREE.Group, a: THREE.Vector3, c: THREE.Vector3, r: number, m: THREE.Material) => {
+      const d = c.clone().sub(a), len = d.length();
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m);
+      t.position.copy(a).add(c).multiplyScalar(0.5);
+      t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(t); return t;
+    };
+    const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    for (let k = 0; k < 4; k++) {
+      const st = new THREE.Group(); st.position.set(-1.35 + k * 0.9, 0, 0); rack.add(st);
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.028, 8, 20, Math.PI), steel); arc.rotation.y = Math.PI / 2; arc.position.y = 0.48; st.add(arc);
+      for (const sz of [-1, 1]) { tube(st, v(0, 0, sz * 0.32), v(0, 0.48, sz * 0.32), 0.028, steel); tube(st, v(-0.05, 0.005, sz * 0.32), v(0.05, 0.005, sz * 0.32), 0.05, steel); }
     }
+    const rubber = toon('#2b2b30'), saddle = toon('#3a2a24');
+    [[0, '#e8478a', true], [1, '#5b8def', false], [3, '#7fbf62', true]].forEach(([k, col, basket]) => {
+      const bike = new THREE.Group(); bike.position.set(-1.35 + (k as number) * 0.9 + 0.2, 0, 0.05); rack.add(bike);
+      const fr = toon(col as string);
+      const R = v(0, 0.33, -0.52), F = v(0, 0.33, 0.52), B = v(0, 0.3, -0.04), S = v(0, 0.76, -0.2), H = v(0, 0.8, 0.36), Hb = v(0, 0.64, 0.4);
+      for (const w of [R, F]) {
+        const tire = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.032, 8, 28), rubber); tire.rotation.y = Math.PI / 2; tire.position.copy(w); bike.add(tire);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.01, 6, 28), steel); rim.rotation.y = Math.PI / 2; rim.position.copy(w); bike.add(rim);
+        for (let sp = 0; sp < 8; sp++) { const an = (sp / 8) * Math.PI; tube(bike, w.clone().add(v(0, Math.sin(an) * 0.28, Math.cos(an) * 0.28)), w.clone().add(v(0, -Math.sin(an) * 0.28, -Math.cos(an) * 0.28)), 0.004, steel); }
+        tube(bike, w.clone().add(v(-0.05, 0, 0)), w.clone().add(v(0.05, 0, 0)), 0.025, steel);
+      }
+      tube(bike, S, B, 0.02, fr); tube(bike, B, Hb, 0.024, fr); tube(bike, S.clone().add(v(0, -0.04, 0)), H.clone().add(v(0, -0.06, 0)), 0.018, fr);
+      for (const sx of [-0.05, 0.05]) { tube(bike, B, R.clone().add(v(sx, 0, 0)), 0.012, fr); tube(bike, S, R.clone().add(v(sx, 0, 0)), 0.012, fr); tube(bike, Hb, F.clone().add(v(sx, 0, 0)), 0.014, steel); }
+      tube(bike, Hb, H, 0.022, fr);
+      tube(bike, H, v(0, 0.92, 0.32), 0.016, steel);                        // stem
+      const bar = tube(bike, v(-0.26, 0.92, 0.3), v(0.26, 0.92, 0.3), 0.014, steel); bar.rotation.x += 0;
+      for (const sx of [-1, 1]) tube(bike, v(sx * 0.2, 0.92, 0.3), v(sx * 0.27, 0.92, 0.3), 0.02, rubber); // grips
+      tube(bike, S, v(0, 0.86, -0.23), 0.014, steel);                        // seat post
+      const seat = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), saddle); seat.scale.set(0.8, 0.35, 1.5); seat.position.set(0, 0.88, -0.22); bike.add(seat);
+      // crank and pedals
+      tube(bike, v(-0.06, 0.3, -0.04), v(0.06, 0.3, -0.04), 0.035, steel);
+      tube(bike, v(0.07, 0.3, -0.04), v(0.07, 0.17, 0.03), 0.01, steel); tube(bike, v(-0.07, 0.3, -0.04), v(-0.07, 0.43, -0.11), 0.01, steel);
+      for (const [px, py, pz] of [[0.11, 0.17, 0.03], [-0.11, 0.43, -0.11]]) { const pd = new THREE.Mesh(box(0.08, 0.02, 0.05), rubber); pd.position.set(px, py, pz); bike.add(pd); }
+      // a mudguard over each wheel
+      for (const w of [R, F]) { const mg = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.03, 4, 16, Math.PI * 0.55), fr); mg.rotation.y = Math.PI / 2; mg.rotation.x = w === R ? 0.15 : 1.25; mg.scale.x = 1; mg.position.copy(w); bike.add(mg); }
+      if (basket) {
+        const bk = new THREE.Group(); bk.position.set(0, 0.86, 0.5); bike.add(bk);
+        const wire = toon('#d9dde3');
+        const base = new THREE.Mesh(box(0.34, 0.015, 0.24), wire); bk.add(base);
+        for (const [w, d, x, z] of [[0.34, 0.012, 0, 0.12], [0.34, 0.012, 0, -0.12], [0.012, 0.24, 0.17, 0], [0.012, 0.24, -0.17, 0]] as const) {
+          const side = new THREE.Mesh(box(w, 0.2, d), new THREE.MeshLambertMaterial({ color: '#d9dde3', transparent: true, opacity: 0.55 })); side.position.set(x, 0.1, z); bk.add(side);
+          const rimB = new THREE.Mesh(box(w + 0.01, 0.015, d + 0.01), wire); rimB.position.set(x, 0.2, z); bk.add(rimB);
+        }
+        tube(bike, v(0, 0.86, 0.38), v(0, 0.6, 0.44), 0.008, steel);
+      }
+    });
     const nb = new THREE.Group(); nb.position.set(4.6, 0, D / 2 + 3.2); b.add(nb);
     for (const sx of [-1, 1]) nb.add(new THREE.Mesh(box(0.1, 1.9, 0.1).translate(sx * 1.05, 0.95, 0), toon('#8a5f3c')));
     nb.add(outline(new THREE.Mesh(box(2.2, 1.2, 0.08).translate(0, 1.3, 0), toon('#c99a6b')), 1.03));
