@@ -148,7 +148,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   // people who lend you a racket: the bear at the front desk, a fox coach by the badminton
   // court and a panda coach in the table-tennis room. They hold what they lend.
   const STAFF: Record<string, { name: string; species: 'bear' | 'fox' | 'panda'; color: string; item: string; lines: string[] }> = {
-    gymdesk: { name: '熊熊櫃台', species: 'bear', color: '#e8b878', item: 'racket', lines: ['歡迎光臨！要借球拍嗎？羽毛球拍和桌球拍都有喔', '運動前記得暖身！', '2F 羽毛球、3F 桌球、4F 籃球，搭電梯就到了'] },
+    gymdesk: { name: '熊熊櫃台', species: 'bear', color: '#e8b878', item: 'racket', lines: ['歡迎光臨！要借球拍嗎？羽毛球拍和桌球拍都有喔', '運動前記得暖身！', '2F 羽毛球、3F 桌球、4F 籃球、5F 游泳、6F 拳擊，搭電梯就到了'] },
     coachfox: { name: '狐狸教練', species: 'fox', color: '#f28b3c', item: 'racket', lines: ['沒有球拍？我借你一支！', '看準落點，跑進圈圈再揮拍！', '打不到沒關係，多打幾次就會了'] },
     coachpanda: { name: '貓熊教練', species: 'panda', color: '#ffffff', item: 'paddle', lines: ['要打桌球嗎？球拍借你～', '桌球要輕輕打，球會彈一下喔', '呵呵，跟我們貓熊隊打一局吧'] },
   };
@@ -333,7 +333,9 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.3), new THREE.MeshBasicMaterial({ color: 0xdff3ff })); glass.position.set(W / 2 - 1.2, 1.5, -D / 2 + 1.46); g.add(glass);
     col.circles.push({ x: room.x + W / 2 - 1.2, z: room.z - D / 2 + 1, r: 0.9 });
     // a floor guide by the lift
-    const guide = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球 · 4F 籃球 · 5F 泳池', 4.2, 0.5, '#fff6df', '#4a3426', 40); guide.position.set(-W / 2 + 5.4, 2.4, D / 2 - 0.03); guide.rotation.y = Math.PI; g.add(guide);
+    // the floor directory, well clear of the lift shaft: two lines, every floor
+    const guide = label('1F 櫃台 · 2F 羽毛球 · 3F 桌球', 3.4, 0.42, '#fff6df', '#4a3426', 40); guide.position.set(-W / 2 + 6.4, 2.65, D / 2 - 0.03); guide.rotation.y = Math.PI; g.add(guide);
+    const guide2 = label('4F 籃球 · 5F 泳池 · 6F 拳擊', 3.4, 0.42, '#fff6df', '#4a3426', 40); guide2.position.set(-W / 2 + 6.4, 2.2, D / 2 - 0.03); guide2.rotation.y = Math.PI; g.add(guide2);
   }
   if (i === 1) {
     // a green court under the badminton lines

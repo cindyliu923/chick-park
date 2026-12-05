@@ -25,6 +25,7 @@ import { Sky } from './sky';
 import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvents } from './town';
 import { vehicleModel } from './vehicles';
 import { Baker } from './bake';
+import { playGoldfish } from './goldfish-game';
 import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
@@ -576,6 +577,19 @@ function openShop(shopId: string) {
     const it = ITEMS[id];
     const b = button(grid, '', () => {
       if (!me) return;
+      if (id === 'goldfish') {
+        // the real thing: scoop with a paper poi until it tears
+        openSheet(null);
+        playGoldfish((n) => {
+          if (!me) return;
+          if (n === 0) { toast('紙網破了，一隻都沒撈到… 下次再來挑戰！'); return; }
+          me.item = 'goldfish'; me.chick.setItem('goldfish'); sips = 0; net?.send({ t: 'item', item: 'goldfish' });
+          const p = me.chick.root.position;
+          for (let i = 0; i < 8; i++) fx.spawn(['★', '✨', '♥'][i % 3], ['#ffd447', '#ff7aa8', '#7ec8ff'][i % 3], new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(i) * 1.2, 1.4, Math.sin(i) * 1.2), 1.4, 0.8);
+          toast(n === 1 ? '撈到一隻小金魚！帶回家好好照顧 🐟' : `撈到 ${n} 隻！老闆說只能帶一隻回家喔，挑了最可愛的那隻 🐟`, 3500);
+        });
+        return;
+      }
       me.item = id; me.chick.setItem(id); sips = 0;
       net?.send({ t: 'item', item: id });
       openSheet(null);
@@ -586,7 +600,7 @@ function openShop(shopId: string) {
       } else toast(id === 'book' ? '借到一本繪本！找個位子坐下來，按「翻開繪本」' : `拿到「${it.label}」！按「${USE_LABEL[it.kind]}」`);
     });
     const i = document.createElement('i'); i.style.background = it.color;
-    b.append(i, document.createTextNode(game ? `玩一次（獎品：${it.label}）` : it.label));
+    b.append(i, document.createTextNode(id === 'goldfish' ? '拿一支紙網開始撈 🐟' : game ? `玩一次（獎品：${it.label}）` : it.label));
   }
   openSheet('drinkPanel');
 }
@@ -1048,7 +1062,7 @@ GYM_FLOORS.forEach((f, i) => button($('liftGrid'), f.name, () => {
   openSheet(null);
   if (roomAt(me?.x ?? 0, me?.z ?? 0)?.id === f.id) return toast(`你已經在 ${f.name} 了`);
   drums.chime();
-  goTo({ ...liftArrive(f), ry: Math.PI }, ['1F 櫃台大廳到了，可以借球拍喔', '2F 羽毛球館到了 🏸', '3F 桌球室到了 🏓', '4F 籃球場到了 🏀 站上黃色圈圈就能投籃', '5F 游泳池到了 🏊 先到泳衣店換泳衣再下水'][i]);
+  goTo({ ...liftArrive(f), ry: Math.PI }, ['1F 櫃台大廳到了，可以借球拍喔', '2F 羽毛球館到了 🏸', '3F 桌球室到了 🏓', '4F 籃球場到了 🏀 站上黃色圈圈就能投籃', '5F 游泳池到了 🏊 先到泳衣店換泳衣再下水', '6F 拳擊館到了 🥊 打沙包或站上擂台'][i]);
 }));
 button($('liftGrid'), '離開運動中心', () => {
   openSheet(null);

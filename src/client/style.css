@@ -235,3 +235,16 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
 /* the whiteboard's little eraser: a felt-and-wood block, not a colour dot */
 .swatches button.eraser { width: auto; border-radius: 999px; padding: 0 12px 0 8px; background: var(--paper); font-weight: 900; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
 .swatches button.eraser i { width: 22px; height: 14px; border-radius: 3px; border: 2px solid var(--ink); background: linear-gradient(#4a6fd0 0 45%, #f2e6cf 45% 100%); }
+
+/* 撈金魚 mini-game */
+.goldfish-game { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(30, 24, 20, 0.45); padding: 12px; touch-action: none; }
+.goldfish-game .gf-card { width: min(680px, 100%); background: #fff6df; border: 3px solid #4a3426; border-radius: 22px; box-shadow: 0 6px 0 #4a3426; padding: 12px; display: grid; gap: 8px; }
+.goldfish-game .gf-head { display: grid; gap: 2px; color: #4a3426; }
+.goldfish-game .gf-head b { font-size: 20px; }
+.goldfish-game .gf-tip { font-size: 14px; }
+.goldfish-game canvas { width: 100%; height: auto; border-radius: 14px; touch-action: none; cursor: none; }
+.goldfish-game .gf-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: #4a3426; font-weight: 800; }
+.goldfish-game .gf-paper { display: flex; align-items: center; gap: 6px; }
+.goldfish-game .gf-paper i { display: block; width: 110px; height: 12px; border: 2px solid #4a3426; border-radius: 8px; overflow: hidden; background: #fff; }
+.goldfish-game .gf-paper em { display: block; height: 100%; width: 100%; background: #5bd18b; }
+.goldfish-game .gf-quit { margin-left: auto; font: inherit; font-weight: 800; padding: 6px 14px; border-radius: 999px; border: 2px solid #4a3426; background: #fff; color: #4a3426; }
