@@ -23,6 +23,17 @@ export class Minimap {
       }
       this.setBig(!this.big);
     });
+    // a tap anywhere else folds the big map away (and does nothing else, so it can't walk you
+    // off or press a button by accident); so does Esc
+    let swallow = false;
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.big || e.target === canvas) return;
+      e.stopPropagation(); e.preventDefault(); swallow = true;
+      this.setBig(false);
+    }, true);
+    document.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    document.addEventListener('pointerup', () => setTimeout(() => (swallow = false), 400), true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.big) this.setBig(false); });
   }
 
   setBig(on: boolean) { this.big = on; this.canvas.classList.toggle('big', on); this.size = 0; }
