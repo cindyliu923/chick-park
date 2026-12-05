@@ -768,6 +768,8 @@ BENCHES.forEach((b, i) => {
 });
 
 export function groundHeight(x: number, z: number): number {
+  // up on the boxing rings' canvas, wherever you stand inside the ropes
+  for (const r of [MUAY_RING, BOX_RING]) if (Math.abs(x - r.x) < r.size / 2 + 0.4 && Math.abs(z - r.z) < r.size / 2 + 0.4) return r.h + 0.005;
   return Math.hypot(x - STAGE.x, z - STAGE.z) < STAGE.r ? STAGE.h : 0;
 }
 

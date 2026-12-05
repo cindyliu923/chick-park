@@ -489,7 +489,7 @@ export class Island extends DurableObject<Env> {
         const [cd, base] = ({ jab: [350, 6], knee: [600, 11], kick: [850, 16] } as Record<string, [number, number]>)[m];
         if (now < (a.mtCd ?? 0)) return;
         a.mtCd = now + cd - 80; a.mtBlock = 0; // a little slack for network jitter
-        if (Math.hypot(a.x - o.x, a.z - o.z) > 2.6) { // too far apart: the blow swings through air
+        if (Math.hypot(a.x - o.x, a.z - o.z) > 3.1) { // too far apart: the blow swings through air
           ws.serializeAttachment(a);
           this.broadcast({ t: 'mt', id: a.id, to: o.id, m, miss: true });
           return;

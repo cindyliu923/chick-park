@@ -134,7 +134,7 @@ export function buildMuayThai(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
 /** how far each fighter walks in from their corner mark once the bout starts, so blows land */
 export const FIGHT_CLOSE = 0.45;
 /** blows reach this far (centre to centre); further apart, a strike hits only air */
-export const REACH = 2.05;
+export const REACH = 2.5;
 /** where in the ring a fighter may stand (inside the ropes) */
 export const inRing = (x: number, z: number) => {
   const h = MUAY_RING.size / 2 - 0.55;
@@ -381,7 +381,7 @@ export class MuayThai {
     // it waits, and pressing in once it has wound up a strike
     {
       let ux = this.oppX - mp.x, uz = this.oppZ - mp.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
-      const want = F.move === 'windup' || F.move === 'attack' ? 1.35 : 1.6, side = Math.sin(this.oppSide) * 0.6;
+      const want = F.move === 'windup' || F.move === 'attack' ? 1.95 : 2.25, side = Math.sin(this.oppSide) * 0.6;
       const tx = mp.x + ux * want - uz * side * 0.4, tz = mp.z + uz * want + ux * side * 0.4;
       const k = Math.min(1, dt * 1.6 * F.f.speed);
       const nb = inRing(this.oppX + (tx - this.oppX) * k, this.oppZ + (tz - this.oppZ) * k); this.oppX = nb.x; this.oppZ = nb.z;
