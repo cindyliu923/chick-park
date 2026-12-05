@@ -176,7 +176,12 @@ function kiosk(title: string, sub: string, color: string, topper: THREE.Object3D
   add(g, new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.6, 1.2), plaster), 1.02).position.set(0, 1.3, -0.6);
   // a little roof over the shop, with rounded roof tiles in the shop colour
   const roof = add(g, new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 1.6), awn), 1.03); roof.position.set(0, 2.68, -0.6);
-  for (const s of [-1, 1]) add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.5, 8), darkWood), 1.1).position.set(s * 1.4, 1.95, 1.15);
+  // the awning's front posts: from the counter top up to just under the sloping cloth (it is at
+  // about 2.38 here), each with a little cap that the cloth rests on
+  for (const s of [-1, 1]) {
+    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.1, 8), darkWood), 1.1).position.set(s * 1.4, 1.21 + 0.55, 1.15);
+    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.05, 10), darkWood)).position.set(s * 1.4, 2.33, 1.15);
+  }
   // a striped cloth awning that sags a little, with a scalloped edge
   const ag = new THREE.PlaneGeometry(3.4, 1.7, 10, 4);
   { const p = ag.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) { const x = p.getX(k) / 1.7; p.setZ(k, -(1 - x * x) * 0.08); } ag.computeVertexNormals(); }
@@ -851,7 +856,7 @@ export function buildWorld(scene: THREE.Scene): World {
     shop.position.set(DRINK_SHOP.x, 0, DRINK_SHOP.z); shop.rotation.y = -Math.PI / 2; scene.add(shop);
     // on the counter: every drink on the menu, ready to go, a sealing machine, and jars of
     // tapioca pearls and fruit on the back shelf
-    SHOPS.drink.items.forEach((id, k) => { shop.add(placeOn(buildItem(id), -0.4 + k * 0.32, 1.21, 0.95, 1.7)); });
+    SHOPS.drink.items.forEach((id, k) => { shop.add(placeOn(buildItem(id), -0.4 + k * 0.32, 1.21, 0.95, 1.25)); }); // straws clear of the awning
     {
       const sealer = new THREE.Group(); sealer.position.set(-1.15, 1.21, 0.55); shop.add(sealer);
       sealer.add(outline(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.4).translate(0, 0.25, 0), toon('#e8ecf2')), 1.05));
