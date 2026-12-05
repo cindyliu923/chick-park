@@ -293,11 +293,16 @@ export const GYM_FLOORS: Room[] = [
   { id: 'gym2', name: '3F 桌球室', x: 70, z: 175, w: 26, d: 20 },
   { id: 'gym3', name: '4F 籃球場', x: -75, z: 175, w: 32, d: 20 },
   { id: 'gym4', name: '5F 游泳池', x: 210, z: 175, w: 32, d: 24 },
-  { id: 'gym5', name: '6F 拳擊館', x: -150, z: 175, w: 26, d: 20 },
+  { id: 'gym5', name: '6F 抱石館', x: -150, z: 175, w: 26, d: 20 },
 ];
 /** 6F boxing gym: a raised ring (you spar in it from either corner) and heavy bags along the right wall */
-export const BOX_RING = { x: -150 - 3.5, z: 175 - 1.5, size: 6, h: 0.45 };
-export const BOX_BAGS = [-6, -2.5, 1, 4.5].map((z, i) => ({ id: `bag${i}`, x: -150 + 26 / 2 - 2.5, z: 175 + z }));
+/** 6F 抱石館: four wall panels along the back of the floor, side by side (angle: + leans out over
+ *  you, - leans back), each with its foot `baseZ`; crash mats cover the floor in front of them */
+export const BOULDER = {
+  h: 4.4, width: 4.6, baseZ: 175 - 10 + 1.0,
+  walls: [{ x: -150 - 6.9, angle: 0 }, { x: -150 - 2.3, angle: -0.2 }, { x: -150 + 2.3, angle: 0.32 }, { x: -150 + 6.9, angle: 0.55 }],
+  mats: { x0: -150 - 9.3, x1: -150 + 9.3, z0: 175 - 10 + 1.1, z1: 175 - 10 + 5.6, h: 0.35 },
+};
 /** 5F: the pool basin (you need swimwear to get in) */
 export const POOL = { x: 210, z: 175 + 1.5, w: 22, d: 11 };
 export const inPool = (x: number, z: number, pad = 0) => Math.abs(x - POOL.x) < POOL.w / 2 + pad && Math.abs(z - POOL.z) < POOL.d / 2 + pad;
@@ -608,9 +613,8 @@ export const SPOTS: Spot[] = [
   // step into the Thai boxing ring (red corner) to take on an opponent
   { id: 'ringmt', kind: 'play' as const, x: MUAY_RING.x - 1.6, z: MUAY_RING.z, ry: Math.PI / 2 },
   { id: 'ringmt2', kind: 'play' as const, x: MUAY_RING.x + 1.6, z: MUAY_RING.z, ry: -Math.PI / 2 }, // blue corner: wait here for a player to take the red
-  ...BOX_BAGS.map((b) => ({ id: b.id, kind: 'play' as const, x: b.x - 1.15, z: b.z, ry: Math.PI / 2 })),
-  { id: 'ring0', kind: 'play' as const, x: BOX_RING.x - 1.1, z: BOX_RING.z, ry: Math.PI / 2 },
-  { id: 'ring1', kind: 'play' as const, x: BOX_RING.x + 1.1, z: BOX_RING.z, ry: -Math.PI / 2 },
+  // the foot of each bouldering wall, facing it
+  ...BOULDER.walls.map((w, i) => ({ id: `boulder${i}`, kind: 'play' as const, x: w.x, z: BOULDER.baseZ + 0.75, ry: Math.PI })),
   ...FISH_SPOTS.map((f) => ({ id: f.id, kind: 'fish' as const, x: f.x, z: f.z, ry: f.ry })),
   ...CONF_SEATS.map((s, i) => ({ id: `conf${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.PI })),
   ...LIB_SEATS.map((s, i) => ({ id: `lib${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: s.ry })),
@@ -770,7 +774,8 @@ BENCHES.forEach((b, i) => {
 
 export function groundHeight(x: number, z: number): number {
   // up on the boxing rings' canvas, wherever you stand inside the ropes
-  for (const r of [MUAY_RING, BOX_RING]) if (Math.abs(x - r.x) < r.size / 2 + 0.4 && Math.abs(z - r.z) < r.size / 2 + 0.4) return r.h + 0.005;
+  const r = MUAY_RING; if (Math.abs(x - r.x) < r.size / 2 + 0.4 && Math.abs(z - r.z) < r.size / 2 + 0.4) return r.h + 0.005;
+  const m = BOULDER.mats; if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1) return m.h; // on the crash mats
   return Math.hypot(x - STAGE.x, z - STAGE.z) < STAGE.r ? STAGE.h : 0;
 }
 

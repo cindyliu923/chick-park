@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
-import { ITEMS, SWIMWEAR } from '../shared/constants';
+import { BOULDER, ITEMS, SWIMWEAR } from '../shared/constants';
 import { buildItem, mouthPoint } from './items';
 import { heldModel } from './instruments';
 import { gloveModel } from './boxing';
@@ -856,6 +856,7 @@ export class Chick {
   update(dt: number, t: number, fx: FX, camDir: THREE.Vector3) {
     const act = this.activity;
     this.spawnT += dt;
+    let tz = 0; // forward, toward what the chick faces (climbing a leaning wall)
     let ty = 0, tsx = 1, tsy = 1, tlean = 0, eyeY = 1, combRot = 0, legSwing = 0, legSit = 0, bob = 0;
     let wingL = 0.06, wingR = 0.06, wingFwd = 0, spin = 0, tilt = 0, punchL = 0, punchR = 0;
     if (this.beak) this.beak.scale.y = 0.75;
@@ -888,6 +889,21 @@ export class Chick {
         // giving a talk: gesturing with a wing, nodding, beak moving as it speaks
         wingR = 0.6 + Math.abs(Math.sin(t * 2.2)) * 0.9; wingL = 0.25; wingFwd = -0.5; spin = Math.sin(t * 0.7) * 0.3;
         eyeY = 0.9; if (this.beak) this.beak.scale.y = 0.75 * (1 + Math.max(0, Math.sin(t * 11)) * 0.4);
+      } else if (ins?.startsWith('boulder')) {
+        // bouldering, on a loop everyone sees alike: chalk up, climb hold by hold (following the
+        // wall's lean: in for a slab, out under an overhang), top out, drop to the mat, rest
+        const w = BOULDER.walls[Number(ins.slice(7))] ?? BOULDER.walls[0], P = 13, top = BOULDER.h - 1.7;
+        const u = (t + Number(ins.slice(7)) * 3.1) % P, prevU = (t - dt + Number(ins.slice(7)) * 3.1) % P;
+        let h = 0;
+        if (u < 1.2) { wingR = 0.4; wingFwd = 0.5 + Math.sin(u * 14) * 0.25; eyeY = 0.6; if (prevU > u && this.spawnT > 0.3) fx.spawn('∴', '#ffffff', this.worldPoint(0.4, -0.3, -0.3), V(0, 0.4, 0), 0.8, 0.6); } // chalk bag at the back
+        else if (u < 8.2) {
+          const p = (u - 1.2) / 7, step = Math.floor(p * 9), f = p * 9 - step, e = f * f * (3 - 2 * f);
+          h = top * Math.min(1, (step + e) / 9);
+          const side = step % 2; wingL = side ? 2.5 : 1.7; wingR = side ? 1.7 : 2.5; wingFwd = -0.55; legSwing = (side ? 1 : -1) * 0.5 * (1 - e); tlean = 0.1; eyeY = 0.85;
+        } else if (u < 9.4) { h = top; wingL = 2.6; wingR = 1.2 + Math.abs(Math.sin(u * 9)) * 1.2; wingFwd = -0.3; eyeY = 0.4; if (prevU < 8.2 || (u >= 8.2 && prevU < 8.2)) fx.spawn('完攀！🎉', '#ffd447', this.worldPoint(0, 1.2, 0), V(0, 0.8, 0), 1.6, 1.2); }
+        else if (u < 10.0) { const f = (u - 9.4) / 0.6; h = top * (1 - f * f); wingL = wingR = 1.4; legSwing = 0.3; } // let go and drop
+        else { const f = Math.min(1, (u - 10) / 0.3); tsy = 1 - Math.sin(f * Math.PI) * 0.12; tsx = 1 + Math.sin(f * Math.PI) * 0.08; } // a soft landing on the mat
+        ty = h; tz = -h * Math.tan(w.angle); // the wall's face is that much nearer (overhang) or further (slab)
       } else if (ins?.startsWith('bag') || ins?.startsWith('ring')) {
         // boxing: guard up, bouncing on the toes, left-right jabs; in the ring, up on the canvas
         const ph2 = (t / 0.35) % 2, side = ph2 < 1 ? 0 : 1, ext = Math.pow(Math.sin((ph2 % 1) * Math.PI), 2);
@@ -1044,6 +1060,7 @@ export class Chick {
 
     // apply
     this.rig.position.y = damp(this.rig.position.y - (this.rig.userData.bob ?? 0), ty, 6, dt) + bob;
+    this.rig.position.z = damp(this.rig.position.z, tz, 6, dt);
     this.rig.userData.bob = bob;
     this.rig.rotation.y = damp(this.rig.rotation.y, spin, 10, dt);
     this.rig.rotation.x = damp(this.rig.rotation.x, tilt, 6, dt);
