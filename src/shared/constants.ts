@@ -416,7 +416,17 @@ export const REEF_CHESTS = [
   { id: 'chest2', x: REEF.x + 22, z: REEF.z + 12 }, // past the kelp forest
 ];
 
-export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL, LIB_HALL, REEF];
+/** 啾啾泰拳館: a Thai boxing gym just outside the gate; inside (off the island) a ring where
+ *  you fight different characters, one at a time */
+export const MUAY = { x: -16, z: 62, w: 12, d: 9, h: 6 };
+export const MUAY_RY = Math.atan2(GATE.x - MUAY.x, GATE.z - 6 - MUAY.z); // facing the gate
+export const MUAY_DOOR = { x: MUAY.x + Math.sin(MUAY_RY) * (MUAY.d / 2 + 1.3), z: MUAY.z + Math.cos(MUAY_RY) * (MUAY.d / 2 + 1.3) };
+export const MUAY_HALL: Room = { id: 'muay', name: '啾啾泰拳館', x: -90, z: 260, w: 24, d: 20 };
+export const muayEntry = { x: MUAY_HALL.x, z: MUAY_HALL.z + MUAY_HALL.d / 2 - 3.5, ry: Math.PI };
+export const muayExit = { x: MUAY_HALL.x, z: MUAY_HALL.z + MUAY_HALL.d / 2 - 0.9 };
+/** the fight ring inside: you climb in at the red corner */
+export const MUAY_RING = { x: MUAY_HALL.x, z: MUAY_HALL.z - 2, size: 6.4, h: 0.6 };
+export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL, LIB_HALL, MUAY_HALL, REEF];
 /** the indoor room a point is in, if any */
 export function roomAt(x: number, z: number, pad = 0): Room | null {
   return ROOMS.find((r) => Math.abs(x - r.x) <= r.w / 2 + pad && Math.abs(z - r.z) <= r.d / 2 + pad) ?? null;
@@ -513,6 +523,7 @@ export const ZONES: Zone[] = [
   { id: 'spa', name: '小雞 SPA', x: 22, z: 20.5, r: 6, floor: '#ffe3ea' },
   { id: 'beach', name: '貝殼海灘', x: 38, z: 88, r: 8, floor: '#f6e3b0' },
   { id: 'lib', name: '啾啾圖書館', x: LIB.x, z: LIB.z, r: 8.5, floor: '#efe6d2' },
+  { id: 'muay', name: '泰拳館', x: MUAY.x, z: MUAY.z, r: 7.5, floor: '#e9d2b0' },
   { id: 'waterfun', name: '水上樂園', x: wfAt(95).x, z: wfAt(95).z, r: 9, floor: '#f6e3b0' },
   { id: 'dock', name: '啾啾釣魚碼頭', ...dockAt(-3), r: 4, floor: '#f6e3b0' },
   { id: 'conf', name: '小雞開發者大會', x: CONF.x, z: CONF.z, r: 10, floor: '#e3e6f2' },
@@ -582,6 +593,8 @@ export const SPOTS: Spot[] = [
   { id: 'diveshop', kind: 'shop' as const, x: dockAt(-4, DOCK.w / 2 + 4.6).x, z: dockAt(-4, DOCK.w / 2 + 4.6).z, ry: (228 / 180) * Math.PI },
   // the conference: the speaker's podium, the audience seats and the coffee bar
   { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },
+  // step into the Thai boxing ring (red corner) to take on an opponent
+  { id: 'ringmt', kind: 'play' as const, x: MUAY_RING.x - 1.6, z: MUAY_RING.z, ry: Math.PI / 2 },
   ...BOX_BAGS.map((b) => ({ id: b.id, kind: 'play' as const, x: b.x - 1.15, z: b.z, ry: Math.PI / 2 })),
   { id: 'ring0', kind: 'play' as const, x: BOX_RING.x - 1.1, z: BOX_RING.z, ry: Math.PI / 2 },
   { id: 'ring1', kind: 'play' as const, x: BOX_RING.x + 1.1, z: BOX_RING.z, ry: -Math.PI / 2 },

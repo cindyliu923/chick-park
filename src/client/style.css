@@ -255,3 +255,18 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
 .goldfish-game .gf-paper i { display: block; width: 110px; height: 12px; border: 2px solid #4a3426; border-radius: 8px; overflow: hidden; background: #fff; }
 .goldfish-game .gf-paper em { display: block; height: 100%; width: 100%; background: #5bd18b; }
 .goldfish-game .gf-quit { margin-left: auto; font: inherit; font-weight: 800; padding: 6px 14px; border-radius: 999px; border: 2px solid #4a3426; background: #fff; color: #4a3426; }
+
+/* 泰拳 fight HUD */
+.fight-hud { position: fixed; left: 0; right: 0; top: 108px; z-index: 40; display: grid; gap: 10px; pointer-events: none; padding: 0 12px; }
+.fight-hud .fh-bars { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; max-width: 640px; width: 100%; margin: 0 auto; }
+.fight-hud .fh-bars > div > span { display: block; font-weight: 900; color: #fff; text-shadow: 0 2px 0 #4a3426; font-size: 14px; }
+.fight-hud .fh-bars i { display: block; height: 14px; border: 3px solid #4a3426; border-radius: 10px; background: #fff; overflow: hidden; }
+.fight-hud .fh-bars em { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #5bd18b, #ffd447); transition: width 0.2s; }
+.fight-hud .fh-bars div:last-child em { background: linear-gradient(90deg, #ff5a4f, #ff8a3c); margin-left: auto; }
+.fight-hud .fh-vs { font-weight: 900; color: #ffd447; text-shadow: 0 2px 0 #4a3426; font-size: 20px; }
+.fight-hud .fh-btns { position: fixed; right: 12px; bottom: 20px; display: grid; grid-template-columns: repeat(2, 84px); gap: 8px; pointer-events: auto; }
+.fight-hud .fh-btns button { font: inherit; font-weight: 900; font-size: 17px; padding: 14px 0; border-radius: 18px; border: 3px solid #4a3426; background: #ffd447; color: #4a3426; box-shadow: 0 4px 0 #4a3426; touch-action: none; user-select: none; }
+.fight-hud .fh-btns button:active { transform: translateY(3px); box-shadow: 0 1px 0 #4a3426; }
+.fight-hud .fh-btns .fh-block { background: #7ec8ff; }
+.fight-hud .fh-btns .fh-quit { background: #fff; font-size: 14px; grid-column: span 2; padding: 8px 0; }
+body.fighting #hud .actions { display: none; }

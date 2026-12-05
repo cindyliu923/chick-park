@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  STALLS, GATE, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
+  STALLS, GATE, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -42,6 +42,7 @@ import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { WaterFun, parkGlow, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
+import { FIGHTERS, MuayThai, buildMuayThai, loadRecord } from './muaythai';
 import { confInside, confStrip } from './conf';
 import { Scenery } from './scenery';
 import { Fireflies } from './fireflies';
@@ -100,6 +101,8 @@ const fishing = new Fishing(scene, world.colliders, world.glowPoints);
 const reef = new Reef(scene, world.colliders);
 const waterfun = new WaterFun(scene, world.colliders);
 const library = new Library(scene, world.colliders, world.glowPoints);
+buildMuayThai(scene, world.colliders, world.glowPoints);
+const muay = new MuayThai(scene, world.colliders);
 const scenery = new Scenery(scene);
 const fireflies = new Fireflies(scene);
 /** sliding down the pool's water slide (just on this device; others see you whoosh along) */
@@ -497,6 +500,56 @@ $('btnLie').onclick = () => (me?.activity === 'fish' ? openFishBook() : lieDown(
 // Fishing: sit on the pier's edge, wait for the float to dip, reel in
 // ---------------------------------------------------------------------------
 const STARS = ['🗑️', '★', '★★', '★★★', '★★★★'];
+// ---------------------------------------------------------------------------
+// 泰拳: pick an opponent, then fight with four buttons
+// ---------------------------------------------------------------------------
+function openFighterPicker() {
+  const rec = loadRecord();
+  $('shopTitle').textContent = '選一位對手 🥊';
+  const grid = $('drinkGrid'); grid.innerHTML = '';
+  for (const f of FIGHTERS) {
+    const r = rec[f.id], b = button(grid, '', () => {
+      if (!me || me.spot !== 'ringmt') return;
+      openSheet(null); muay.start(f, scene); fightHud(true);
+      me.chick.fight = { move: 'guard', t: 0 }; camTurn = { ry: me.ry + Math.PI / 2 + 0.4, t: 1.2, dist: 7, h: 1.6 };
+      toast(`第一回合，開打！對手：${f.name}`, 2500);
+    });
+    const i = document.createElement('i'); i.style.background = f.color;
+    b.append(i, document.createTextNode(`${f.name} ${'★'.repeat(f.stars)}${r ? `（${r.w} 勝 ${r.l} 敗）` : ''}`));
+    const sm = document.createElement('small'); sm.textContent = f.title; sm.style.display = 'block'; sm.style.opacity = '0.75'; b.append(sm);
+  }
+  openSheet('drinkPanel');
+}
+let fightEl: HTMLDivElement | null = null;
+function fightHud(on: boolean) {
+  document.body.classList.toggle('fighting', on);
+  if (!on) { fightEl?.remove(); fightEl = null; return; }
+  if (fightEl) return;
+  fightEl = document.createElement('div'); fightEl.className = 'fight-hud';
+  fightEl.innerHTML = `<div class="fh-bars"><div><span>你</span><i><em class="fh-you"></em></i></div><div class="fh-vs">VS</div><div><span class="fh-name"></span><i><em class="fh-them"></em></i></div></div>
+    <div class="fh-btns"><button data-m="jab">刺拳</button><button data-m="knee">膝擊</button><button data-m="kick">踢腿</button><button data-m="block" class="fh-block">防守</button><button data-m="quit" class="fh-quit">認輸</button></div>`;
+  document.body.append(fightEl);
+  fightEl.querySelectorAll('button').forEach((b) => {
+    const m = b.dataset.m!;
+    if (m === 'block') {
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (me) muay.act('block', me.chick, fx); });
+      for (const ev2 of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev2, () => { if (me) muay.release(me.chick); });
+    } else if (m === 'quit') b.addEventListener('click', () => { standUp(); });
+    else b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!me) return; const r = muay.act(m as 'jab' | 'knee' | 'kick', me.chick, fx); if (r) toast(r, 900); });
+  });
+}
+muay.onEnd = (won, f) => {
+  if (won) { drums.chime(); toast(`🏆 KO！你打贏了${f.name}！`, 3500); me?.chick.playEmote('jump'); net?.send({ t: 'emote', e: 'jump' }); }
+  else toast(`被${f.name}擊倒了……休息一下再挑戰吧！`, 3500);
+  fightHud(false);
+  setTimeout(() => { if (me && me.spot === 'ringmt') { muay.stop(me.chick); openFighterPicker(); } }, 600);
+};
+function updateFightHud() {
+  const F = muay.fight; if (!F || !fightEl) return;
+  (fightEl.querySelector('.fh-you') as HTMLElement).style.width = `${F.you}%`;
+  (fightEl.querySelector('.fh-them') as HTMLElement).style.width = `${(F.them / F.f.hp) * 100}%`;
+  (fightEl.querySelector('.fh-name') as HTMLElement).textContent = F.f.name;
+}
 function openFishBook() {
   const grid = $('fishGrid'); grid.innerHTML = '';
   let got = 0;
@@ -975,6 +1028,7 @@ function primaryAction() {
       : { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
     if (s.id.startsWith('cine')) { const ns = nowShowing(sharedNow()); toast(`🎬 正在播放《${ns.film.title}》，下一部《${ns.next.title}》`, 3500); }
     net?.send({ t: 'act', a: s.kind, spot: s.id });
+    if (s.id === 'ringmt') openFighterPicker();
     return;
   }
   useItem();
@@ -1151,6 +1205,8 @@ function updateActionButton() {
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
   else if (Math.hypot(GYM_DOOR.x - me.x, GYM_DOOR.z - me.z) < 2.8) { nearDoor = 'gym'; label = '進入運動中心'; }
+  else if (Math.hypot(MUAY_DOOR.x - me.x, MUAY_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: muayEntry, msg: '歡迎來到啾啾泰拳館 🥊 走進紅色角就能挑戰對手！' }; nearDoor = 'gym'; label = '進入泰拳館'; }
+  else if (Math.hypot(muayExit.x - me.x, muayExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: MUAY_DOOR.x + Math.sin(MUAY_RY) * 1.4, z: MUAY_DOOR.z + Math.cos(MUAY_RY) * 1.4, ry: MUAY_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開泰拳館'; }
   else if (Math.hypot(LIB_DOOR.x - me.x, LIB_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: libEntry, msg: '歡迎來到啾啾圖書館 📚 跟松鼠館長借繪本，坐下來慢慢看' }; nearDoor = 'gym'; label = '進入圖書館'; }
   else if (Math.hypot(libExit.x - me.x, libExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: LIB_DOOR.x + Math.sin(LIB_RY) * 1.4, z: LIB_DOOR.z + Math.cos(LIB_RY) * 1.4, ry: LIB_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開圖書館'; }
   else if (me.activity === 'idle' && library.nearShelf(me.x, me.z)) { nearDive = 'books'; label = '找繪本看'; }
@@ -1480,6 +1536,9 @@ function frame() {
   gym.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me, new Set([...(me?.activity === 'play' && me.spot ? [me.spot] : []), ...[...remotes.values()].filter((r) => r.p.a === 'play' && r.p.spot).map((r) => r.p.spot!)]));
   world.conf.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, dt, fx, camDir, rideNow(), me?.spot === 'podium' || [...remotes.values()].some((r) => r.p.spot === 'podium'));
   library.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
+  muay.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
+  if (muay.fight && (!me || me.spot !== 'ringmt')) { muay.stop(me?.chick ?? null); fightHud(false); }
+  if (muay.fight) updateFightHud();
   // fishing: start when you sit on the pier, stop when you get up; draw everyone's lines
   if (me && me.activity === 'fish' && !fishing.active && me.spot) fishing.start(me.spot);
   if (me && me.activity !== 'fish' && fishing.active) fishing.stop();
@@ -1547,7 +1606,7 @@ function frame() {
     // indoors, the camera never leaves the room or rises above its ceiling, so you never see outside
     const room = roomAt(controls.target.x, controls.target.z);
     if (room) {
-      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : room.id === 'reef' ? 7.6 : room.id === 'lib' ? 5.9 : 4.1;
+      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : room.id === 'reef' ? 7.6 : room.id === 'lib' ? 5.9 : room.id === 'muay' ? 5.6 : 4.1;
       camera.position.x = Math.min(room.x + room.w / 2 - 0.4, Math.max(room.x - room.w / 2 + 0.4, camera.position.x));
       camera.position.z = Math.min(room.z + room.d / 2 - 0.4, Math.max(room.z - room.d / 2 + 0.4, camera.position.z));
       camera.position.y = Math.min(ceiling, camera.position.y);

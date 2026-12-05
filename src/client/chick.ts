@@ -262,6 +262,8 @@ export class Chick {
   private combG = new THREE.Group();
   private wings: THREE.Group[] = [];
   private gloves: THREE.Object3D[] = [];
+  /** a fight move playing on top of everything (Thai boxing): set by the fight, timed here */
+  fight: { move: 'guard' | 'jab' | 'cross' | 'kick' | 'knee' | 'block' | 'hit' | 'ko' | 'win'; t: number } | null = null;
   private legs: THREE.Group[] = [];
   private sticks: THREE.Group[] = [];
   private hands: THREE.Mesh[] = [];
@@ -863,7 +865,7 @@ export class Chick {
         const ph2 = (t / 0.35) % 2, side = ph2 < 1 ? 0 : 1, ext = Math.pow(Math.sin((ph2 % 1) * Math.PI), 2);
         wingFwd = -1.05; wingL = wingR = 0.3; punchL = side === 0 ? -0.75 * ext : 0; punchR = side === 1 ? -0.75 * ext : 0;
         bob = Math.abs(Math.sin(t * 6)) * 0.05; tlean = 0.12 + ext * 0.05; eyeY = 0.7; combRot = Math.sin(t * 6) * 0.12;
-        if (ins.startsWith('ring')) ty = 0.45;
+        if (ins.startsWith('ring')) ty = ins === 'ringmt' ? 0.62 : 0.45; // up on the canvas
         if (ins.startsWith('bag') && ext > 0.95 && this.spawnT > 0.6) { this.spawnT = 0; fx.spawn('💥', '#ff8a3c', this.worldPoint((side ? 1 : -1) * 0.25, 0.5, 1.1), V(0, 0.6, 0.3), 1.0, 0.5); }
       } else if (ins?.startsWith('hoop')) {
         // ready to shoot: a little bounce on the spot, wings ready
@@ -933,6 +935,23 @@ export class Chick {
     }
     // carrying something: bring the right wing forward so it holds it out in front
     if (this.item && this.cup.visible && (act === 'idle' || act === 'sit' || act === 'lie')) { wingFwd = Math.min(wingFwd, -0.5); wingR = Math.max(wingR, 0.3); }
+    // Thai boxing moves, on top of whatever else
+    let kickLeg = 0;
+    if (this.fight) {
+      const f = this.fight, baseY = ty; f.t += dt;
+      const u = (d: number) => Math.min(1, f.t / d), out = (d: number) => Math.sin(u(d) * Math.PI);
+      wingFwd = -1.05; wingL = wingR = 0.3; punchL = punchR = 0; eyeY = 0.7; tlean = 0.1; bob = Math.abs(Math.sin(t * 5)) * 0.04;
+      switch (f.move) {
+        case 'jab': punchL = -0.85 * out(0.3); tlean = 0.15 + out(0.3) * 0.1; break;
+        case 'cross': punchR = -0.9 * out(0.4); spin = -out(0.4) * 0.35; tlean = 0.2; break;
+        case 'kick': kickLeg = 1.5 * out(0.55); spin = out(0.55) * 0.6; tlean = -0.25 * out(0.55); bob = out(0.55) * 0.15; break;
+        case 'knee': kickLeg = 1.1 * out(0.45); tlean = 0.25 * out(0.45); wingFwd = -1.4; bob = out(0.45) * 0.2; break;
+        case 'block': wingFwd = -1.5; wingL = wingR = 0.05; tlean = -0.05; eyeY = 0.3; bob = 0; break;
+        case 'hit': tlean = -0.35 * out(0.4); eyeY = 0.1; wingL = wingR = 0.6; spin = Math.sin(f.t * 30) * 0.1 * (1 - u(0.4)); break;
+        case 'ko': tilt = -1.35 * u(0.5); ty = baseY + 0.62 * u(0.5); eyeY = 0.05; wingL = wingR = 1.0; bob = 0; break;
+        case 'win': wingL = wingR = 2.6; wingFwd = 0; bob = Math.abs(Math.sin(f.t * 6)) * 0.25; eyeY = 0.4; tlean = -0.1; break;
+      }
+    }
     // emotes play on top of the activity
     const e = this.emote;
     if (e) {
@@ -996,14 +1015,14 @@ export class Chick {
       w.rotation.z = damp(w.rotation.z, sd * up, 14, dt);
       w.rotation.x = damp(w.rotation.x, wingFwd + (i ? punchR : punchL), 18, dt);
     });
-    this.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, legSit || legSwing * (i ? 1 : -1), 15, dt); });
+    this.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, i === 1 && kickLeg ? -kickLeg : legSit || legSwing * (i ? 1 : -1), 22, dt); });
     const show = (o: THREE.Object3D, on: boolean, s = 1) => {
       const v = damp(o.scale.x / s, on ? 1 : 0.001, 10, dt);
       o.scale.setScalar(v * s); o.visible = v > 0.01;
     };
     for (const p of this.sticks) show(p, act === 'drum');
     show(this.held, (act === 'play' || act === 'fish') && !!this.held.children.length);
-    const boxingNow = act === 'play' && !!this.instrument && (this.instrument.startsWith('bag') || this.instrument.startsWith('ring'));
+    const boxingNow = !!this.fight || (act === 'play' && !!this.instrument && (this.instrument.startsWith('bag') || this.instrument.startsWith('ring')));
     for (const g of this.gloves) g.visible = boxingNow;
     if (this.tail) this.tail.rotation.z = Math.sin(t * (this.moving || this.emote ? 14 : 5)) * 0.4;
     this.hands.forEach((h) => {
