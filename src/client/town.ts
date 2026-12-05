@@ -540,10 +540,45 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     const floors = 2 + (i % 3 === 0 ? 1 : 0);
     const W = 5, D = 5.5, A = TOWN.arcade, H1 = 2.9, HF = 2.5;
     const face = facadeM(facades[i % facades.length]);
-    // upper floors overhang the arcade
-    add(g, new THREE.Mesh(box(W, HF * floors, D), face), 1.01).position.set(0, H1 + (HF * floors) / 2, -D / 2);
-    // the ground floor behind the shopfront (it was only a thin wall, so the floors above looked like they floated)
-    add(g, new THREE.Mesh(box(W, H1, D - A - 0.2), face), 1.01).position.set(0, H1 / 2, -A - 0.2 - (D - A - 0.2) / 2);
+    // the body: one block from the ground to the roof behind the arcade (no seam across the back
+    // or sides to flicker), and the upper floors overhanging the arcade in front of it
+    const BD = D - A - 0.2, top = H1 + HF * floors;
+    add(g, new THREE.Mesh(box(W, top, BD), face), 1.01).position.set(0, top / 2, -A - 0.2 - BD / 2);
+    add(g, new THREE.Mesh(box(W, HF * floors, A + 0.2), face), 1.01).position.set(0, H1 + (HF * floors) / 2, -(A + 0.2) / 2);
+    // the back, as backs of shophouses really are: a window per floor behind an iron grille, an
+    // air-conditioner hung on brackets under it, a drainpipe, and a back door with a step
+    {
+      const bz = -D - 0.005, glassM = toon('#3b4a5c'), frameM = toon('#d9dee4');
+      for (let f = 0; f < floors; f++) {
+        const wy = H1 + f * HF + 1.25, wx = (i + f) % 2 ? -0.9 : 0.9;
+        const gl = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.0), glassM); gl.rotation.y = Math.PI; gl.position.set(wx, wy, bz); g.add(gl);
+        add(g, new THREE.Mesh(box(1.5, 0.08, 0.1), frameM)).position.set(wx, wy - 0.54, bz - 0.04);
+        add(g, new THREE.Mesh(box(1.5, 0.06, 0.06), frameM)).position.set(wx, wy + 0.53, bz - 0.02);
+        // 鐵窗: a cage of bars standing out from the wall
+        const cage = new THREE.Group(); cage.position.set(wx, wy, bz - 0.22); g.add(cage);
+        for (let k = 0; k <= 6; k++) cage.add(new THREE.Mesh(box(0.025, 1.1, 0.025), railM).translateX(-0.72 + k * 0.24));
+        for (const y of [-0.55, 0, 0.55]) cage.add(new THREE.Mesh(box(1.5, 0.03, 0.03), railM).translateY(y));
+        for (const sx of [-0.74, 0.74]) for (const y of [-0.55, 0.55]) cage.add(new THREE.Mesh(box(0.025, 0.025, 0.44), railM).translateX(sx).translateY(y).translateZ(0.2));
+        cage.add(new THREE.Mesh(box(1.5, 0.03, 0.44), railM).translateY(0.56).translateZ(0.2));
+        // the air-conditioner under it, on two brackets, a drip line down the wall
+        if ((i + f) % 3 !== 2) {
+          const ac = new THREE.Group(); ac.position.set(-wx * 0.9, wy - 0.95, bz - 0.25); g.add(ac);
+          ac.add(new THREE.Mesh(box(0.85, 0.55, 0.32), toon('#eef0f2')));
+          const fan = new THREE.Mesh(new THREE.CircleGeometry(0.2, 18), toon('#5a5f68')); fan.rotation.y = Math.PI; fan.position.set(-0.12, 0, -0.165); ac.add(fan);
+          for (let k = 0; k < 4; k++) ac.add(new THREE.Mesh(box(0.42, 0.015, 0.01), toon('#9aa3ad')).translateX(-0.12).translateY(-0.15 + k * 0.1).translateZ(-0.17));
+          for (const sx of [-0.32, 0.32]) ac.add(new THREE.Mesh(box(0.04, 0.04, 0.4), railM).translateX(sx).translateY(-0.3).translateZ(0.04));
+        }
+      }
+      // a drainpipe down the back
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, top, 8), pipeM)).position.set((i % 2 ? 1 : -1) * (W / 2 - 0.25), top / 2, bz - 0.08);
+      // the back door: a steel door in a frame, a little step, a light over it
+      const dx2 = (i % 2 ? -1 : 1) * 1.2;
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.0), toon('#7a8a99')); door.rotation.y = Math.PI; door.position.set(dx2, 1.0, bz); g.add(door);
+      add(g, new THREE.Mesh(box(1.05, 0.08, 0.08), frameM)).position.set(dx2, 2.04, bz - 0.03);
+      add(g, new THREE.Mesh(box(1.1, 0.12, 0.4), toon('#b9b2a5'))).position.set(dx2, 0.06, bz - 0.2);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), pipeM); knob.position.set(dx2 + 0.32, 1.0, bz - 0.03); g.add(knob);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), toon('#fff1cf')); lamp.scale.y = 0.6; lamp.position.set(dx2, 2.3, bz - 0.12); g.add(lamp);
+    }
     // a brick plinth round the ground floor's sides and back
     for (const sx of [-1, 1]) add(g, new THREE.Mesh(box(0.04, 0.9, D - A - 0.2), brickM)).position.set(sx * (W / 2 + 0.02), 0.45, -A - 0.2 - (D - A - 0.2) / 2);
     // a parapet with a ledge round the flat roof
