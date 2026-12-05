@@ -240,7 +240,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
+const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4, angry: 1.8 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -1012,6 +1012,16 @@ export class Chick {
         case 'swing': { const u = Math.min(1, k / 0.6); wingR = u < 0.3 ? 0.9 + u * 2 : 1.5 + Math.sin(u * Math.PI) * 0.8; wingFwd = u < 0.3 ? 0.4 : -1.0; tlean = u < 0.3 ? -0.1 : 0.15; spin = u < 0.3 ? 0.35 : -0.25; break; }
         case 'shoot': { const u = Math.min(1, k / 0.5); bob += Math.sin(u * Math.PI) * 0.45; wingL = wingR = 0.6 + u * 1.2; wingFwd = -0.9 + u * 0.4; tlean = -0.15; break; }
         case 'bow': tlean = Math.sin(Math.min(1, k / 1.4) * Math.PI) * 0.55; eyeY = 0.15; wingL = wingR = 0.05; break;
+        case 'angry': {
+          // in a huff: puffed up, wings planted on the hips, stamping one foot then the other,
+          // eyes narrowed, a cross-vein mark popping and steam puffing off the top
+          const stamp = Math.max(0, Math.sin(k * 11));
+          tsx *= 1.06; tsy *= 1.04 - stamp * 0.03; wingL = wingR = 0.75; wingFwd = 0.35; eyeY = 0.45; tlean = 0.08;
+          legSwing = Math.sin(k * 11) * 0.35; bob += stamp * 0.05; combRot = Math.sin(k * 22) * 0.25;
+          if (!e.fired) { e.fired = true; fx.spawn('💢', '#e8333c', this.worldPoint(0.5, 1.05, 0.4), V(0.2, 0.5, 0), 1.7, 1.2); }
+          if (Math.floor(k / 0.35) !== Math.floor((k - dt) / 0.35)) fx.spawn('💨', '#ffffff', this.worldPoint((Math.random() - 0.5) * 0.4, 1.15, 0), V((Math.random() - 0.5) * 0.6, 1.1, 0), 1.1, 0.7);
+          break;
+        }
         case 'trip': {
           // bumped into someone: pitch forward onto the tummy, wiggle, and pop back up
           const down = k < 0.25 ? k / 0.25 : k < 1.15 ? 1 : Math.max(0, 1 - (k - 1.15) / 0.4);

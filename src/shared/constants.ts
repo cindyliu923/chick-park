@@ -56,6 +56,7 @@ export const EMOTES = [
   { id: 'dance', label: '跳舞' },
   { id: 'kiss', label: '飛吻' },
   { id: 'jump', label: '跳跳' },
+  { id: 'angry', label: '生氣' },
 ] as const;
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
 export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip'];
