@@ -286,8 +286,8 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     const aid = new THREE.Group(); aid.position.set(W / 2 - 0.06, 1.6, -D / 2 + 2.5); aid.rotation.y = -Math.PI / 2; g.add(aid);
     aid.add(new THREE.Mesh(box(0.6, 0.45, 0.14), toon('#ffffff'))); aid.add(new THREE.Mesh(box(0.08, 0.26, 0.02).translate(0, 0, 0.08), toon('#3fae5a'))); aid.add(new THREE.Mesh(box(0.26, 0.08, 0.02).translate(0, 0, 0.08), toon('#3fae5a')));
   }
-  // benches along the back wall for watching (decoration on the ball floors)
-  if (i === 1 || i === 2) for (const s of [-1, 1]) {
+  // benches along the back wall for watching on the ping-pong floor (badminton has bleachers)
+  if (i === 2) for (const s of [-1, 1]) {
     const bench = add(g, new THREE.Mesh(box(5, 0.45, 0.8), toon('#5b8def')), 1.03); bench.position.set(s * 8, 0.45, -D / 2 + 1);
     col.circles.push({ x: room.x + s * 8 - 1.6, z: room.z - D / 2 + 1, r: 0.5 }, { x: room.x + s * 8 + 1.6, z: room.z - D / 2 + 1, r: 0.5 }, { x: room.x + s * 8, z: room.z - D / 2 + 1, r: 0.5 });
   }
@@ -415,6 +415,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     }
     col.segs.push({ ax: room.x + sx - 1.6, az: room.z + sz, bx: room.x + sx + 1.6, bz: room.z + sz, r: 0.5 });
   }
+  hallDetail(g, room, i, col);
   // the room's walls
   col.segs.push(
     { ax: room.x - W / 2, az: room.z - D / 2, bx: room.x + W / 2, bz: room.z - D / 2, r: 0.4 },
@@ -432,4 +433,115 @@ export function basketball() {
   for (const r of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.012, 6, 24), INK); s.rotation.y = r; g.add(s); }
   const eq = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.012, 6, 24), INK); eq.rotation.x = Math.PI / 2; g.add(eq);
   return g;
+}
+
+/** what makes a floor look like a real sports hall: a steel truss and high-bay lamps under the
+ *  ceiling, sound-absorbing panels and padded crash mats on the walls, a fire extinguisher and
+ *  exit signs, and per sport: tiered bleachers, a scoreboard, a shuttle tube and towels, barriers
+ *  and ball baskets for ping-pong, a shot clock and ball rack for basketball, lane lines, a
+ *  depth marking and a starting block for the pool. */
+function hallDetail(g: THREE.Group, room: Room, i: number, col: Colliders) {
+  const { w: W, d: D } = room, H = 7;
+  const steel = toon('#9aa3ad'), dark = toon('#3a3f4a');
+  const rodT = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => { const d = b.clone().sub(a), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 6), m); o.position.copy(a).add(b).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(o); return o; };
+  const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  if (i !== 0) {
+    // roof trusses across the hall, with high-bay lamps hanging under them
+    for (let x = -W / 2 + 3; x <= W / 2 - 3; x += 5) {
+      rodT(V3(x, H - 0.15, -D / 2), V3(x, H - 0.15, D / 2), 0.07, steel);
+      rodT(V3(x, H - 0.9, -D / 2), V3(x, H - 0.9, D / 2), 0.05, steel);
+      for (let z = -D / 2; z < D / 2 - 0.1; z += 1.5) rodT(V3(x, H - 0.15, z), V3(x, H - 0.9, z + 1.5), 0.025, steel);
+      for (const z of [-D / 4, D / 4]) {
+        rodT(V3(x, H - 0.9, z), V3(x, H - 1.6, z), 0.015, dark);
+        const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.4, 0.35, 16, 1, true), toon('#d9dee4', { side: THREE.DoubleSide })); shade.position.set(x, H - 1.75, z); g.add(shade);
+        const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.38, 16), new THREE.MeshBasicMaterial({ color: '#fffbe8' })); lamp.rotation.x = Math.PI / 2; lamp.position.set(x, H - 1.92, z); g.add(lamp);
+      }
+    }
+    // sound-absorbing panels high on the long walls
+    for (let x = -W / 2 + 2; x < W / 2 - 1; x += 2.6) for (const s of [-1, 1]) {
+      const pnl = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 0.08), toon(i === 4 ? '#cfe9f5' : '#e9e2d4')); pnl.position.set(x, 5.6, s * (D / 2 - 0.05)); g.add(pnl);
+    }
+  }
+  // a fire extinguisher in its bracket and a green exit sign over the lift side
+  {
+    const fe = new THREE.Group(); fe.position.set(-W / 2 + 0.25, 0, D / 2 - 4.5); g.add(fe);
+    fe.add(Object.assign(new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.38, 6, 12), toon('#d8262e')), {}).translateY(0.75));
+    const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.1, 8), dark); valve.position.y = 1.05; fe.add(valve);
+    const hose = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.015, 6, 12, Math.PI * 1.2), dark); hose.position.set(0.08, 0.95, 0); hose.rotation.y = Math.PI / 2; fe.add(hose);
+    const ex = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.32, 0.06), new THREE.MeshBasicMaterial({ color: '#2fae5a' })); ex.position.set(-W / 2 + 6.4, 3.3, D / 2 - 0.05); g.add(ex);
+    const man = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.22), new THREE.MeshBasicMaterial({ color: '#ffffff' })); man.position.set(-W / 2 + 6.7, 3.3, D / 2 - 0.09); man.rotation.y = Math.PI; g.add(man);
+  }
+  const bleachers = (cx: number, z: number, len: number, colA: string) => {
+    // three tiers of seats stepping up against the back wall, with a rail on top
+    for (let r = 0; r < 3; r++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(len, 0.45, 0.8), toon('#9aa3ad')); step.position.set(cx, 0.22 + r * 0.45, z + 0.35 - r * 0.7); step.scale.y = 1 + r * 1.0; step.position.y = (0.45 * (r + 1)) / 2; g.add(step);
+      for (let k = 0; k < Math.floor(len / 0.6); k++) {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.4), toon(k % 2 ? colA : '#ffffff')); seat.position.set(cx - len / 2 + 0.3 + k * 0.6, 0.45 * (r + 1) + 0.04, z + 0.35 - r * 0.7); g.add(seat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.05), toon(k % 2 ? colA : '#ffffff')); back.position.set(cx - len / 2 + 0.3 + k * 0.6, 0.45 * (r + 1) + 0.22, z + 0.35 - r * 0.7 - 0.2); g.add(back);
+      }
+    }
+    rodT(V3(cx - len / 2, 1.95, z - 1.1), V3(cx + len / 2, 1.95, z - 1.1), 0.03, steel);
+    col.segs.push({ ax: room.x + cx - len / 2, az: room.z + z - 0.3, bx: room.x + cx + len / 2, bz: room.z + z - 0.3, r: 1.0 });
+  };
+  const scoreboard = (x: number, z: number, ry: number, label: string) => {
+    const sb = new THREE.Group(); sb.position.set(x, 4.6, z); sb.rotation.y = ry; g.add(sb);
+    sb.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.2, 0.15), dark));
+    const c = document.createElement('canvas'); c.width = 256; c.height = 112; const x2 = c.getContext('2d')!;
+    x2.fillStyle = '#111114'; x2.fillRect(0, 0, 256, 112);
+    x2.font = '900 18px sans-serif'; x2.fillStyle = '#ffd447'; x2.textAlign = 'center'; x2.fillText(label, 128, 22);
+    x2.font = '900 50px monospace'; x2.fillStyle = '#ff5a4f'; x2.fillText('00', 64, 84); x2.fillStyle = '#4dc3ff'; x2.fillText('00', 192, 84);
+    x2.fillStyle = '#ffffff'; x2.font = '900 26px monospace'; x2.fillText(':', 128, 78);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.05), new THREE.MeshBasicMaterial({ map: t })); face.position.z = 0.08; sb.add(face);
+  };
+  if (i === 1) {
+    // badminton: posts with a winder, bleachers for spectators, a scoreboard, shuttle tubes and towels
+    bleachers(-7.5, D / 2 - 1.6, 7, '#5b8def'); bleachers(7.5, D / 2 - 1.6, 7, '#5b8def');
+    scoreboard(0, -D / 2 + 0.1, 0, 'BADMINTON');
+    for (const [x, z] of [[-9, -6], [-8.6, -6]] as const) { const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 10), toon('#f4f4f2')); tb.rotation.z = Math.PI / 2; tb.position.set(x, 0.05, z); g.add(tb); const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.08, 10), toon('#5b8def')); cap.rotation.z = Math.PI / 2; cap.position.set(x + 0.37, 0.05, z); g.add(cap); }
+    const towel = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.03, 0.4), toon('#ffd447')); towel.position.set(-9, 0.02, -5); g.add(towel);
+  }
+  if (i === 2) {
+    // ping-pong: low blue barriers boxing in each table, ball baskets, a scoreboard and a rack of paddles
+    for (const tz of [-4, 3.5]) {
+      for (const s of [-1, 1]) for (let k = -3; k <= 3; k++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.7, 0.04), toon('#24407a')); b.position.set(k * 1.05, 0.35, tz + s * 2.6); g.add(b);
+        const t = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshBasicMaterial({ color: '#ffffff' })); t.position.set(k * 1.05, 0.5, tz + s * 2.62 * 1.0 + s * 0.001); t.rotation.y = s > 0 ? 0 : Math.PI; g.add(t);
+      }
+      const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.3, 14, 1, true), new THREE.MeshLambertMaterial({ color: '#d9dee4', side: THREE.DoubleSide })); basket.position.set(4.2, 0.4, tz); g.add(basket);
+      for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), toon(k % 2 ? '#ffffff' : '#ff8a3c')); b.position.set(4.2 + Math.cos(k) * 0.1, 0.5, tz + Math.sin(k) * 0.1); g.add(b); }
+      rodT(V3(4.2, 0, tz), V3(4.2, 0.25, tz), 0.02, steel);
+    }
+    scoreboard(-W / 2 + 0.1, 0, Math.PI / 2, 'TABLE TENNIS');
+  }
+  if (i === 3) {
+    // basketball: bleachers along one side, shot clocks over each backboard, a ball rack
+    bleachers(0, D / 2 - 1.3, 12, '#ff8a3c');
+    for (const s of [-1, 1]) { const sc = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.6), dark); sc.position.set(s * (W / 2 - 1.6), 4.6, 0); g.add(sc); const d = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.25), new THREE.MeshBasicMaterial({ color: '#ff5a4f' })); d.rotation.y = -s * Math.PI / 2; d.position.set(s * (W / 2 - 1.66), 4.6, 0); g.add(d); }
+    scoreboard(0, -D / 2 + 0.1, 0, 'HOME  ·  GUEST');
+    const rack = new THREE.Group(); rack.position.set(-W / 2 + 1.4, 0, D / 2 - 2.5); g.add(rack);
+    for (const y of [0.35, 0.8]) { rodT(V3(-0.6, y, -0.2), V3(0.6, y, -0.2), 0.02, steel); rodT(V3(-0.6, y, 0.2), V3(0.6, y, 0.2), 0.02, steel); for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), toon('#e8743b')); b.position.set(-0.45 + k * 0.3, y + 0.17, 0); rack.add(b); } }
+    for (const [x, z] of [[-0.6, -0.2], [0.6, -0.2], [-0.6, 0.2], [0.6, 0.2]]) rodT(V3(x, 0, z), V3(x, 1.0, z), 0.02, steel);
+    col.circles.push({ x: room.x - W / 2 + 1.4, z: room.z + D / 2 - 2.5, r: 0.8 });
+  }
+  if (i === 4) {
+    // the pool: dark lane lines on the bottom with T ends, depth markings, a starting block per lane
+    const lineM = new THREE.MeshBasicMaterial({ color: '#1d3f8a' });
+    const px = POOL.x - room.x, pz = POOL.z - room.z;
+    for (const lz of [-POOL.d / 3, 0, POOL.d / 3]) {
+      const l = new THREE.Mesh(new THREE.PlaneGeometry(POOL.w - 3, 0.22), lineM); l.rotation.x = -Math.PI / 2; l.position.set(px, 0.095, pz + lz); g.add(l);
+      for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.9), lineM); t.rotation.x = -Math.PI / 2; t.position.set(px + s * (POOL.w / 2 - 1.5), 0.095, pz + lz); g.add(t); }
+    }
+    for (const [dx, txt] of [[-POOL.w / 2 + 1, '1.2m'], [POOL.w / 2 - 1, '1.6m']] as const) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 48; const x2 = c.getContext('2d')!; x2.fillStyle = '#ffffff'; x2.fillRect(0, 0, 128, 48); x2.fillStyle = '#1d3f8a'; x2.font = '900 30px sans-serif'; x2.textAlign = 'center'; x2.fillText(txt, 64, 34);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.26), new THREE.MeshBasicMaterial({ map: t })); m.rotation.x = -Math.PI / 2; m.position.set(px + dx, 0.09, pz + POOL.d / 2 + 0.35); g.add(m);
+    }
+    for (const lz of [-POOL.d / 2.4, -POOL.d / 6, POOL.d / 6, POOL.d / 2.4]) {
+      const blk = new THREE.Group(); blk.position.set(px + POOL.w / 2 + 0.5, 0, pz + lz); g.add(blk);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 0.55), toon('#ffffff')); top.position.y = 0.72; top.rotation.z = 0.15; blk.add(top);
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.7, 0.4), toon('#5b8def')); ped.position.y = 0.35; blk.add(ped);
+      col.circles.push({ x: room.x + px + POOL.w / 2 + 0.5, z: room.z + pz + lz, r: 0.35 });
+    }
+  }
 }
