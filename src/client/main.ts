@@ -1215,6 +1215,14 @@ function updateActionButton() {
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
 let placeT = 0;
+/** remember where you are, to come back there (not in the water or under the sea, where you'd need swimwear) */
+function savePlace() {
+  if (!me || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.wear) return;
+  store.set('chick.place', { x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(2), at: Date.now() });
+}
+// also the moment you leave, refresh or switch away from the page
+addEventListener('pagehide', savePlace);
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePlace(); });
 /** bumping into other characters: pressing against one, squeezing past, tripping when you run into one */
 let bumped = false, pressT = 0, squeezeUntil = 0, tripUntil = 0, lastTrip = 0;
 let t = 0, sendT = 0, lastSent = { x: 0, z: 0, ry: 0 };
@@ -1303,7 +1311,7 @@ function collide(x: number, z: number) {
     for (const o of world.colliders.circles) push(o.x, o.z, o.r);
     for (const o of npcs.circles()) push(o.x, o.z, o.r, true);
     // other players are solid too (unless you've been pressing against one for a while: then you squeeze past)
-    if (performance.now() > squeezeUntil) for (const r of remotes.values()) if (r.chick.root.visible && !r.p.spot) push(r.chick.root.position.x, r.chick.root.position.z, BODY_R * 0.85, true);
+    if (performance.now() > squeezeUntil) for (const r of remotes.values()) if (r.chick.root.visible && (!r.p.spot || r.p.a === 'drive')) push(r.chick.root.position.x, r.chick.root.position.z, BODY_R * 0.85, true);
     for (const c of courts.values()) if (nearCourtOf(c)) for (const o of c.circles()) push(o.x, o.z, o.r);
     for (const sg of world.colliders.segs) {
       // push away from the closest point on the wall
@@ -1341,7 +1349,15 @@ function frame() {
       const p = collide(me.x + dir.x * SPEED * dt, me.z + dir.z * SPEED * dt);
       me.x = p.x; me.z = p.z;
       me.ry = angleLerp(me.ry, Math.atan2(dir.x, dir.z), 1 - Math.exp(-12 * dt));
-      if (bumped && me.activity === 'idle') {
+      if (bumped && me.activity === 'drive' && performance.now() - lastTrip > 3000) {
+        // riding into someone on a scooter or bike: you tumble off, and it's left lying where it stopped
+        lastTrip = performance.now(); tripUntil = lastTrip + 1800; pressT = 0;
+        const bike = me.spot?.startsWith('bike');
+        standUp();
+        me.x -= Math.sin(me.ry) * 0.9; me.z -= Math.cos(me.ry) * 0.9; // thrown off backwards, clear of it
+        me.chick.playEmote('trip'); net?.send({ t: 'emote', e: 'trip' });
+        toast(bike ? '哎呀！騎腳踏車撞到人摔倒了 😵 騎慢一點喔' : '哎呀！騎機車撞到人摔車了 😵 騎慢一點喔', 3000);
+      } else if (bumped && me.activity === 'idle') {
         pressT += dt;
         // running into someone knocks you over (not too often)
         if (mv.run && performance.now() - lastTrip > 5000) {
@@ -1377,7 +1393,7 @@ function frame() {
     sendT += dt;
     const changed = Math.abs(me.x - lastSent.x) + Math.abs(me.z - lastSent.z) > 0.02 || Math.abs(me.ry - lastSent.ry) > 0.05;
     // remember where you are (not in the water or under the sea, where you'd need swimwear)
-    if (performance.now() - placeT > 2000 && !inPool(me.x, me.z, 0.5) && roomAt(me.x, me.z)?.id !== 'reef' && !me.chick.wear) { placeT = performance.now(); store.set('chick.place', { x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(2), at: Date.now() }); }
+    if (performance.now() - placeT > 2000) { placeT = performance.now(); savePlace(); }
     if (changed && (me.activity === 'idle' || me.activity === 'drive') && (sendT > 0.11 || !moving)) {
       sendT = 0;
       lastSent = { x: me.x, z: me.z, ry: me.ry };
