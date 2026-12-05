@@ -58,7 +58,7 @@ export const EMOTES = [
   { id: 'jump', label: '跳跳' },
 ] as const;
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
-export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch'];
+export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip'];
 
 // ---------------------------------------------------------------------------
 // Things you can buy and hold. kind: drink/food get used up; keep stays with you.
@@ -101,6 +101,10 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   chips: { label: '洋芋片', kind: 'food', color: '#ffd447' },
   cookies: { label: '小熊餅乾', kind: 'food', color: '#e0a95a' },
   paddle: { label: '桌球拍', kind: 'keep', color: '#e8473f' },
+  greentea: { label: '瓶裝綠茶', kind: 'drink', color: '#b8d98a' },
+  milk: { label: '鮮奶', kind: 'drink', color: '#ffffff' },
+  cupnoodle: { label: '泡麵', kind: 'food', color: '#e8473f' },
+  teaegg: { label: '茶葉蛋', kind: 'food', color: '#8a5a3a' },
 };
 export const ITEM_IDS: readonly string[] = Object.keys(ITEMS);
 /** kept for older code paths: the drink shop menu */
@@ -278,7 +282,11 @@ export const GYM_FLOORS: Room[] = [
   { id: 'gym2', name: '3F 桌球室', x: 70, z: 175, w: 26, d: 20 },
   { id: 'gym3', name: '4F 籃球場', x: -75, z: 175, w: 32, d: 20 },
   { id: 'gym4', name: '5F 游泳池', x: 210, z: 175, w: 32, d: 24 },
+  { id: 'gym5', name: '6F 拳擊館', x: -150, z: 175, w: 26, d: 20 },
 ];
+/** 6F boxing gym: a raised ring (you spar in it from either corner) and heavy bags along the right wall */
+export const BOX_RING = { x: -150 - 3.5, z: 175 - 1.5, size: 6, h: 0.45 };
+export const BOX_BAGS = [-6, -2.5, 1, 4.5].map((z, i) => ({ id: `bag${i}`, x: -150 + 26 / 2 - 2.5, z: 175 + z }));
 /** 5F: the pool basin (you need swimwear to get in) */
 export const POOL = { x: 210, z: 175 + 1.5, w: 22, d: 11 };
 export const inPool = (x: number, z: number, pad = 0) => Math.abs(x - POOL.x) < POOL.w / 2 + pad && Math.abs(z - POOL.z) < POOL.d / 2 + pad;
@@ -336,7 +344,7 @@ export function onDock(x: number, z: number, pad = 0) {
   return t >= -1 && t <= DOCK.len + pad && Math.abs(l) <= DOCK.w / 2 + pad;
 }
 /** fishing spots: four along each side of the pier, sitting on the edge facing the water */
-export const FISH_SPOTS = [7, 10.5, 14, 17.5].flatMap((t, i) => [-1, 1].map((s, k) => {
+export const FISH_SPOTS = [11, 13.5, 16, 18.5].flatMap((t, i) => [-1, 1].map((s, k) => {
   const p = dockAt(t, s * (DOCK.w / 2 - 0.5));
   return { id: `fish${i * 2 + k}`, ...p, ry: Math.atan2(DOCK.side.x * s, DOCK.side.z * s) };
 }));
@@ -453,7 +461,9 @@ export const SHOPS: Record<string, Shop> = {
   'nm-tea': { name: '珍珠紅茶攤', verb: '買紅茶', items: ['blacktea'] },
   'nm-balloon': { name: '射氣球', verb: '玩射氣球', items: ['balloon'] },
   'nm-fish': { name: '撈金魚', verb: '玩撈金魚', items: ['goldfish'] },
-  store: { name: '啾啾便利商店', verb: '逛便利商店', items: ['icecream', 'onigiri', 'soymilk'] },
+  store: { name: '啾啾便利商店・櫃台', verb: '在櫃台結帳', items: ['icecream', 'onigiri', 'teaegg', 'coffee', 'cupnoodle'] },
+  storefridge: { name: '啾啾便利商店・冰箱', verb: '打開冰箱拿飲料', items: ['greentea', 'milk', 'soymilk', 'sportsdrink', 'water', 'juicebox', 'canmilktea'] },
+  storeshelf: { name: '啾啾便利商店・零食架', verb: '拿零食', items: ['chips', 'cookies', 'cupnoodle', 'onigiri'] },
   breakfast: { name: '啾早餐', verb: '買早餐', items: ['toast', 'soymilk'] },
   bakery: { name: '雞仔麵包店', verb: '買麵包', items: ['pineapplebun', 'chickcake'] },
   florist: { name: '小花花店', verb: '買花', items: ['bouquet'] },
@@ -544,6 +554,9 @@ export const SPOTS: Spot[] = [
   { id: 'waffle', kind: 'shop', x: WAFFLE_STAND.x - 2.1, z: WAFFLE_STAND.z, ry: Math.PI / 2 },
   ...STALLS.map((st) => ({ id: st.id, kind: 'shop' as const, x: st.x, z: st.z + (st.z < 0 ? 1.9 : -1.9), ry: st.ry + Math.PI })),
   ...TOWN_SHOPS.map((t) => ({ id: t.id, kind: 'shop' as const, x: t.x, z: t.z, ry: t.ry })),
+  // inside the convenience store: in front of the drinks fridges, and in the snack aisle
+  { id: 'storefridge', kind: 'shop' as const, x: -60 - 18 / 2 + 2.0, z: -240 + 0.3, ry: -Math.PI / 2 },
+  { id: 'storeshelf', kind: 'shop' as const, x: -60 + 3.8, z: -240 + 1.5, ry: Math.PI / 2 },
   { id: 'wheel', kind: 'ride', x: wheelFront.x, z: wheelFront.z, ry: wheelFace, seats: 8 },
   { id: 'banana', kind: 'ride', x: BANANA_BOARD.x, z: BANANA_BOARD.z, ry: WF_A, seats: BANANA.seats, near: 9, wait: '香蕉船還沒回來喔，等它靠岸' },
   { id: 'swan', kind: 'ride', x: SWAN_BOARD.x, z: SWAN_BOARD.z, ry: WF_A, seats: SWAN.boats * 2, near: 9, wait: '天鵝船還沒划過來喔，等一下' },
@@ -569,6 +582,9 @@ export const SPOTS: Spot[] = [
   { id: 'diveshop', kind: 'shop' as const, x: dockAt(-4, DOCK.w / 2 + 4.6).x, z: dockAt(-4, DOCK.w / 2 + 4.6).z, ry: (228 / 180) * Math.PI },
   // the conference: the speaker's podium, the audience seats and the coffee bar
   { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },
+  ...BOX_BAGS.map((b) => ({ id: b.id, kind: 'play' as const, x: b.x - 1.15, z: b.z, ry: Math.PI / 2 })),
+  { id: 'ring0', kind: 'play' as const, x: BOX_RING.x - 1.1, z: BOX_RING.z, ry: Math.PI / 2 },
+  { id: 'ring1', kind: 'play' as const, x: BOX_RING.x + 1.1, z: BOX_RING.z, ry: -Math.PI / 2 },
   ...FISH_SPOTS.map((f) => ({ id: f.id, kind: 'fish' as const, x: f.x, z: f.z, ry: f.ry })),
   ...CONF_SEATS.map((s, i) => ({ id: `conf${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.PI })),
   ...LIB_SEATS.map((s, i) => ({ id: `lib${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: s.ry })),

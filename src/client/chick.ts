@@ -3,6 +3,7 @@ import type { Accessory, Activity, Species, Style } from '../shared/constants';
 import { ITEMS, SWIMWEAR } from '../shared/constants';
 import { buildItem, mouthPoint } from './items';
 import { heldModel } from './instruments';
+import { gloveModel } from './boxing';
 import { FX, chatBubble, nameTag } from './fx';
 
 // ---------------------------------------------------------------------------
@@ -239,7 +240,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
+const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -260,6 +261,7 @@ export class Chick {
   private eyes: THREE.Object3D[] = [];
   private combG = new THREE.Group();
   private wings: THREE.Group[] = [];
+  private gloves: THREE.Object3D[] = [];
   private legs: THREE.Group[] = [];
   private sticks: THREE.Group[] = [];
   private hands: THREE.Mesh[] = [];
@@ -415,6 +417,8 @@ export class Chick {
         if (side > 0) { this.hand.position.copy(V(0.35, -1, -0.25).normalize().multiplyScalar(0.42)).add(V(0, 0, 0.12)); pv.add(this.hand); }
       }
       this.wings.push(pv);
+      // boxing gloves, shown while boxing
+      const glove = gloveModel(); glove.scale.set(side < 0 ? -1 : 1, 1, 1); glove.position.set(side * 0.1, -0.36, 0.06); glove.visible = false; pv.add(glove); this.gloves.push(glove);
     }
     // tail
     if (animal) this.buildAnimalTail(look, YEL2, YEL, surf);
@@ -823,7 +827,7 @@ export class Chick {
     const act = this.activity;
     this.spawnT += dt;
     let ty = 0, tsx = 1, tsy = 1, tlean = 0, eyeY = 1, combRot = 0, legSwing = 0, legSit = 0, bob = 0;
-    let wingL = 0.06, wingR = 0.06, wingFwd = 0, spin = 0, tilt = 0;
+    let wingL = 0.06, wingR = 0.06, wingFwd = 0, spin = 0, tilt = 0, punchL = 0, punchR = 0;
     if (this.beak) this.beak.scale.y = 0.75;
 
     if (act === 'idle') {
@@ -854,6 +858,13 @@ export class Chick {
         // giving a talk: gesturing with a wing, nodding, beak moving as it speaks
         wingR = 0.6 + Math.abs(Math.sin(t * 2.2)) * 0.9; wingL = 0.25; wingFwd = -0.5; spin = Math.sin(t * 0.7) * 0.3;
         eyeY = 0.9; if (this.beak) this.beak.scale.y = 0.75 * (1 + Math.max(0, Math.sin(t * 11)) * 0.4);
+      } else if (ins?.startsWith('bag') || ins?.startsWith('ring')) {
+        // boxing: guard up, bouncing on the toes, left-right jabs; in the ring, up on the canvas
+        const ph2 = (t / 0.35) % 2, side = ph2 < 1 ? 0 : 1, ext = Math.pow(Math.sin((ph2 % 1) * Math.PI), 2);
+        wingFwd = -1.05; wingL = wingR = 0.3; punchL = side === 0 ? -0.75 * ext : 0; punchR = side === 1 ? -0.75 * ext : 0;
+        bob = Math.abs(Math.sin(t * 6)) * 0.05; tlean = 0.12 + ext * 0.05; eyeY = 0.7; combRot = Math.sin(t * 6) * 0.12;
+        if (ins.startsWith('ring')) ty = 0.45;
+        if (ins.startsWith('bag') && ext > 0.95 && this.spawnT > 0.6) { this.spawnT = 0; fx.spawn('💥', '#ff8a3c', this.worldPoint((side ? 1 : -1) * 0.25, 0.5, 1.1), V(0, 0.6, 0.3), 1.0, 0.5); }
       } else if (ins?.startsWith('hoop')) {
         // ready to shoot: a little bounce on the spot, wings ready
         bob = Math.abs(Math.sin(t * 5)) * 0.05; wingFwd = -0.6; wingL = wingR = 0.45; eyeY = 0.8; combRot = Math.sin(t * 5) * 0.1;
@@ -872,7 +883,7 @@ export class Chick {
         spin = Math.sin(t * Math.PI / 1.2) * 0.2; wingR = 1.25 + Math.sin(t * 2) * 0.2; wingL = 0.3 + Math.sin(t * 3) * 0.1;
         tlean = -0.06; eyeY = 0.35; if (this.beak) this.beak.scale.y = 0.75 * (1 + hit * 0.5);
       }
-      if (this.spawnT > 0.7 && !ins?.startsWith('hoop') && ins !== 'podium') {
+      if (this.spawnT > 0.7 && !ins?.startsWith('hoop') && !ins?.startsWith('bag') && !ins?.startsWith('ring') && ins !== 'podium') {
         this.spawnT = 0;
         const col = ({ guitar: '#ff5a4f', bass: '#5b8def', sax: '#f2b632', keys: '#9b6bff', mic: '#ff6fae' } as Record<string, string>)[ins ?? ''] ?? '#5b8def';
         const s = Math.random() < 0.5 ? -1 : 1;
@@ -896,7 +907,7 @@ export class Chick {
       wingL = wingR = 0.9 + Math.sin(t * 1.5) * 0.1; tsy = 1 + Math.sin(t * 1.6) * 0.02;
     } else if (act === 'drive') {
       // sitting on the scooter seat, wings on the handlebars
-      ty = 0.62; legSit = -1.0; wingFwd = -1.1; wingL = wingR = 0.75; // up on the (life-size) seat, wings out to the grips tlean = this.moving ? 0.12 : 0.04;
+      ty = 0.62; legSit = -1.0; wingFwd = -1.1; wingL = wingR = 0.75; tlean = this.moving ? 0.12 : 0.04; // up on the (life-size) seat, wings out to the grips
       bob = this.moving ? Math.abs(Math.sin(t * 14)) * 0.025 : 0; combRot = this.moving ? -0.3 + Math.sin(t * 14) * 0.1 : 0;
     } else if (act === 'ride') {
       ty = this.egg ? 0 : -0.22; legSit = -1.25; eyeY = 0.55; combRot = Math.sin(t * 3) * 0.15;
@@ -952,6 +963,14 @@ export class Chick {
         case 'swing': { const u = Math.min(1, k / 0.6); wingR = u < 0.3 ? 0.9 + u * 2 : 1.5 + Math.sin(u * Math.PI) * 0.8; wingFwd = u < 0.3 ? 0.4 : -1.0; tlean = u < 0.3 ? -0.1 : 0.15; spin = u < 0.3 ? 0.35 : -0.25; break; }
         case 'shoot': { const u = Math.min(1, k / 0.5); bob += Math.sin(u * Math.PI) * 0.45; wingL = wingR = 0.6 + u * 1.2; wingFwd = -0.9 + u * 0.4; tlean = -0.15; break; }
         case 'bow': tlean = Math.sin(Math.min(1, k / 1.4) * Math.PI) * 0.55; eyeY = 0.15; wingL = wingR = 0.05; break;
+        case 'trip': {
+          // bumped into someone: pitch forward onto the tummy, wiggle, and pop back up
+          const down = k < 0.25 ? k / 0.25 : k < 1.15 ? 1 : Math.max(0, 1 - (k - 1.15) / 0.4);
+          tilt = 1.3 * down; ty = Math.max(ty, 0.55 * down); wingL = wingR = 0.3 + down * 0.9; eyeY = 0.2;
+          legSwing = down > 0.9 ? Math.sin(k * 14) * 0.5 : 0;
+          if (!e.fired && k > 0.3) { e.fired = true; for (let i = 0; i < 3; i++) fx.spawn(i === 1 ? '💫' : '⭐', '#ffd447', this.worldPoint((i - 1) * 0.4, 0.9, 0.6), V((i - 1) * 0.3, 0.7, 0), 1.2, 0.8); }
+          break;
+        }
       }
       if (k > (EMOTE_DUR[e.id] ?? 1.5)) this.emote = null;
     }
@@ -973,7 +992,7 @@ export class Chick {
     this.wings.forEach((w, i) => {
       const sd = i ? 1 : -1, up = i ? wingR : wingL;
       w.rotation.z = damp(w.rotation.z, sd * up, 14, dt);
-      w.rotation.x = damp(w.rotation.x, wingFwd, 10, dt);
+      w.rotation.x = damp(w.rotation.x, wingFwd + (i ? punchR : punchL), 18, dt);
     });
     this.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, legSit || legSwing * (i ? 1 : -1), 15, dt); });
     const show = (o: THREE.Object3D, on: boolean, s = 1) => {
@@ -982,6 +1001,8 @@ export class Chick {
     };
     for (const p of this.sticks) show(p, act === 'drum');
     show(this.held, (act === 'play' || act === 'fish') && !!this.held.children.length);
+    const boxingNow = act === 'play' && !!this.instrument && (this.instrument.startsWith('bag') || this.instrument.startsWith('ring'));
+    for (const g of this.gloves) g.visible = boxingNow;
     if (this.tail) this.tail.rotation.z = Math.sin(t * (this.moving || this.emote ? 14 : 5)) * 0.4;
     this.hands.forEach((h) => {
       const on = act === 'massage';

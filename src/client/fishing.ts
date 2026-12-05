@@ -90,8 +90,8 @@ export class Fishing {
     }
     // a mooring bollard and a coil of rope near the end
     const bol = new THREE.Group(); bol.add(cyl(0.12, 0.14, 0.3, iron, 14)); const bh = cyl(0.16, 0.12, 0.08, iron, 14); bh.position.y = 0.17; bol.add(bh);
-    at(DOCK.len - 2.5, DOCK.w / 2 - 0.35, 0.21, bol);
-    for (let r = 0; r < 3; r++) at(DOCK.len - 3.3, DOCK.w / 2 - 0.45, 0.08 + r * 0.035, new THREE.Mesh(new THREE.TorusGeometry(0.2 - r * 0.03, 0.025, 6, 16), rope)).rotation.x = Math.PI / 2;
+    at(8.6, DOCK.w / 2 - 0.35, 0.21, bol);
+    for (let r = 0; r < 3; r++) at(7.8, DOCK.w / 2 - 0.45, 0.08 + r * 0.035, new THREE.Mesh(new THREE.TorusGeometry(0.2 - r * 0.03, 0.025, 6, 16), rope)).rotation.x = Math.PI / 2;
     // lamp posts at the far end: an iron post with a bracket and a glass lantern
     for (const s of [-1, 1]) {
       const p = dockAt(DOCK.len - 0.5, s * (DOCK.w / 2 - 0.2));

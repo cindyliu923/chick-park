@@ -369,6 +369,33 @@ function paddle() {
   return g;
 }
 
+/** a carton of fresh milk: a gable top, blue and white print */
+function milkCarton() {
+  const g = new THREE.Group();
+  g.add(outline(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.16), toon('#ffffff')), 1.06));
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.162, 0.1, 0.162), toon('#3b6fd1')); band.position.y = -0.04; g.add(band);
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.001, 0.115, 0.08, 4), toon('#ffffff')); roof.rotation.y = Math.PI / 4; roof.position.y = 0.17; roof.scale.z = 0.25; g.add(roof);
+  const cow = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), INK); cow.position.set(0.03, 0.06, 0.081); g.add(cow);
+  return g;
+}
+/** a cup of instant noodles with the foil lid peeled back and steam-ready noodles */
+function cupNoodleItem() {
+  const g = new THREE.Group();
+  g.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.22, 20), toon('#e8473f')), 1.05));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.122, 0.06, 20), toon('#ffffff')); band.position.y = 0.03; g.add(band);
+  const noodles = new THREE.Mesh(new THREE.CircleGeometry(0.12, 18), toon('#f2d08f')); noodles.rotation.x = -Math.PI / 2; noodles.position.y = 0.105; g.add(noodles);
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18, 0, Math.PI), toon('#d9dee4', { side: THREE.DoubleSide })); lid.rotation.x = -0.6; lid.position.set(0, 0.16, -0.06); g.add(lid);
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.2, 0.01), toon('#ffffff')); fork.position.set(0.04, 0.17, 0.02); fork.rotation.z = -0.3; g.add(fork);
+  return g;
+}
+/** a tea egg in a little paper cup, its shell cracked into a marbled pattern */
+function teaEgg() {
+  const g = new THREE.Group();
+  g.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.08, 16), toon('#f4efe6')), 1.06));
+  const egg = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), toon('#8a5a3a')); egg.scale.y = 1.25; egg.position.y = 0.09; g.add(outline(egg, 1.08));
+  for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.071, 0.004, 4, 16), toon('#5a3a22')); c.position.y = 0.09; c.scale.y = 1.25; c.rotation.set(k * 0.8, k * 0.6, 0); g.add(c); }
+  return g;
+}
 function bottle(cap: string, liquid: string, labelCol: string) {
   // a plastic bottle: clear body showing the drink, a coloured label and a screw cap
   const g = new THREE.Group();
@@ -432,7 +459,7 @@ const STRAW_TIP = V(0.129, 0.661, -0.02);
 const MOUTH: Record<string, THREE.Vector3> = {
   waffle: V(0, 0.22, 0.05), chocowaffle: V(0, 0.22, 0.05), chickcake: V(0, 0.24, 0), flan: V(0, 0.26, 0),
   qqballs: V(0, 0.36, 0.02), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
-  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), canmilktea: V(0.03, 0.2, 0), sportsdrink: V(0, 0.33, 0), water: V(0, 0.33, 0), juicebox: V(0.07, 0.29, 0), chips: V(0, 0.24, 0), cookies: V(0.04, 0.2, 0.02), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
+  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), canmilktea: V(0.03, 0.2, 0), sportsdrink: V(0, 0.33, 0), water: V(0, 0.33, 0), greentea: V(0, 0.33, 0), milk: V(0, 0.2, 0.05), cupnoodle: V(0, 0.15, 0), teaegg: V(0, 0.17, 0), juicebox: V(0.07, 0.29, 0), chips: V(0, 0.24, 0), cookies: V(0.04, 0.2, 0.02), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
 };
 export function mouthPoint(id: string): THREE.Vector3 {
   return (MOUTH[id] ?? (ITEMS[id]?.kind === 'drink' ? STRAW_TIP : V(0, 0.2, 0))).clone(); // callers scale it
@@ -477,6 +504,10 @@ export function buildItem(id: string): THREE.Object3D {
     case 'sportsdrink': return bottle('#ffffff', '#9fdcff', '#2f7fd6');
     case 'water': return bottle('#5bb8f0', '#eef9ff', '#7ec8ff');
     case 'juicebox': return juiceBox();
+    case 'greentea': return bottle('#3f8a4a', '#c9e09a', '#3f8a4a');
+    case 'milk': return milkCarton();
+    case 'cupnoodle': return cupNoodleItem();
+    case 'teaegg': return teaEgg();
     case 'chips': return chips();
     case 'cookies': return cookies();
     case 'paddle': return paddle();

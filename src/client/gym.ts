@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { softCone } from './soft';
-import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, liftOf, type Room } from '../shared/constants';
+import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, gymFloor, liftOf, type Room } from '../shared/constants';
+import { buildBoxing, type Boxing } from './boxing';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
@@ -33,7 +34,7 @@ function rectWalls(col: Colliders, cx: number, cz: number, w: number, d: number,
   for (let i = 0; i < 4; i++) { const a = pts[i], b = pts[(i + 1) % 4]; col.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r }); }
 }
 
-export interface Gym { floors: Map<string, THREE.Group>; windows: THREE.MeshToonMaterial; update(t: number, dt: number, roomId: string | null, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null): void }
+export interface Gym { floors: Map<string, THREE.Group>; windows: THREE.MeshToonMaterial; update(t: number, dt: number, roomId: string | null, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null, busy?: Set<string>): void }
 
 const staff: { floor: string; chick: Chick; lines: string[]; greeted: number }[] = [];
 let poolWater: THREE.Mesh | null = null;
@@ -48,8 +49,8 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   const teal = toon('#2f8fa0'), tealDark = toon('#24707e'), orange = toon('#f28b3c'), white = toon('#f4f6f8');
   add(b, new THREE.Mesh(box(W, H, D), teal), 1.01, true).position.y = H / 2;
   // each floor's glass front, with what's going on inside painted behind it
-  const FH = H / 5;
-  const scenes = ['lobby', 'badminton', 'pingpong', 'basketball', 'pool'] as const;
+  const FH = H / GYM_FLOORS.length;
+  const scenes = ['lobby', 'badminton', 'pingpong', 'basketball', 'pool', 'boxing'] as const;
   const paint = (kind: (typeof scenes)[number]) => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d')!;
     const wall = kind === 'pool' ? '#e3f4fb' : '#f1ece2';
@@ -64,6 +65,12 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
       x.fillStyle = '#d9a46a'; x.fillRect(0, 84, 512, 44); x.strokeStyle = '#ffffff'; x.lineWidth = 3; x.strokeRect(40, 92, 432, 30); x.beginPath(); x.moveTo(256, 92); x.lineTo(256, 122); x.stroke();
       if (kind === 'basketball') { x.fillStyle = '#ffffff'; x.fillRect(420, 30, 46, 32); x.strokeStyle = '#e8473f'; x.strokeRect(434, 46, 18, 12); x.fillStyle = '#5a6068'; x.fillRect(440, 62, 6, 26); x.fillStyle = '#c9a46a'; for (let k = 0; k < 6; k++) x.fillRect(40 + k * 8, 30, 4, 54); }
       else { x.fillStyle = '#ffffff'; x.fillRect(250, 60, 12, 30); x.fillRect(150, 58, 212, 4); x.fillStyle = '#e8e8e8'; x.fillRect(150, 62, 212, 14); }
+    } else if (kind === 'boxing') {
+      x.fillStyle = '#3a3d44'; x.fillRect(0, 100, 512, 28);
+      x.fillStyle = '#24407a'; x.fillRect(60, 78, 220, 24); x.fillStyle = '#e9e2d0'; x.fillRect(60, 74, 220, 6);
+      for (const [px, c] of [[64, '#d8262e'], [272, '#2f5fb3']] as const) { x.fillStyle = c; x.fillRect(px, 30, 6, 46); }
+      x.strokeStyle = '#d8262e'; x.lineWidth = 2; for (const y of [44, 56, 66]) { x.beginPath(); x.moveTo(67, y); x.lineTo(275, y); x.stroke(); }
+      x.fillStyle = '#1d1e22'; x.fillRect(340, 8, 140, 4); for (let k = 0; k < 3; k++) { x.fillStyle = k % 2 ? '#1d1e22' : '#d8262e'; x.beginPath(); x.ellipse(360 + k * 50, 70, 13, 30, 0, 0, Math.PI * 2); x.fill(); x.fillStyle = '#9aa3ad'; x.fillRect(359 + k * 50, 12, 2, 28); }
     } else if (kind === 'pingpong') {
       x.fillStyle = '#7fbf8a'; x.fillRect(0, 96, 512, 32);
       for (const tx of [70, 300]) { x.fillStyle = '#2f6fbf'; x.fillRect(tx, 70, 150, 12); x.fillStyle = '#ffffff'; x.fillRect(tx + 73, 58, 4, 14); x.fillStyle = '#3a3f4a'; x.fillRect(tx + 10, 82, 6, 20); x.fillRect(tx + 134, 82, 6, 20); }
@@ -75,7 +82,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   };
   const glass = new THREE.MeshBasicMaterial({ color: '#d6eef8', transparent: true, opacity: 0.25, depthWrite: false });
-  for (let f = 0; f < 5; f++) {
+  for (let f = 0; f < GYM_FLOORS.length; f++) {
     const y0 = f * FH + 0.25, gh = FH - 0.55, gw = W - 1.0;
     const m = new THREE.MeshBasicMaterial({ map: paint(scenes[f]) }); gymInside.push(m);
     const inside = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), m); inside.position.set(0, y0 + gh / 2, D / 2 + 0.01); b.add(inside);
@@ -164,15 +171,38 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
     col.circles.push({ x: p.x, z: p.z, r: 0.7 });
     staff.push({ floor: pf.id, chick: c, lines: p.lines, greeted: -1e9 });
   }
+  let boxing: Boxing | null = null;
   GYM_FLOORS.forEach((room, i) => {
     const g = buildFloor(room, i, col);
+    if (room.id === 'gym5') boxing = buildBoxing(g, room, col);
     g.visible = false; scene.add(g); floors.set(room.id, g);
   });
+  // the boxing coach, standing by the ring
+  {
+    const bf = gymFloor('gym5');
+    const c = new Chick({ species: 'bear', style: 'mochi', color: '#8a5a3b', acc: 'headphones', name: '拳擊教練熊', npc: true });
+    c.root.position.set(bf.x - 3.5, 0, bf.z + 3.2); c.root.rotation.y = Math.PI; scene.add(c.root);
+    col.circles.push({ x: bf.x - 3.5, z: bf.z + 3.2, r: 0.7 });
+    staff.push({ floor: 'gym5', chick: c, lines: ['下巴收好，手舉高！', '出拳記得轉腰喔', '去打打沙包吧 🥊', '想對練就站上擂台！', '喝水休息也很重要'], greeted: -1e9 });
+  }
+  const bagSwing = new Map<string, { a: number; v: number }>();
   const windows = new THREE.MeshToonMaterial({ color: 0x9fd3f5, emissive: 0x000000 }); // kept for the old API
   return {
     floors, windows,
-    update(t, dt, roomId, fx, camDir, me) {
+    update(t, dt, roomId, fx, camDir, me, busy) {
       for (const [id, g] of floors) g.visible = id === roomId;
+      // the heavy bags swing when someone's punching them, the speed bag rattles
+      if (roomId === 'gym5' && boxing) {
+        const bx = boxing as Boxing;
+        bx.timer.draw(t);
+        for (const [id, pv] of bx.bags) {
+          if (id === 'speed') { const ball = pv.userData.ball as THREE.Object3D; ball.rotation.x = Math.sin(t * 18) * 0.5; continue; }
+          let st = bagSwing.get(id); if (!st) bagSwing.set(id, (st = { a: 0, v: 0 }));
+          if (busy?.has(id) && Math.sin(t * Math.PI / 0.35) > 0.97) st.v += 0.06; // a punch lands
+          st.v += (-st.a * 9 - st.v * 1.4) * dt; st.a += st.v * dt;
+          pv.rotation.z = -st.a; // pushed away from the puncher (who stands on the -x side)
+        }
+      }
       // the pool's surface ripples
       if (poolWater && roomId === 'gym4') { const p = poolWater.geometry.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) * 0.9 + t * 2) * 0.03 + Math.cos(p.getY(k) * 1.1 + t * 1.6) * 0.03); p.needsUpdate = true; }
       // the desk keeper and the coaches say hello when you come up to them
@@ -201,7 +231,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   const floor = new THREE.Mesh(box(W + 1, 0.4, D + 1), [toon('#d9c3a0'), toon('#d9c3a0'), new THREE.MeshToonMaterial({ map: tex }), toon('#d9c3a0'), toon('#d9c3a0'), toon('#d9c3a0')]);
   floor.position.y = -0.2; floor.receiveShadow = true; g.add(floor);
   // walls with a coloured band, windows of sky and a ceiling with lights
-  const wallM = toon('#f6f8fb'), band = toon(['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c', '#7ec8ff'][i]);
+  const wallM = toon('#f6f8fb'), band = toon(['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c', '#7ec8ff', '#d8262e'][i]);
   // walls (the camera bumps into them rather than slipping outside)
   const back = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); back.position.set(0, H / 2, -D / 2 - 0.25);
   const front = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); front.position.set(0, H / 2, D / 2 + 0.25);
@@ -238,11 +268,11 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     }
     liftG.add(new THREE.Mesh(box(3.2, 0.14, 1.2).translate(0, 4.25, 0.55), steel));
     const big = label(`${i + 1}F`, 0.9, 0.7, '#2b2f3a', '#ffffff', 70); big.position.set(1.05, 3.4, 0.07); liftG.add(big);
-    const arrow = label(i < 4 ? '▲' : '▼', 0.32, 0.4, '#2b2f3a', '#ff5a4f', 34); arrow.position.set(1.6, 1.85, 0.06); liftG.add(arrow);
+    const arrow = label(i < GYM_FLOORS.length - 1 ? '▲' : '▼', 0.32, 0.4, '#2b2f3a', '#ff5a4f', 34); arrow.position.set(1.6, 1.85, 0.06); liftG.add(arrow);
   }
   // every floor: its name high on the back wall, a water dispenser, a clock and a first-aid box
   {
-    const names = ['1F 櫃台大廳', '2F 羽毛球館', '3F 桌球室', '4F 籃球場', '5F 游泳池'];
+    const names = GYM_FLOORS.map((f) => f.name);
     const nm = label(names[i], 4.2, 0.9, '#ffffff', '#3b5bb5', 80); nm.position.set(0, 4.6, -D / 2 + 0.03); g.add(nm);
     const wx = W / 2 - 0.6, wz = D / 2 - 3.2;
     const disp = new THREE.Group(); disp.position.set(wx, 0, wz); disp.rotation.y = -Math.PI / 2; g.add(disp);

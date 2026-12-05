@@ -443,8 +443,11 @@ $('enter').addEventListener('click', () => {
   $('hud').hidden = false;
   controls.enabled = true;
   camera.clearViewOffset();
-  // on a reconnect, tell the server where we were so we carry on from there
-  net = new Net(() => ({ t: 'hello', name, species: profile.species, style: profile.style, color: profile.color, acc: profile.acc, guest, ...(me ? { x: me.x, z: me.z, ry: me.ry } : {}) }));
+  // tell the server where we were so we carry on from there: after a dropped connection, or
+  // when you come back to the game later (your last spot is kept in this browser for a day)
+  const saved = store.get<{ x: number; z: number; ry: number; at: number } | null>('chick.place', null);
+  const comeBack = saved && Date.now() - saved.at < 24 * 3600 * 1000 ? saved : null;
+  net = new Net(() => ({ t: 'hello', name, species: profile.species, style: profile.style, color: profile.color, acc: profile.acc, guest, ...(me ? { x: me.x, z: me.z, ry: me.ry } : comeBack ? { x: comeBack.x, z: comeBack.z, ry: comeBack.ry } : {}) }));
   net.onMessage = onMessage;
   net.onRefused = () => toast('這座島或這個網路的連線太多了，正在幫你換一座島…', 4000);
   net.onStatus = (s) => {
@@ -1158,7 +1161,7 @@ function updateActionButton() {
         if (d < best && !occupied(s)) { best = d; nearSpot = s; }
       });
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (!nearSpot && me.item) label = useLabel(me.item);
@@ -1197,6 +1200,9 @@ function updateActionButton() {
 // Main loop
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
+let placeT = 0;
+/** bumping into other characters: pressing against one, squeezing past, tripping when you run into one */
+let bumped = false, pressT = 0, squeezeUntil = 0, tripUntil = 0, lastTrip = 0;
 let t = 0, sendT = 0, lastSent = { x: 0, z: 0, ry: 0 };
 const lastTarget = new THREE.Vector3();
 const WALK = 4.6, RUN = 9;
@@ -1273,14 +1279,17 @@ function collide(x: number, z: number) {
     if (performance.now() - poolToast > 2500) { poolToast = performance.now(); toast('要先換上泳衣才能下水喔（泳衣店在池邊）'); }
     return { x: me.x, z: me.z };
   }
-  const push = (cx: number, cz: number, r: number) => {
+  const push = (cx: number, cz: number, r: number, body = false) => {
     const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz), min = r + BODY_R;
-    if (d < min && d > 1e-4) { x = cx + (dx / d) * min; z = cz + (dz / d) * min; }
+    if (d < min && d > 1e-4) { x = cx + (dx / d) * min; z = cz + (dz / d) * min; if (body) bumped = true; }
   };
+  bumped = false;
   for (let pass = 0; pass < 2; pass++) {
     for (const o of OBSTACLES) push(o.x, o.z, o.r);
     for (const o of world.colliders.circles) push(o.x, o.z, o.r);
-    for (const o of npcs.circles()) push(o.x, o.z, o.r);
+    for (const o of npcs.circles()) push(o.x, o.z, o.r, true);
+    // other players are solid too (unless you've been pressing against one for a while: then you squeeze past)
+    if (performance.now() > squeezeUntil) for (const r of remotes.values()) if (r.chick.root.visible && !r.p.spot) push(r.chick.root.position.x, r.chick.root.position.z, BODY_R * 0.85, true);
     for (const c of courts.values()) if (nearCourtOf(c)) for (const o of c.circles()) push(o.x, o.z, o.r);
     for (const sg of world.colliders.segs) {
       // push away from the closest point on the wall
@@ -1309,7 +1318,8 @@ function frame() {
     const mv = input.move();
     const moving = slideT < 0 && Math.hypot(mv.x, mv.y) > 0.1;
     const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : mv.run ? 13 : 10) : mv.run ? RUN : WALK;
-    if (moving) {
+    if (moving && performance.now() < tripUntil) { /* on the ground for a moment */ }
+    else if (moving) {
       if (me.activity !== 'idle' && me.activity !== 'drive') standUp();
       const fwd = camDir.clone().negate();
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
@@ -1317,6 +1327,14 @@ function frame() {
       const p = collide(me.x + dir.x * SPEED * dt, me.z + dir.z * SPEED * dt);
       me.x = p.x; me.z = p.z;
       me.ry = angleLerp(me.ry, Math.atan2(dir.x, dir.z), 1 - Math.exp(-12 * dt));
+      if (bumped && me.activity === 'idle') {
+        pressT += dt;
+        // running into someone knocks you over (not too often)
+        if (mv.run && performance.now() - lastTrip > 5000) {
+          lastTrip = performance.now(); tripUntil = lastTrip + 1600; pressT = 0;
+          me.chick.playEmote('trip'); net?.send({ t: 'emote', e: 'trip' }); toast('哎呀！撞到了 😵 跑慢一點喔');
+        } else if (pressT > 1.2) { squeezeUntil = performance.now() + 1500; pressT = 0; } // let them squeeze past
+      } else pressT = Math.max(0, pressT - dt);
     }
     me.chick.moving = moving;
     syncVehicle(me.chick, me.activity, me.spot);
@@ -1344,6 +1362,8 @@ function frame() {
 
     sendT += dt;
     const changed = Math.abs(me.x - lastSent.x) + Math.abs(me.z - lastSent.z) > 0.02 || Math.abs(me.ry - lastSent.ry) > 0.05;
+    // remember where you are (not in the water or under the sea, where you'd need swimwear)
+    if (performance.now() - placeT > 2000 && !inPool(me.x, me.z, 0.5) && roomAt(me.x, me.z)?.id !== 'reef' && !me.chick.wear) { placeT = performance.now(); store.set('chick.place', { x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(2), at: Date.now() }); }
     if (changed && (me.activity === 'idle' || me.activity === 'drive') && (sendT > 0.11 || !moving)) {
       sendT = 0;
       lastSent = { x: me.x, z: me.z, ry: me.ry };
@@ -1423,7 +1443,7 @@ function frame() {
   world.update(rideNow(), Object.keys(partDist).length > 0, camera.position, sky.night);
   tram.update(rideNow(), dt, fx);
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
-  gym.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
+  gym.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me, new Set([...(me?.activity === 'play' && me.spot ? [me.spot] : []), ...[...remotes.values()].filter((r) => r.p.a === 'play' && r.p.spot).map((r) => r.p.spot!)]));
   world.conf.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, dt, fx, camDir, rideNow(), me?.spot === 'podium' || [...remotes.values()].some((r) => r.p.spot === 'podium'));
   library.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   // fishing: start when you sit on the pier, stop when you get up; draw everyone's lines
