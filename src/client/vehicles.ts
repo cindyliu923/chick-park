@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+const plain = <T extends THREE.Material>(m: T) => { m.userData.plain = true; return m; };
 import { toon } from './chick';
+import { mergeGroup } from './bake';
 
 // Things you can ride, built like the real ones. Front is +z; they stand on y = 0.
 // A Taiwanese 125cc scooter, and an upright city bicycle with a basket.
@@ -17,8 +19,8 @@ function profile(pts: [number, number][], w: number, m: THREE.Material, bevel = 
   geo.rotateY(-Math.PI / 2); geo.translate((w - bevel * 2) / 2, 0, 0);
   return new THREE.Mesh(geo, m);
 }
-const chromeM = () => new THREE.MeshPhongMaterial({ color: '#dfe4ea', shininess: 90, specular: '#ffffff' });
-const paintM = (c: string) => new THREE.MeshPhongMaterial({ color: c, shininess: 60, specular: '#ffffff' });
+const chromeM = () => plain(new THREE.MeshPhongMaterial({ color: '#dfe4ea', shininess: 90, specular: '#ffffff' }));
+const paintM = (c: string) => plain(new THREE.MeshPhongMaterial({ color: c, shininess: 60, specular: '#ffffff' }));
 
 function scooterWheel(g: THREE.Group, z: number, r: number) {
   const w = new THREE.Group(); w.position.set(0, r, z); g.add(w);
@@ -33,7 +35,7 @@ function scooterWheel(g: THREE.Group, z: number, r: number) {
 /** a 125cc scooter: rounded body panels, leg shield and floorboard, seat, headlight in the handlebar
  *  cover, mirrors, front fork and fender, the engine and swingarm on the left, an exhaust on the right,
  *  tail light, grab rail and number plate */
-export function scooterModel(color: string) {
+export function scooterModel(color: string, riding = false) {
   const g = new THREE.Group();
   const body = paintM(color), trim = toon('#3a3d44'), black = toon('#1d1e22'), chrome = chromeM();
   const R = 0.24, FZ = 0.62, RZ = -0.62;
@@ -59,12 +61,15 @@ export function scooterModel(color: string) {
   for (const s of [-1, 1]) {
     const wk = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), winker); wk.scale.set(1.6, 1, 1); wk.position.set(s * 0.25, 1.1, 0.6); g.add(wk);
     // bars, grips and brake levers
-    rod(g, V(s * 0.12, 1.13, 0.5), V(s * 0.3, 1.14, 0.46), 0.014, chrome);
-    rod(g, V(s * 0.3, 1.14, 0.46), V(s * 0.4, 1.14, 0.44), 0.025, black);
-    rod(g, V(s * 0.27, 1.16, 0.48), V(s * 0.38, 1.13, 0.52), 0.007, chrome);
+    // (while riding, the bars reach out past the rider so you can see your hands on the grips)
+    const bw = riding ? 0.8 : 0.48;
+    rod(g, V(s * 0.12, 1.13, 0.5), V(s * (bw - 0.12), 1.15, 0.44), 0.016, chrome);
+    rod(g, V(s * (bw - 0.12), 1.15, 0.44), V(s * bw, 1.15, 0.41), 0.03, black);
+    rod(g, V(s * (bw - 0.15), 1.17, 0.46), V(s * (bw - 0.02), 1.14, 0.5), 0.008, chrome);
     // mirrors on stalks
-    rod(g, V(s * 0.24, 1.15, 0.47), V(s * 0.3, 1.38, 0.45), 0.008, black);
-    const mir = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), black); mir.scale.set(1.2, 0.8, 0.35); mir.position.set(s * 0.31, 1.4, 0.45); g.add(mir);
+    const mw = riding ? 0.72 : 0.39;
+    rod(g, V(s * 0.28, 1.16, 0.46), V(s * mw, 1.5, 0.43), 0.009, black);
+    const mir = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), black); mir.scale.set(1.2, 0.8, 0.35); mir.position.set(s * (mw + 0.01), 1.52, 0.43); g.add(mir);
   }
   // front fork, fender and wheel
   for (const s of [-1, 1]) rod(g, V(s * 0.07, 0.95, 0.56), V(s * 0.07, R, FZ), 0.022, chrome);
@@ -86,14 +91,15 @@ export function scooterModel(color: string) {
   px.fillStyle = '#1d1e22'; px.font = '900 30px sans-serif'; px.textAlign = 'center'; px.textBaseline = 'middle'; px.fillText('CHK-123', 64, 34);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc) })); plate.position.set(0, 0.46, -0.98); plate.rotation.y = Math.PI; plate.rotation.x = 0.2; g.add(plate);
   const rail = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.014, 6, 20, Math.PI), chrome); rail.rotation.set(-Math.PI / 2, 0, 0); rail.position.set(0, 0.8, -0.82); rail.scale.set(1, 0.8, 1); g.add(rail);
-  // the side stand, down while parked
-  rod(g, V(-0.18, 0.2, -0.05), V(-0.3, 0.01, -0.12), 0.012, trim);
+  // the side stand: down while parked, folded up along the frame while riding
+  if (riding) rod(g, V(-0.18, 0.2, -0.05), V(-0.2, 0.24, -0.32), 0.012, trim);
+  else rod(g, V(-0.18, 0.2, -0.05), V(-0.3, 0.01, -0.12), 0.012, trim);
   return g;
 }
 
 /** an upright city bicycle: spoked wheels, a step-through frame, fork, mudguards, saddle, bars and grips,
  *  chain and pedals, a kickstand, and (optionally) a wire basket on the front */
-export function bikeModel(color: string, basket = true) {
+export function bikeModel(color: string, basket = true, riding = false) {
   const g = new THREE.Group();
   const fr = paintM(color), chrome = chromeM(), rubber = toon('#2b2b30');
   const R = V(0, 0.33, -0.52), F = V(0, 0.33, 0.52), B = V(0, 0.3, -0.04), S = V(0, 0.76, -0.2), H = V(0, 0.8, 0.36), Hb = V(0, 0.64, 0.4);
@@ -111,8 +117,9 @@ export function bikeModel(color: string, basket = true) {
   rod(g, Hb, H, 0.022, fr);
   rod(g, H, V(0, 0.95, 0.3), 0.016, chrome);
   // swept-back city bars with grips and a bell
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-0.3, 0.95, 0.16), V(-0.22, 0.96, 0.28), V(0, 0.95, 0.3), V(0.22, 0.96, 0.28), V(0.3, 0.95, 0.16)]), 20, 0.013, 6), chrome));
-  for (const sx of [-1, 1]) rod(g, V(sx * 0.3, 0.95, 0.16), V(sx * 0.31, 0.95, 0.05), 0.02, rubber);
+  const bw = riding ? 0.66 : 0.3;
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-bw, 0.97, 0.12), V(-bw * 0.7, 0.97, 0.28), V(0, 0.95, 0.3), V(bw * 0.7, 0.97, 0.28), V(bw, 0.97, 0.12)]), 20, 0.015, 6), chrome));
+  for (const sx of [-1, 1]) rod(g, V(sx * bw, 0.97, 0.12), V(sx * (bw + 0.01), 0.97, 0.0), 0.024, rubber);
   const bell = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), chrome); bell.position.set(-0.15, 0.97, 0.29); g.add(bell);
   // seat post and a sprung saddle
   rod(g, S, V(0, 0.86, -0.23), 0.014, chrome);
@@ -123,8 +130,9 @@ export function bikeModel(color: string, basket = true) {
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.12, 0.5), fr); guard.position.set(0.08, 0.32, -0.28); g.add(guard);
   rod(g, V(0.07, 0.3, -0.04), V(0.07, 0.17, 0.03), 0.01, chrome); rod(g, V(-0.07, 0.3, -0.04), V(-0.07, 0.43, -0.11), 0.01, chrome);
   for (const [px, py, pz] of [[0.11, 0.17, 0.03], [-0.11, 0.43, -0.11]]) { const pd = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.05), rubber); pd.position.set(px, py, pz); g.add(pd); }
-  // kickstand down on the left
-  rod(g, V(-0.04, 0.3, -0.12), V(-0.16, 0.01, -0.2), 0.01, chrome);
+  // kickstand: down on the left while parked, flipped up against the chainstay while riding
+  if (riding) rod(g, V(-0.04, 0.3, -0.12), V(-0.05, 0.33, -0.42), 0.01, chrome);
+  else rod(g, V(-0.04, 0.3, -0.12), V(-0.16, 0.01, -0.2), 0.01, chrome);
   // a front lamp and a rear reflector
   const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.05, 12), chrome); lamp.rotation.x = Math.PI / 2; lamp.position.set(0, 0.72, 0.46); g.add(lamp);
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), new THREE.MeshBasicMaterial({ color: '#fff4cc' })); lens.position.set(0, 0.72, 0.486); g.add(lens);
@@ -143,6 +151,13 @@ export function bikeModel(color: string, basket = true) {
 }
 
 /** the model for a rideable thing in SCOOTERS */
-export function vehicleModel(v: { kind: 'scooter' | 'bike'; color: string; id: string }) {
-  return v.kind === 'bike' ? bikeModel(v.color, v.id !== 'bike1') : scooterModel(v.color);
+/** vehicles are built life-size for a chick: a touch bigger than for a person, so the rider sits
+ *  on the seat with the bars and mirrors showing either side of them */
+export const VEHICLE_SCALE = 1.35;
+export function vehicleModel(v: { kind: 'scooter' | 'bike'; color: string; id: string }, riding = false) {
+  const g = v.kind === 'bike' ? bikeModel(v.color, v.id !== 'bike1', riding) : scooterModel(v.color, riding);
+  g.scale.setScalar(VEHICLE_SCALE);
+  // the rider sits on the back of the seat, so the front of the vehicle shows ahead of them
+  if (riding) g.position.z = v.kind === "bike" ? 0.4 : 0.55;
+  return mergeGroup(g);
 }

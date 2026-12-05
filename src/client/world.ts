@@ -1,5 +1,6 @@
 import { sharedNow } from './clock';
 import * as THREE from 'three';
+import { markDynamic, mergeGroup } from './bake';
 import { softCone } from './soft';
 import {
   BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, SEA_Y, shelfY, MEETINGS, NESTS, PATHS, PLAZA,
@@ -809,13 +810,13 @@ export function buildWorld(scene: THREE.Scene): World {
       let m: THREE.Object3D | null = null;
       if (b.id === 'keys') { m = keyboardModel(); m.position.set(b.x + 0.75, STAGE.h, b.z); m.rotation.y = -Math.PI / 2; }
       else if (b.id === 'mic') { m = micStandModel(); m.position.set(b.x + 0.65, STAGE.h, b.z); m.rotation.y = -Math.PI / 2; }
-      else { m = onStand(heldModel(b.id)!); m.position.set(b.x + 0.2, STAGE.h, b.z + (b.z < 0 ? -0.9 : 0.9)); m.rotation.y = Math.PI / 2; standProps.set(b.id, m); }
+      else { m = onStand(heldModel(b.id)!); m.position.set(b.x + 0.2, STAGE.h, b.z + (b.z < 0 ? -0.9 : 0.9)); m.rotation.y = Math.PI / 2; standProps.set(b.id, m); markDynamic(m); }
       g.add(m);
     }
     g.position.set(STAGE.x, 0, STAGE.z);
     scene.add(g);
     colliders.segs.push({ ax: STAGE.x - 3.6, az: STAGE.z - 4.8, bx: STAGE.x - 3.6, bz: STAGE.z + 4.8, r: 1.0 });
-    const { kit, crash } = drumKitModel(); cymbal = crash;
+    const { kit, crash } = drumKitModel(); cymbal = crash; markDynamic(crash);
     const ds = SPOT_BY_ID.drum;
     kit.position.set(ds.x, STAGE.h, ds.z); kit.rotation.y = ds.ry;
     scene.add(kit);
@@ -1274,7 +1275,7 @@ export function buildWorld(scene: THREE.Scene): World {
         rod.position.set(s * 1.2, 1.8, 0); gd.add(rod);
       }
       gd.rotation.y = wheelSpot.ry;
-      scene.add(gd);
+      scene.add(mergeGroup(gd));
       gondolas.push(gd);
     }
     placeSign(scene, '摩天輪', wheelSpot.x + 2.8, wheelSpot.z + 1.8, 2.0);
@@ -1332,7 +1333,7 @@ export function buildWorld(scene: THREE.Scene): World {
     const poleM = toon('#e2b23c');
     for (let i = 0; i < 8; i++) {
       const sg = new THREE.Group();
-      sg.add(carouselHorse(i));
+      sg.add(mergeGroup(carouselHorse(i)));
       // the brass pole runs from the floor to the canopy and stays put; the horse slides up and down it
       const pole = new THREE.Group();
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, POLE_TOP - POLE_FOOT, 10), poleM); shaft.position.y = (POLE_TOP + POLE_FOOT) / 2; pole.add(shaft);

@@ -60,11 +60,14 @@ export class Minimap {
       // place names as little buttons: tap one to go there
       const fs = Math.max(11, Math.round(px / 38));
       g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const tip = '點地點名稱就能直接過去', tw = g.measureText(tip).width + fs;
+      const tipBox = { x: c, y: px * 0.06 + fs * 0.85, w: tw, h: fs * 1.7 };
       for (const z of ZONES) {
         const [x0, y0] = P(z.x, z.z);
         const w = g.measureText(z.name).width + fs * 0.9, h = fs * 1.6;
         // if it would cover another label, take the nearest free spot in any direction
-        const clash = (lx: number, ly: number) => this.labels.some((l) => Math.abs(l.x - lx) < (l.w + w) / 2 + 2 && Math.abs(l.y - ly) < (l.h + h) / 2 + 1);
+        // (the hint banner across the top is kept clear too)
+        const clash = (lx: number, ly: number) => Math.hypot(lx - c, ly - c) > c - w / 2 - 6 || [...this.labels, tipBox].some((l) => Math.abs(l.x - lx) < (l.w + w) / 2 + 2 && Math.abs(l.y - ly) < (l.h + h) / 2 + 1);
         let x = x0, y = y0;
         if (clash(x, y)) {
           let best: [number, number] | null = null, bestD = Infinity;
@@ -84,8 +87,6 @@ export class Minimap {
         this.labels.push({ zone: z, x, y, w, h });
       }
       g.font = `900 ${fs}px ${FONT}`;
-      const tip = '點地點名稱就能直接過去';
-      const tw = g.measureText(tip).width + fs;
       g.fillStyle = 'rgba(74,52,38,0.85)'; g.beginPath(); g.roundRect(c - tw / 2, px * 0.06, tw, fs * 1.7, fs * 0.85); g.fill();
       g.fillStyle = '#ffffff'; g.fillText(tip, c, px * 0.06 + fs * 0.88);
     }
@@ -107,7 +108,7 @@ export class Minimap {
       g.save();
       g.translate(c + me.x * s, c + me.z * s);
       g.rotate(-me.ry + Math.PI);
-      const r = px / 22;
+      const r = this.big ? px / 34 : px / 22; // smaller on the big map, so it does not hide the place names
       g.fillStyle = '#ffe066'; g.strokeStyle = '#4a3426'; g.lineWidth = px / 90;
       g.beginPath(); g.moveTo(0, -r * 1.3); g.lineTo(r, r); g.lineTo(-r, r); g.closePath(); g.fill(); g.stroke();
       g.restore();

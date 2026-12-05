@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markDynamic } from './bake';
 import { softCone } from './soft';
 import { DOCK, FISH_SPOTS, dockAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
@@ -60,7 +61,7 @@ export class Fishing {
 
   constructor(private scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]) {
     // the pier: planks on posts, a railing along the shore end, lamps, and a sign
-    const g = new THREE.Group(); scene.add(g);
+    const g = new THREE.Group(); scene.add(g); markDynamic(g);
     const ry = Math.atan2(DOCK.dir.x, DOCK.dir.z);
     const plankM = [toon('#c08d58'), toon('#b07a4a')];
     for (let t = -1; t < DOCK.len; t += 0.7) {
@@ -170,7 +171,7 @@ export class Fishing {
         const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffffff }));
         line.frustumCulled = false;
         const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), toon('#ff5a4f')); b.add(outline(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), toon('#ffffff')), 1.0)).position.y = 0.09;
-        this.scene.add(line, b);
+        this.scene.add(line, b); markDynamic(line, b);
         l = { line, bob: b }; this.lines.set(f.id, l);
       }
       // the float bobs; it dips hard when a fish bites (and ripples)

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { softCone } from './soft';
 import { GATE, OBSTACLES, PLAZA, inZone, onPath, roomAt } from '../shared/constants';
-import { INK, outline, toon } from './chick';
+import { INK, live, outline, toon } from './chick';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Colliders } from './world';
 
@@ -67,6 +67,8 @@ function findClearing(r: number, near: { x: number; z: number }, from: number, t
 }
 
 const bulbCols = [0xff5a4f, 0xffd447, 0x5bd18b, 0x5b8def, 0xff8fd1];
+/** one material per colour slot, shared by every bulb in that slot, so the bulbs cost a few draws, not one each */
+const bulbMats = bulbCols.map((c) => new THREE.MeshBasicMaterial({ color: c }));
 
 function banner(text: string, bg: string, fg: string) {
   const c = document.createElement('canvas'); c.width = 768; c.height = 128;
@@ -172,7 +174,7 @@ function christmas(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[], up
   const bulbs: THREE.Mesh[] = [];
   for (let i = 0; i < 90; i++) {
     const u = i / 90, y = H0 + 0.2 + u * (H1 - H0 - 0.6), r = radiusAt(y) * 0.85, a = u * Math.PI * 11;
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: bulbCols[i % bulbCols.length] }));
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), bulbMats[bulbs.length % bulbMats.length]);
     b.position.set(Math.sin(a) * r, y - r * 0.3, Math.cos(a) * r); tree.add(b); bulbs.push(b);
     if (i % 4 === 0) glow.push(new THREE.Vector3(at.x + b.position.x, b.position.y, at.z + b.position.z));
   }
@@ -213,7 +215,7 @@ function christmas(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[], up
   // a garland of lights round the plaza lamps
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * Math.PI * 2, r = PLAZA.r + 0.8, sag = Math.abs(Math.sin(a * 6)) * 0.5;
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: bulbCols[i % bulbCols.length] }));
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), bulbMats[bulbs.length % bulbMats.length]);
     b.position.set(Math.sin(a) * r, 2.75 - sag, Math.cos(a) * r); scene.add(b); bulbs.push(b);
     if (i % 3 === 0) glow.push(b.position.clone());
   }
@@ -226,7 +228,7 @@ function christmas(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[], up
   snow(scene, updates);
   // twinkle
   updates.push((_dt, t) => {
-    bulbs.forEach((b, i) => { (b.material as THREE.MeshBasicMaterial).color.setHex(bulbCols[(i + Math.floor(t * 1.5)) % bulbCols.length]); });
+    bulbMats.forEach((m, k) => m.color.setHex(bulbCols[(k + Math.floor(t * 1.5)) % bulbCols.length]));
     star.rotation.y = Math.sin(t * 0.8) * 0.3;
   });
 }
@@ -330,7 +332,7 @@ function lunar(scene: THREE.Scene, glow: THREE.Vector3[], updates: Upd) {
   for (let z = 32; z >= 12; z -= 5) spots.push([-3.7, z, 2.6], [3.7, z, 2.6]);
   for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + Math.PI / 12; spots.push([Math.sin(a) * (PLAZA.r + 0.8), Math.cos(a) * (PLAZA.r + 0.8), 2.6]); }
   for (const [x, z, y] of spots) {
-    const l = lantern(); l.g.position.set(x, y, z); scene.add(l.g); mats.push(l.mat); glow.push(new THREE.Vector3(x, y, z));
+    const l = lantern(); l.g.position.set(x, y, z); scene.add(l.g); mats.push(live(l.mat)); glow.push(new THREE.Vector3(x, y, z));
   }
   gateBanner(scene, '新年快樂 恭喜發財', '#e8333c', '#ffd447');
   // couplets down the gate pillars and a 福 on each

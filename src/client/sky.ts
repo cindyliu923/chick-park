@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ISLAND_RADIUS } from '../shared/constants';
 import { toon } from './chick';
 import { Sea } from './sea';
+import { markDynamic } from './bake';
 
 // Sky and sea that follow the player's local clock: dawn, day, sunset, dusk, night.
 
@@ -69,18 +70,18 @@ export class Sky {
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 horizon; varying vec3 vP; void main(){ float k = smoothstep(-0.05, 0.55, vP.y); gl_FragColor = vec4(mix(horizon, top, k), 1.0); }',
     })));
-    dome.renderOrder = -10;
+    dome.renderOrder = -10; markDynamic(dome);
     scene.add(dome);
     scene.background = null;
 
     const sunGlow = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff1b8, transparent: true, depthWrite: false, fog: false });
     this.sunMesh = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff1b8, fog: false }));
     const halo = new THREE.Sprite(sunGlow); halo.scale.setScalar(60); this.sunMesh.add(halo);
-    scene.add(this.sunMesh);
+    scene.add(this.sunMesh); markDynamic(this.sunMesh);
     this.moon = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, transparent: true }));
     const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xc8d4ff, transparent: true, depthWrite: false, fog: false, opacity: 0.6 }));
     moonHalo.scale.setScalar(34); this.moon.add(moonHalo);
-    scene.add(this.moon);
+    scene.add(this.moon); markDynamic(this.moon);
 
     // stars
     const sp: number[] = [];
@@ -110,7 +111,7 @@ export class Sky {
           }`,
       }));
       this.aurora.position.y = 150; this.aurora.rotation.y = Math.PI; // over the north
-      this.aurora.renderOrder = -1;
+      this.aurora.renderOrder = -1; markDynamic(this.aurora);
       scene.add(this.aurora);
     }
 

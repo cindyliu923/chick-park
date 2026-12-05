@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markDynamic, mergeGroup } from './bake';
 import { softCone } from './soft';
 import { SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, swanPose, wfAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
@@ -123,16 +124,16 @@ export class WaterFun {
     for (const b of [b1, b2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), INK); p.position.set(b.position.x, 0.75, b.position.z); scene.add(p); }
 
     // the banana boat, and the speedboat that tows it (boats.ts)
-    this.banana.add(bananaBoat(BANANA.seats));
-    scene.add(this.banana);
-    const sbHull = speedboat(); this.speedboat.add(sbHull); this.prop = sbHull.userData.prop as THREE.Group;
+    this.banana.add(mergeGroup(bananaBoat(BANANA.seats)));
+    scene.add(this.banana); markDynamic(this.banana);
+    const sbHull = speedboat(); this.speedboat.add(sbHull); const propKeep = sbHull.userData.prop as THREE.Object3D; markDynamic(propKeep); mergeGroup(sbHull); this.prop = sbHull.userData.prop as THREE.Group;
     this.driver = new Chick({ species: 'penguin', style: 'mochi', color: '#34406a', acc: 'hat', name: '船長企鵝', npc: true });
     this.driver.activity = 'drive'; this.driver.root.position.set(0.28, 0.12, -0.2); this.speedboat.add(this.driver.root);
-    scene.add(this.speedboat);
-    this.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 5), toon('#fff6df')); scene.add(this.rope);
+    scene.add(this.speedboat); markDynamic(this.speedboat);
+    this.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 5), toon('#fff6df')); scene.add(this.rope); markDynamic(this.rope);
 
     // swan pedal boats
-    for (let k = 0; k < SWAN.boats; k++) { const g = swanBoat(k === 0); scene.add(g); this.swans.push(g); }
+    for (let k = 0; k < SWAN.boats; k++) { const g = mergeGroup(swanBoat(k === 0)); scene.add(g); this.swans.push(g); }
 
     // the water slide in the 5F pool: a tower with a ladder and a blue chute
     scene.add(this.slide); this.slide.visible = false;

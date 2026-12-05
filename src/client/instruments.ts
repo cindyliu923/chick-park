@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+const plain = <T extends THREE.Material>(m: T) => { m.userData.plain = true; return m; };
 import { INK, outline, toon } from './chick';
 import { taperedTube } from './boats';
 
@@ -7,8 +8,8 @@ import { taperedTube } from './boats';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-const steel = () => new THREE.MeshPhongMaterial({ color: '#d9dee4', shininess: 80, specular: '#ffffff' });
-const lacquer = (c: string) => new THREE.MeshPhongMaterial({ color: c, shininess: 70, specular: '#ffffff' });
+const steel = () => plain(new THREE.MeshPhongMaterial({ color: '#d9dee4', shininess: 80, specular: '#ffffff' }));
+const lacquer = (c: string) => plain(new THREE.MeshPhongMaterial({ color: c, shininess: 70, specular: '#ffffff' }));
 function rod(g: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material, seg = 8) {
   const d = b.clone().sub(a), m2 = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), m);
   m2.position.copy(a).add(b).multiplyScalar(0.5); m2.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); g.add(m2); return m2;

@@ -24,6 +24,7 @@ import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
 import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvents } from './town';
 import { vehicleModel } from './vehicles';
+import { Baker } from './bake';
 import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
@@ -62,7 +63,11 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#cdeaff', 90, 230);
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+// near plane at 0.3 m (not 0.1): three times the depth precision, so faces that sit close
+// together don't flicker against each other far away
+const camera = new THREE.PerspectiveCamera(45, 1, 0.3, 1000);
+/** merges what never moves into a few big meshes, once the world has loaded (bake.ts) */
+const baker = new Baker(scene as THREE.Scene);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.enablePan = false;
@@ -1198,6 +1203,7 @@ const WALK = 4.6, RUN = 9;
 let skyView = 0; // 0 = normal camera, 1 = looking up at the sky while lying down
 let wasLying = false;
 const camRay = new THREE.Raycaster();
+camRay.layers.enableAll(); // walls merged by the baker are still walls
 /**
  * Put the camera behind the chick when you arrive, turning round until nothing (a gate,
  * a sign, a building) stands between them; otherwise it can start inside a wall and
@@ -1250,7 +1256,7 @@ function syncVehicle(c: Chick, activity: Activity, spot: string | null) {
   const key = sc?.id ?? '';
   if ((c as unknown as { _veh?: string })._veh === key) return;
   (c as unknown as { _veh?: string })._veh = key;
-  c.setVehicle(sc ? vehicleModel(sc) : null);
+  c.setVehicle(sc ? vehicleModel(sc, true) : null);
 }
 
 /** A scooter was left somewhere: move the model and the spot you walk up to. */
@@ -1530,6 +1536,7 @@ function frame() {
   }
   me?.chick.setTagVisible(skyView < 0.5);
   renderer.render(scene, camera);
+  baker.tick(performance.now() / 1000);
   camera.position.copy(saved); camera.lookAt(controls.target); // hand the orbit camera back untouched
   for (const o of cutAway) o.visible = true;
   cutAway.length = 0;
@@ -1539,5 +1546,5 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
-  Object.assign(window, { __chick: { where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
+  Object.assign(window, { __chick: { drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, face: (ry: number) => (camTurn = { ry, t: 3 }), cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
 }

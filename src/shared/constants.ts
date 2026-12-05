@@ -607,17 +607,18 @@ export function ridePose(seat: string, t: number): { x: number; y: number; z: nu
     // passenger cars are 1 and 2 (car 0 is the chick engine); three seats each
     const car = 1 + Math.floor(i / TRAM.seatsPerCar), slot = (i % TRAM.seatsPerCar) - 1;
     const p = tramPoint(t, car, slot * 1.15);
-    return { x: p.x, y: 0.55, z: p.z, ry: p.ry };
+    return { x: p.x, y: 0.68, z: p.z, ry: p.ry }; // on the bench seats
   }
   if (ride === 'banana') {
     // five riders astride the banana, nose first
     const p = bananaPose(t), fx = Math.sin(p.ry), fz = Math.cos(p.ry), back = 1.0 + i * 0.85;
-    return { x: p.x - fx * back, z: p.z - fz * back, y: 0.15 + Math.sin(t * 3 + i) * (p.moving ? 0.12 : 0.04), ry: p.ry };
+    return { x: p.x - fx * back, z: p.z - fz * back, y: -0.12 + Math.sin(t * 3 + i) * (p.moving ? 0.08 : 0.03), ry: p.ry }; // astride the tube
   }
   if (ride === 'swan') {
     // two to a swan, side by side
     const p = swanPose(Math.floor(i / 2), t), s = i % 2 ? 0.45 : -0.45;
-    return { x: p.x + Math.cos(p.ry) * s, z: p.z - Math.sin(p.ry) * s, y: 0.05 + Math.sin(t * 1.4 + i) * 0.04, ry: p.ry };
+    // down on the bench, which is a little behind the middle of the boat
+    return { x: p.x + Math.cos(p.ry) * s - Math.sin(p.ry) * 0.4, z: p.z - Math.sin(p.ry) * s - Math.cos(p.ry) * 0.4, y: -0.38 + Math.sin(t * 1.4 + Math.floor(i / 2)) * 0.04, ry: p.ry };
   }
   if (ride === 'carousel') {
     const a = (i / 8) * Math.PI * 2 + (t / CAROUSEL.period) * Math.PI * 2;

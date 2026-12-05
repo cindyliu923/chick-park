@@ -11,8 +11,13 @@ import { FX, chatBubble, nameTag } from './fx';
 const ramp = new THREE.DataTexture(new Uint8Array([165, 215, 255]), 3, 1, THREE.RedFormat);
 ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
 ramp.needsUpdate = true;
-export const toon = (c: THREE.ColorRepresentation, o: THREE.MeshToonMaterialParameters = {}) =>
-  new THREE.MeshToonMaterial({ color: c, gradientMap: ramp, ...o });
+export const toon = (c: THREE.ColorRepresentation, o: THREE.MeshToonMaterialParameters = {}) => {
+  const m = new THREE.MeshToonMaterial({ color: c, gradientMap: ramp, ...o });
+  m.userData.plain = true; // one of many look-alikes: the baker may merge meshes that share its look
+  return m;
+};
+/** a material whose colour changes while the game runs (night glow, flicker): never shared */
+export function live<T extends THREE.Material>(m: T): T { m.userData.plain = false; return m; }
 export const INK = new THREE.MeshBasicMaterial({ color: 0x3b2a20 });
 export const OUT = new THREE.MeshBasicMaterial({ color: 0x4a3426, side: THREE.BackSide });
 const WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -248,7 +253,7 @@ export const labelCam = new THREE.Vector3();
 const _wp = new THREE.Vector3(), _hp = new THREE.Vector3();
 
 export class Chick {
-  readonly root = new THREE.Group(); // positioned by the game
+  readonly root = (() => { const g = new THREE.Group(); g.userData.dynamic = true; return g; })(); // positioned by the game
   private rig = new THREE.Group(); // bob / squash / emote motion
   private bodyG = new THREE.Group();
   private body!: THREE.Mesh;
@@ -860,7 +865,7 @@ export class Chick {
       wingL = wingR = 0.9 + Math.sin(t * 1.5) * 0.1; tsy = 1 + Math.sin(t * 1.6) * 0.02;
     } else if (act === 'drive') {
       // sitting on the scooter seat, wings on the handlebars
-      ty = 0.33; legSit = -1.0; wingFwd = -0.95; wingL = wingR = 0.45; tlean = this.moving ? 0.12 : 0.04;
+      ty = 0.62; legSit = -1.0; wingFwd = -1.1; wingL = wingR = 0.75; // up on the (life-size) seat, wings out to the grips tlean = this.moving ? 0.12 : 0.04;
       bob = this.moving ? Math.abs(Math.sin(t * 14)) * 0.025 : 0; combRot = this.moving ? -0.3 + Math.sin(t * 14) * 0.1 : 0;
     } else if (act === 'ride') {
       ty = this.egg ? 0 : -0.22; legSit = -1.25; eyeY = 0.55; combRot = Math.sin(t * 3) * 0.15;

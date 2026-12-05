@@ -1,0 +1,189 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+// Fewer draw calls. The island is built from ~10,000 little meshes (every plank, bolt and
+// dentil), and each one is a separate draw call, twice over with shadows: too much for a phone.
+// Once the world has loaded we watch it for a few seconds; every mesh that never moved and
+// isn't marked as moving (characters, doors, boats, things that only move now and then) is
+// merged with its neighbours: one mesh per material, per patch of ground, so what's off-screen
+// is still skipped.
+
+/** this object (and everything on it) moves or comes and goes: never merge it */
+export function markDynamic(...objs: (THREE.Object3D | null | undefined)[]) { for (const o of objs) if (o) o.userData.dynamic = true; }
+
+const CELL = 48;
+const WATCH = 2.5; // seconds
+
+interface Cand { m: THREE.Mesh; e: Float64Array }
+
+export class Baker {
+  private cands: Cand[] = [];
+  why: Record<string, number> = {};
+  movers: Record<string, number> = {};
+  private started = -1;
+  private first = -1;
+  done = false;
+  constructor(private scene: THREE.Scene) {}
+
+  /** call every frame after rendering; it watches, then merges once */
+  tick(t: number) {
+    if (this.done) return;
+    // give anything built a moment after loading (fonts, textures) time to arrive first
+    if (this.started < 0) { if (this.first < 0) this.first = t; if (t - this.first < 2) return; this.collect(); this.started = t; return; }
+    // anything that moves while we watch is left alone
+    this.cands = this.cands.filter((c) => {
+      const a = c.m.matrixWorld.elements;
+      for (let i = 0; i < 16; i++) if (Math.abs(a[i] - c.e[i]) > 1e-6) { this.why.moved = (this.why.moved ?? 0) + 1; let r: THREE.Object3D = c.m; while (r.parent && r.parent.type !== 'Scene') r = r.parent; const k = `${r.name || r.type}@${Math.round(r.position.x)},${Math.round(r.position.z)}:${c.m.geometry.type}`; this.movers[k] = (this.movers[k] ?? 0) + 1; return false; }
+      return true;
+    });
+    if (t - this.started > WATCH) { this.merge(); this.done = true; }
+  }
+
+  private collect() {
+    this.scene.updateMatrixWorld(true);
+    const why = (this.why = {} as Record<string, number>);
+    const no = (k: string) => { why[k] = (why[k] ?? 0) + 1; };
+    const walk = (o: THREE.Object3D) => {
+      if (!o.visible) { o.traverse((q) => { if ((q as THREE.Mesh).isMesh) no('hidden'); }); return; }
+      if (o.userData.dynamic) { o.traverse((q) => { if ((q as THREE.Mesh).isMesh) no('dynamic'); }); return; }
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        if ((m as unknown as THREE.InstancedMesh).isInstancedMesh) no('instanced');
+        else if (Array.isArray(m.material)) no('multi');
+        else if (m.material.transparent) no('transparent');
+        else if (m.customDepthMaterial || m.userData.cutaway || m.morphTargetInfluences) no('special');
+        else this.cands.push({ m, e: Float64Array.from(m.matrixWorld.elements) });
+      }
+      for (const c of o.children) walk(c);
+    };
+    walk(this.scene);
+  }
+
+  private merge() {
+    const groups = new Map<string, THREE.Mesh[]>();
+    const p = new THREE.Vector3();
+    for (const { m } of this.cands) {
+      // whose children are all candidates too? we only lift the mesh itself; its children stay
+      m.getWorldPosition(p);
+      const mat = m.material as THREE.Material;
+      const vc = paintable(mat);
+      const sig = Object.keys(m.geometry.attributes).filter((a) => !vc || (a !== 'uv' && a !== 'uv1' && a !== 'uv2' && a !== 'color')).sort().join(',');
+      const key = `${vc ? vc : look(mat)}|${sig}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)},${m.renderOrder}`;
+      let list = groups.get(key); if (!list) groups.set(key, (list = []));
+      list.push(m);
+    }
+    let removed = 0, added = 0;
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const geos: THREE.BufferGeometry[] = [];
+      const vc = paintable(list[0].material as THREE.Material);
+      for (const m of list) {
+        const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld);
+        if (vc) {
+          // paint the material's colour into the vertices (times any vertex colours it had)
+          const mc = (m.material as THREE.MeshToonMaterial).color, had = (m.material as THREE.Material).vertexColors ? g.getAttribute('color') : null;
+          const n = g.attributes.position.count, cols = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) cols.set(had ? [mc.r * had.getX(i), mc.g * had.getY(i), mc.b * had.getZ(i)] : [mc.r, mc.g, mc.b], i * 3);
+          for (const a of ['uv', 'uv1', 'uv2']) g.deleteAttribute(a);
+          g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        }
+        // a mirrored mesh (negative scale) turns its faces inside out once its matrix is baked in
+        if (m.matrixWorld.determinant() < 0) flip(g);
+        g.morphAttributes = {};
+        geos.push(g);
+      }
+      let merged: THREE.BufferGeometry | null = null;
+      try { merged = mergeGeometries(geos, false); } catch { merged = null; }
+      for (const g of geos) g.dispose();
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      const first = list[0];
+      const out = new THREE.Mesh(merged, vc ? sharedPaint(first.material as THREE.MeshToonMaterial, vc) : first.material);
+      out.castShadow = first.castShadow; out.receiveShadow = first.receiveShadow; out.renderOrder = first.renderOrder;
+      out.matrixAutoUpdate = false; out.updateMatrix();
+      this.scene.add(out); added++;
+      // take the originals off the drawing layer (only that mesh, not its children, unlike
+      // hiding it), but keep them in the tree: code may still hold them
+      for (const m of list) { m.layers.set(31); m.userData.baked = true; removed++; }
+    }
+    let single = 0; for (const l of groups.values()) if (l.length < 2) single++;
+    console.info('movers', JSON.stringify(Object.entries(this.movers).sort((a, b) => b[1] - a[1]).slice(0, 25)));
+    console.info(`baked ${removed} meshes into ${added}; ${single} had nothing to merge with; skipped ${JSON.stringify(this.why)}`);
+  }
+}
+
+/** reverse the winding of a non-indexed geometry */
+function flip(g: THREE.BufferGeometry) {
+  for (const name of Object.keys(g.attributes)) {
+    const a = g.attributes[name] as THREE.BufferAttribute, n = a.itemSize, arr = a.array as Float32Array;
+    for (let t = 0; t + 2 < a.count; t += 3) for (let c = 0; c < n; c++) { const x = arr[(t + 1) * n + c]; arr[(t + 1) * n + c] = arr[(t + 2) * n + c]; arr[(t + 2) * n + c] = x; }
+  }
+}
+
+
+/** plain materials that look the same can share one draw; anything else only with itself */
+function look(m: THREE.Material) {
+  const t = m as THREE.MeshPhongMaterial;
+  if (!m.userData.plain || t.map || t.alphaMap || t.normalMap || t.emissiveMap) return m.uuid;
+  return [m.type, t.color?.getHexString(), t.emissive?.getHexString(), t.specular?.getHexString(), t.shininess, m.side, m.vertexColors, m.opacity, m.alphaTest, m.depthWrite, m.depthTest, (m as THREE.MeshToonMaterial).gradientMap?.uuid, m.polygonOffset, m.polygonOffsetFactor].join(':');
+}
+
+/** a plain toon colour with no texture and no glow can become vertex colour on one shared material */
+function paintable(m: THREE.Material): string | null {
+  const t = m as THREE.MeshToonMaterial;
+  if (!m.userData.plain || m.type !== 'MeshToonMaterial' || t.map || t.alphaMap || t.normalMap || t.emissiveMap || t.emissive.getHex() !== 0 || m.opacity !== 1 || m.alphaTest) return null;
+  return `paint:${m.side}:${m.depthWrite}:${m.polygonOffset}:${m.polygonOffsetFactor}:${t.gradientMap?.uuid}`;
+}
+const paints = new Map<string, THREE.MeshToonMaterial>();
+function sharedPaint(like: THREE.MeshToonMaterial, key: string) {
+  let m = paints.get(key);
+  if (!m) {
+    m = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: like.gradientMap, side: like.side, depthWrite: like.depthWrite, polygonOffset: like.polygonOffset, polygonOffsetFactor: like.polygonOffsetFactor });
+    paints.set(key, m);
+  }
+  return m;
+}
+
+/** merge one moving thing (a scooter, a horse, a gondola) into a few meshes in its own space,
+ *  so it still moves as one piece but draws in a couple of calls instead of dozens */
+export function mergeGroup<T extends THREE.Object3D>(root: T): T {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert();
+  const groups = new Map<string, { m: THREE.Mesh; mat: THREE.Matrix4 }[]>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (o === root || !m.isMesh || Array.isArray(m.material) || m.material.transparent || m.userData.dynamic) return;
+    let p: THREE.Object3D | null = o.parent; while (p && p !== root) { if (p.userData.dynamic || !p.visible) return; p = p.parent; }
+    if (!o.visible) return;
+    const mat = m.material as THREE.Material, vc = paintable(mat);
+    const sig = Object.keys(m.geometry.attributes).filter((a) => !vc || (a !== 'uv' && a !== 'uv1' && a !== 'uv2' && a !== 'color')).sort().join(',');
+    const key = `${vc ?? look(mat)}|${sig}|${m.castShadow ? 1 : 0}`;
+    let l = groups.get(key); if (!l) groups.set(key, (l = []));
+    l.push({ m, mat: inv.clone().multiply(m.matrixWorld) });
+  });
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const vc = paintable(list[0].m.material as THREE.Material);
+    const geos = list.map(({ m, mat }) => {
+      const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(mat);
+      if (mat.determinant() < 0) flip(g);
+      if (vc) {
+        const mc = (m.material as THREE.MeshToonMaterial).color, had = (m.material as THREE.Material).vertexColors ? g.getAttribute('color') : null;
+        const n = g.attributes.position.count, cols = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) cols.set(had ? [mc.r * had.getX(i), mc.g * had.getY(i), mc.b * had.getZ(i)] : [mc.r, mc.g, mc.b], i * 3);
+        for (const a of ['uv', 'uv1', 'uv2']) g.deleteAttribute(a);
+        g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      }
+      return g;
+    });
+    let merged: THREE.BufferGeometry | null = null;
+    try { merged = mergeGeometries(geos, false); } catch { merged = null; }
+    if (!merged) continue;
+    const first = list[0].m;
+    const out = new THREE.Mesh(merged, vc ? sharedPaint(first.material as THREE.MeshToonMaterial, vc) : first.material);
+    out.castShadow = first.castShadow; out.receiveShadow = first.receiveShadow;
+    root.add(out);
+    for (const { m } of list) m.layers.set(31);
+  }
+  return root;
+}

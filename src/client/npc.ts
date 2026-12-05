@@ -144,7 +144,9 @@ export class Npcs {
         c.say(this.festive ? `${this.festive.greet} ${n.def.greet}` : n.def.greet);
         c.playEmote('wave');
       }
-      c.update(dt, t, fx, camDir);
+      // far away a chick is a speck, but still ~60 draws: skip it until you're closer
+      c.root.visible = near < 55;
+      if (c.root.visible) c.update(dt, t, fx, camDir);
     });
   }
 
