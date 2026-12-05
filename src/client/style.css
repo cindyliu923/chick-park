@@ -270,3 +270,10 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
 .fight-hud .fh-btns .fh-block { background: #7ec8ff; }
 .fight-hud .fh-btns .fh-quit { background: #fff; font-size: 14px; grid-column: span 2; padding: 8px 0; }
 body.fighting #hud .actions { display: none; }
+/* fight announcer words */
+.fight-word { position: fixed; left: 50%; top: 38%; z-index: 55; transform: translate(-50%, -50%); font-weight: 900; color: #ffd447; -webkit-text-stroke: 3px #4a3426; text-shadow: 0 5px 0 #4a3426; pointer-events: none; white-space: nowrap; }
+.fight-word.big { font-size: 64px; animation: fw-pop 1.4s ease-out forwards; }
+.fight-word.ko { font-size: 84px; color: #ff5a4f; animation: fw-pop 1.4s ease-out forwards; }
+.fight-word.combo { font-size: 34px; top: 30%; color: #ffffff; animation: fw-up 0.9s ease-out forwards; }
+@keyframes fw-pop { 0% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; } 15% { transform: translate(-50%, -50%) scale(0.9); opacity: 1; } 25% { transform: translate(-50%, -50%) scale(1.05); } 80% { opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+@keyframes fw-up { 0% { transform: translate(-50%, -30%) scale(0.6); opacity: 0; } 20% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -120%) scale(1); opacity: 0; } }

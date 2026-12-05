@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  STALLS, GATE, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
+  STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
@@ -547,6 +547,16 @@ function fightHud(on: boolean) {
     else b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!me) return; const r = muay.act(m as 'jab' | 'knee' | 'kick', me.chick, fx); if (r) toast(r, 900); });
   });
 }
+let shakeK = 0;
+muay.onShake = (k) => { shakeK = Math.max(shakeK, k); };
+muay.onSound = (k) => {
+  if (k === 'bell') drums.bell(); else if (k === 'cheer') drums.chime();
+  else drums.hit(k === 'kick' ? 'kick' : k === 'block' ? 'hat' : 'snare', k === 'block' ? 0.6 : 1);
+};
+muay.onAnnounce = (text, kind = 'big') => {
+  const el = document.createElement('div'); el.className = `fight-word ${kind}`; el.textContent = text; document.body.append(el);
+  setTimeout(() => el.remove(), kind === 'combo' ? 900 : 1400);
+};
 muay.onEnd = (won, f) => {
   if (won) { drums.chime(); toast(`🏆 KO！你打贏了${f.name}！`, 3500); me?.chick.playEmote('jump'); net?.send({ t: 'emote', e: 'jump' }); }
   else toast(`被${f.name}擊倒了……休息一下再挑戰吧！`, 3500);
@@ -1123,12 +1133,17 @@ function goTo(to: { x: number; z: number; ry: number }, msg: string) {
   if (myCourt()) net?.send({ t: 'vb', k: 'leave' });
   const fl = $('flash'); fl.classList.add('dark'); fl.hidden = false; fl.style.animation = 'none'; void fl.offsetWidth; fl.style.animation = '';
   setTimeout(() => { fl.hidden = true; fl.classList.remove('dark'); }, 800);
+  // stepping out of a building: walk a few steps clear of the door and look outward, with the
+  // camera just outside the door (never back inside the building behind you)
+  const leaving = !!roomAt(me.x, me.z) && !roomAt(to.x, to.z);
+  if (leaving) to = { x: to.x + Math.sin(to.ry) * 4, z: to.z + Math.cos(to.ry) * 4, ry: to.ry };
   me.x = to.x; me.z = to.z; me.ry = to.ry;
   me.chick.root.position.set(to.x, 0, to.z);
   controls.target.set(to.x, 1.2, to.z);
   // indoors the camera sits closer, so it stays inside the room
-  const back = roomAt(to.x, to.z) ? 6.5 : 7, up = roomAt(to.x, to.z) ? 6 : 4.2;
-  camera.position.set(to.x - Math.sin(to.ry) * back, up, to.z - Math.cos(to.ry) * back);
+  const back = leaving ? 5.6 : roomAt(to.x, to.z) ? 6.5 : 7, up = leaving ? 3.2 : roomAt(to.x, to.z) ? 6 : 4.2;
+  const ca = to.ry + (leaving ? 0.65 : 0);
+  camera.position.set(to.x - Math.sin(ca) * back, up, to.z - Math.cos(ca) * back);
   lastTarget.set(to.x, 1.2, to.z);
   net?.send({ t: 'move', x: to.x, z: to.z, ry: to.ry });
   toast(msg);
@@ -1508,7 +1523,7 @@ function frame() {
     controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? 10 : inGym ? 14 : 22;
     controls.minPolarAngle = Math.PI * 0.12;
     const atMovie = me.activity === 'sit' && !!me.spot?.startsWith('cine'); // look up at the screen
-    const target = new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
+    const target = muay.fight ? new THREE.Vector3(MUAY_RING.x, MUAY_RING.h + 1.0, MUAY_RING.z) : new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
     const nt = controls.target.clone().lerp(target, 1 - Math.exp(-8 * dt));
     camera.position.add(nt.clone().sub(controls.target));
@@ -1523,6 +1538,12 @@ function frame() {
       const oy = camTurn.h === undefined ? off.y : off.y + (camTurn.h - off.y) * (1 - Math.exp(-3 * dt));
       camera.position.set(controls.target.x + Math.sin(a) * r, controls.target.y + oy, controls.target.z + Math.cos(a) * r);
       if (camTurn.t <= 0) camTurn = null;
+    }
+    if (muay.fight) {
+      // ringside view: both fighters side by side, like watching from the front row
+      camTurn = null;
+      const k = 1 - Math.exp(-4 * dt), R = MUAY_RING;
+      camera.position.lerp(new THREE.Vector3(R.x - 0.5, R.h + 3.0, R.z + 8.2), k);
     }
     sun.position.set(me.x + 6, 14, me.z + 8);
     sun.target.position.set(me.x, 0, me.z);
@@ -1579,7 +1600,12 @@ function frame() {
   library.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   muay.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   if (muay.fight && (!me || me.spot !== 'ringmt')) { muay.stop(me?.chick ?? null); fightHud(false); }
-  if (muay.fight) updateFightHud();
+  if (muay.fight && me) {
+    updateFightHud();
+    // your footwork: step in when you strike, get knocked back when hit, a light bounce
+    const sp = SPOT_BY_ID.ringmt;
+    me.x = sp.x + muay.meStep * 0.8 - muay.meKnock; me.z = sp.z + Math.sin(t * 1.7) * 0.15;
+  }
   // fishing: start when you sit on the pier, stop when you get up; draw everyone's lines
   if (me && me.activity === 'fish' && !fishing.active && me.spot) fishing.start(me.spot);
   if (me && me.activity !== 'fish' && fishing.active) fishing.stop();
@@ -1642,6 +1668,7 @@ function frame() {
   // The orbit camera is left untouched between frames; what we render may differ:
   // pulled in front of walls, or (lying down) looking up from the chick's head.
   const saved = camera.position.clone();
+  if (shakeK > 0.01) { camera.position.add(new THREE.Vector3((Math.random() - 0.5) * shakeK * 0.5, (Math.random() - 0.5) * shakeK * 0.4, (Math.random() - 0.5) * shakeK * 0.5)); shakeK *= Math.exp(-dt * 10); } else shakeK = 0;
   if (me) {
     // don't let walls or pillars come between you and the camera
     // indoors, the camera never leaves the room or rises above its ceiling, so you never see outside
