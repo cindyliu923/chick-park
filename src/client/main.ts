@@ -903,7 +903,7 @@ let nearShrine: 'pray' | 'omikuji' | null = null;
 let nearDoor: 'in' | 'out' | 'gym' | 'lift' | null = null;
 /** a shop door: into the shop from the street, or back out */
 let nearDive: 'dive' | 'up' | string | null = null;
-let nearPortal: { shop: string; to: { x: number; z: number; ry: number }; msg: string } | null = null;
+let nearPortal: { shop: string; to: { x: number; z: number; ry: number; cam?: number }; msg: string } | null = null;
 let camTurn: { ry: number; t: number; dist?: number; h?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
 
@@ -1128,7 +1128,7 @@ function returnGear() {
 }
 
 /** fade to black and step somewhere else (through a door, or out of the lift) */
-function goTo(to: { x: number; z: number; ry: number }, msg: string) {
+function goTo(to: { x: number; z: number; ry: number; cam?: number }, msg: string) {
   if (!me) return;
   if (myCourt()) net?.send({ t: 'vb', k: 'leave' });
   const fl = $('flash'); fl.classList.add('dark'); fl.hidden = false; fl.style.animation = 'none'; void fl.offsetWidth; fl.style.animation = '';
@@ -1136,13 +1136,13 @@ function goTo(to: { x: number; z: number; ry: number }, msg: string) {
   // stepping out of a building: walk a few steps clear of the door and look outward, with the
   // camera just outside the door (never back inside the building behind you)
   const leaving = !!roomAt(me.x, me.z) && !roomAt(to.x, to.z);
-  if (leaving) to = { x: to.x + Math.sin(to.ry) * 4, z: to.z + Math.cos(to.ry) * 4, ry: to.ry };
+  if (leaving) to = { ...to, x: to.x + Math.sin(to.ry) * 4, z: to.z + Math.cos(to.ry) * 4 };
   me.x = to.x; me.z = to.z; me.ry = to.ry;
   me.chick.root.position.set(to.x, 0, to.z);
   controls.target.set(to.x, 1.2, to.z);
   // indoors the camera sits closer, so it stays inside the room
   const back = leaving ? 5.6 : roomAt(to.x, to.z) ? 6.5 : 7, up = leaving ? 3.2 : roomAt(to.x, to.z) ? 6 : 4.2;
-  const ca = to.ry + (leaving ? 0.65 : 0);
+  const ca = to.ry + (leaving ? to.cam ?? 0.65 : 0); // a little to one side, past whatever stands by the door
   camera.position.set(to.x - Math.sin(ca) * back, up, to.z - Math.cos(ca) * back);
   lastTarget.set(to.x, 1.2, to.z);
   net?.send({ t: 'move', x: to.x, z: to.z, ry: to.ry });
@@ -1265,7 +1265,7 @@ function updateActionButton() {
   else if (Math.hypot(libExit.x - me.x, libExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: LIB_DOOR.x + Math.sin(LIB_RY) * 1.4, z: LIB_DOOR.z + Math.cos(LIB_RY) * 1.4, ry: LIB_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開圖書館'; }
   else if (me.activity === 'idle' && library.nearShelf(me.x, me.z)) { nearDive = 'books'; label = '找繪本看'; }
   else if (Math.hypot(CONF_DOOR.x - me.x, CONF_DOOR.z - me.z) < 2.8) { nearPortal = { shop: '', to: confEntry, msg: '歡迎來到小雞開發者大會！上台可以分享，坐下來聽演講 💻' }; nearDoor = 'gym'; label = '進入大會'; }
-  else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 1.4, ry: 0 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
+  else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 0.6, ry: 0, cam: -0.65 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
   else if ((nearPortal = shopPortal(me.x, me.z))) { nearDoor = 'gym'; label = nearPortal.msg.startsWith('回') ? '離開商店' : `進入${SHOPS[nearPortal.shop].name}`; }
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
   else if (Math.hypot(DIVE_POINT.x - me.x, DIVE_POINT.z - me.z) < 1.9) { nearDive = 'dive'; label = '潛水 🤿'; }

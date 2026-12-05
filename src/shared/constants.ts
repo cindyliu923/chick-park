@@ -314,7 +314,7 @@ export const GYM_LENDERS = [
 ].map((l) => { const f = gymFloor(l.floor); return { ...l, x: f.x + l.x, z: f.z + l.z + 1.6, keeper: { x: f.x + l.keeper.x, z: f.z + l.keeper.z } }; });
 // 小雞開發者大會: a conference building north of the castle, across the tram line. Inside is a
 // big hall (built off the island) with a stage, a shared slide screen, seats and booths.
-export const CONF = { x: 0, z: -90, w: 18, d: 12, h: 9 };
+export const CONF = { x: 0, z: -93, w: 18, d: 10, h: 9 };
 export const CONF_DOOR = { x: CONF.x, z: CONF.z + CONF.d / 2 + 1.3 };
 // 啾啾圖書館: a cosy library on the grass south-east of the castle; inside is a big reading room off the island.
 export const LIB = { x: 34, z: -58, w: 14, d: 10, h: 7.5 };
