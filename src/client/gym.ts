@@ -498,7 +498,8 @@ function hallDetail(g: THREE.Group, room: Room, i: number, col: Colliders) {
   };
   if (i === 1) {
     // badminton: posts with a winder, bleachers for spectators, a scoreboard, shuttle tubes and towels
-    bleachers(-7.5, D / 2 - 1.6, 7, '#5b8def'); bleachers(7.5, D / 2 - 1.6, 7, '#5b8def');
+    // either side of the middle, leaving the lift corner (left of x = -8) clear
+    bleachers(-4.9, D / 2 - 1.6, 5.4, '#5b8def'); bleachers(4.9, D / 2 - 1.6, 5.4, '#5b8def');
     scoreboard(0, -D / 2 + 0.1, 0, 'BADMINTON');
     for (const [x, z] of [[-9, -6], [-8.6, -6]] as const) { const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 10), toon('#f4f4f2')); tb.rotation.z = Math.PI / 2; tb.position.set(x, 0.05, z); g.add(tb); const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.08, 10), toon('#5b8def')); cap.rotation.z = Math.PI / 2; cap.position.set(x + 0.37, 0.05, z); g.add(cap); }
     const towel = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.03, 0.4), toon('#ffd447')); towel.position.set(-9, 0.02, -5); g.add(towel);
@@ -521,10 +522,10 @@ function hallDetail(g: THREE.Group, room: Room, i: number, col: Colliders) {
     bleachers(0, D / 2 - 1.3, 12, '#ff8a3c');
     for (const s of [-1, 1]) { const sc = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.6), dark); sc.position.set(s * (W / 2 - 1.6), 4.6, 0); g.add(sc); const d = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.25), new THREE.MeshBasicMaterial({ color: '#ff5a4f' })); d.rotation.y = -s * Math.PI / 2; d.position.set(s * (W / 2 - 1.66), 4.6, 0); g.add(d); }
     scoreboard(0, -D / 2 + 0.1, 0, 'HOME  ·  GUEST');
-    const rack = new THREE.Group(); rack.position.set(-W / 2 + 1.4, 0, D / 2 - 2.5); g.add(rack);
+    const rack = new THREE.Group(); rack.position.set(-W / 2 + 1.4, 0, -D / 2 + 2.5); g.add(rack); // in the back corner, away from the lift
     for (const y of [0.35, 0.8]) { rodT(V3(-0.6, y, -0.2), V3(0.6, y, -0.2), 0.02, steel); rodT(V3(-0.6, y, 0.2), V3(0.6, y, 0.2), 0.02, steel); for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), toon('#e8743b')); b.position.set(-0.45 + k * 0.3, y + 0.17, 0); rack.add(b); } }
     for (const [x, z] of [[-0.6, -0.2], [0.6, -0.2], [-0.6, 0.2], [0.6, 0.2]]) rodT(V3(x, 0, z), V3(x, 1.0, z), 0.02, steel);
-    col.circles.push({ x: room.x - W / 2 + 1.4, z: room.z + D / 2 - 2.5, r: 0.8 });
+    col.circles.push({ x: room.x - W / 2 + 1.4, z: room.z - D / 2 + 2.5, r: 0.8 });
   }
   if (i === 4) {
     // the pool: dark lane lines on the bottom with T ends, depth markings, a starting block per lane
