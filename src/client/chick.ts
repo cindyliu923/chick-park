@@ -273,6 +273,8 @@ export class Chick {
   /** the tip of the right wing (or the right paw): whatever you hold sits here */
   private hand = new THREE.Object3D();
   private wearG = new THREE.Group();
+  /** hats and the head tuft: hidden under a swim cap */
+  private headwear: THREE.Object3D[] = [];
   wear: string | null = null;
   /** in the water: only the head shows, wings paddle */
   swimming = false;
@@ -522,7 +524,7 @@ export class Chick {
       const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.32, 24), straw); crown.position.y = 0.17; g.add(outline(crown, 1.05));
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.485, 0.49, 0.09, 24), toon('#ff5a4f')); band.position.y = 0.07; g.add(band);
       g.position.copy(top).add(V(0, -0.08, -0.05)); g.rotation.x = -0.12;
-      this.bodyG.add(g);
+      this.bodyG.add(g); this.headwear.push(g);
       this.combG.scale.setScalar(0.6); this.combG.position.y += 0.22;
     }
     // seasonal headwear for everyone (but not over a straw hat or headphones)
@@ -539,7 +541,7 @@ export class Chick {
         const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.0, 20), black); cone.position.set(0.08, 0.5, 0); cone.rotation.z = -0.25; g.add(outline(cone, 1.04));
         const band = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.46, 0.1, 20), toon('#9b6bff')); band.position.y = 0.08; g.add(band);
       }
-      this.bodyG.add(g);
+      this.bodyG.add(g); this.headwear.push(g);
       if (look === 'chick') { this.combG.scale.setScalar(0.5); this.combG.position.y += 0.15; }
     }
     if (acc === 'glasses') {
@@ -772,31 +774,57 @@ export class Chick {
     return tip.getWorldPosition(out);
   }
 
-  /** Put swimwear on (a striped swim ring round the middle, and goggles), or take it off. */
+  /** Put swimwear on, or take it off: a swimsuit over the lower body with a stripe round its top
+   *  edge (the duck one has a duck on the front, the melon one seeds), a swim cap over the head
+   *  (hats and the head tuft come off under it; long ears poke through), and goggles on the cap. */
   setWear(id: string | null) {
     if (id === this.wear) return;
     this.wear = id;
     this.wearG.clear();
     if (!this.wearG.parent) this.bodyG.add(this.wearG);
     const w = SWIMWEAR.find((s) => s.id === id);
+    for (const h of this.headwear) h.visible = !w;
+    this.combG.visible = !w;
     if (!w) return;
-    const c = document.createElement('canvas'); c.width = 128; c.height = 16;
+    // the suit: a skin a little outside the body, below the middle; its pattern painted around it
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const x = c.getContext('2d')!;
-    for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? w.stripe : w.color; x.fillRect(i * 16, 0, 16, 16); }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const ring = outline(new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.26, 14, 40), toon('#ffffff', { map: tex })), 1.04);
-    ring.rotation.x = Math.PI / 2; ring.position.y = -0.22; this.wearG.add(ring);
+    x.fillStyle = w.color; x.fillRect(0, 0, 256, 64);
+    x.fillStyle = w.stripe; x.fillRect(0, 2, 256, 6);
+    if (id === 'ring-melon') { x.fillStyle = '#2b2d33'; for (let k = 0; k < 22; k++) { x.beginPath(); x.ellipse((k * 47) % 256, 16 + ((k * 13) % 40), 2.5, 4, 0.3, 0, Math.PI * 2); x.fill(); } x.fillStyle = '#2f8a4e'; x.fillRect(0, 56, 256, 8); }
+    if (id === 'ring-pink') { x.fillStyle = '#ffffff'; for (let k = 0; k < 16; k++) { x.beginPath(); x.arc((k * 37) % 256, 20 + ((k * 17) % 34), 3, 0, Math.PI * 2); x.fill(); } }
+    if (id === 'ring-blue') { x.fillStyle = '#ffffff'; x.fillRect(0, 12, 256, 3); }
     if (id === 'ring-duck') {
-      // a little duck head on the front of the ring
-      const head = outline(new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), toon('#ffd447')), 1.06); head.position.set(0, 0.05, 1.3); this.wearG.add(head);
-      const bill = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), toon('#ff8a3c')); bill.scale.set(1.2, 0.5, 1); bill.position.set(0, 0.02, 1.55); this.wearG.add(bill);
+      // a little duck on the front (the front of the body is the middle of the texture)
+      x.fillStyle = '#fff1a8'; x.beginPath(); x.ellipse(192, 34, 14, 10, 0, 0, Math.PI * 2); x.fill(); x.beginPath(); x.arc(202, 22, 7, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#ff8a3c'; x.beginPath(); x.moveTo(208, 21); x.lineTo(216, 23); x.lineTo(208, 25); x.fill(); x.fillStyle = '#2b2d33'; x.fillRect(203, 19, 2, 2);
     }
-    // goggles pushed up on the forehead
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const shell = (t0: number, t1: number, grow: number) => {
+      const g = new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, t0, t1 - t0), P = g.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < P.count; i++) { // the body's own egg shape, a touch bigger
+        v.fromBufferAttribute(P, i);
+        const k = 1 - 0.07 * v.y;
+        let y = v.y * 0.86;
+        if (v.y < -0.35) y = -0.35 * 0.86 + (v.y + 0.35) * 0.86 * 0.55;
+        P.setXYZ(i, v.x * k * grow, y * grow, v.z * 0.94 * k * grow);
+      }
+      g.computeVertexNormals();
+      return g;
+    };
+    const suit = new THREE.Mesh(shell(Math.PI * 0.56, Math.PI, 1.03), toon('#ffffff', { map: tex }));
+    this.wearG.add(suit);
+    const hem = new THREE.Mesh(new THREE.TorusGeometry(0.985, 0.025, 6, 48), toon(w.stripe)); hem.rotation.x = Math.PI / 2; hem.position.y = -0.16; hem.scale.set(1, 0.94, 1); this.wearG.add(hem);
+    // the cap: a smooth dome over the crown of the head, its rim a darker band
+    const cap = new THREE.Mesh(shell(0, Math.PI * 0.3, 1.035), toon(w.color)); this.wearG.add(cap);
+    const capRim = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.03, 6, 40), toon(new THREE.Color(w.color).multiplyScalar(0.8).getStyle())); capRim.rotation.x = Math.PI / 2; capRim.position.y = 0.53; capRim.scale.set(1.02, 0.96, 1); this.wearG.add(capRim);
+    // goggles on the cap: two lenses joined by a nose bridge, the strap round the cap
     for (const s of [-1, 1]) {
       const lens = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), toon('#7ec8ff')), 1.12);
-      lens.rotation.x = Math.PI / 2 - 0.5; lens.position.set(s * 0.22, 0.62, 0.78); this.wearG.add(lens);
+      lens.rotation.x = Math.PI / 2 - 0.5; lens.position.set(s * 0.22, 0.66, 0.74); this.wearG.add(lens);
     }
-    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.035, 6, 36), toon(w.color)); strap.rotation.x = Math.PI / 2 - 0.45; strap.position.y = 0.52; this.wearG.add(strap);
+    const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 6), toon('#2b2d33')); bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 0.68, 0.78); this.wearG.add(bridge);
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.03, 6, 36), toon('#2b2d33')); strap.rotation.x = Math.PI / 2 - 0.45; strap.position.y = 0.6; this.wearG.add(strap);
   }
 
   setItem(item: string | null) {

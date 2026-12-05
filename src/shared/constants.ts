@@ -297,12 +297,13 @@ export const BOX_BAGS = [-6, -2.5, 1, 4.5].map((z, i) => ({ id: `bag${i}`, x: -1
 /** 5F: the pool basin (you need swimwear to get in) */
 export const POOL = { x: 210, z: 175 + 1.5, w: 22, d: 11 };
 export const inPool = (x: number, z: number, pad = 0) => Math.abs(x - POOL.x) < POOL.w / 2 + pad && Math.abs(z - POOL.z) < POOL.d / 2 + pad;
-/** swimwear: a swim ring round your middle and goggles; you pick it at the pool's swim shop */
+/** swimwear: a swimsuit, a swim cap and goggles (Taiwanese pools ask for a cap); you pick it at
+ *  the pool's swim shop or the beach dive shop. (The ids are kept from when these were rings.) */
 export const SWIMWEAR = [
-  { id: 'ring-pink', label: '粉紅泳圈', color: '#ff8fb1', stripe: '#ffffff' },
-  { id: 'ring-blue', label: '藍色泳圈', color: '#5b8def', stripe: '#ffffff' },
-  { id: 'ring-duck', label: '小鴨泳圈', color: '#ffd447', stripe: '#ff8a3c' },
-  { id: 'ring-melon', label: '西瓜泳圈', color: '#5bd18b', stripe: '#e8473f' },
+  { id: 'ring-pink', label: '粉紅泳衣', color: '#ff8fb1', stripe: '#ffffff' },
+  { id: 'ring-blue', label: '藍色泳衣', color: '#3b6fd8', stripe: '#ffffff' },
+  { id: 'ring-duck', label: '小鴨泳衣', color: '#ffd447', stripe: '#ff8a3c' },
+  { id: 'ring-melon', label: '西瓜泳衣', color: '#5bd18b', stripe: '#e8473f' },
 ];
 export const isSwimwear = (w: unknown): w is string => typeof w === 'string' && SWIMWEAR.some((s) => s.id === w);
 export const gymFloor = (id: string) => GYM_FLOORS.find((f) => f.id === id)!;

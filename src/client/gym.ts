@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { softCone } from './soft';
-import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, gymFloor, liftOf, type Room } from '../shared/constants';
+import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, SWIMWEAR, gymFloor, liftOf, type Room } from '../shared/constants';
 import { buildBoxing, type Boxing } from './boxing';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -165,7 +165,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   const pf = GYM_FLOORS[4], shop = SPOT_BY_ID.swimshop;
   const poolStaff = [
     { name: '救生員狗狗', species: 'dog' as const, color: '#e9a15b', x: POOL.x - POOL.w / 2 - 1.6, z: POOL.z - 1, lines: ['要先換泳衣才能下水喔！', '游泳前先做暖身操～', '不要在池邊奔跑喔！'] },
-    { name: '泳衣店貓咪', species: 'cat' as const, color: '#c9ccd6', x: shop.x, z: shop.z - 2.2, lines: ['泳圈有四種顏色，要哪一個？', '小鴨泳圈最受歡迎喔', '換好了就可以下水囉～'] },
+    { name: '泳衣店貓咪', species: 'cat' as const, color: '#c9ccd6', x: shop.x, z: shop.z - 2.2, lines: ['泳衣有四種顏色，泳帽和蛙鏡也一起給你', '小鴨泳衣最受歡迎喔', '泳池規定要戴泳帽喔', '換好了就可以下水囉～'] },
   ];
   for (const p of poolStaff) {
     const c = new Chick({ species: p.species, style: 'mochi', color: p.color, acc: 'none', name: p.name, npc: true });
@@ -407,9 +407,40 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     // the swim shop: a counter and a rack of swim rings
     const sx = SPOT_BY_ID.swimshop.x - room.x, sz = SPOT_BY_ID.swimshop.z - room.z - 1.3;
     add(g, new THREE.Mesh(box(3.2, 1.0, 0.8), toon('#7ec8ff')), 1.03).position.set(sx, 0.5, sz);
-    const sign = label('泳衣店 🛟', 2.4, 0.55, '#ffffff', '#3b5bb5', 56); sign.position.set(sx, 3.0, -D / 2 + 0.03); g.add(sign);
-    for (let k = 0; k < 4; k++) {
-      const r = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.1, 10, 20), toon(['#ff8fb1', '#5b8def', '#ffd447', '#5bd18b'][k])); r.position.set(sx - 1.2 + k * 0.8, 2.0, -D / 2 + 0.2); g.add(outline(r, 1.06));
+    const sign = label('泳衣店 🩱', 2.4, 0.55, '#ffffff', '#3b5bb5', 56); sign.position.set(sx, 3.0, -D / 2 + 0.03); g.add(sign);
+    // on the wall behind the counter: swimsuits on hangers along a rail, caps on a shelf, goggles on hooks
+    {
+      const wz = -D / 2 + 0.12, steel = toon('#c9ced6');
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 3.2, 10).rotateZ(Math.PI / 2), steel); rail.position.set(sx, 2.35, wz + 0.12); g.add(rail);
+      for (const e of [-1.6, 1.6]) { const br = new THREE.Mesh(box(0.04, 0.04, 0.16), steel); br.position.set(sx + e, 2.35, wz + 0.05); g.add(br); }
+      // a one-piece swimsuit, flat as it hangs: straps, a scooped neck, a narrow waist, leg openings
+      const suitShape = new THREE.Shape();
+      suitShape.moveTo(-0.13, 0); suitShape.lineTo(-0.11, -0.1); suitShape.quadraticCurveTo(-0.2, -0.16, -0.19, -0.3); suitShape.quadraticCurveTo(-0.13, -0.42, -0.17, -0.58);
+      suitShape.quadraticCurveTo(-0.08, -0.6, 0, -0.7); suitShape.quadraticCurveTo(0.08, -0.6, 0.17, -0.58); suitShape.quadraticCurveTo(0.13, -0.42, 0.19, -0.3);
+      suitShape.quadraticCurveTo(0.2, -0.16, 0.11, -0.1); suitShape.lineTo(0.13, 0); suitShape.lineTo(0.09, 0); suitShape.quadraticCurveTo(0, -0.14, -0.09, 0); suitShape.lineTo(-0.13, 0);
+      const suitGeo = new THREE.ExtrudeGeometry(suitShape, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2 });
+      SWIMWEAR.forEach((w, k) => {
+        for (let j = 0; j < 2; j++) {
+          const hx = sx - 1.25 + k * 0.82 + j * 0.3;
+          const hanger = new THREE.Group(); hanger.position.set(hx, 2.35, wz + 0.12 + j * 0.03); g.add(hanger);
+          const hook = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 5, 12, Math.PI * 1.3), steel); hook.position.y = 0.03; hanger.add(hook);
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.34, 6).rotateZ(Math.PI / 2), toon('#ffffff')); bar.position.y = -0.08; hanger.add(bar);
+          for (const s2 of [-1, 1]) { const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.19, 6), toon('#ffffff')); arm.position.set(s2 * 0.08, -0.04, 0); arm.rotation.z = s2 * 1.1; hanger.add(arm); }
+          const suit = new THREE.Mesh(suitGeo, toon(j ? w.stripe === '#ffffff' ? w.color : w.stripe : w.color)); suit.position.set(0, -0.06, -0.02); hanger.add(suit);
+          const band = new THREE.Mesh(box(0.34, 0.03, 0.035), toon(w.stripe)); band.position.set(0, -0.36, 0); hanger.add(band);
+        }
+      });
+      // a shelf of swim caps (rounded domes) and a row of goggles on hooks under it
+      const shelf = add(g, new THREE.Mesh(box(3.2, 0.05, 0.32), toon('#ffffff')), 1.03); shelf.position.set(sx, 1.55, wz + 0.16);
+      for (let k = 0; k < 8; k++) {
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(SWIMWEAR[k % 4].color)); cap.scale.y = 0.85; cap.position.set(sx - 1.4 + k * 0.4, 1.575, wz + 0.16); g.add(outline(cap, 1.05));
+      }
+      for (let k = 0; k < 6; k++) {
+        const gx = sx - 1.25 + k * 0.5, gy = 1.25;
+        const hk = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 5).rotateX(Math.PI / 2), steel); hk.position.set(gx, gy + 0.1, wz + 0.05); g.add(hk);
+        for (const s2 of [-1, 1]) { const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12).rotateX(Math.PI / 2), toon(['#7ec8ff', '#ff8fb1', '#ffd447'][k % 3])); lens.position.set(gx + s2 * 0.055, gy, wz + 0.09); g.add(outline(lens, 1.1)); }
+        const strap = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 4, 16, Math.PI), toon('#2b2d33')); strap.position.set(gx, gy + 0.005, wz + 0.08); g.add(strap);
+      }
     }
     col.segs.push({ ax: room.x + sx - 1.6, az: room.z + sz, bx: room.x + sx + 1.6, bz: room.z + sz, r: 0.5 });
   }
