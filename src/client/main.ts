@@ -1051,7 +1051,19 @@ function occupied(spot: Spot) {
 
 function standUp() {
   if (!me || me.activity === 'idle') return;
-  if (me.activity === 'drive' && me.spot) parkScooter(me.spot, { x: me.x, z: me.z, ry: me.ry }); // park right here
+  let stepOff = false;
+  if (me.activity === 'drive' && me.spot) {
+    parkScooter(me.spot, { x: me.x, z: me.z, ry: me.ry }); // park right here
+    // and step off beside it, not stand inside it: to the left (the side the stand is on)
+    // unless something is parked or standing there, then to the right
+    const own = me.spot, sides = [1, -1].map((sd) => {
+      const c = { x: me!.x + Math.cos(me!.ry) * 1.0 * sd, z: me!.z - Math.sin(me!.ry) * 1.0 * sd };
+      const free = Math.min(3, ...SPOTS.filter((q) => q.kind === 'drive' && q.id !== own).map((q) => Math.hypot(q.x - c.x, q.z - c.z)));
+      const ok = collide(c.x, c.z);
+      return { ...ok, score: free - Math.hypot(ok.x - c.x, ok.z - c.z) * 2 + (sd > 0 ? 0.3 : 0) };
+    }).sort((a, b) => b.score - a.score);
+    me.x = sides[0].x; me.z = sides[0].z; me.chick.blend = 0.9; stepOff = true;
+  }
   if (me.activity === 'ride') {
     if (me.spot?.startsWith('tram-')) { const k = (TRAM.r - 3) / TRAM.r; me.x *= k; me.z *= k; } // step off towards the island
     else { const s = spotOf(me.spot) ?? nearSpot; if (s) { me.x = s.x; me.z = s.z; } }
@@ -1059,6 +1071,7 @@ function standUp() {
   }
   me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle';
   net?.send({ t: 'act', a: 'idle' });
+  if (stepOff) net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
 }
 
 /** dive off the pier, come back up the anchor rope, or open a treasure chest on the sea floor */
