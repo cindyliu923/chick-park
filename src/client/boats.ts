@@ -28,7 +28,7 @@ function loft(stations: number, section: (t: number) => { z: number; pts: [numbe
 }
 
 /** a tube whose radius changes along its length (an inflatable, a swan's neck) */
-function taperedTube(curve: THREE.Curve<THREE.Vector3>, radius: (t: number) => number, segs: number, radial: number, color?: (t: number) => THREE.Color) {
+export function taperedTube(curve: THREE.Curve<THREE.Vector3>, radius: (t: number) => number, segs: number, radial: number, color?: (t: number) => THREE.Color) {
   const frames = curve.computeFrenetFrames(segs, false);
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   for (let i = 0; i <= segs; i++) {
