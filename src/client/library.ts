@@ -257,8 +257,6 @@ export class Library {
     const ft = new THREE.CanvasTexture(fc); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(RW / 3, RD / 3); ft.colorSpace = THREE.SRGBColorSpace;
     const floor = new THREE.Mesh(box(RW + 1, 0.4, RD + 1), [toon('#8a6a4a'), toon('#8a6a4a'), new THREE.MeshToonMaterial({ map: ft }), toon('#8a6a4a'), toon('#8a6a4a'), toon('#8a6a4a')]);
     floor.position.y = -0.2; g.add(floor);
-    const rug = new THREE.Mesh(new THREE.CircleGeometry(3.4, 32), toon('#e8473f')); rug.rotation.x = -Math.PI / 2; rug.position.set(LIB_BEANBAGS[0].x - r.x + 1.3, 0.02, LIB_BEANBAGS[0].z - r.z + 1.3); g.add(rug);
-    const rug2 = new THREE.Mesh(new THREE.RingGeometry(2.6, 2.9, 32), toon('#ffd447')); rug2.rotation.x = -Math.PI / 2; rug2.position.copy(rug.position).setY(0.03); g.add(rug2);
     const wallM = toon('#f4ead6');
     const back = add(g, new THREE.Mesh(box(RW + 1, HH, 0.5), wallM)); back.position.set(0, HH / 2, -RD / 2 - 0.25);
     const frontW = add(g, new THREE.Mesh(box(RW + 1, HH, 0.5), wallM)); frontW.position.set(0, HH / 2, RD / 2 + 0.25);
@@ -315,11 +313,132 @@ export class Library {
       }
       col.segs.push({ ax: t.x - 1.4, az: t.z, bx: t.x + 1.4, bz: t.z, r: 0.75 });
     }
-    // the picture-book corner: bean bags in four colours
-    LIB_BEANBAGS.forEach((p, i) => {
-      const bean = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), toon(['#ff7aa8', '#ffd447', '#7fc4e8', '#5bd18b'][i])); bean.scale.set(1.1, 0.55, 1.1); bean.position.set(p.x - r.x, 0.3, p.z - r.z); g.add(outline(bean, 1.05));
-    });
-    const kids = label('繪本角 🧸 小小聲喔', 3.2, 0.6, '#ffd447', '#4a3426', 56); kids.rotation.y = Math.PI / 2; kids.position.set(-RW / 2 + 0.05, 2.6, LIB_BEANBAGS[0].z - r.z + 1.3); g.add(kids); decor(sides[0], kids);
+    // the picture-book corner (against the left wall, by the front): a thick round rug, slouchy
+    // bean bags, low shelves with picture books facing out, a reading tent, a little table with
+    // crayons, a teddy and letter blocks, a painted tree on the wall with bunting, and a cloud sign
+    {
+      const cx = LIB_BEANBAGS[0].x - r.x + 1.3, cz = LIB_BEANBAGS[0].z - r.z + 1.3, WX = -RW / 2; // rug centre; the wall
+      const paint = (w: number, h: number, draw: (x: CanvasRenderingContext2D, W: number, H: number) => void) => {
+        const c = document.createElement('canvas'); c.width = Math.round(w * 128); c.height = Math.round(h * 128); draw(c.getContext('2d')!, c.width, c.height);
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+      };
+      // the rug: rings of colour with little stars, its edge bound in a darker band
+      const rugT = paint(6.8, 6.8, (x, W) => {
+        const cols = ['#ff7aa8', '#ffd447', '#7fc4e8', '#5bd18b', '#c79bff', '#ff9e5a'];
+        for (let k = 0; k < 6; k++) { x.fillStyle = cols[k]; x.beginPath(); x.arc(W / 2, W / 2, W / 2 - k * (W / 13), 0, Math.PI * 2); x.fill(); }
+        x.fillStyle = '#fff6df'; x.beginPath(); x.arc(W / 2, W / 2, W / 2 - 6 * (W / 13), 0, Math.PI * 2); x.fill();
+        x.fillStyle = 'rgba(255,255,255,0.8)'; x.font = `900 ${W / 20}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+        for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; x.fillText('★', W / 2 + Math.cos(a) * W * 0.42, W / 2 + Math.sin(a) * W * 0.42); }
+      });
+      const rug = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.03, 48), [toon('#b5384a'), new THREE.MeshToonMaterial({ map: rugT }), toon('#b5384a')]); rug.position.set(cx, 0.015, cz); g.add(rug);
+      // bean bags: soft pears slumped on the floor, a dent where you sit, a seam and a carry loop
+      const beanProf = [[0, 0], [0.5, 0], [0.62, 0.08], [0.64, 0.22], [0.58, 0.42], [0.44, 0.6], [0.3, 0.72], [0.12, 0.78], [0, 0.78]].map(([a, b2]) => new THREE.Vector2(a, b2));
+      LIB_BEANBAGS.forEach((p, i) => {
+        const col2 = ['#ff7aa8', '#ffd447', '#7fc4e8', '#5bd18b'][i];
+        const bg = new THREE.Group(); bg.position.set(p.x - r.x, 0.03, p.z - r.z); bg.rotation.y = p.ry; g.add(bg);
+        const geo = new THREE.LatheGeometry(beanProf, 24), P = geo.attributes.position;
+        for (let k = 0; k < P.count; k++) { const x = P.getX(k), y = P.getY(k), z = P.getZ(k); const dent = Math.exp(-((x * x + (z - 0.1) ** 2) / 0.09)) * 0.22 * (y > 0.5 ? 1 : 0); P.setY(k, y - dent); P.setZ(k, z - y * 0.25); } // slumped back, dented on top
+        geo.computeVertexNormals();
+        const body = new THREE.Mesh(geo, toon(col2)); bg.add(outline(body, 1.04));
+        const seam = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.012, 4, 32), toon(new THREE.Color(col2).multiplyScalar(0.8).getStyle())); seam.rotation.x = Math.PI / 2; seam.position.y = 0.2; seam.scale.set(1, 1.02, 1); bg.add(seam);
+        const loop = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.018, 4, 12, Math.PI), toon('#4a3426')); loop.position.set(0, 0.6, -0.42); loop.rotation.x = 0.6; bg.add(loop);
+      });
+      // low shelves on the wall, picture books leaning face out on sloped ledges
+      const covers = ['小雞去郊遊', '月亮晚安', '好餓的毛毛蟲', '大象洗澡', '下雨了', '我的好朋友', '彩虹魚', '星星是什麼', '小熊找蜂蜜', '企鵝搭火車'];
+      const coverT = (k: number) => paint(0.32, 0.4, (x, W, H) => {
+        const bgc = ['#ffd447', '#3b5bb5', '#5bd18b', '#ff9e5a', '#7fc4e8', '#ff7aa8', '#c79bff'][k % 7]; x.fillStyle = bgc; x.fillRect(0, 0, W, H);
+        x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.arc(W / 2, H * 0.58, W * 0.26, 0, Math.PI * 2); x.fill();
+        x.fillStyle = ['#e8473f', '#ffd447', '#4a3426', '#5bd18b'][k % 4]; x.beginPath(); x.arc(W / 2, H * 0.58, W * 0.16, 0, Math.PI * 2); x.fill();
+        x.fillStyle = '#ffffff'; x.font = `900 ${W / 7}px ${FONT}`; x.textAlign = 'center'; x.fillText(covers[k % covers.length], W / 2, H * 0.2, W - 6);
+      });
+      for (let u = 0; u < 2; u++) {
+        const sh = new THREE.Group(); sh.position.set(WX + 0.3, 0, cz - 3.6 + u * 3.3); sh.rotation.y = Math.PI / 2; g.add(sh); decor(sides[0], sh);
+        const wood = toon('#c99a6b');
+        for (const sx of [-1.5, 1.5]) add(sh, new THREE.Mesh(box(0.06, 1.15, 0.5), wood), 1.04).position.set(sx, 0.575, 0);
+        add(sh, new THREE.Mesh(box(3.06, 0.06, 0.5), wood), 1.04).position.set(0, 1.15, 0);
+        add(sh, new THREE.Mesh(box(3.0, 1.1, 0.03), toon('#e9d3b0'))).position.set(0, 0.6, -0.24);
+        for (const [k2, y] of [0.08, 0.5, 0.88].entries()) {
+          const ledge = add(sh, new THREE.Mesh(box(3.0, 0.04, 0.4), wood)); ledge.position.set(0, y, 0);
+          const lip = add(sh, new THREE.Mesh(box(3.0, 0.08, 0.03), wood)); lip.position.set(0, y + 0.05, 0.19);
+          if (k2 === 0) continue;
+          for (let b2 = 0; b2 < 7; b2++) {
+            const bk = new THREE.Group(); bk.position.set(-1.25 + b2 * 0.42, y + 0.02, 0.1); bk.rotation.x = -0.28; sh.add(bk);
+            bk.add(new THREE.Mesh(box(0.33, 0.41, 0.03).translate(0, 0.205, 0), toon('#ffffff')));
+            const face = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.4), new THREE.MeshBasicMaterial({ map: coverT(u * 14 + k2 * 7 + b2) })); face.position.set(0, 0.205, 0.016); bk.add(face);
+          }
+        }
+        // the bottom shelf: a row of spines and a basket of board books
+        const sp = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.32), new THREE.MeshBasicMaterial({ map: spines(1.4, 0.32, 70 + u) })); sp.position.set(-0.7, 0.27, 0.05); sh.add(sp);
+        const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.26, 0.28, 16, 1, true), toon('#c9a25e', { side: THREE.DoubleSide })); basket.position.set(0.8, 0.24, 0); sh.add(basket);
+        for (let b2 = 0; b2 < 4; b2++) { const bb = new THREE.Mesh(box(0.2, 0.22, 0.05), toon(['#e8473f', '#5bd18b', '#3b5bb5', '#ffd447'][b2])); bb.position.set(0.68 + b2 * 0.08, 0.33, -0.05 + (b2 % 2) * 0.08); bb.rotation.z = (b2 - 1.5) * 0.15; sh.add(bb); }
+        col.segs.push({ ax: r.x + WX + 0.3, az: r.z + cz - 3.6 + u * 3.3 - 1.5, bx: r.x + WX + 0.3, bz: r.z + cz - 3.6 + u * 3.3 + 1.5, r: 0.35 });
+      }
+      // a reading tent in the corner: five poles tied at the top, striped canvas, the door tied open
+      {
+        const tx = WX + 1.8, tz = RD / 2 - 1.9, tent = new THREE.Group(); tent.position.set(tx, 0, tz); tent.rotation.y = 0.8; g.add(tent);
+        const stripes = paint(2, 1, (x, W, H) => { for (let k = 0; k < 10; k++) { x.fillStyle = k % 2 ? '#fff6df' : '#7fc4e8'; x.fillRect((k * W) / 10, 0, W / 10 + 1, H); } });
+        const canvasM = new THREE.MeshToonMaterial({ map: stripes, side: THREE.DoubleSide });
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(1.05, 2.2, 5, 1, true, 0.75, Math.PI * 2 - 1.5), canvasM); cone.position.y = 1.1; tent.add(cone);
+        for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2 + 0.1; const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.75, 6), toon('#c99a6b')); pole.position.set(Math.sin(a) * 0.55, 1.3, Math.cos(a) * 0.55); pole.rotation.set(Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45); tent.add(pole); }
+        const flagT = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 3), toon('#ff7aa8')); flagT.position.y = 2.75; flagT.rotation.z = Math.PI / 2; tent.add(flagT);
+        const pillow = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), toon('#ffd447')); pillow.scale.set(1.2, 0.45, 0.9); pillow.position.set(0, 0.16, -0.2); tent.add(outline(pillow, 1.05));
+        const floorMat = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.02, 5), toon('#5bd18b')); floorMat.position.y = 0.01; tent.add(floorMat);
+        col.circles.push({ x: r.x + tx, z: r.z + tz, r: 1.0 });
+      }
+      // a little round table with crayons and drawing paper, two tiny stools
+      {
+        const kx = cx + 3.4, kz = cz + 3.6, t2 = new THREE.Group(); t2.position.set(kx, 0, kz); g.add(t2);
+        add(t2, new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.05, 24), toon('#ffffff')), 1.04).position.y = 0.5;
+        for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.48, 8), toon('#ffd447')); leg.position.set(Math.sin(a) * 0.38, 0.24, Math.cos(a) * 0.38); t2.add(leg); }
+        const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.42), new THREE.MeshBasicMaterial({ map: paint(0.3, 0.42, (x, W, H) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H); x.strokeStyle = '#ff7aa8'; x.lineWidth = 3; x.beginPath(); x.arc(W / 2, H / 2, W / 4, 0, Math.PI * 2); x.stroke(); x.strokeStyle = '#ffd447'; x.beginPath(); x.moveTo(6, H - 8); x.lineTo(W - 6, H - 12); x.stroke(); }) }));
+        paper.rotation.x = -Math.PI / 2; paper.rotation.z = 0.3; paper.position.set(-0.12, 0.528, 0.05); t2.add(paper);
+        for (let k = 0; k < 5; k++) { const cr = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6).rotateZ(Math.PI / 2), toon(['#e8473f', '#3b5bb5', '#5bd18b', '#ffd447', '#c79bff'][k])); cr.position.set(0.2, 0.537, -0.15 + k * 0.035); cr.rotation.y = k * 0.3; t2.add(cr); }
+        for (const a of [0.5, 2.6]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.3, 16), toon(a < 1 ? '#7fc4e8' : '#ff7aa8')); st.position.set(Math.sin(a) * 0.85, 0.15, Math.cos(a) * 0.85); t2.add(outline(st, 1.05)); }
+        col.circles.push({ x: r.x + kx, z: r.z + kz, r: 0.65 });
+      }
+      // a teddy sitting against the shelf, and letter blocks stacked on the rug
+      {
+        const ted = new THREE.Group(); ted.position.set(WX + 0.95, 0, cz + 2.4); ted.rotation.y = Math.PI / 2; g.add(ted);
+        const fur = toon('#b07a4a'), muzzle = toon('#e8c9a0');
+        const tb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), fur); tb.scale.set(1, 1.1, 0.9); tb.position.y = 0.24; ted.add(outline(tb, 1.05));
+        const th = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), fur); th.position.y = 0.55; ted.add(outline(th, 1.05));
+        const mz = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), muzzle); mz.position.set(0, 0.52, 0.14); ted.add(mz);
+        for (const sx of [-1, 1]) {
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), fur); ear.position.set(sx * 0.12, 0.69, 0); ted.add(ear);
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), INK); eye.position.set(sx * 0.06, 0.58, 0.15); ted.add(eye);
+          const leg = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), fur); leg.scale.set(1, 0.8, 1.4); leg.position.set(sx * 0.12, 0.07, 0.16); ted.add(leg);
+          const arm = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), fur); arm.scale.set(1, 1.6, 1); arm.position.set(sx * 0.2, 0.28, 0.06); ted.add(arm);
+        }
+        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.015, 4, 8), toon('#e8473f')); bow.position.set(0, 0.42, 0.14); ted.add(bow);
+        const letters = 'ABCあいう';
+        [[0, 0, 0], [0.2, 0, 0.05], [0.1, 0.18, 0.02], [-0.05, 0, 0.25], [0.35, 0, 0.3]].forEach(([bx, by, bz], k) => {
+          const bl = new THREE.Mesh(box(0.17, 0.17, 0.17), new THREE.MeshToonMaterial({ map: paint(0.17, 0.17, (x, W) => { x.fillStyle = ['#e8473f', '#3b5bb5', '#5bd18b', '#ffd447', '#c79bff'][k]; x.fillRect(0, 0, W, W); x.fillStyle = '#ffffff'; x.font = `900 ${W * 0.7}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(letters[k], W / 2, W / 2 + 1); }) }));
+          bl.position.set(cx + 1.6 + bx, 0.115 + by, cz - 2.2 + bz); bl.rotation.y = k * 0.4; g.add(bl);
+        });
+      }
+      // the wall: a painted tree with apples and birds, a garland of flags above, a cloud sign
+      const mural = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 3.0), new THREE.MeshBasicMaterial({ transparent: true, map: paint(7.6, 3.0, (x, W, H) => {
+        x.fillStyle = '#8a5a3b'; x.fillRect(W * 0.47, H * 0.45, W * 0.06, H * 0.55);
+        for (const [bx, by, br] of [[0.5, 0.35, 0.2], [0.36, 0.42, 0.14], [0.64, 0.42, 0.14], [0.42, 0.2, 0.12], [0.58, 0.2, 0.12], [0.27, 0.5, 0.09], [0.73, 0.5, 0.09]]) { x.fillStyle = '#7ccf6a'; x.beginPath(); x.ellipse(W * bx, H * by, W * br, H * br * 1.6, 0, 0, Math.PI * 2); x.fill(); }
+        x.fillStyle = '#e8473f'; for (let k = 0; k < 12; k++) { x.beginPath(); x.arc(W * (0.3 + ((k * 37) % 40) / 100), H * (0.15 + ((k * 23) % 40) / 100), H * 0.03, 0, Math.PI * 2); x.fill(); }
+        x.fillStyle = '#3b5bb5'; x.font = `${H * 0.12}px sans-serif`; x.fillText('🐦', W * 0.15, H * 0.3); x.fillText('🐦', W * 0.8, H * 0.22); x.fillText('🦋', W * 0.88, H * 0.6);
+        x.fillStyle = '#ffd447'; x.beginPath(); x.arc(W * 0.1, H * 0.15, H * 0.09, 0, Math.PI * 2); x.fill();
+      }) }));
+      mural.rotation.y = Math.PI / 2; mural.position.set(WX + 0.02, 2.75, cz - 1.95); g.add(mural); decor(sides[0], mural);
+      const flags = new THREE.Group(); g.add(flags); decor(sides[0], flags);
+      for (let k = 0; k < 16; k++) {
+        const u2 = k / 15, z2 = cz - 5.5 + u2 * 7.2, y2 = 4.55 - Math.sin(((k % 8) / 7) * Math.PI) * 0.35;
+        const fl = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.14, 0), new THREE.Vector2(0.14, 0), new THREE.Vector2(0, -0.3)])), toon(['#ff7aa8', '#ffd447', '#7fc4e8', '#5bd18b'][k % 4], { side: THREE.DoubleSide }));
+        fl.rotation.y = Math.PI / 2; fl.position.set(WX + 0.1, y2, z2); flags.add(fl);
+      }
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.1), new THREE.MeshBasicMaterial({ transparent: true, map: paint(3.4, 1.1, (x, W, H) => {
+        x.fillStyle = '#4a3426'; for (const [bx, by, br] of [[0.2, 0.55, 0.32], [0.38, 0.4, 0.42], [0.6, 0.42, 0.4], [0.8, 0.55, 0.32], [0.5, 0.62, 0.38]]) { x.beginPath(); x.arc(W * bx, H * by, H * br + 6, 0, Math.PI * 2); x.fill(); }
+        x.fillStyle = '#fff6df'; for (const [bx, by, br] of [[0.2, 0.55, 0.32], [0.38, 0.4, 0.42], [0.6, 0.42, 0.4], [0.8, 0.55, 0.32], [0.5, 0.62, 0.38]]) { x.beginPath(); x.arc(W * bx, H * by, H * br, 0, Math.PI * 2); x.fill(); }
+        x.fillStyle = '#e8473f'; x.font = `900 ${H * 0.36}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('繪本角 🧸', W / 2, H * 0.44);
+        x.fillStyle = '#3b5bb5'; x.font = `900 ${H * 0.17}px ${FONT}`; x.fillText('看完的書請放回書架 ・ 小小聲喔', W / 2, H * 0.78);
+      }) }));
+      sign.rotation.y = Math.PI / 2; sign.position.set(WX + 0.03, 5.25, cz - 1.95); g.add(sign); decor(sides[0], sign);
+    }
     const quiet = label('🤫 圖書館裡說話小小聲', 4.2, 0.6, '#fff3d6', '#3b5bb5', 56); quiet.position.set(0, 5.2, -RD / 2 + 0.05); g.add(quiet); decor(back, quiet);
     // the librarian's desk by the door
     const dx = LIB_DESK.x - r.x, dz = LIB_DESK.z - r.z;
