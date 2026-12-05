@@ -79,18 +79,59 @@ export class WaterFun {
     const c = WATERFUN.center;
     const arch = new THREE.Group(); arch.position.set(c.x + WATERFUN.out.x * 2.5, 0, c.z + WATERFUN.out.z * 2.5); arch.rotation.y = ry; scene.add(arch);
     const steel = toon('#c9d3de');
+    // two pillars of surfboards standing on end, fins out, each with a lit strip
+    const boardCols = [['#ff8a3c', '#ffffff'], ['#3fb6c9', '#ffd447']];
     for (const s of [-1, 1]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.2, 12), steel); p.position.set(s * 3.2, 2.1, 0); arch.add(outline(p, 1.08));
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.6, 0.06), parkGlow); strip.position.set(s * 3.2 - s * 0.17, 2.0, 0.1); arch.add(strip);
-      col.circles.push({ x: arch.position.x + WATERFUN.side.x * s * 3.2, z: arch.position.z + WATERFUN.side.z * s * 3.2, r: 0.3 });
+      const pil = new THREE.Group(); pil.position.set(s * 3.2, 0, 0); arch.add(pil);
+      boardCols.forEach(([c1, c2], k) => {
+        const bd = new THREE.Group(); bd.rotation.y = k * Math.PI / 2 + 0.3; bd.rotation.z = (k ? 1 : -1) * 0.06; pil.add(bd);
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 3.4, 8, 18), toon(c1)); body.scale.z = 0.16; body.position.y = 2.05; bd.add(outline(body, 1.04));
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.5, 0.11), toon(c2)); stripe.position.y = 2.05; bd.add(stripe);
+        const fin = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.28, 0), new THREE.Vector2(0.05, 0.3)])), toon('#1d2a4a', { side: THREE.DoubleSide }));
+        fin.rotation.y = Math.PI / 2; fin.position.set(0, 0.6, 0.06); bd.add(fin);
+      });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.4, 16), toon('#f4efe6')); base.position.y = 0.2; pil.add(base);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3.2, 0.05), parkGlow); strip.position.set(-s * 0.36, 2.0, 0.12); pil.add(strip);
+      col.circles.push({ x: arch.position.x + WATERFUN.side.x * s * 3.2, z: arch.position.z + WATERFUN.side.z * s * 3.2, r: 0.6 });
     }
-    const curve = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.1, 8, 40, Math.PI), steel); curve.position.y = 4.2; arch.add(outline(curve, 1.1));
-    for (let k = 1; k < 6; k++) { const a = (k / 6) * Math.PI, sp = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 6), steel); sp.position.set(Math.cos(a) * 2.75, 4.2 + Math.sin(a) * 2.75 - 0.35, 0); sp.rotation.z = a - Math.PI / 2; arch.add(sp); }
-    // a wooden board hung from the arch, with warm letters that glow after dark
-    const board = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.0, 0.14), parkWood); board.position.y = 3.85; arch.add(outline(board, 1.04));
-    for (const sx of [-1.6, 1.6]) arch.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4).translate(sx, 4.6, 0), steel));
-    const sign = label('水上樂園 🍌🦢', 4.2, 0.75, '#f6e7c8', '#3b5bb5', 80); sign.position.set(0, 3.85, -0.08); sign.rotation.y = Math.PI; arch.add(sign);
-    const sign2 = label('水上樂園 🍌🦢', 4.2, 0.75, '#f6e7c8', '#3b5bb5', 80); sign2.position.set(0, 3.85, 0.08); arch.add(sign2);
+    // the board: a cut-out wave shape, painted sea-blue to foam-white, with hand-lettered
+    // 水上樂園 and AQUA FUN, a swan and a banana boat painted at the ends; both faces
+    {
+      const W2 = 6.6, H2 = 1.5;
+      const sh = new THREE.Shape(); sh.moveTo(-W2 / 2, 0); sh.lineTo(W2 / 2, 0); sh.lineTo(W2 / 2, H2 * 0.7);
+      for (let k = 0; k <= 24; k++) { const u = k / 24, x2 = W2 / 2 - u * W2; sh.lineTo(x2, H2 * 0.78 + Math.sin(u * Math.PI * 4) * 0.16 + Math.sin(u * Math.PI) * 0.25); }
+      sh.lineTo(-W2 / 2, 0);
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.16, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2, curveSegments: 6 });
+      geo.translate(0, 0, -0.08);
+      // map the painted face onto the front and back by position
+      { const p2 = geo.attributes.position as THREE.BufferAttribute, uv = geo.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < p2.count; i++) { const u0 = (p2.getX(i) + W2 / 2) / W2; uv.setXY(i, p2.getZ(i) < 0 ? 1 - u0 : u0, p2.getY(i) / (H2 * 1.25)); } } // the back face reads the right way round too
+      const c2 = document.createElement('canvas'); c2.width = 1024; c2.height = 300; const x2 = c2.getContext('2d')!;
+      const gr = x2.createLinearGradient(0, 300, 0, 0); gr.addColorStop(0, '#1f74c0'); gr.addColorStop(0.6, '#3fb6c9'); gr.addColorStop(0.85, '#bff0f5'); gr.addColorStop(1, '#ffffff');
+      x2.fillStyle = gr; x2.fillRect(0, 0, 1024, 300);
+      x2.strokeStyle = 'rgba(255,255,255,0.5)'; x2.lineWidth = 5; for (let k = 0; k < 4; k++) { x2.beginPath(); for (let xx = 0; xx <= 1024; xx += 16) x2.lineTo(xx, 250 - k * 14 + Math.sin(xx / 40 + k) * 6); x2.stroke(); }
+      x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.lineJoin = 'round';
+      x2.font = `900 120px ${FONT}`; x2.lineWidth = 18; x2.strokeStyle = '#1d2a4a'; x2.strokeText('水上樂園', 512, 140); x2.fillStyle = '#ffd447'; x2.fillText('水上樂園', 512, 140);
+      x2.font = `900 40px ${FONT}`; x2.lineWidth = 8; x2.strokeText('AQUA FUN PARK', 512, 225); x2.fillStyle = '#ffffff'; x2.fillText('AQUA FUN PARK', 512, 225);
+      x2.font = '80px sans-serif'; x2.fillText('🦢', 110, 150); x2.fillText('🍌', 914, 150);
+      const t2 = new THREE.CanvasTexture(c2); t2.colorSpace = THREE.SRGBColorSpace; t2.anisotropy = 4;
+      const board = new THREE.Mesh(geo, [new THREE.MeshBasicMaterial({ map: t2 }), toon('#1d2a4a')]); board.position.y = 3.35; arch.add(board);
+      // a lifebuoy on the crest, and a curling 3D wave over the left end
+      const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.14, 12, 24), toon('#ff5a4f')); buoy.position.set(0, 3.35 + H2 * 0.95, 0.12); arch.add(outline(buoy, 1.05));
+      for (let q = 0; q < 4; q++) { const band = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.03, 6, 10), toon('#ffffff')); const aa = (q / 4) * Math.PI * 2 + Math.PI / 4; band.position.set(Math.cos(aa) * 0.42, 3.35 + H2 * 0.95 + Math.sin(aa) * 0.42, 0.12); band.rotation.z = aa; band.rotation.y = Math.PI / 2; arch.add(band); }
+      const wc = new THREE.CatmullRomCurve3([V(-3.4, 3.4, 0), V(-3.6, 4.6, 0), V(-3.0, 5.4, 0), V(-2.3, 5.2, 0), V(-2.5, 4.7, 0)]);
+      const wave = new THREE.Mesh(new THREE.TubeGeometry(wc, 30, 0.22, 10), toon('#3fb6c9')); arch.add(outline(wave, 1.05));
+      for (let k = 0; k < 6; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.13 - k * 0.012, 10, 8), toon('#ffffff')); const pp = wc.getPointAt(0.55 + k * 0.08); f.position.set(pp.x, pp.y + 0.15, pp.z + 0.05); arch.add(f); }
+      // hanger chains from the pillars, a row of bunting and string lights along the top
+      for (const sx of [-2.9, 2.9]) arch.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6).translate(sx, 3.2, 0), steel));
+      const flagCols = ['#ff5a4f', '#ffd447', '#3fb6c9', '#ffffff', '#ff8fb1'];
+      for (let k = 0; k < 14; k++) {
+        const u = k / 13, x3 = -3.1 + u * 6.2, y3 = 3.2 - Math.sin(u * Math.PI) * 0.35;
+        const fl = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.14, 0), new THREE.Vector2(0.14, 0), new THREE.Vector2(0, -0.3)])), toon(flagCols[k % 5], { side: THREE.DoubleSide }));
+        fl.position.set(x3, y3, 0.18); arch.add(fl);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), parkGlow); bulb.position.set(x3 + 0.22, y3 + 0.02, 0.18); arch.add(bulb);
+      }
+      const ln = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...Array(9)].map((_, k) => V(-3.1 + (k / 8) * 6.2, 3.2 - Math.sin((k / 8) * Math.PI) * 0.35, 0.18))), 24, 0.012, 4), INK); arch.add(ln);
+    }
     // glowing bollards along the water's edge, leaving the two jetties clear
     for (let l = -15; l <= 15; l += 3.4) {
       if (Math.abs(l + 6) < 2 || Math.abs(l - 7) < 2) continue;
