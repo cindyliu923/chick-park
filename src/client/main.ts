@@ -1424,7 +1424,7 @@ function frame() {
   tram.update(rideNow(), dt, fx);
   hallRoom.visible = !!me && inHall(me.x, me.z, 3);
   gym.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
-  world.conf.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null);
+  world.conf.update(t, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, dt, fx, camDir, rideNow(), me?.spot === 'podium' || [...remotes.values()].some((r) => r.p.spot === 'podium'));
   library.update(t, dt, me ? roomAt(me.x, me.z, 3)?.id ?? null : null, fx, camDir, me);
   // fishing: start when you sit on the pier, stop when you get up; draw everyone's lines
   if (me && me.activity === 'fish' && !fishing.active && me.spot) fishing.start(me.spot);

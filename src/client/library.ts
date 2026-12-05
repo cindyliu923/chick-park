@@ -319,8 +319,17 @@ export class Library {
     const dl = label('借書・還書', 1.8, 0.45, '#3b5bb5', '#ffffff', 50); dl.position.set(dx, 0.62, dz + 0.97); g.add(dl);
     col.segs.push({ ax: LIB_DESK.x - 1.7, az: LIB_DESK.z + 0.5, bx: LIB_DESK.x + 1.7, bz: LIB_DESK.z + 0.5, r: 0.5 });
     this.librarian = new Chick({ species: 'squirrel', style: 'mochi', color: '#c98a5a', acc: 'glasses', name: '松鼠館長', npc: true });
-    this.librarian.root.position.set(LIB_DESK.x, 0, LIB_DESK.z - 0.3); this.librarian.root.rotation.y = 0; g.parent!.add(this.librarian.root);
-    col.circles.push({ x: LIB_DESK.x, z: LIB_DESK.z - 0.3, r: 0.6 });
+    // standing behind the desk (not in it), with a chair pushed back behind them
+    this.librarian.root.position.set(LIB_DESK.x, 0, LIB_DESK.z - 0.75); this.librarian.root.rotation.y = 0; g.parent!.add(this.librarian.root);
+    col.circles.push({ x: LIB_DESK.x, z: LIB_DESK.z - 0.75, r: 0.6 });
+    {
+      const ch = new THREE.Group(); ch.position.set(dx + 0.9, 0, dz - 1.4); ch.rotation.y = 0.4; g.add(ch);
+      const wood = toon('#6b4a30');
+      add(ch, new THREE.Mesh(box(0.55, 0.07, 0.5), toon('#3b5bb5'))).position.y = 0.48;
+      add(ch, new THREE.Mesh(box(0.55, 0.5, 0.06), wood)).position.set(0, 0.78, -0.25);
+      for (const [lx, lz] of [[-0.24, -0.22], [0.24, -0.22], [-0.24, 0.22], [0.24, 0.22]]) add(ch, new THREE.Mesh(box(0.05, 0.46, 0.05), wood)).position.set(lx, 0.23, lz);
+      col.circles.push({ x: LIB_DESK.x + 0.9, z: LIB_DESK.z - 1.4, r: 0.35 });
+    }
     // the way out
     const exitDoor = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.8), toon('#6b4a30')); exitDoor.position.set(0, 1.4, RD / 2 - 0.01); exitDoor.rotation.y = Math.PI; g.add(exitDoor); decor(frontW, exitDoor);
     const exitSign = label('出口 EXIT', 1.6, 0.4, '#5bd18b', '#ffffff', 46); exitSign.position.set(0, 3.1, RD / 2 - 0.02); exitSign.rotation.y = Math.PI; g.add(exitSign); decor(frontW, exitSign);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONF, CONF_HALL, CONF_PODIUM, CONF_SCREEN, CONF_SEATS } from '../shared/constants';
-import { INK, outline, toon } from './chick';
-import { FONT } from './fx';
+import { Chick, INK, outline, toon } from './chick';
+import { FONT, type FX } from './fx';
 import { cutaway, decor } from './town';
 import type { Colliders } from './world';
 
@@ -33,6 +33,13 @@ const SNIPPETS = [
   ['# Ruby：讓每隻小雞都開心', 'chicks = %w[小黃 小粉 小藍]', 'chicks.each_with_index do |c, i|', '  puts "#{i + 1}. #{c} 啾～"', 'end', '3.times { print "💎" }'],
   ['-- 最受歡迎的飲料', 'SELECT drink, COUNT(*) AS cups', 'FROM orders', 'GROUP BY drink', 'ORDER BY cups DESC;'],
 ];
+/** guest speakers who take turns at the podium: each talk runs SESSION seconds on the shared clock */
+const SESSION = 72;
+const SPEAKERS = [
+  { name: '狐狸講者', species: 'fox' as const, color: '#f28b3c', acc: 'glasses' as const, lines: ['大家好！今天來聊聊 Ruby 💎', 'Ruby 的設計目標，是讓寫程式的人開心', '看這行：3.times { puts "啾" }', '在 Ruby 裡什麼都是物件，連數字 5 也是', '區塊（block）讓程式讀起來像一句話', '寫測試，就像幫程式打預防針', '小步提交，常常重構', '想多聊的話，來 Ruby 攤位找我！', '謝謝大家，啾～'] },
+  { name: '貓熊工程師', species: 'panda' as const, color: '#ffffff', acc: 'headphones' as const, lines: ['今天的主題：用 three.js 做一座小島 🏝️', '每棵樹其實是一堆會轉向你的葉子卡片', '海浪是在顯示卡上算的，手機也跑得動', '不會動的東西合併起來，效能差很多', '細節要像真的：東西不能浮在空中', '晚上的燈要有光源，看起來才自然', '白天晚上都要截圖檢查喔', '有問題可以按揮手舉手', '謝謝聆聽！'] },
+  { name: '企鵝架構師', species: 'penguin' as const, color: '#34406a', acc: 'none' as const, lines: ['大家好，我負責小島的伺服器 🐧', '每座島都是一個 Durable Object', '連線用 WebSocket，沒人時會休眠', '玩家能觸發的每件事都要限速', '伺服器不跑遊戲迴圈，省錢又安全', '金鑰永遠不要寫進程式碼裡', '記錄錯誤，但不要記個資', '免費方案也能做很多事', '謝謝大家，下一位講者馬上登場！'] },
+];
 const KEYWORDS = /\b(function|return|const|for|of|await|in|do|end|puts|SELECT|FROM|GROUP|BY|ORDER|DESC|AS|COUNT)\b/g;
 
 export interface Conference {
@@ -40,7 +47,8 @@ export interface Conference {
   screen: THREE.Mesh;
   /** show what the speaker says under the slides */
   setCaption(name: string, text: string): void;
-  update(t: number, roomId: string | null): void;
+  /** `now` is the shared clock (seconds), so everyone hears the same talk; `podiumTaken` when a player is speaking */
+  update(t: number, roomId: string | null, dt?: number, fx?: FX, camDir?: THREE.Vector3, now?: number, podiumTaken?: boolean): void;
 }
 
 /** the lit inside behind the conference hall's glass, and its strip lights */
@@ -169,6 +177,12 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
   const podSign = label('</> 啾', 1.0, 0.45, '#ffffff', '#3b5bb5', 50); podSign.position.set(0, 0.7, 0.36); pod.add(podSign);
   const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), INK); mic.position.set(0.3, 1.45, 0.1); mic.rotation.x = 0.5; pod.add(mic);
   col.circles.push({ x: CONF_PODIUM.x, z: CONF_PODIUM.z - 0.9, r: 0.7 });
+  // the guest speakers wait at the side of the stage until it's their turn
+  const speakers = SPEAKERS.map((sp, i) => {
+    const c = new Chick({ species: sp.species, style: 'mochi', color: sp.color, acc: sp.acc, name: sp.name, npc: true });
+    c.root.position.set(CONF_PODIUM.x - r.x - 4.2 - i * 1.1, 0.12, CONF_PODIUM.z - r.z - 1.2); g.add(c.root);
+    return { c, said: -1, waved: -1 };
+  });
   // rows of seats facing the stage
   const seatM = toon('#ff8a3c'), legM = toon('#3a3a40');
   for (const s of CONF_SEATS) {
@@ -236,12 +250,38 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
   return {
     screen,
     setCaption(name, text) { drawCaption(`${name}：${text}`); captionUntil = performance.now() / 1000 + 8 + [...text].length * 0.15; },
-    update(t, roomId) {
+    update(t, roomId, dt, fx, camDir, now, podiumTaken) {
       const inside = roomId === r.id;
       g.visible = inside;
       if (!inside) return;
       if (t - lastPaint > 1 / 15) { lastPaint = t; paintCode(t); }
       if (roomId === "conf") spinRubies(t);
+      if (dt !== undefined && fx && camDir && now !== undefined) {
+        const k = Math.floor(now / SESSION) % SPEAKERS.length, u = now % SESSION;
+        const podium = new THREE.Vector3(CONF_PODIUM.x - r.x, 0.12, CONF_PODIUM.z - r.z - 0.15);
+        speakers.forEach((s2, i) => {
+          const c = s2.c, wait = new THREE.Vector3(CONF_PODIUM.x - r.x - 4.2 - i * 1.1, 0.12, CONF_PODIUM.z - r.z - 1.2);
+          const onNow = i === k && !podiumTaken;
+          // in from the side (0-3 s), speak, bow (64-67 s), back to the side (67-72 s)
+          const target = onNow && u < 67 ? podium : wait;
+          const d = target.clone().sub(c.root.position); d.y = 0;
+          const dist = d.length(), step = dt * 1.6;
+          c.moving = dist > 0.05;
+          if (c.moving) { c.root.position.addScaledVector(d.normalize(), Math.min(step, dist)); c.root.rotation.y = Math.atan2(d.x, d.z); }
+          else c.root.rotation.y += (0 - c.root.rotation.y) * Math.min(1, dt * 4); // face the audience
+          if (onNow && !c.moving && u > 3 && u < 64) {
+            const line = Math.min(SPEAKERS[i].lines.length - 1, Math.floor((u - 3) / 7));
+            if (line !== s2.said) {
+              s2.said = line; c.say(SPEAKERS[i].lines[line]);
+              if (performance.now() / 1000 > captionUntil) drawCaption(`${SPEAKERS[i].name}：${SPEAKERS[i].lines[line]}`);
+              if (line === 0) c.playEmote('wave'); else if (line % 3 === 2) c.playEmote('dance');
+            }
+          }
+          if (onNow && u >= 64 && s2.waved !== Math.floor(now / SESSION)) { s2.waved = Math.floor(now / SESSION); c.playEmote('bow'); s2.said = -1; }
+          if (podiumTaken && i === k && t - s2.said > 25 && !c.moving) { s2.said = t; c.say(['加油！', '講得很好喔 👏', '大家掌聲鼓勵！'][Math.floor(Math.random() * 3)]); c.playEmote('heart'); }
+          c.update(dt, t, fx, camDir);
+        });
+      }
       if (captionUntil && performance.now() / 1000 > captionUntil) { captionUntil = 0; drawCaption(''); }
     },
   };
