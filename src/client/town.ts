@@ -5,6 +5,7 @@ import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CR
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { buildItem, goldfishModel, placeOn } from './items';
+import { vehicleModel } from './vehicles';
 import type { Colliders } from './world';
 
 // 啾啾夜市 (night market) and 啾啾老街 (a Taiwanese street with arcaded shophouses).
@@ -50,20 +51,6 @@ export function setParked(id: string, there: boolean) { const g = parked.get(id)
 /** move a parked scooter to where its rider left it */
 export function moveParked(id: string, x: number, z: number, ry: number) { const g = parked.get(id); if (g) { g.position.set(x, 0, z); g.rotation.y = ry; } }
 
-/** A cute round scooter; front is +z. */
-export function scooterModel(color: string) {
-  const g = new THREE.Group();
-  const c = toon(color), steel = toon('#d7dde6');
-  const body = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), c), 1.06); body.scale.set(0.6, 0.55, 1.3); body.position.y = 0.55;
-  add(g, new THREE.Mesh(box(0.35, 0.12, 0.6), toon('#3b2a20'))).position.set(0, 0.85, -0.15);
-  const stem = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), steel)); stem.position.set(0, 1.0, 0.5); stem.rotation.x = -0.3;
-  add(g, new THREE.Mesh(box(0.6, 0.06, 0.06), steel)).position.set(0, 1.33, 0.6);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff1b8 })); lamp.position.set(0, 1.0, 0.72); g.add(lamp);
-  for (const z of [-0.5, 0.55]) {
-    const w = add(g, new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.08, 8, 16), INK)); w.rotation.y = Math.PI / 2; w.position.set(0, 0.22, z);
-  }
-  return g;
-}
 
 // ---------------------------------------------------------------------------
 // Shop interiors and shopkeepers
@@ -740,7 +727,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
 
   // street furniture
   for (const sc of SCOOTERS) {
-    const g = scooterModel(sc.color);
+    const g = vehicleModel(sc);
     g.position.set(sc.x, 0, sc.z); g.rotation.y = sc.ry;
     scene.add(g); parked.set(sc.id, g);
   }

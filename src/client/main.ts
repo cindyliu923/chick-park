@@ -22,7 +22,8 @@ import { Minimap } from './minimap';
 import { Npcs, type Npc } from './npc';
 import { Whiteboard } from './whiteboard';
 import { Sky } from './sky';
-import { buildTown, cameraBlockers, moveParked, scooterModel, setParked, shopRoomAt, townEvents } from './town';
+import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvents } from './town';
+import { vehicleModel } from './vehicles';
 import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } from './shrine';
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
@@ -1152,7 +1153,7 @@ function updateActionButton() {
         if (d < best && !occupied(s)) { best = d; nearSpot = s; }
       });
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (!nearSpot && me.item) label = useLabel(me.item);
@@ -1249,7 +1250,7 @@ function syncVehicle(c: Chick, activity: Activity, spot: string | null) {
   const key = sc?.id ?? '';
   if ((c as unknown as { _veh?: string })._veh === key) return;
   (c as unknown as { _veh?: string })._veh = key;
-  c.setVehicle(sc ? scooterModel(sc.color) : null);
+  c.setVehicle(sc ? vehicleModel(sc) : null);
 }
 
 /** A scooter was left somewhere: move the model and the spot you walk up to. */
@@ -1301,7 +1302,7 @@ function frame() {
     // movement relative to the camera
     const mv = input.move();
     const moving = slideT < 0 && Math.hypot(mv.x, mv.y) > 0.1;
-    const SPEED = me.activity === 'drive' ? (mv.run ? 13 : 10) : mv.run ? RUN : WALK;
+    const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : mv.run ? 13 : 10) : mv.run ? RUN : WALK;
     if (moving) {
       if (me.activity !== 'idle' && me.activity !== 'drive') standUp();
       const fwd = camDir.clone().negate();

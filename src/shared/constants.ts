@@ -432,7 +432,13 @@ export const SCOOTERS = [
     .filter((s) => Math.abs(s.x - TOWN.crossX) >= 4.5),
   { x: 5.5, z: 41, ry: 0.2 }, { x: 7.2, z: 41.3, ry: -0.15 },
   { x: 38.5, z: 5.2, ry: Math.PI / 2 }, { x: 38.5, z: 6.8, ry: Math.PI / 2 },
-].map((s, i) => ({ ...s, id: `scooter${i}`, color: SCOOTER_COLS[i % SCOOTER_COLS.length] }));
+].map((s, i) => ({ ...s, id: `scooter${i}`, color: SCOOTER_COLS[i % SCOOTER_COLS.length], kind: 'scooter' as 'scooter' | 'bike' }));
+/** bicycles you can ride, parked beside the stands in front of the sports centre */
+export const BIKES = [[-5.75, '#e8478a'], [-4.85, '#5b8def'], [-3.05, '#7fbf62']].map(([lx, color], k) => {
+  const x = lx as number, z = GYM.d / 2 + 2.75, c = Math.cos(GYM_RY), sn = Math.sin(GYM_RY);
+  return { x: GYM.x + x * c + z * sn, z: GYM.z - x * sn + z * c, ry: GYM_RY, id: `bike${k}`, color: color as string, kind: 'bike' as 'scooter' | 'bike' };
+});
+SCOOTERS.push(...BIKES);
 
 export interface Shop { name: string; verb: string; items: string[] }
 export const SHOPS: Record<string, Shop> = {
