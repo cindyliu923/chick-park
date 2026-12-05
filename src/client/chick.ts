@@ -548,6 +548,26 @@ export class Chick {
       const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, l.distanceTo(r) - 0.34, 6), frame);
       bridge.position.copy(l).add(r).multiplyScalar(0.5); bridge.rotation.z = Math.PI / 2;
       this.bodyG.add(bridge);
+    } else if (acc === 'sunglasses') {
+      // dark rounded lenses with a glint, a black frame and a bridge, sitting over the eyes
+      const frame = toon('#1d1e22');
+      const lens = new THREE.MeshPhongMaterial({ color: '#23262e', shininess: 120, specular: '#9fb4d8' });
+      const centres: THREE.Vector3[] = [];
+      for (const s of [-1, 1]) {
+        const e = surf(V(s * 0.4, 0.14, 0.9), 0.11);
+        const g = new THREE.Group(); g.position.copy(e.p); g.quaternion.setFromUnitVectors(V(0, 0, 1), e.n); this.bodyG.add(g);
+        const l = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), lens); l.scale.set(1.12, 0.92, 1); g.add(l);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 8, 28), frame); rim.scale.set(1.12, 0.92, 1); g.add(rim);
+        const glint = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 })); glint.position.set(-0.07, 0.07, 0.005); glint.scale.set(1.6, 0.7, 1); g.add(glint);
+        // the arm running back over the side of the head
+        const arm = surf(V(s * 0.88, 0.16, 0.42), 0.04).p;
+        const d = arm.clone().sub(e.p), armM = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, d.length(), 6), frame);
+        armM.position.copy(e.p).add(arm).multiplyScalar(0.5); armM.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); this.bodyG.add(armM);
+        centres.push(e.p);
+      }
+      const [l, r] = centres;
+      const bridge = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.022, 6, 12, Math.PI), frame);
+      bridge.position.copy(l).add(r).multiplyScalar(0.5).add(V(0, 0.03, 0.02)); this.bodyG.add(bridge);
     } else if (acc === 'headphones') {
       const mat = toon('#7ec8ff'), pad = toon('#ffffff');
       const band = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 8, 32, Math.PI), mat);
@@ -576,6 +596,14 @@ export class Chick {
       const at = surf(V(s * 0.62, 0.8, 0.02), -0.08).p.sub(this.combG.position);
       if (look === 'penguin') {
         continue; // no ears
+      } else if (look === 'rabbit') {
+        // long upright ears with pink insides; the right one flops over a little near the tip
+        const ear = new THREE.Group();
+        ear.position.copy(at).add(V(-s * 0.12, -0.02, 0)); ear.rotation.set(-0.08, 0, -s * 0.1);
+        this.combG.add(ear);
+        const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 8, 16), earM); lower.scale.z = 0.55; lower.position.y = 0.38; ear.add(outline(lower, 1.08));
+        const pink = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.45, 6, 12), inner); pink.scale.z = 0.3; pink.position.set(0, 0.38, 0.06); ear.add(pink);
+        if (s > 0) { ear.rotation.z -= 0.25; lower.rotation.z = 0; const tip = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), earM); tip.scale.set(1, 0.9, 0.55); tip.position.set(0.12, 0.78, 0); ear.add(outline(tip, 1.08)); }
       } else if (look === 'squirrel') {
         const e = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), earM);
         e.scale.set(0.9, 1.25, 0.6); e.position.copy(at).add(V(0, 0.12, 0));
@@ -648,19 +676,19 @@ export class Chick {
       return;
     }
     // muzzle, nose and a little "ω" mouth
-    const muzzleCol = look === 'panda' || look === 'fox' ? new THREE.Color('#ffffff') : look === 'squirrel' ? new THREE.Color('#fff1dc') : base.clone().lerp(new THREE.Color('#fff8ee'), 0.65);
+    const muzzleCol = look === 'panda' || look === 'fox' || look === 'rabbit' ? new THREE.Color('#ffffff') : look === 'squirrel' ? new THREE.Color('#fff1dc') : base.clone().lerp(new THREE.Color('#fff8ee'), 0.65);
     const mz = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), toon(muzzleCol));
     const mp = surf(V(0, -0.16, 1), -0.12);
     mz.scale.set(1.15, 0.72, 0.6); mz.position.copy(mp.p);
     this.bodyG.add(outline(mz, 1.06));
     const front = mp.p.clone().add(V(0, 0, 0.2));
     this.mouth.copy(front).add(V(0, -0.05, 0.04));
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), look === 'cat' ? toon('#ff8fa3') : DARK);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), look === 'cat' || look === 'rabbit' ? toon('#ff8fa3') : DARK);
     nose.scale.set(1.3, 0.85, 0.8); nose.position.copy(front).add(V(0, 0.07, 0.02));
     this.bodyG.add(nose);
     const pts = [[-0.1, 0.0], [-0.05, -0.05], [0, -0.01], [0.05, -0.05], [0.1, 0.0]].map(([x, y]) => front.clone().add(V(x, y - 0.03, Math.cos(x * 6) * 0.01)));
     this.bodyG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.012, 6), INK));
-    if (look === 'squirrel') {
+    if (look === 'squirrel' || look === 'rabbit') {
       for (const s of [-1, 1]) {
         const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.02), toon('#ffffff'));
         tooth.position.copy(front).add(V(s * 0.025, -0.1, -0.005)); this.bodyG.add(outline(tooth, 1.2));
@@ -684,6 +712,9 @@ export class Chick {
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), body); tip.position.copy(pts[4]); g.add(tip);
     } else if (look === 'dog') {
       const m = leaf(0.42, 0.22, 0.6, dark); m.rotation.x = -0.7; g.add(m);
+    } else if (look === 'rabbit') {
+      // a round cotton-ball tail
+      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 2), toon('#ffffff')); puff.position.set(0, 0.05, -0.08); g.add(outline(puff, 1.08));
     } else if (look === 'squirrel') {
       // a big bushy tail curling up the back
       const curve = new THREE.CatmullRomCurve3([V(0, 0, -0.1), V(0, 0.35, -0.5), V(0, 0.9, -0.55), V(0, 1.35, -0.25), V(0, 1.4, 0.1)]);

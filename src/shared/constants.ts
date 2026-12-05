@@ -7,9 +7,9 @@ export const ISLAND_CAPACITY = 40;
 export const SPOT_REACH = 2.4; // how close you must be to use a spot
 
 // A character is an animal (species) in one of three shapes (style).
-export const SPECIES = ['chick', 'panda', 'bear', 'cat', 'dog', 'fox', 'penguin', 'squirrel'] as const;
+export const SPECIES = ['chick', 'panda', 'bear', 'cat', 'dog', 'fox', 'penguin', 'squirrel', 'rabbit'] as const;
 export type Species = (typeof SPECIES)[number];
-export const SPECIES_LABEL: Record<Species, string> = { chick: '小雞', panda: '貓熊', bear: '熊熊', cat: '貓咪', dog: '狗狗', fox: '狐狸', penguin: '企鵝', squirrel: '松鼠' };
+export const SPECIES_LABEL: Record<Species, string> = { chick: '小雞', panda: '貓熊', bear: '熊熊', cat: '貓咪', dog: '狗狗', fox: '狐狸', penguin: '企鵝', squirrel: '松鼠', rabbit: '兔兔' };
 export const STYLES = ['mochi', 'fluffy', 'egg'] as const;
 export type Style = (typeof STYLES)[number];
 export const STYLE_LABEL: Record<Style, string> = { mochi: '麻糬', fluffy: '毛球', egg: '蛋殼寶寶' };
@@ -25,6 +25,7 @@ export const SPECIES_COLORS: Record<Species, readonly (readonly [string, string]
   fox: [['#f28b3c', '橘狐'], ['#fff6ea', '白狐'], ['#c9ccd6', '銀狐']],
   penguin: [['#34406a', '經典'], ['#6f9fd8', '小藍'], ['#e89bb8', '粉紅']],
   squirrel: [['#c97b4a', '紅松鼠'], ['#a8a8b0', '灰松鼠'], ['#e0a95a', '金花鼠']],
+  rabbit: [['#fff6ea', '小白兔'], ['#d6d2cc', '灰兔'], ['#c9976a', '棕兔'], ['#ffd6e2', '粉紅兔']],
 };
 export const COLORS = CHICK_COLORS.map(([c]) => c);
 export function colorFor(species: Species, color: string): string {
@@ -40,10 +41,10 @@ export function fromLegacyLook(look: unknown): { species: Species; style: Style 
   return { species: 'chick', style: 'mochi' };
 }
 
-export const ACCESSORIES = ['none', 'bow', 'hat', 'glasses', 'headphones'] as const;
+export const ACCESSORIES = ['none', 'bow', 'hat', 'glasses', 'sunglasses', 'headphones'] as const;
 export type Accessory = (typeof ACCESSORIES)[number];
 export const ACC_LABEL: Record<Accessory, string> = {
-  none: '不戴', bow: '蝴蝶結', hat: '草帽', glasses: '眼鏡', headphones: '耳機',
+  none: '不戴', bow: '蝴蝶結', hat: '草帽', glasses: '眼鏡', sunglasses: '墨鏡', headphones: '耳機',
 };
 
 export const ACTIVITIES = ['idle', 'drum', 'sleep', 'massage', 'sit', 'ride', 'drive', 'lie', 'play', 'fish'] as const;

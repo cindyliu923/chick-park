@@ -609,12 +609,33 @@ export function buildWorld(scene: THREE.Scene): World {
   const bowlWater = new THREE.Mesh(new THREE.CircleGeometry(0.88, 32).rotateX(-Math.PI / 2), fountainWater); bowlWater.position.y = 1.99; fountain.add(bowlWater);
   // a thin sheet of water spilling over the bowl's rim into the pool
   const sheet = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 1.42, 40, 1, true), fountainFall); sheet.position.y = 1.29; fountain.add(sheet);
-  // the top: a small bowl, then the egg (cream stone with a gold band and a little gold crown)
+  // the top: a carved stone sculpture — a cracked egg in a ring of stone leaves, a little chick
+  // peeking out with a gold beak and a gold crown, the water rising from the crown
   add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.2, 0.22, 24), stoneM)).position.y = 2.35;
-  const eggTop = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), toon('#fff3d6')), 1.04);
-  eggTop.scale.set(1, 1.3, 1); eggTop.position.y = 2.88;
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.035, 6, 32), toon('#e2b23c')); band.rotation.x = Math.PI / 2; band.position.y = 2.78; fountain.add(band);
-  for (let k = 0; k < 5; k++) { const pt = new THREE.Mesh(softCone(0.05, 0.16, 6), toon('#e2b23c')); const a = (k / 5) * Math.PI * 2; pt.position.set(Math.sin(a) * 0.12, 3.47, Math.cos(a) * 0.12); fountain.add(pt); }
+  {
+    const carved = toon('#f4ead6'), gold = toon('#e2b23c');
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2, leaf = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), stoneM));
+      leaf.scale.set(0.55, 0.25, 1.3); leaf.position.set(Math.sin(a) * 0.36, 2.5, Math.cos(a) * 0.36); leaf.rotation.set(0.5, a, 0);
+    }
+    // the lower half of the shell, its broken rim a ring of jagged points
+    const shell = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.42, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), carved), 1.03);
+    shell.scale.set(1, 1.25, 1); shell.position.y = 2.95;
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2, pt = add(fountain, new THREE.Mesh(softCone(0.09, 0.16 + (k % 3) * 0.05, 6), carved));
+      pt.position.set(Math.sin(a) * 0.39, 3.0, Math.cos(a) * 0.39); pt.rotation.set(Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25);
+    }
+    const crack = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.012, 4, 40), gold); crack.rotation.x = Math.PI / 2; crack.position.y = 2.8; fountain.add(crack);
+    // the chick peeking out: a round head, wing tips on the rim, eyes and a gold beak
+    const head = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.3, 24, 18), carved), 1.04); head.position.y = 3.12;
+    for (const sx of [-1, 1]) {
+      const wing = add(fountain, new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), carved)); wing.scale.set(0.5, 0.9, 1.2); wing.position.set(sx * 0.33, 3.02, 0.12); wing.rotation.z = sx * 0.6;
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), toon('#8a7a66')); eye.position.set(sx * 0.11, 3.18, 0.27); fountain.add(eye);
+    }
+    const beakT = add(fountain, new THREE.Mesh(softCone(0.06, 0.14, 10), gold)); beakT.rotation.x = Math.PI / 2; beakT.position.set(0, 3.1, 0.33);
+    for (let k = 0; k < 5; k++) { const pt = new THREE.Mesh(softCone(0.045, 0.13, 6), gold); const a = (k / 5) * Math.PI * 2; pt.position.set(Math.sin(a) * 0.1, 3.47, Math.cos(a) * 0.1); fountain.add(pt); }
+    const crownBand = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 6, 20), gold); crownBand.rotation.x = Math.PI / 2; crownBand.position.y = 3.41; fountain.add(crownBand);
+  }
   // six jets arcing from under the bowl out into the pool
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2 + 0.26, pts: THREE.Vector3[] = [];
@@ -1248,16 +1269,38 @@ export function buildWorld(scene: THREE.Scene): World {
     const floorM = toon('#fff4d6');
     for (let i = 0; i < 8; i++) {
       const gd = new THREE.Group();
-      add(gd, new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.95, 0.95, 20, 1, true), toon(cabCols[i], { side: THREE.DoubleSide }))).position.y = 0.5;
-      add(gd, new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.08, 20), floorM)).position.y = 0.05;
-      const dome = add(gd, new THREE.Mesh(new THREE.SphereGeometry(1.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon(cabCols[i])), 1.04);
-      dome.scale.y = 0.45; dome.position.y = 1.85;
-      const fin = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), toon('#e2b23c')); fin.position.y = 2.42; gd.add(fin);
+      const body = toon(cabCols[i], { side: THREE.DoubleSide }), trim = toon('#fff6df');
+      // a rounded tub below the windows, swelling out from the floor
+      const lower = [[0.82, 0.0], [0.95, 0.12], [1.08, 0.4], [1.14, 0.75], [1.14, 0.92]].map(([r, y]) => new THREE.Vector2(r, y));
+      add(gd, new THREE.Mesh(new THREE.LatheGeometry(lower, 28), body));
+      add(gd, new THREE.Mesh(new THREE.CircleGeometry(0.84, 28).rotateX(-Math.PI / 2).translate(0, 0.02, 0), floorM));
+      // a band of windows in white frames
+      gd.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.95, 28, 1, true), new THREE.MeshPhongMaterial({ color: '#dff3ff', transparent: true, opacity: 0.28, shininess: 100, side: THREE.DoubleSide, depthWrite: false })), { renderOrder: 1 })).position.y = 1.4;
+      for (const y of [0.93, 1.88]) { const r2 = add(gd, new THREE.Mesh(new THREE.TorusGeometry(1.13, 0.05, 6, 32), trim)); r2.rotation.x = Math.PI / 2; r2.position.y = y; }
+      for (let k = 0; k < 8; k++) { const a2 = (k / 8) * Math.PI * 2; add(gd, new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.95, 0.07), trim)).position.set(Math.sin(a2) * 1.12, 1.4, Math.cos(a2) * 1.12); }
+      // a domed roof with an overhanging lip, a vent and a little gold finial
+      const roofP = [[1.24, 1.9], [1.22, 1.98], [1.05, 2.12], [0.7, 2.27], [0.3, 2.34], [0.0, 2.36]].map(([r, y]) => new THREE.Vector2(r, y));
+      add(gd, new THREE.Mesh(new THREE.LatheGeometry(roofP, 28), body));
+      add(gd, new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.1, 14), trim)).position.y = 2.38;
+      const fin = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), toon('#e2b23c')); fin.position.y = 2.48; gd.add(fin);
+      // the door (on the side facing out from the wheel) with its handle, and the cabin number
+      add(gd, new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.8, 0.02), toon(cabCols[i]))).position.set(0, 0.5, 1.1);
+      add(gd, new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 0.03), trim)).position.set(0, 0.9, 1.11);
+      add(gd, new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.04), steel)).position.set(0.22, 0.55, 1.13);
+      const num = new THREE.Mesh(new THREE.CircleGeometry(0.12, 16), trim); num.position.set(0, 0.62, -1.12); num.rotation.y = Math.PI; gd.add(num);
+      const numDot = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), toon(cabCols[i])); numDot.position.set(0, 0.62, -1.125); numDot.rotation.y = Math.PI; gd.add(numDot);
+      // two padded benches facing each other inside
+      for (const sx of [-1, 1]) {
+        add(gd, new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 1.2), trim)).position.set(sx * 0.62, 0.45, 0);
+        add(gd, new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 1.2), trim)).position.set(sx * 0.8, 0.68, 0);
+        add(gd, new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 1.1), toon('#e9dcc4'))).position.set(sx * 0.62, 0.21, 0);
+      }
+      // the hanger: a yoke from the roof up to the bar that hangs from the wheel
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8), steel);
       bar.rotation.z = Math.PI / 2; bar.position.y = 2.6; gd.add(bar);
-      for (const s of [-1, 1]) {
-        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.7, 6), steel);
-        rod.position.set(s * 1.2, 1.8, 0); gd.add(rod);
+      for (const sxx of [-1, 1]) {
+        const rodY = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.75, 6), steel);
+        rodY.position.set(sxx * 0.75, 2.4, 0); rodY.rotation.z = sxx * 0.9; gd.add(rodY);
       }
       gd.rotation.y = wheelSpot.ry;
       scene.add(mergeGroup(gd));
