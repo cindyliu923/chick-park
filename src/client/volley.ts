@@ -94,20 +94,40 @@ export class Volley {
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, w * 2 + 0.2), lineM); band.position.set(cx, H + 0.26, cz); scene.add(band);
       col.segs.push({ ax: cx - half, az: cz, bx: cx + half, bz: cz, r: w + 0.1 });
     } else {
-      // court lines, net and posts
-      line(cx, cz - w, half * 2, 0.12); line(cx, cz + w, half * 2, 0.12);
-      line(cx - half, cz, 0.12, w * 2); line(cx + half, cz, 0.12, w * 2);
+      // court lines: on sand these are flat webbing tapes pegged at the corners; indoors, painted lines
+      const tapeM = def.ball === 'volley' ? toon('#3b6fd1') : lineM;
+      const tape = (x: number, z: number, lx: number, lz: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(lx, 0.015, lz), tapeM); m.position.set(x, 0.02, z); m.receiveShadow = true; scene.add(m); };
+      tape(cx, cz - w, half * 2, 0.07); tape(cx, cz + w, half * 2, 0.07); tape(cx - half, cz, 0.07, w * 2); tape(cx + half, cz, 0.07, w * 2);
+      if (def.ball === 'volley') for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.01, 0.12, 6), toon('#9aa3ad')); peg.position.set(cx + sx * half, 0.04, cz + sz * w); scene.add(peg);
+      }
       if (def.ball === 'shuttle') { line(cx - 2, cz, 0.08, w * 2); line(cx + 2, cz, 0.08, w * 2); line(cx, cz, half * 2, 0.06); }
-      const postM = toon('#ffffff');
+      // posts: steel poles with padded covers, a crank for the net's cable, guy ropes pegged into the sand
+      const postM = toon('#e9ecef'), padM = toon(def.ball === 'volley' ? '#3b6fd1' : '#2f6fd1'), rope = toon('#e9e0c8'), dark = toon('#2b2d33');
       for (const s of [-1, 1]) {
-        const post = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, net + 0.3, 10), postM), 1.1);
-        post.position.set(cx, (net + 0.3) / 2, cz + s * (w + 0.7)); post.castShadow = true; scene.add(post);
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), toon('#ff6b6b')); cap.position.set(cx, net + 0.35, cz + s * (w + 0.7)); scene.add(cap);
+        const pz = cz + s * (w + 0.7);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, net + 0.3, 12), postM); post.position.set(cx, (net + 0.3) / 2, pz); post.castShadow = true; scene.add(post);
+        const pad = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 1.5, 6, 14), padM); pad.position.set(cx, 0.95, pz); pad.castShadow = true; scene.add(pad);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.06, 12), dark); cap.position.set(cx, net + 0.32, pz); scene.add(cap);
+        const crank = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.16), dark); crank.position.set(cx + 0.1, net - 0.4, pz); scene.add(crank);
+        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 12), dark); handle.position.set(cx + 0.15, net - 0.4, pz); handle.rotation.y = Math.PI / 2; scene.add(handle);
+        if (def.ball === 'volley') for (const sx of [-1, 1]) {
+          const a = new THREE.Vector3(cx, net + 0.2, pz), b = new THREE.Vector3(cx + sx * 1.3, 0.02, pz + s * 1.4), d = b.clone().sub(a);
+          const g2 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, d.length(), 5), rope); g2.position.copy(a).add(b).multiplyScalar(0.5); g2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); scene.add(g2);
+          const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.015, 0.16, 6), toon('#e8473f')); peg.position.copy(b); scene.add(peg);
+        }
       }
       const netW = w * 2 + 1.4, netH = def.ball === 'shuttle' ? 0.75 : 0.9;
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(netW, netH), new THREE.MeshBasicMaterial({ map: netTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
       mesh.position.set(cx, net - netH / 2, cz); mesh.rotation.y = Math.PI / 2; scene.add(mesh);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, netW), toon('#ffffff')); band.position.set(cx, net, cz); scene.add(band);
+      // white top and bottom bands, side tapes, and the antennae marking the court's edge
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, netW), toon('#ffffff')); band.position.set(cx, net - 0.03, cz); scene.add(band);
+      const band2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, netW), toon('#ffffff')); band2.position.set(cx, net - netH + 0.02, cz); scene.add(band2);
+      for (const s of [-1, 1]) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(0.03, netH, 0.05), toon('#ffffff')); st.position.set(cx, net - netH / 2, cz + s * w); scene.add(st);
+        if (def.ball === 'volley') for (let q = 0; q < 8; q++) { const an = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 6), toon(q % 2 ? '#ffffff' : '#e8473f')); an.position.set(cx, net + 0.05 + q * 0.11, cz + s * w); scene.add(an); }
+      }
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, netW + 0.4, 5), dark); cable.rotation.x = Math.PI / 2; cable.position.set(cx, net, cz); scene.add(cable);
       col.segs.push({ ax: cx, az: cz - w - 0.7, bx: cx, bz: cz + w + 0.7, r: 0.2 }); // can't walk through the net
     }
     // scoreboard, readable from both sides
@@ -124,12 +144,30 @@ export class Volley {
     col.segs.push({ ax: cx - bw / 2 + 0.3, az: bz - 0.05, bx: cx + bw / 2 - 0.3, bz: bz - 0.05, r: 0.15 });
     this.drawBoard();
     if (def.id === 'volley') {
-      // beach umbrellas for the spectators
+      // spectators' spot: two beach parasols (canopy panels, ribs, a tilted pole planted in the
+      // sand) over wooden benches, and a ball cart and towels by the court
       for (const [ux, uz, c] of [[cx - 10, cz - 5.5, '#ff8a80'], [cx + 10, cz - 5.5, '#7ec8ff']] as const) {
-        const u = new THREE.Mesh(softCone(1.5, 0.55, 16, 1, true), toon(c, { side: THREE.DoubleSide })); u.position.set(ux, 2.6, uz); scene.add(outline(u, 1.03));
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), INK); p.position.set(ux, 1.3, uz); scene.add(p);
-        col.circles.push({ x: ux, z: uz, r: 0.2 });
+        const u = new THREE.Group(); u.position.set(ux, 0, uz); u.rotation.z = 0.08; scene.add(u);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.6, 8), toon('#f4efe6')); pole.position.y = 1.3; u.add(pole);
+        for (let q = 0; q < 8; q++) {
+          const a = (q / 8) * Math.PI * 2, a2 = ((q + 1) / 8) * Math.PI * 2;
+          const tri = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 2.72, 0), new THREE.Vector3(Math.sin(a) * 1.5, 2.2, Math.cos(a) * 1.5), new THREE.Vector3(Math.sin(a2) * 1.5, 2.2, Math.cos(a2) * 1.5)]); tri.computeVertexNormals();
+          u.add(new THREE.Mesh(tri, toon(q % 2 ? '#ffffff' : c, { side: THREE.DoubleSide })));
+          const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.6, 4), toon('#c9ced6')); rib.position.set(Math.sin(a) * 0.75, 2.46, Math.cos(a) * 0.75); rib.rotation.set(Math.cos(a) * 1.23, 0, -Math.sin(a) * 1.23); u.add(rib);
+        }
+        const fin = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), toon('#f4efe6')); fin.position.y = 2.76; u.add(fin);
+        const bench = new THREE.Group(); bench.position.set(ux, 0, uz + 0.9); scene.add(bench);
+        for (let q = 0; q < 3; q++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.04, 0.12), toon('#c9a06a')); sl.position.set(0, 0.42, -0.14 + q * 0.14); sl.castShadow = true; bench.add(sl); }
+        for (const sx of [-0.75, 0.75]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.4), toon('#a8784a')); leg.position.set(sx, 0.21, 0); bench.add(leg); }
+        const towel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.36), toon(c)); towel.position.set(0.4, 0.45, 0); towel.rotation.y = 0.2; bench.add(towel);
+        col.circles.push({ x: ux, z: uz, r: 0.2 }, { x: ux, z: uz + 0.9, r: 0.5 });
       }
+      // a mesh ball cart with spare balls
+      const cart = new THREE.Group(); cart.position.set(cx - 12.5, 0, cz + 1.5); scene.add(cart);
+      for (const [x, z] of [[-0.35, -0.3], [0.35, -0.3], [-0.35, 0.3], [0.35, 0.3]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), toon('#9aa3ad')); l.position.set(x, 0.45, z); cart.add(l); }
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.5, 0.62), new THREE.MeshLambertMaterial({ color: '#2b2d33', transparent: true, opacity: 0.35, depthWrite: false })); bag.position.y = 0.62; cart.add(bag);
+      for (let q = 0; q < 5; q++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), new THREE.MeshToonMaterial({ map: ballTexture() })); b.position.set(-0.18 + (q % 3) * 0.18, 0.55 + Math.floor(q / 3) * 0.2, (q % 2) * 0.15 - 0.07); cart.add(b); }
+      col.circles.push({ x: cx - 12.5, z: cz + 1.5, r: 0.5 });
     }
     // the ball, its shadow and the landing marker
     this.ball = def.ball === 'volley' ? outline(new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 14), new THREE.MeshToonMaterial({ map: ballTexture() })), 1.06)

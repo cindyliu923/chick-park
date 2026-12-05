@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { markDynamic } from './bake';
-import { softCone } from './soft';
 import { DOCK, FISH_SPOTS, dockAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -61,41 +60,103 @@ export class Fishing {
 
   constructor(private scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]) {
     // the pier: planks on posts, a railing along the shore end, lamps, and a sign
-    const g = new THREE.Group(); scene.add(g); markDynamic(g);
+    const g = new THREE.Group(); scene.add(g);
     const ry = Math.atan2(DOCK.dir.x, DOCK.dir.z);
-    const plankM = [toon('#c08d58'), toon('#b07a4a')];
-    for (let t = -1; t < DOCK.len; t += 0.7) {
-      const p = dockAt(t + 0.35), plank = new THREE.Mesh(new THREE.BoxGeometry(DOCK.w, 0.12, 0.62), plankM[Math.round(t / 0.7) & 1]);
-      plank.position.set(p.x, 0.02, p.z); plank.rotation.y = ry; plank.receiveShadow = true; g.add(plank);
+    const at = (t: number, l: number, y: number, o: THREE.Object3D, rot = 0) => { const p = dockAt(t, l); o.position.set(p.x, y, p.z); o.rotation.y = ry + rot; g.add(o); return o; };
+    const box = (w: number, h: number, d: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.castShadow = true; o.receiveShadow = true; return o; };
+    const cyl = (r0: number, r1: number, h: number, m: THREE.Material, seg = 10) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), m); o.castShadow = true; return o; };
+    // weathered planks laid across two stringers, each a slightly different shade, with gaps between
+    const shades = ['#b98a5c', '#a87a4e', '#c49a6a', '#9e7148', '#b5875a'].map((c) => toon(c));
+    const postM = toon('#7a5536'), dark = toon('#5c3f28'), rope = toon('#d9c49a'), iron = toon('#3a3d44');
+    for (const l of [-DOCK.w / 2 + 0.35, DOCK.w / 2 - 0.35]) at(DOCK.len / 2 - 0.5, l, -0.12, box(0.2, 0.22, DOCK.len + 1, dark));
+    let k = 0;
+    for (let t = -1; t < DOCK.len; t += 0.34, k++) {
+      const plank = at(t + 0.17, ((k * 7) % 5 - 2) * 0.02, 0.02, box(DOCK.w, 0.08, 0.3, shades[(k * 3) % shades.length]), Math.PI / 2 + ((k * 5) % 7 - 3) * 0.004);
+      plank.rotation.y = ry;
+      for (const l of [-DOCK.w / 2 + 0.35, DOCK.w / 2 - 0.35]) at(t + 0.17, l, 0.065, new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.01, 6), iron)); // nail heads
     }
-    const postM = toon('#8a5a3b');
-    for (let t = 1; t <= DOCK.len; t += 3.5) for (const s of [-1, 1]) {
-      const p = dockAt(t, s * (DOCK.w / 2 + 0.05));
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.6, 8), postM); post.position.set(p.x, -0.6, p.z); g.add(outline(post, 1.06));
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.3, 8), postM); cap.position.set(p.x, 0.2, p.z); g.add(cap);
+    // posts down into the water: rope-wrapped near the top, a little cap, a rope rail between
+    const postTs: number[] = []; for (let t = 1; t <= DOCK.len; t += 3.5) postTs.push(t);
+    for (const t of postTs) for (const s of [-1, 1]) {
+      const l = s * (DOCK.w / 2 + 0.08);
+      at(t, l, -0.55, cyl(0.14, 0.17, 2.0, postM));
+      at(t, l, 0.62, cyl(0.15, 0.14, 0.12, dark));
+      for (let r = 0; r < 4; r++) at(t, l, 0.3 + r * 0.05, new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 6, 14), rope)).rotation.x = Math.PI / 2;
     }
-    // lamps at the far end, a ring buoy and a sign at the start
+    for (const s of [-1, 1]) for (let i = 0; i + 1 < postTs.length; i++) {
+      const pts: THREE.Vector3[] = [];
+      for (let j = 0; j <= 8; j++) { const u = j / 8, p = dockAt(postTs[i] + u * (postTs[i + 1] - postTs[i]), s * (DOCK.w / 2 + 0.08)); pts.push(new THREE.Vector3(p.x, 0.5 - Math.sin(u * Math.PI) * 0.18, p.z)); }
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.025, 5), rope));
+    }
+    // a mooring bollard and a coil of rope near the end
+    const bol = new THREE.Group(); bol.add(cyl(0.12, 0.14, 0.3, iron, 14)); const bh = cyl(0.16, 0.12, 0.08, iron, 14); bh.position.y = 0.17; bol.add(bh);
+    at(DOCK.len - 2.5, DOCK.w / 2 - 0.35, 0.21, bol);
+    for (let r = 0; r < 3; r++) at(DOCK.len - 3.3, DOCK.w / 2 - 0.45, 0.08 + r * 0.035, new THREE.Mesh(new THREE.TorusGeometry(0.2 - r * 0.03, 0.025, 6, 16), rope)).rotation.x = Math.PI / 2;
+    // lamp posts at the far end: an iron post with a bracket and a glass lantern
     for (const s of [-1, 1]) {
       const p = dockAt(DOCK.len - 0.5, s * (DOCK.w / 2 - 0.2));
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 8), INK); pole.position.set(p.x, 1.2, p.z); g.add(pole);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })); lamp.position.set(p.x, 2.5, p.z); g.add(lamp);
-      glow.push(new THREE.Vector3(p.x, 2.5, p.z));
+      const lp = new THREE.Group(); lp.position.set(p.x, 0, p.z); lp.rotation.y = ry; g.add(lp);
+      const pole = cyl(0.045, 0.06, 2.4, iron); pole.position.y = 1.2; lp.add(pole);
+      const base = cyl(0.12, 0.14, 0.2, iron); base.position.y = 0.16; lp.add(base);
+      const lan = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.22), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })); lan.position.y = 2.55; lp.add(lan);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.14, 4), iron); cap.rotation.y = Math.PI / 4; cap.position.y = 2.78; lp.add(cap);
+      for (const [ex, ez] of [[-0.11, -0.11], [0.11, -0.11], [-0.11, 0.11], [0.11, 0.11]]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.02), iron); e.position.set(ex, 2.55, ez); lp.add(e); }
+      glow.push(new THREE.Vector3(p.x, 2.55, p.z));
     }
-    const buoyP = dockAt(DOCK.len - 1.5, -(DOCK.w / 2 - 0.1));
-    const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.1, 8, 20), toon('#ff5a4f')); buoy.position.set(buoyP.x, 0.7, buoyP.z); buoy.rotation.y = ry + Math.PI / 2; g.add(outline(buoy, 1.08));
+    // a life ring hung on a little stand, with its rope
+    const lr = new THREE.Group();
+    const stand = box(0.08, 1.1, 0.08, postM); stand.position.y = 0.6; lr.add(stand);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 10, 24), toon('#ff5a4f')); ring.position.set(0, 0.85, 0.07); lr.add(outline(ring, 1.06));
+    for (let q = 0; q < 4; q++) { const band = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.02, 6, 10), toon('#ffffff')); const a2 = (q / 4) * Math.PI * 2 + Math.PI / 4; band.position.set(Math.cos(a2) * 0.3, 0.85 + Math.sin(a2) * 0.3, 0.07); band.rotation.z = a2; band.rotation.y = Math.PI / 2; lr.add(band); }
+    at(DOCK.len - 1.5, -(DOCK.w / 2 - 0.15), 0, lr, Math.PI / 2);
+    // the sign at the start: a carved board on two posts
     const sp = dockAt(-2.2, DOCK.w / 2 + 1.2);
     const sign = label('啾啾釣魚碼頭 🎣', 2.8, 0.7, '#fff6df', '#3b5bb5', 70); sign.position.set(sp.x, 1.8, sp.z); sign.rotation.y = ry; g.add(sign);
-    for (const s of [-1, 1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6), postM); leg.position.set(sp.x + DOCK.side.x * s * 1.2, 0.9, sp.z + DOCK.side.z * s * 1.2); g.add(leg); }
+    const sb = box(3.0, 0.85, 0.08, dark); sb.position.set(sp.x - DOCK.dir.x * 0.05, 1.8, sp.z - DOCK.dir.z * 0.05); sb.rotation.y = ry; g.add(sb);
+    for (const s of [-1, 1]) { const leg = cyl(0.06, 0.07, 2.3, postM); leg.position.set(sp.x + DOCK.side.x * s * 1.35, 1.15, sp.z + DOCK.side.z * s * 1.35); g.add(leg); }
     // keep you on the planks: low edges down both sides and across the far end
     const a = dockAt(-0.5, -DOCK.w / 2 - 0.25), b = dockAt(DOCK.len, -DOCK.w / 2 - 0.25), c = dockAt(-0.5, DOCK.w / 2 + 0.25), d = dockAt(DOCK.len, DOCK.w / 2 + 0.25);
     col.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 0.1 }, { ax: c.x, az: c.z, bx: d.x, bz: d.z, r: 0.1 }, { ax: b.x, az: b.z, bx: d.x, bz: d.z, r: 0.1 });
     // the fisherman's hut on the sand, and the old penguin who runs it
     const hp = dockAt(-3, -(DOCK.w / 2 + 3.4));
     const hut = new THREE.Group(); hut.position.set(hp.x, 0, hp.z); hut.rotation.y = ry + Math.PI / 2; g.add(hut);
-    hut.add(outline(new THREE.Mesh(new THREE.BoxGeometry(3, 2.2, 2.4), toon('#7fb3d6')), 1.03)).position.y = 1.1;
-    const roof = outline(new THREE.Mesh(softCone(2.3, 1.1, 4), toon('#e8473f')), 1.04); roof.position.y = 2.75; roof.rotation.y = Math.PI / 4; hut.add(roof);
-    const hutSign = label('漁具・魚圖鑑', 1.8, 0.45, '#ffffff', '#3b5bb5', 50); hutSign.position.set(0, 1.9, 1.22); hut.add(hutSign);
-    for (let k = 0; k < 3; k++) { const fsh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), toon(['#ff8a3c', '#5b8def', '#ffd447'][k])); fsh.scale.set(1.8, 0.8, 0.5); fsh.position.set(-0.8 + k * 0.8, 1.3, 1.25); hut.add(fsh); }
+    {
+      // a clapboard fisherman's hut on short stilts: painted boards, a window with a box of fish,
+      // a door, a pitched tin roof, nets hung to dry, crates and a bucket
+      const boards = ['#7fb3d6', '#76aacd'].map((c) => toon(c)), white = toon('#fbf8f1');
+      const hb = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const o = box(w, h, d, m); o.position.set(x, y, z); hut.add(o); return o; };
+      for (const [x, z] of [[-1.4, -1.1], [1.4, -1.1], [-1.4, 1.1], [1.4, 1.1]]) hb(0.16, 0.4, 0.16, postM, x, 0.2, z);
+      hb(3.1, 0.12, 2.5, dark, 0, 0.42, 0);
+      for (let r = 0; r < 9; r++) { const y = 0.6 + r * 0.2; hb(3.0, 0.2, 2.4, boards[r % 2], 0, y, 0).scale.set(1 + (r % 2) * 0.005, 1, 1 + (r % 2) * 0.005); }
+      for (const [x, z] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2]]) hb(0.1, 1.9, 0.1, white, x, 1.42, z);
+      // door and window on the front
+      hb(0.75, 1.45, 0.05, toon('#3b5bb5'), 0.8, 1.2, 1.22);
+      hb(0.04, 0.1, 0.06, toon('#d8a74a'), 0.55, 1.2, 1.26);
+      hb(0.85, 0.65, 0.04, toon('#2b2d33'), -0.6, 1.5, 1.22);
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.55), new THREE.MeshBasicMaterial({ color: '#cfeeff' })); win.position.set(-0.6, 1.5, 1.245); hut.add(win);
+      hb(0.04, 0.6, 0.05, white, -0.6, 1.5, 1.26); hb(0.8, 0.04, 0.05, white, -0.6, 1.5, 1.26);
+      hb(1.0, 0.08, 0.2, white, -0.6, 1.14, 1.3);
+      for (let q = 0; q < 3; q++) { const fsh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), toon(['#ff8a3c', '#5b8def', '#ffd447'][q])); fsh.scale.set(1.8, 0.6, 0.6); fsh.position.set(-0.85 + q * 0.25, 1.22, 1.32); hut.add(fsh); }
+      // a pitched corrugated roof with deep eaves
+      const tin = new THREE.MeshLambertMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 16; const x = c.getContext('2d')!; for (let i = 0; i < 64; i++) { const v = 150 + Math.sin(i / 64 * Math.PI * 8) * 40; x.fillStyle = `rgb(${v + 60},${v - 30},${v - 40})`; x.fillRect(i, 0, 1, 16); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1); t.colorSpace = THREE.SRGBColorSpace; return t; })(), side: THREE.DoubleSide });
+      for (const s of [-1, 1]) { const r = hb(3.6, 0.05, 1.7, tin, 0, 2.62, s * 0.7); r.rotation.x = s * 0.5; }
+      hb(3.62, 0.08, 0.1, toon('#c8302c'), 0, 3.0, 0);
+      const gable = new THREE.Shape([new THREE.Vector2(-1.2, 0), new THREE.Vector2(1.2, 0), new THREE.Vector2(0, 0.62)]);
+      for (const sx of [-1, 1]) { const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), boards[0]); gm.position.set(sx * 1.501, 2.4, 0); gm.rotation.y = sx * Math.PI / 2; gm.material = toon('#7fb3d6', { side: THREE.DoubleSide }); hut.add(gm); }
+      // a fishing net hung to dry on the side wall, and floats
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.0), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; x.strokeStyle = '#e9e0c8'; x.lineWidth = 2; for (let i = 0; i <= 128; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 30, 128); x.moveTo(i + 30, 0); x.lineTo(i, 128); x.stroke(); } return new THREE.CanvasTexture(c); })(), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      net.position.set(1.53, 1.5, 0); net.rotation.y = Math.PI / 2; hut.add(net);
+      for (let q = 0; q < 4; q++) { const fl = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), toon(q % 2 ? '#ff8a3c' : '#ffffff')); fl.position.set(1.56, 2.0, -0.6 + q * 0.4); hut.add(fl); }
+      // crates of fish and a bucket by the door
+      for (const [x, z, h] of [[1.9, 1.5, 0], [1.9, 1.5, 0.42], [2.4, 1.2, 0]] as const) {
+        const cr = new THREE.Group(); cr.position.set(x, h, z); hut.add(cr);
+        for (let r = 0; r < 3; r++) { const sl = box(0.6, 0.11, 0.45, toon('#c9a06a')); sl.position.y = 0.07 + r * 0.14; cr.add(sl); }
+        const ice = box(0.54, 0.02, 0.4, toon('#e6f4ff')); ice.position.y = 0.38; cr.add(ice);
+      }
+      const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.36, 16, 1, true), toon('#5b8def', { side: THREE.DoubleSide })); bk.position.set(0.0, 0.18, 1.6); hut.add(bk);
+      const water = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), toon('#7fc4e8')); water.rotation.x = -Math.PI / 2; water.position.set(0, 0.3, 1.6); hut.add(water);
+      const sign2 = label('漁具・魚圖鑑', 1.8, 0.45, '#ffffff', '#3b5bb5', 50); sign2.position.set(0, 2.25, 1.24); hut.add(sign2);
+    }
     col.circles.push({ x: hp.x, z: hp.z, r: 1.8 });
     const fp = dockAt(-1.5, -(DOCK.w / 2 + 1.6));
     this.fisherman = new Chick({ species: 'penguin', style: 'mochi', color: '#34406a', acc: 'hat', name: '企鵝漁夫', npc: true });
