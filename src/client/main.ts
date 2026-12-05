@@ -43,7 +43,7 @@ import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
-import { FIGHTERS, FIGHT_CLOSE, MuayThai, buildMuayThai, loadRecord } from './muaythai';
+import { FIGHTERS, MuayThai, buildMuayThai, inRing, loadRecord } from './muaythai';
 import { confInside, confStrip } from './conf';
 import { Scenery } from './scenery';
 import { Fireflies } from './fireflies';
@@ -363,6 +363,7 @@ function onMessage(m: ServerMsg) {
       if (Math.hypot(m.x - r.tx, m.z - r.tz) > 20) r.chick.root.position.set(m.x, 0, m.z);
       r.tx = m.x; r.tz = m.z; r.try = m.ry; r.lastMove = performance.now();
       if (r.p.a === 'ride') r.chick.blend = 0.9;
+      if (r.p.spot?.startsWith('ringmt') && Math.hypot(m.x - inRing(m.x, m.z).x, m.z - inRing(m.x, m.z).z) < 0.05) { pvpBase.set(r.p.id, { x: m.x, z: m.z }); break; } // footwork in the ring
       if (r.p.a !== 'drive') { r.p.a = 'idle'; r.p.spot = null; r.chick.activity = 'idle'; } // walking gets you up
       break;
     }
@@ -524,7 +525,7 @@ function openFighterPicker() {
   for (const f of FIGHTERS) {
     const r = rec[f.id], b = button(grid, '', () => {
       if (!me || me.spot !== 'ringmt') return;
-      openSheet(null); muay.start(f, scene); fightHud(true);
+      openSheet(null); muay.start(f, scene); fightHud(true); ringOff.x = ringOff.z = 0;
       me.chick.fight = { move: 'guard', t: 0 }; camTurn = { ry: me.ry + Math.PI / 2 + 0.4, t: 1.2, dist: 7, h: 1.6 };
       toast(`第一回合，開打！對手：${f.name}`, 2500);
     });
@@ -602,6 +603,25 @@ function updateFightHud() {
 // 泰拳 against another player: red corner (ringmt) vs blue corner (ringmt2). The server keeps the
 // health and settles each strike; here we only show it.
 let pvp: { opp: string; you: number; them: number; over: boolean } | null = null;
+/** where you stand in the ring during a bout, off your corner mark (moved with the joystick) */
+const ringOff = { x: 0, z: 0 };
+const pvpBase = new Map<string, { x: number; z: number }>(); // where an opponent player stands, as they last told us
+const fighting = () => !!muay.fight || !!pvp;
+/** the point between the two fighters, for the ringside camera */
+function fightMid() {
+  const R = MUAY_RING, o = muay.oppPos() ?? (pvp ? remotes.get(pvp.opp)?.chick.root.position : null);
+  if (!me || !o) return new THREE.Vector3(R.x, R.h + 1.0, R.z);
+  return new THREE.Vector3((me.x + o.x) / 2, R.h + 1.0, (me.z + o.z) / 2);
+}
+/** in a bout: your spot in the ring, footwork on top, always facing the other fighter */
+function fightStance(cornerId: string, ox: number, oz: number, step: number, knock: number, t: number) {
+  if (!me) return;
+  const sp = SPOT_BY_ID[cornerId], b = inRing(sp.x + ringOff.x, sp.z + ringOff.z);
+  ringOff.x = b.x - sp.x; ringOff.z = b.z - sp.z;
+  let ux = ox - b.x, uz = oz - b.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  const f = step * 0.5 - knock, bob = Math.sin(t * 1.7) * 0.08;
+  me.x = b.x + ux * f - uz * bob; me.z = b.z + uz * f + ux * bob; me.ry = Math.atan2(ux, uz);
+}
 let pvpApproach = 0, pvpReady = 0, pvpGuard = false, pvpJabs = 0, pvpWaitToast = -1e9, oppStep = 0, oppKnock = 0;
 const otherCorner = (s: string | null | undefined) => (s === 'ringmt' ? 'ringmt2' : s === 'ringmt2' ? 'ringmt' : null);
 function ringOpponent() {
@@ -618,17 +638,17 @@ function pvpTick(t: number, dt: number) {
     // someone stepped into the other corner: fight them (instead of any practice bout)
     if (muay.fight) { muay.stop(me.chick); toast(`${r.p.name} 上台挑戰你了！`, 2500); }
     openSheet(null); // close the opponent picker
-    pvp = { opp: r.p.id, you: 100, them: 100, over: false };
+    pvp = { opp: r.p.id, you: 100, them: 100, over: false }; pvpBase.delete(r.p.id);
     fightHud(true); camTurn = null;
     fightEl?.classList.toggle('flip', me.spot === 'ringmt2'); // in the blue corner you stand on the right
     me.chick.fight = { move: 'guard', t: 0 }; r.chick.fight = { move: 'guard', t: 0 };
-    muay.meStep = 0; muay.meKnock = 0; oppStep = 0; oppKnock = 0; pvpApproach = 0;
+    muay.meStep = 0; muay.meKnock = 0; oppStep = 0; oppKnock = 0; pvpApproach = 0; ringOff.x = ringOff.z = 0;
     muay.onSound('bell'); muay.onAnnounce('ROUND 1', 'big');
     setTimeout(() => { if (pvp && !pvp.over) { muay.onAnnounce('FIGHT!', 'big'); muay.onSound('cheer'); } }, 1100);
   } else if (!r && pvp) {
     const was = remotes.get(pvp.opp);
     if (was) { was.chick.fight = null; const sp = SPOT_BY_ID[was.p.spot ?? '']; if (sp) was.tx = sp.x; }
-    pvp = null; pvpGuard = false; fightHud(false);
+    pvpBase.delete(pvp.opp); pvp = null; pvpGuard = false; fightHud(false);
     if (me.spot === 'ringmt' || me.spot === 'ringmt2') {
       me.chick.fight = null; toast('對手下台了', 2000);
       if (me.spot === 'ringmt') setTimeout(() => { if (me?.spot === 'ringmt' && !pvp && !muay.fight) openFighterPicker(); }, 900);
@@ -639,11 +659,11 @@ function pvpTick(t: number, dt: number) {
   updateFightHud();
   // footwork: step in to strike, get knocked back when hit, a light bounce; the opponent too
   muay.meStep *= Math.exp(-dt * 7); muay.meKnock *= Math.exp(-dt * 6); oppStep *= Math.exp(-dt * 7); oppKnock *= Math.exp(-dt * 6);
-  const mine = SPOT_BY_ID[me.spot!], theirs = SPOT_BY_ID[r.p.spot!], dir = me.spot === 'ringmt' ? 1 : -1;
-  pvpApproach = Math.min(1, pvpApproach + dt * 1.1); // both walk in to the middle after the bell
-  const close = pvpApproach * FIGHT_CLOSE;
-  me.x = mine.x + dir * (close + muay.meStep * 0.5 - muay.meKnock); me.z = mine.z + Math.sin(t * 1.7) * 0.15;
-  r.tx = theirs.x - dir * (close + oppStep * 0.5 - oppKnock);
+  // both of you move about the ring; each tells the other where they stand (see the 'move' send)
+  const theirs = pvpBase.get(r.p.id) ?? SPOT_BY_ID[r.p.spot!];
+  fightStance(me.spot!, theirs.x, theirs.z, muay.meStep, muay.meKnock, t);
+  let ux = me.x - theirs.x, uz = me.z - theirs.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  r.tx = theirs.x + ux * (oppStep * 0.5 - oppKnock); r.tz = theirs.z + uz * (oppStep * 0.5 - oppKnock); r.try = Math.atan2(ux, uz);
   settle(me.chick); settle(r.chick);
 }
 function onRingMsg(m: Extract<ServerMsg, { t: 'mt' }>) {
@@ -663,6 +683,11 @@ function onRingMsg(m: Extract<ServerMsg, { t: 'mt' }>) {
   const step = m.m === 'kick' ? 0.55 : 0.75;
   if (me && m.id === me.id) muay.meStep = step; else if (pvp && m.id === pvp.opp) oppStep = step;
   const hitAt = ({ jab: 150, knee: 250, kick: 300 } as Record<string, number>)[m.m] ?? 200;
+  if (m.miss) { // out of reach: it hit only air
+    const ap = A.root.position; fx.spawn('揮空', '#c9ced6', new THREE.Vector3(ap.x, 2.4, ap.z), new THREE.Vector3(0, 0.6, 0), 1.0, 0.6);
+    if (me && m.id === me.id) toast('太遠了，靠近一點再出招！', 900); else if (me && m.to === me.id) toast('閃開了！', 900);
+    return;
+  }
   setTimeout(() => {
     const p = B.root.position, V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const knock = m.blocked ? 0.2 : m.m === 'kick' ? 0.7 : 0.45;
@@ -1627,6 +1652,12 @@ function frame() {
     const moving = slideT < 0 && !wade && Math.hypot(mv.x, mv.y) > 0.1;
     const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : mv.run ? 13 : 10) : mv.run ? RUN : WALK;
     if (moving && performance.now() < tripUntil) { /* on the ground for a moment */ }
+    else if (moving && fighting()) {
+      // in a bout the joystick is your footwork: move about inside the ropes (認輸 to leave)
+      const fwd = camDir.clone().negate(), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const dir = fwd.multiplyScalar(mv.y).add(right.multiplyScalar(mv.x));
+      ringOff.x += dir.x * 2.6 * dt; ringOff.z += dir.z * 2.6 * dt;
+    }
     else if (moving) {
       if (me.activity !== 'idle' && me.activity !== 'drive') standUp();
       const fwd = camDir.clone().negate();
@@ -1691,6 +1722,11 @@ function frame() {
     const changed = Math.abs(me.x - lastSent.x) + Math.abs(me.z - lastSent.z) > 0.02 || Math.abs(me.ry - lastSent.ry) > 0.05;
     // remember where you are (not in the water or under the sea, where you'd need swimwear)
     if (performance.now() - placeT > 2000) { placeT = performance.now(); savePlace(); }
+    if (pvp && me.spot && sendT > 0.15) {
+      // in a bout with a player: tell them where you stand in the ring (your mark, not footwork)
+      const sp = SPOT_BY_ID[me.spot], bx = sp.x + ringOff.x, bz = sp.z + ringOff.z;
+      if (Math.abs(bx - lastSent.x) + Math.abs(bz - lastSent.z) > 0.05 || Math.abs(me.ry - lastSent.ry) > 0.15) { sendT = 0; lastSent = { x: bx, z: bz, ry: me.ry }; net?.send({ t: 'move', x: bx, z: bz, ry: me.ry }); }
+    }
     if (changed && (me.activity === 'idle' || me.activity === 'drive') && (sendT > 0.11 || !moving)) {
       sendT = 0;
       lastSent = { x: me.x, z: me.z, ry: me.ry };
@@ -1704,7 +1740,7 @@ function frame() {
     controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? 10 : inGym ? 14 : 22;
     controls.minPolarAngle = Math.PI * 0.12;
     const atMovie = me.activity === 'sit' && !!me.spot?.startsWith('cine'); // look up at the screen
-    const target = muay.fight || pvp ? new THREE.Vector3(MUAY_RING.x, MUAY_RING.h + 1.0, MUAY_RING.z) : new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
+    const target = fighting() ? fightMid() : new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
     if (lastTarget.lengthSq() === 0) lastTarget.copy(target);
     const nt = controls.target.clone().lerp(target, 1 - Math.exp(-8 * dt));
     camera.position.add(nt.clone().sub(controls.target));
@@ -1725,7 +1761,7 @@ function frame() {
       // ringside view: both fighters side by side, like watching from the front row
       camTurn = null;
       const k = 1 - Math.exp(-4 * dt), R = MUAY_RING;
-      camera.position.lerp(new THREE.Vector3(R.x - 0.5, R.h + 3.0, R.z + 8.2), k);
+      const mid = fightMid(); camera.position.lerp(new THREE.Vector3(mid.x - 0.5, R.h + 3.0, mid.z + 8.2), k); // ringside, following the two of you
     }
     sun.position.set(me.x + 6, 14, me.z + 8);
     sun.target.position.set(me.x, 0, me.z);
@@ -1786,8 +1822,8 @@ function frame() {
   if (muay.fight && me) {
     updateFightHud();
     // your footwork: step in when you strike, get knocked back when hit, a light bounce
-    const sp = SPOT_BY_ID.ringmt;
-    me.x = sp.x + muay.approach * FIGHT_CLOSE + muay.meStep * 0.5 - muay.meKnock; me.z = sp.z + Math.sin(t * 1.7) * 0.15;
+    const op = muay.oppPos();
+    if (op) fightStance('ringmt', op.x, op.z, muay.meStep, muay.meKnock, t);
   }
   // fishing: start when you sit on the pier, stop when you get up; draw everyone's lines
   if (me && me.activity === 'fish' && !fishing.active && me.spot) fishing.start(me.spot);

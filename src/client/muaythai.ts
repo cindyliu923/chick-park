@@ -133,6 +133,13 @@ export function buildMuayThai(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
 // ---------------------------------------------------------------------------
 /** how far each fighter walks in from their corner mark once the bout starts, so blows land */
 export const FIGHT_CLOSE = 0.45;
+/** blows reach this far (centre to centre); further apart, a strike hits only air */
+export const REACH = 2.05;
+/** where in the ring a fighter may stand (inside the ropes) */
+export const inRing = (x: number, z: number) => {
+  const h = MUAY_RING.size / 2 - 0.55;
+  return { x: Math.max(MUAY_RING.x - h, Math.min(MUAY_RING.x + h, x)), z: Math.max(MUAY_RING.z - h, Math.min(MUAY_RING.z + h, z)) };
+};
 
 export class MuayThai {
   private hall = new THREE.Group();
@@ -149,7 +156,7 @@ export class MuayThai {
   onSound: (s: 'punch' | 'kick' | 'block' | 'bell' | 'cheer') => void = () => {};
   onAnnounce: (text: string, kind?: 'big' | 'combo' | 'ko') => void = () => {};
   /** how far each fighter has stepped from their corner mark (+ toward the other), for footwork */
-  meStep = 0; approach = 0; private oppStep = 0; private oppSide = 0; meKnock = 0; private oppKnock = 0; private lastHitAt = 0;
+  meStep = 0; approach = 0; private oppStep = 0; private oppX = 0; private oppZ = 0; private oppSide = 0; meKnock = 0; private oppKnock = 0; private lastHitAt = 0;
 
   constructor(scene: THREE.Scene, col: Colliders) {
     const r = MUAY_HALL, g = this.hall; g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g);
@@ -254,7 +261,7 @@ export class MuayThai {
     c.fight = { move: 'guard', t: 0 };
     this.opp = c;
     this.fight = { f, you: 100, them: f.hp, t: 0, next: 2.6 / f.speed, tele: 0, move: '', over: 0, youCd: 0, blocking: false, combo: 0 };
-    this.meStep = 0; this.oppStep = 0; this.oppSide = 0; this.meKnock = 0; this.oppKnock = 0; this.approach = 0;
+    this.meStep = 0; this.oppStep = 0; this.oppSide = 0; this.meKnock = 0; this.oppKnock = 0; this.approach = 0; this.oppX = r.x + 1.6; this.oppZ = r.z;
     this.onSound('bell'); this.onAnnounce('ROUND 1', 'big'); setTimeout(() => { if (this.fight && !this.fight.over) { this.onAnnounce('FIGHT!', 'big'); this.onSound('cheer'); } }, 1100);
     for (const c of this.crowd) { c.say(['加油！', `打倒${f.name}！`, '衝啊！'][Math.floor(Math.random() * 3)]); c.playEmote('jump'); }
   }
@@ -268,6 +275,14 @@ export class MuayThai {
     F.youCd = d.cd; F.blocking = false;
     this.meStep = move === 'kick' ? 0.55 : 0.75; // step in to reach them
     me.fight = { move: move === 'jab' ? (this.jabs++ % 2 ? 'cross' : 'jab') : move, t: 0 };
+    // out of reach: the blow swings through air
+    const reachNow = () => this.opp ? Math.hypot(this.opp.root.position.x - me.root.position.x, this.opp.root.position.z - me.root.position.z) : 99;
+    if (reachNow() > REACH + 0.35) {
+      F.youCd = d.cd; F.blocking = false; F.combo = 0; this.meStep = 0.75;
+      me.fight = { move: move === 'jab' ? (this.jabs++ % 2 ? 'cross' : 'jab') : move, t: 0 };
+      const mp = me.root.position; fx.spawn('揮空', '#c9ced6', V(mp.x, 2.4, mp.z), V(0, 0.6, 0), 1.0, 0.6);
+      return '太遠了，靠近一點再出招！';
+    }
     // the opponent may block, more often the slower your move
     const blocked = Math.random() < this.fight!.f.guard * (move === 'jab' ? 0.6 : move === 'knee' ? 1 : 1.3) && F.move !== 'attack';
     const p = this.opp.root.position;
@@ -310,6 +325,9 @@ export class MuayThai {
     this.fight = null; if (me) me.fight = null;
   }
 
+  /** where the opponent stands (for facing it, and for footwork) */
+  oppPos() { return this.opp ? this.opp.root.position : null; }
+
   update(t: number, dt: number, roomId: string | null, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number; chick: Chick } | null) {
     const inside = roomId === MUAY_HALL.id;
     this.hall.visible = inside; this.coach.root.visible = inside; for (const c of this.crowd) c.root.visible = inside;
@@ -341,7 +359,10 @@ export class MuayThai {
       if (F.tele <= 0) {
         const p = me.chick.root.position;
         this.oppStep = 0.7;
-        if (F.blocking) { fx.spawn('擋住！', '#7ec8ff', V(p.x, 2.4, p.z), V(0, 0.8, 0), 1.3, 0.7); F.you = Math.max(0, F.you - Math.round(F.f.power * 0.15)); this.onSound('block'); this.meKnock = 0.2; this.onShake(0.1); }
+        if (Math.hypot(p.x - this.opp.root.position.x, p.z - this.opp.root.position.z) > REACH + 0.25) {
+          // you stepped back out of reach as it came
+          fx.spawn('閃開了！', '#7ee7a0', V(p.x, 2.4, p.z), V(0, 0.8, 0), 1.3, 0.7); F.combo = 0;
+        } else if (F.blocking) { fx.spawn('擋住！', '#7ec8ff', V(p.x, 2.4, p.z), V(0, 0.8, 0), 1.3, 0.7); F.you = Math.max(0, F.you - Math.round(F.f.power * 0.15)); this.onSound('block'); this.meKnock = 0.2; this.onShake(0.1); }
         else {
           const dmg = Math.round(F.f.power * (0.85 + Math.random() * 0.3)); F.you = Math.max(0, F.you - dmg); F.combo = 0;
           me.chick.fight = { move: 'hit', t: 0 }; this.meKnock = 0.55; this.onShake(0.45); this.onSound(this.opp.fight?.move === 'kick' ? 'kick' : 'punch');
@@ -355,9 +376,19 @@ export class MuayThai {
     // footwork: steps in decay back, knockbacks push apart, the opponent circles and bounces
     this.meStep *= Math.exp(-dt * 7); this.oppStep *= Math.exp(-dt * 7); this.meKnock *= Math.exp(-dt * 6); this.oppKnock *= Math.exp(-dt * 6);
     if (F.move === '') this.oppSide += dt * F.f.speed * 0.9;
-    const r = MUAY_RING, o = this.opp.root;
-    o.position.set(r.x + 1.6 - this.approach * FIGHT_CLOSE - this.oppStep * 0.5 + this.oppKnock + Math.sin(t * 2.3) * 0.08, r.h + Math.abs(Math.sin(t * 6)) * 0.04, r.z + Math.sin(this.oppSide) * 0.6);
-    o.rotation.y = Math.atan2(me.chick.root.position.x - o.position.x, me.chick.root.position.z - o.position.z);
+    const r = MUAY_RING, o = this.opp.root, mp = me.chick.root.position;
+    // the opponent stalks you round the ring: closing to just inside reach, drifting sideways as
+    // it waits, and pressing in once it has wound up a strike
+    {
+      let ux = this.oppX - mp.x, uz = this.oppZ - mp.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+      const want = F.move === 'windup' || F.move === 'attack' ? 1.35 : 1.6, side = Math.sin(this.oppSide) * 0.6;
+      const tx = mp.x + ux * want - uz * side * 0.4, tz = mp.z + uz * want + ux * side * 0.4;
+      const k = Math.min(1, dt * 1.6 * F.f.speed);
+      const nb = inRing(this.oppX + (tx - this.oppX) * k, this.oppZ + (tz - this.oppZ) * k); this.oppX = nb.x; this.oppZ = nb.z;
+      // footwork on top: lunging in to strike, knocked back when hit
+      o.position.set(this.oppX - ux * this.oppStep * 0.5 + ux * this.oppKnock, r.h + Math.abs(Math.sin(t * 6)) * 0.04, this.oppZ - uz * this.oppStep * 0.5 + uz * this.oppKnock);
+    }
+    o.rotation.y = Math.atan2(mp.x - o.position.x, mp.z - o.position.z);
     if (F.move === 'windup' && Math.random() < dt * 2) this.opp.say(['看招！', '喝！', '接好了！'][Math.floor(Math.random() * 3)]);
     // settle back into guard after a move
     for (const c of [me.chick, this.opp]) if (c.fight && c.fight.move !== 'block' && c.fight.move !== 'guard' && c.fight.t > 0.6) c.fight = { move: 'guard', t: 0 };

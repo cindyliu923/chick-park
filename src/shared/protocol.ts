@@ -53,7 +53,7 @@ export type ServerMsg =
   | { t: 'i'; id: string; item: string | null }
   | { t: 'gift'; from: string; to: string; item: string }
   /** 泰拳 between two players: who did what to whom, and both health bars after it (attacker first) */
-  | { t: 'mt'; id: string; to: string; m: string; dmg?: number; blocked?: boolean; hp?: [number, number]; ko?: boolean }
+  | { t: 'mt'; id: string; to: string; m: string; dmg?: number; blocked?: boolean; miss?: boolean; hp?: [number, number]; ko?: boolean }
   | { t: 'e'; id: string; e: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }

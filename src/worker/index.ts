@@ -5,6 +5,7 @@ import {
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
+  MUAY_RING,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import {
@@ -358,7 +359,9 @@ export class Island extends DurableObject<Env> {
         // which area you're in, counted each time you arrive somewhere new
         const zone = roomAt(a.x, a.z)?.id ?? ZONES.find((zn) => Math.hypot(a.x - zn.x, a.z - zn.z) < zn.r)?.id ?? null;
         if (zone !== (a.zone ?? null)) { a.zone = zone; if (zone) this.bump(`zone:${zone}`); }
-        if (a.a !== 'idle' && a.a !== 'drive') { a.a = 'idle'; a.spot = null; } // riding a scooter keeps going
+        // stepping about inside the ropes during a bout keeps you in your corner's bout
+        const inRope = (a.spot === 'ringmt' || a.spot === 'ringmt2') && Math.abs(a.x - MUAY_RING.x) <= MUAY_RING.size / 2 - 0.5 && Math.abs(a.z - MUAY_RING.z) <= MUAY_RING.size / 2 - 0.5;
+        if (a.a !== 'idle' && a.a !== 'drive' && !inRope) { a.a = 'idle'; a.spot = null; } // riding a scooter keeps going
         const leftCourt = a.court && a.vb != null && (!COURTS[a.court] || !nearCourt(COURTS[a.court], a.x, a.z));
         ws.serializeAttachment(a);
         if (leftCourt) this.vbLeave(ws, a, now / 1000);
@@ -486,6 +489,11 @@ export class Island extends DurableObject<Env> {
         const [cd, base] = ({ jab: [350, 6], knee: [600, 11], kick: [850, 16] } as Record<string, [number, number]>)[m];
         if (now < (a.mtCd ?? 0)) return;
         a.mtCd = now + cd - 80; a.mtBlock = 0; // a little slack for network jitter
+        if (Math.hypot(a.x - o.x, a.z - o.z) > 2.6) { // too far apart: the blow swings through air
+          ws.serializeAttachment(a);
+          this.broadcast({ t: 'mt', id: a.id, to: o.id, m, miss: true });
+          return;
+        }
         const blocked = !!o.mtBlock && now - o.mtBlock < 4000; // a guard can't be held up forever
         const dmg = blocked ? Math.max(1, Math.round(base * 0.15)) : Math.round(base * (0.9 + Math.random() * 0.2));
         o.mtHp = Math.max(0, (o.mtHp ?? 100) - dmg);
