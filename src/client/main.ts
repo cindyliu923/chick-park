@@ -1028,6 +1028,15 @@ let debugLook: number[] | null = null; // debug: a fixed camera aimed at a point
 let camTurn: { ry: number; t: number; dist?: number; h?: number } | null = null; // swing the camera round to the chick's face
 controls.addEventListener('start', () => (camTurn = null));
 
+/** where a ride seat is right now; a swan boat with one rider has them sit in the middle of the bench */
+function seatPose(spot: string, t: number) {
+  const p = ridePose(spot, t), m = /^swan-(\d+)$/.exec(spot);
+  if (!p || !m) return p;
+  const mate = `swan-${Number(m[1]) ^ 1}`;
+  if (me?.spot === mate || [...remotes.values()].some((r) => r.p.spot === mate)) return p;
+  const q = ridePose(mate, t);
+  return q ? { ...p, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 } : p;
+}
 function occupied(spot: Spot) {
   if (spot.seats) {
     let n = 0;
@@ -1608,7 +1617,7 @@ function frame() {
     me.chick.running = moving && mv.run;
     let my = groundHeight(me.x, me.z);
     if (me.activity === 'ride' && me.spot) {
-      const p = ridePose(me.spot, rideNow());
+      const p = seatPose(me.spot, rideNow());
       if (p) { me.x = p.x; me.z = p.z; me.ry = p.ry; my = p.y; }
     }
     if (slideT >= 0) {
@@ -1687,7 +1696,7 @@ function frame() {
     c.swimming = !!c.wear && inPool(pos.x, pos.z);
     c.diving = inReef(pos.x, pos.z);
     const k = 1 - Math.exp(-10 * dt);
-    const pose = c.activity === 'ride' && r.p.spot ? ridePose(r.p.spot, rideNow()) : null;
+    const pose = c.activity === 'ride' && r.p.spot ? seatPose(r.p.spot, rideNow()) : null;
     if (pose) {
       place(c, pose.x, pose.y, pose.z, pose.ry, dt); c.moving = false;
     } else if (c.blend > 0) {
