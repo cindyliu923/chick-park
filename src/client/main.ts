@@ -42,7 +42,7 @@ import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { WaterFun, parkGlow, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
-import { FIGHTERS, MuayThai, buildMuayThai, loadRecord } from './muaythai';
+import { FIGHTERS, FIGHT_CLOSE, MuayThai, buildMuayThai, loadRecord } from './muaythai';
 import { confInside, confStrip } from './conf';
 import { Scenery } from './scenery';
 import { Fireflies } from './fireflies';
@@ -599,7 +599,7 @@ function updateFightHud() {
 // 泰拳 against another player: red corner (ringmt) vs blue corner (ringmt2). The server keeps the
 // health and settles each strike; here we only show it.
 let pvp: { opp: string; you: number; them: number; over: boolean } | null = null;
-let pvpReady = 0, pvpGuard = false, pvpJabs = 0, pvpWaitToast = -1e9, oppStep = 0, oppKnock = 0;
+let pvpApproach = 0, pvpReady = 0, pvpGuard = false, pvpJabs = 0, pvpWaitToast = -1e9, oppStep = 0, oppKnock = 0;
 const otherCorner = (s: string | null | undefined) => (s === 'ringmt' ? 'ringmt2' : s === 'ringmt2' ? 'ringmt' : null);
 function ringOpponent() {
   const oc = otherCorner(me?.spot);
@@ -619,7 +619,7 @@ function pvpTick(t: number, dt: number) {
     fightHud(true); camTurn = null;
     fightEl?.classList.toggle('flip', me.spot === 'ringmt2'); // in the blue corner you stand on the right
     me.chick.fight = { move: 'guard', t: 0 }; r.chick.fight = { move: 'guard', t: 0 };
-    muay.meStep = 0; muay.meKnock = 0; oppStep = 0; oppKnock = 0;
+    muay.meStep = 0; muay.meKnock = 0; oppStep = 0; oppKnock = 0; pvpApproach = 0;
     muay.onSound('bell'); muay.onAnnounce('ROUND 1', 'big');
     setTimeout(() => { if (pvp && !pvp.over) { muay.onAnnounce('FIGHT!', 'big'); muay.onSound('cheer'); } }, 1100);
   } else if (!r && pvp) {
@@ -637,8 +637,10 @@ function pvpTick(t: number, dt: number) {
   // footwork: step in to strike, get knocked back when hit, a light bounce; the opponent too
   muay.meStep *= Math.exp(-dt * 7); muay.meKnock *= Math.exp(-dt * 6); oppStep *= Math.exp(-dt * 7); oppKnock *= Math.exp(-dt * 6);
   const mine = SPOT_BY_ID[me.spot!], theirs = SPOT_BY_ID[r.p.spot!], dir = me.spot === 'ringmt' ? 1 : -1;
-  me.x = mine.x + dir * (muay.meStep * 0.8 - muay.meKnock); me.z = mine.z + Math.sin(t * 1.7) * 0.15;
-  r.tx = theirs.x - dir * (oppStep * 0.8 - oppKnock);
+  pvpApproach = Math.min(1, pvpApproach + dt * 1.1); // both walk in to the middle after the bell
+  const close = pvpApproach * FIGHT_CLOSE;
+  me.x = mine.x + dir * (close + muay.meStep * 0.5 - muay.meKnock); me.z = mine.z + Math.sin(t * 1.7) * 0.15;
+  r.tx = theirs.x - dir * (close + oppStep * 0.5 - oppKnock);
   settle(me.chick); settle(r.chick);
 }
 function onRingMsg(m: Extract<ServerMsg, { t: 'mt' }>) {
@@ -1723,7 +1725,7 @@ function frame() {
     updateFightHud();
     // your footwork: step in when you strike, get knocked back when hit, a light bounce
     const sp = SPOT_BY_ID.ringmt;
-    me.x = sp.x + muay.meStep * 0.8 - muay.meKnock; me.z = sp.z + Math.sin(t * 1.7) * 0.15;
+    me.x = sp.x + muay.approach * FIGHT_CLOSE + muay.meStep * 0.5 - muay.meKnock; me.z = sp.z + Math.sin(t * 1.7) * 0.15;
   }
   // fishing: start when you sit on the pier, stop when you get up; draw everyone's lines
   if (me && me.activity === 'fish' && !fishing.active && me.spot) fishing.start(me.spot);

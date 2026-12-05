@@ -131,6 +131,9 @@ export function buildMuayThai(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
 // ---------------------------------------------------------------------------
 // the hall inside, and the fights
 // ---------------------------------------------------------------------------
+/** how far each fighter walks in from their corner mark once the bout starts, so blows land */
+export const FIGHT_CLOSE = 0.45;
+
 export class MuayThai {
   private hall = new THREE.Group();
   private opp: Chick | null = null;
@@ -146,7 +149,7 @@ export class MuayThai {
   onSound: (s: 'punch' | 'kick' | 'block' | 'bell' | 'cheer') => void = () => {};
   onAnnounce: (text: string, kind?: 'big' | 'combo' | 'ko') => void = () => {};
   /** how far each fighter has stepped from their corner mark (+ toward the other), for footwork */
-  meStep = 0; private oppStep = 0; private oppSide = 0; meKnock = 0; private oppKnock = 0; private lastHitAt = 0;
+  meStep = 0; approach = 0; private oppStep = 0; private oppSide = 0; meKnock = 0; private oppKnock = 0; private lastHitAt = 0;
 
   constructor(scene: THREE.Scene, col: Colliders) {
     const r = MUAY_HALL, g = this.hall; g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g);
@@ -251,7 +254,7 @@ export class MuayThai {
     c.fight = { move: 'guard', t: 0 };
     this.opp = c;
     this.fight = { f, you: 100, them: f.hp, t: 0, next: 2.6 / f.speed, tele: 0, move: '', over: 0, youCd: 0, blocking: false, combo: 0 };
-    this.meStep = 0; this.oppStep = 0; this.oppSide = 0; this.meKnock = 0; this.oppKnock = 0;
+    this.meStep = 0; this.oppStep = 0; this.oppSide = 0; this.meKnock = 0; this.oppKnock = 0; this.approach = 0;
     this.onSound('bell'); this.onAnnounce('ROUND 1', 'big'); setTimeout(() => { if (this.fight && !this.fight.over) { this.onAnnounce('FIGHT!', 'big'); this.onSound('cheer'); } }, 1100);
     for (const c of this.crowd) { c.say(['加油！', `打倒${f.name}！`, '衝啊！'][Math.floor(Math.random() * 3)]); c.playEmote('jump'); }
   }
@@ -321,6 +324,7 @@ export class MuayThai {
     const F = this.fight;
     if (!F || !this.opp || !me) return;
     this.opp.update(dt, t, fx, camDir);
+    this.approach = Math.min(1, this.approach + dt * 1.1); // walk in to the middle after the bell
     if (F.over) return;
     F.t += dt; F.youCd = Math.max(0, F.youCd - dt);
     // the opponent: wait, wind up (you see it coming: a "!" over their head), then strike
@@ -352,7 +356,7 @@ export class MuayThai {
     this.meStep *= Math.exp(-dt * 7); this.oppStep *= Math.exp(-dt * 7); this.meKnock *= Math.exp(-dt * 6); this.oppKnock *= Math.exp(-dt * 6);
     if (F.move === '') this.oppSide += dt * F.f.speed * 0.9;
     const r = MUAY_RING, o = this.opp.root;
-    o.position.set(r.x + 1.6 - this.oppStep * 0.8 + this.oppKnock + Math.sin(t * 2.3) * 0.08, r.h + Math.abs(Math.sin(t * 6)) * 0.04, r.z + Math.sin(this.oppSide) * 0.6);
+    o.position.set(r.x + 1.6 - this.approach * FIGHT_CLOSE - this.oppStep * 0.5 + this.oppKnock + Math.sin(t * 2.3) * 0.08, r.h + Math.abs(Math.sin(t * 6)) * 0.04, r.z + Math.sin(this.oppSide) * 0.6);
     o.rotation.y = Math.atan2(me.chick.root.position.x - o.position.x, me.chick.root.position.z - o.position.z);
     if (F.move === 'windup' && Math.random() < dt * 2) this.opp.say(['看招！', '喝！', '接好了！'][Math.floor(Math.random() * 3)]);
     // settle back into guard after a move
