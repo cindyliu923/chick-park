@@ -213,6 +213,40 @@ export class Band {
     o.start(t); o.stop(t + dur + 0.05);
   }
 
+  /** a plucked bass string: a sawtooth whose filter closes as the note dies, over a round sine */
+  private pluck(f: number, t: number, dur: number, vol: number) {
+    const a = this.drums.ctx!, g = a.createGain(), fl = a.createBiquadFilter();
+    fl.type = 'lowpass'; fl.Q.value = 4;
+    fl.frequency.setValueAtTime(1600, t); fl.frequency.exponentialRampToValueAtTime(300, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    fl.connect(g); g.connect(this.out!);
+    const saw = a.createOscillator(); saw.type = 'sawtooth'; saw.frequency.value = f; saw.connect(fl);
+    const sub = a.createOscillator(), sg = a.createGain(); sub.type = 'sine'; sub.frequency.value = f; sg.gain.value = 0.9; sub.connect(sg); sg.connect(g);
+    for (const o of [saw, sub]) { o.start(t); o.stop(t + dur + 0.05); }
+  }
+
+  /** a saxophone: a reedy square-and-saw tone through a body resonance, a breathy start,
+   *  and vibrato that comes in as the note is held */
+  private blow(f: number, t: number, dur: number, vol: number) {
+    const a = this.drums.ctx!, g = a.createGain(), body = a.createBiquadFilter(), bright = a.createBiquadFilter();
+    body.type = 'peaking'; body.frequency.value = 1100; body.Q.value = 1.2; body.gain.value = 8;
+    bright.type = 'lowpass'; bright.frequency.setValueAtTime(1400, t); bright.frequency.linearRampToValueAtTime(3200, t + 0.08); bright.frequency.linearRampToValueAtTime(2400, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.06); g.gain.setValueAtTime(vol * 0.9, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    body.connect(bright); bright.connect(g); g.connect(this.out!);
+    const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 5.2;
+    lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.014, t + dur * 0.6); lfo.connect(lg);
+    for (const [type, k, det] of [['sawtooth', 0.6, -4], ['square', 0.4, 4]] as const) {
+      const o = a.createOscillator(), og = a.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det; og.gain.value = k;
+      lg.connect(o.frequency); o.connect(og); og.connect(body); o.start(t); o.stop(t + dur + 0.05);
+    }
+    // a puff of breath at the start of the note
+    const n = a.createBufferSource(), buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.08), a.sampleRate), d = buf.getChannelData(0);
+    for (let k = 0; k < d.length; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / d.length);
+    n.buffer = buf; const ng = a.createGain(), nf = a.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2500; ng.gain.value = vol * 0.6;
+    n.connect(nf); nf.connect(ng); ng.connect(this.out!); n.start(t);
+    lfo.start(t); lfo.stop(t + dur + 0.05);
+  }
+
   /** a sung "ooh": two buzzy voices through vowel formants */
   private sing(f: number, t: number, dur: number, vol: number) {
     const a = this.drums.ctx!, g = a.createGain();
@@ -250,8 +284,10 @@ export class Band {
       }
       const bv = v.bass ?? 0;
       if (bv > 0.02 && i % 2 === 0) {
-        const walk = [0, 7, 12, 9][i / 2];
-        this.tone(hz(chord[0] - 12 + walk), t, STEP * 1.8, 0.5 * bv, 'triangle', 600);
+        // a walking bass line, plucked: low enough to feel like a bass, high enough (with its
+        // buzzy overtones) that a phone speaker can actually play it
+        const walk = [0, 7, 12, 9][i / 2], f = hz(chord[0] + walk);
+        this.pluck(f, t, STEP * 1.7, 0.34 * bv);
       }
       const gv = v.guitar ?? 0;
       if (gv > 0.02 && (i === 2 || i === 6 || i === 7)) {
@@ -264,7 +300,7 @@ export class Band {
         this.tone(hz(m + 12), t, STEP * 0.6, 0.04 * kv, 'triangle');
       }
       const sv = v.sax ?? 0, sm = SAX[bar][i];
-      if (sv > 0.02 && sm !== null) this.tone(hz(sm - 12), t, STEP * 1.5, 0.11 * sv, 'sawtooth', 1500, 0.012);
+      if (sv > 0.02 && sm !== null) this.blow(hz(sm), t, STEP * 1.5, 0.15 * sv);
       const mv = v.mic ?? 0, mm = MELODY[bar][i];
       if (mv > 0.02 && mm !== null) this.sing(hz(mm - 12), t, STEP * 1.3, 0.25 * mv);
     }
