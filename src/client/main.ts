@@ -600,7 +600,13 @@ BOARD_COLORS.forEach((c, i) => {
     for (const w of boards.values()) w.color = i;
     $('boardColors').querySelectorAll('button').forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
   });
-  b.style.background = c; b.setAttribute('aria-label', i === BOARD_COLORS.length - 1 ? '橡皮擦' : `顏色 ${i + 1}`);
+  const eraser = i === BOARD_COLORS.length - 1;
+  if (eraser) {
+    // the last "colour" is the board's own white: show it as a little eraser, so you can fix one line
+    b.classList.add('eraser'); b.textContent = '小板擦';
+    const blk = document.createElement('i'); b.prepend(blk);
+  } else b.style.background = c;
+  b.setAttribute('aria-label', eraser ? '小板擦：擦掉畫錯的地方' : `顏色 ${i + 1}`);
   b.setAttribute('aria-pressed', String(i === 0));
 });
 ['細', '中', '粗'].forEach((label, i) => {

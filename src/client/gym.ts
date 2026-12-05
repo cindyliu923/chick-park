@@ -225,6 +225,33 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   const disp = label(`${i + 1}F`, 0.8, 0.4, '#1d2433', '#ff8a3c', 40); disp.position.set(0, 3.3, 0.06); liftG.add(disp);
   const btn = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), new THREE.MeshBasicMaterial({ color: 0xffd447 })); btn.position.set(1.6, 1.3, 0.05); liftG.add(btn);
   const liftSign = label('電梯', 1.0, 0.45, '#ffffff', '#4a3426', 44); liftSign.position.set(0, 3.8, 0.06); liftG.add(liftSign);
+  // a glass shaft round the lift (open at the front where the doors are), with the floor number on it
+  {
+    const steel = toon('#b8c0ca'), glassM = new THREE.MeshBasicMaterial({ color: '#cfe9f5', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+    for (const sx of [-1, 1]) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 4.2), glassM); pane.rotation.y = Math.PI / 2; pane.position.set(sx * 1.55, 2.1, 0.55); liftG.add(pane);
+      for (const pz of [0.02, 1.1]) liftG.add(new THREE.Mesh(box(0.08, 4.3, 0.08).translate(sx * 1.55, 2.15, pz), steel));
+    }
+    liftG.add(new THREE.Mesh(box(3.2, 0.14, 1.2).translate(0, 4.25, 0.55), steel));
+    const big = label(`${i + 1}F`, 0.9, 0.7, '#2b2f3a', '#ffffff', 70); big.position.set(1.05, 3.4, 0.07); liftG.add(big);
+    const arrow = label(i < 4 ? '▲' : '▼', 0.32, 0.4, '#2b2f3a', '#ff5a4f', 34); arrow.position.set(1.6, 1.85, 0.06); liftG.add(arrow);
+  }
+  // every floor: its name high on the back wall, a water dispenser, a clock and a first-aid box
+  {
+    const names = ['1F 櫃台大廳', '2F 羽毛球館', '3F 桌球室', '4F 籃球場', '5F 游泳池'];
+    const nm = label(names[i], 4.2, 0.9, '#ffffff', '#3b5bb5', 80); nm.position.set(0, 4.6, -D / 2 + 0.03); g.add(nm);
+    const wx = W / 2 - 0.6, wz = D / 2 - 3.2;
+    const disp = new THREE.Group(); disp.position.set(wx, 0, wz); disp.rotation.y = -Math.PI / 2; g.add(disp);
+    disp.add(outline(new THREE.Mesh(box(0.5, 1.0, 0.45).translate(0, 0.5, 0), toon('#f4f6f8')), 1.04));
+    disp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.45, 14).translate(0, 1.25, 0), new THREE.MeshBasicMaterial({ color: '#9fd8f5', transparent: true, opacity: 0.7 })));
+    for (const [tx, c] of [[-0.1, '#5b8def'], [0.1, '#e8473f']] as const) disp.add(new THREE.Mesh(box(0.06, 0.08, 0.06).translate(tx, 0.78, 0.25), toon(c)));
+    col.circles.push({ x: room.x + wx, z: room.z + wz, r: 0.4 });
+    const clock = new THREE.Group(); clock.position.set(-W / 2 + 4, 4.2, -D / 2 + 0.06); g.add(clock);
+    clock.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 24).rotateX(Math.PI / 2), toon('#ffffff')), 1.08));
+    clock.add(new THREE.Mesh(box(0.03, 0.26, 0.02).translate(0, 0.11, 0.05), INK)); clock.add(new THREE.Mesh(box(0.2, 0.03, 0.02).translate(0.08, 0, 0.05), INK));
+    const aid = new THREE.Group(); aid.position.set(W / 2 - 0.06, 1.6, -D / 2 + 2.5); aid.rotation.y = -Math.PI / 2; g.add(aid);
+    aid.add(new THREE.Mesh(box(0.6, 0.45, 0.14), toon('#ffffff'))); aid.add(new THREE.Mesh(box(0.08, 0.26, 0.02).translate(0, 0, 0.08), toon('#3fae5a'))); aid.add(new THREE.Mesh(box(0.26, 0.08, 0.02).translate(0, 0, 0.08), toon('#3fae5a')));
+  }
   // benches along the back wall for watching (decoration on the ball floors)
   if (i === 1 || i === 2) for (const s of [-1, 1]) {
     const bench = add(g, new THREE.Mesh(box(5, 0.45, 0.8), toon('#5b8def')), 1.03); bench.position.set(s * 8, 0.45, -D / 2 + 1);
@@ -237,6 +264,24 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     add(g, new THREE.Mesh(box(5.2, 0.08, 1.05), toon('#fffaf0'))).position.set(0, 1.14, deskZ);
     col.segs.push({ ax: room.x - 2.5, az: room.z + deskZ, bx: room.x + 2.5, bz: room.z + deskZ, r: 0.55 });
     const deskSign = label('櫃台・借球拍', 3.6, 0.7, '#ffffff', '#3b5bb5', 60); deskSign.position.set(0, 3.2, -D / 2 + 0.03); g.add(deskSign);
+    // on the counter: a 'loan' desk sign and a wooden display of the rackets and balls you can borrow
+    const tent = label('羽球／桌球借用', 1.3, 0.32, '#ffffff', '#3b5bb5', 34); tent.position.set(0.9, 1.35, deskZ + 0.46); g.add(tent);
+    {
+      const disp = new THREE.Group(); disp.position.set(-1.3, 1.18, deskZ + 0.1); g.add(disp);
+      disp.add(outline(new THREE.Mesh(box(1.3, 0.9, 0.06).translate(0, 0.45, -0.1), toon('#c99a6b')), 1.04));
+      disp.add(new THREE.Mesh(box(1.3, 0.06, 0.25).translate(0, 0.03, 0), toon('#a8784a')));
+      const t = label('Racket Loan', 1.1, 0.22, '#c99a6b', '#4a3426', 30); t.position.set(0, 0.78, -0.06); disp.add(t);
+      for (const rx of [-0.42, -0.14]) { const head = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.015, 6, 18), toon('#5b8def')); head.scale.y = 1.3; head.position.set(rx, 0.5, -0.05); disp.add(head); disp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 6).translate(rx, 0.18, -0.05), INK)); }
+      for (const rx of [0.18, 0.44]) { const pad = new THREE.Mesh(new THREE.CircleGeometry(0.12, 16), toon('#e8473f')); pad.position.set(rx, 0.38, -0.06); disp.add(pad); disp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 6).translate(rx, 0.2, -0.05), toon('#a8784a'))); }
+      for (let k = 0; k < 3; k++) disp.add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6).translate(0.1 + k * 0.09, 0.09, 0.05), toon('#ffffff')));
+    }
+    // a cork notice board with posters, and direction signs to the courts
+    {
+      const nb = new THREE.Group(); nb.position.set(-W / 2 + 6.4, 2.3, -D / 2 + 0.06); g.add(nb);
+      nb.add(outline(new THREE.Mesh(box(2.2, 1.4, 0.06), toon('#c99a6b')), 1.04));
+      ['#3b5bb5', '#ff8a3c', '#5bd18b'].forEach((pc, k) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), toon(pc)); p.position.set(-0.6 + k * 0.6, 0, 0.04); nb.add(p); const w = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.12), toon('#ffffff')); w.position.set(-0.6 + k * 0.6, 0.18, 0.045); nb.add(w); });
+      for (const [t, y] of [['↑ 搭電梯上樓：羽球・桌球・籃球・泳池', 3.0], ['← 出口', 2.45]] as const) { const sg = label(t, t.length > 6 ? 4.2 : 1.4, 0.42, '#3a3f4a', '#ffffff', 36); sg.rotation.y = -Math.PI / 2; sg.position.set(W / 2 - 0.05, y, D / 2 - 5); g.add(sg); }
+    }
     // rackets hanging on the back wall either side of the sign
     for (let k = 0; k < 10; k++) {
       const x = (k < 5 ? -1 : 1) * (2.8 + (k % 5) * 0.7), badminton = k < 5;
@@ -246,7 +291,8 @@ function buildFloor(room: Room, i: number, col: Colliders) {
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, badminton ? 0.6 : 0.3, 8), toon('#3b2a20')); handle.position.y = badminton ? -0.15 : 0; r.add(handle);
     }
     for (const s of [-1, 1]) {
-      const bench = add(g, new THREE.Mesh(box(0.8, 0.45, 4), toon('#5b8def')), 1.03); bench.position.set(s * (W / 2 - 1.2), 0.45, 1);
+      const bench = add(g, new THREE.Mesh(box(0.8, 0.45, 4), toon('#5b8def')), 1.03); bench.position.set(s * (W / 2 - 1.2), 0.23, 1);
+      add(g, new THREE.Mesh(box(0.84, 0.12, 4.04), toon('#ffd447')), 1.03).position.set(s * (W / 2 - 1.2), 0.5, 1);
       col.segs.push({ ax: room.x + s * (W / 2 - 1.2), az: room.z - 1, bx: room.x + s * (W / 2 - 1.2), bz: room.z + 3, r: 0.5 });
     }
     const vm = add(g, new THREE.Mesh(box(1.4, 2.4, 0.9), toon('#ff5a4f')), 1.03); vm.position.set(W / 2 - 1.2, 1.2, -D / 2 + 1);
