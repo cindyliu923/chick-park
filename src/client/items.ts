@@ -115,6 +115,60 @@ function balloon() {
   return g;
 }
 
+/** a paper pinwheel on a stick: four curled vanes in two colours pinned at the middle */
+function pinwheel() {
+  const g = new THREE.Group();
+  const st = stick(0.7, '#ffffff'); st.position.y = 0.35; g.add(st);
+  const head = new THREE.Group(); head.position.set(0, 0.72, 0.03); g.add(head);
+  const cols = ['#ff5a6e', '#ffd447', '#5bb8f0', '#7ed36a'];
+  for (let k = 0; k < 4; k++) {
+    // each vane: a triangle from the middle, its tip folded back to the pin
+    const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.2, 0.02), new THREE.Vector2(0.17, 0.17)]);
+    const v = new THREE.Mesh(new THREE.ShapeGeometry(sh), toon(cols[k], { side: THREE.DoubleSide })); v.rotation.z = (k * Math.PI) / 2; v.rotation.y = 0.25; head.add(v);
+  }
+  const pin = sph(0.025, '#ffffff', 1.1); pin.position.z = 0.02; head.add(pin);
+  g.userData.spin = head;
+  return g;
+}
+
+/** a soft chick plush: a round yellow body, an orange beak, stitched eyes, stubby wings and a tuft */
+function plushChick() {
+  const g = new THREE.Group();
+  const body = sph(0.17, '#ffd447', 1.05); body.scale.set(1, 0.95, 0.95); body.position.y = 0.17; g.add(body);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.07, 8), toon('#ff8a3c')); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.2, 0.17); g.add(beak);
+  for (const s of [-1, 1]) {
+    const eye = sph(0.018, '#2b2d33'); eye.position.set(s * 0.06, 0.25, 0.145); g.add(eye);
+    const cheek = sph(0.025, '#ffb3c4'); cheek.scale.z = 0.3; cheek.position.set(s * 0.1, 0.19, 0.13); g.add(cheek);
+    const wing = sph(0.06, '#f2c230'); wing.scale.set(0.5, 1, 0.8); wing.position.set(s * 0.16, 0.15, 0); wing.rotation.z = s * 0.4; g.add(wing);
+    const foot = sph(0.04, '#ff8a3c'); foot.scale.set(1, 0.4, 1.3); foot.position.set(s * 0.06, 0.02, 0.07); g.add(foot);
+  }
+  const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 6), toon('#ffd447')); tuft.position.y = 0.36; tuft.rotation.z = 0.3; g.add(tuft);
+  const tag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.005), toon('#ffffff')); tag.position.set(0.15, 0.05, -0.06); g.add(tag); // the sewn-in label
+  return g;
+}
+
+/** the big prize: a brown bear plush with a lighter muzzle and tummy, round ears and a red bow */
+function plushBear() {
+  const g = new THREE.Group();
+  const fur = '#b07a4a', light = '#e8c9a0';
+  const body = sph(0.2, fur, 1.05); body.scale.set(1, 1.1, 0.9); body.position.y = 0.24; g.add(body);
+  const tummy = sph(0.12, light); tummy.scale.z = 0.4; tummy.position.set(0, 0.22, 0.16); g.add(tummy);
+  const head = sph(0.17, fur, 1.05); head.position.y = 0.56; g.add(head);
+  const muzzle = sph(0.07, light); muzzle.scale.z = 0.7; muzzle.position.set(0, 0.52, 0.15); g.add(muzzle);
+  const nose = sph(0.025, '#3a2618'); nose.position.set(0, 0.54, 0.205); g.add(nose);
+  for (const s of [-1, 1]) {
+    const ear = sph(0.06, fur, 1.06); ear.position.set(s * 0.13, 0.7, 0); g.add(ear);
+    const inner = sph(0.035, light); inner.scale.z = 0.4; inner.position.set(s * 0.13, 0.7, 0.04); g.add(inner);
+    const eye = sph(0.02, '#2b2d33'); eye.position.set(s * 0.06, 0.6, 0.15); g.add(eye);
+    const arm = sph(0.07, fur, 1.05); arm.scale.set(0.8, 1.4, 0.8); arm.position.set(s * 0.2, 0.3, 0.05); arm.rotation.z = s * 0.5; g.add(arm);
+    const leg = sph(0.08, fur, 1.05); leg.scale.set(1, 0.8, 1.4); leg.position.set(s * 0.11, 0.07, 0.12); g.add(leg);
+    const pad = sph(0.045, light); pad.scale.z = 0.3; pad.position.set(s * 0.11, 0.07, 0.22); g.add(pad);
+  }
+  for (const s of [-1, 1]) { const loop = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), toon('#e8473f')); loop.scale.set(1.2, 0.7, 0.5); loop.position.set(s * 0.06, 0.42, 0.13); g.add(loop); }
+  const knot = sph(0.025, '#c9302c'); knot.position.set(0, 0.42, 0.15); g.add(knot);
+  return g;
+}
+
 /**
  * A little goldfish, nose toward +x: a round, deep body, a big floaty double tail, a back fin,
  * small side fins and dark eyes. `s` is its length in metres.
@@ -544,6 +598,9 @@ export function buildItem(id: string): THREE.Object3D {
     case 'cottoncandy': return cottonCandy();
     case 'scallion': return scallionPancake();
     case 'balloon': return balloon();
+    case 'pinwheel': return pinwheel();
+    case 'plushchick': return plushChick();
+    case 'plushbear': return plushBear();
     case 'goldfish': return goldfishBag();
     case 'icecream': return iceCream();
     case 'onigiri': return onigiri();

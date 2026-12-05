@@ -34,6 +34,7 @@ export function playBalloons(onDone: (popped: number) => void) {
     balloons.push({ x: 110 + k * 84 + (row % 2) * 20, y: 92 + row * 78, r: 24, col: COLS[(k + row * 2) % COLS.length], popped: 0, row, ph: Math.random() * 6 });
   }
   let left = DARTS, popped = 0, done = false, t = 0, last = performance.now();
+  if (localStorage.getItem('chick.debug')) Object.assign(window, { __balloon: { balloons, get stuck() { return stuck; }, get t() { return t; } } });
   const aim = { x: W / 2, y: H / 2 };
   const flying: { x: number; y: number; t: number; hit: Balloon | null }[] = [];
   const stuck: { x: number; y: number; a: number }[] = [];
@@ -43,7 +44,7 @@ export function playBalloons(onDone: (popped: number) => void) {
   const rowShift = (row: number) => (row === 0 ? Math.sin(t * 1.3) * 60 : 0);
   const sway = () => ({ x: Math.sin(t * 2.1) * 9 + Math.sin(t * 5.3) * 3, y: Math.cos(t * 1.7) * 7 + Math.sin(t * 4.1) * 3 });
   const where = (b: Balloon) => ({ x: b.x + rowShift(b.row), y: b.y + Math.sin(t * 2 + b.ph) * 3 });
-  const showDarts = () => { dartsEl.textContent = `飛鏢 ${'➶'.repeat(left)}${'·'.repeat(DARTS - left)}`; };
+  const showDarts = () => { dartsEl.textContent = `飛鏢 剩 ${left} 支`; }; // plain text: the card mustn't change size as you throw
   showDarts();
 
   const toCanvas = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }; };
@@ -109,9 +110,11 @@ export function playBalloons(onDone: (popped: number) => void) {
       x.fillStyle = 'rgba(255,255,255,0.7)'; x.beginPath(); x.ellipse(c.x - b.r * 0.35, c.y - b.r * 0.45, b.r * 0.18, b.r * 0.28, -0.5, 0, Math.PI * 2); x.fill();
     }
     // darts stuck in the board
-    for (const d of stuck) { x.save(); x.translate(d.x, d.y); x.rotate(d.a); x.fillStyle = '#4a3426'; x.fillRect(0, -1.5, 26, 3); x.fillStyle = '#e8473f'; x.beginPath(); x.moveTo(18, 0); x.lineTo(30, -7); x.lineTo(30, 7); x.fill(); x.restore(); }
+    // a dart: steel point at (0,0) in the board, the shaft back from it, red flights at the end
+    const dart = (s: number) => { x.fillStyle = '#c9ced6'; x.fillRect(0, -1, 8 * s, 2); x.fillStyle = '#4a3426'; x.fillRect(8 * s, -1.6, 18 * s, 3.2); x.fillStyle = '#e8473f'; x.beginPath(); x.moveTo(20 * s, 0); x.lineTo(32 * s, -7 * s); x.lineTo(32 * s, 7 * s); x.fill(); };
+    for (const d of stuck) { x.save(); x.translate(d.x, d.y); x.rotate(d.a); dart(1); x.restore(); }
     // darts in flight: shrinking toward the board
-    for (const d of flying) { const k = 1 - d.t / 0.18, s = 1 + k * 2.5; x.save(); x.translate(d.x + k * 60, d.y + k * 80); x.scale(s, s); x.fillStyle = '#4a3426'; x.fillRect(0, -1.5, 22, 3); x.fillStyle = '#e8473f'; x.beginPath(); x.moveTo(16, 0); x.lineTo(26, -6); x.lineTo(26, 6); x.fill(); x.restore(); }
+    for (const d of flying) { const k = 1 - d.t / 0.18; x.save(); x.translate(d.x + k * 60, d.y + k * 80); x.rotate(-0.4); dart(1 + k * 2.5); x.restore(); }
     for (const p of [...bits]) { p.life -= dt; if (p.life <= 0) { bits.splice(bits.indexOf(p), 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; x.fillStyle = p.col; x.globalAlpha = p.life / 0.6; x.fillRect(p.x - 3, p.y - 3, 6, 6); x.globalAlpha = 1; }
     for (const w of [...words]) { w.life -= dt; if (w.life <= 0) { words.splice(words.indexOf(w), 1); continue; } x.globalAlpha = Math.min(1, w.life * 2); x.fillStyle = '#4a3426'; x.font = '900 26px sans-serif'; x.textAlign = 'center'; x.fillText(w.text, w.x, w.y - (0.7 - w.life) * 30); x.globalAlpha = 1; }
     // the sight, wobbling with your hand

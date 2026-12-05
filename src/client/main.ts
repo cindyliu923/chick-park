@@ -26,6 +26,7 @@ import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvent
 import { vehicleModel } from './vehicles';
 import { Baker } from './bake';
 import { playGoldfish } from './goldfish-game';
+import { BALLOON_PRIZES, balloonPrize, playBalloons } from './balloon-game';
 import { FISH_NOTES, drawFish } from './fishart';
 import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } from './shrine';
 import { buildHall } from './hall';
@@ -781,6 +782,28 @@ function openShop(shopId: string) {
     const i = document.createElement('i'); i.style.background = '#3fae5a';
     pay.append(i, document.createTextNode(`結帳：${ITEMS[unpaid].label} 🛒`));
     pay.classList.add('pay');
+  }
+  if (shopId === 'nm-balloon') {
+    // the real thing: ten darts at the board, then a prize from the shelf for what you popped
+    const b = button(grid, '', () => {
+      openSheet(null);
+      playBalloons((n) => {
+        if (!me) return;
+        const prize = balloonPrize(n);
+        if (!prize) { toast(n === 0 ? '一顆都沒射中… 貓熊老闆說下次會更好！' : '下次再來玩～'); return; }
+        me.item = prize.item; me.chick.setItem(prize.item); sips = 0; net?.send({ t: 'item', item: prize.item });
+        const p = me.chick.root.position;
+        for (let i = 0; i < 8; i++) fx.spawn(['★', '✨', '🎈'][i % 3], ['#ffd447', '#ff7aa8', '#7ec8ff'][i % 3], new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(i) * 1.2, 1.4, Math.sin(i) * 1.2), 1.4, 0.8);
+        drums.chime(); toast(`射破 ${n} 顆！換到「${prize.label}」🎁`, 3500);
+      });
+    });
+    const i = document.createElement('i'); i.style.background = '#e8473f';
+    b.append(i, document.createTextNode('拿 10 支飛鏢開始玩 🎯'));
+    const list = document.createElement('small'); list.style.display = 'block'; list.style.opacity = '0.8';
+    list.textContent = BALLOON_PRIZES.map((p) => `${p.min === 10 ? '全中' : `${p.min} 顆`}：${p.label}`).join('　');
+    b.append(list);
+    openSheet('drinkPanel');
+    return;
   }
   for (const id of shop.items) {
     const it = ITEMS[id];

@@ -81,6 +81,9 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   scallion: { label: '蔥抓餅', kind: 'food', color: '#f6d58e' },
   blacktea: { label: '珍珠紅茶', kind: 'drink', color: '#b5652b' },
   balloon: { label: '氣球', kind: 'keep', color: '#ff7aa8' },
+  pinwheel: { label: '彩色風車', kind: 'keep', color: '#5bb8f0' },
+  plushchick: { label: '小雞娃娃', kind: 'keep', color: '#ffd447' },
+  plushbear: { label: '大熊娃娃', kind: 'keep', color: '#b07a4a' },
   goldfish: { label: '金魚', kind: 'keep', color: '#ff9f1c' },
   icecream: { label: '霜淇淋', kind: 'food', color: '#fff6e6' },
   onigiri: { label: '三角飯糰', kind: 'food', color: '#ffffff' },
@@ -477,7 +480,7 @@ export const SHOPS: Record<string, Shop> = {
   'nm-cotton': { name: '棉花糖攤', verb: '買棉花糖', items: ['cottoncandy'] },
   'nm-scallion': { name: '蔥抓餅攤', verb: '買蔥抓餅', items: ['scallion'] },
   'nm-tea': { name: '珍珠紅茶攤', verb: '買紅茶', items: ['blacktea'] },
-  'nm-balloon': { name: '射氣球', verb: '玩射氣球', items: ['balloon'] },
+  'nm-balloon': { name: '射氣球', verb: '玩射氣球', items: ['balloon', 'pinwheel', 'plushchick', 'plushbear'] }, // prizes, by how many you pop
   'nm-fish': { name: '撈金魚', verb: '玩撈金魚', items: ['goldfish'] },
   store: { name: '啾啾便利商店・櫃台', verb: '櫃台結帳・點熱食', items: ['icecream', 'teaegg', 'coffee'] },
   storefridge: { name: '啾啾便利商店・冰箱', verb: '打開冰箱拿飲料', items: ['greentea', 'milk', 'soymilk', 'sportsdrink', 'water', 'juicebox', 'canmilktea'] },

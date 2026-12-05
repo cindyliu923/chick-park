@@ -279,3 +279,10 @@ body.fighting #hud .actions { display: none; }
 @keyframes fw-up { 0% { transform: translate(-50%, -30%) scale(0.6); opacity: 0; } 20% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -120%) scale(1); opacity: 0; } }
 .fight-hud.flip .fh-bars { direction: rtl; }
 .fight-hud.flip .fh-bars > div { direction: ltr; }
+/* 射氣球: the dart count, and the prize card at the end */
+.balloon-game .bg-darts { font-weight: 900; color: #e8473f; letter-spacing: 1px; }
+.balloon-game .gf-card { position: relative; }
+.balloon-game .bg-result { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; text-align: center; background: rgba(255, 246, 223, 0.94); border-radius: 20px; color: #4a3426; font-size: 18px; }
+.balloon-game .bg-result b { font-size: 30px; }
+.balloon-game .bg-result em { font-style: normal; font-weight: 900; color: #e8473f; font-size: 22px; }
+.balloon-game .bg-result button { justify-self: center; font: inherit; font-weight: 900; padding: 10px 26px; border-radius: 999px; border: 3px solid #4a3426; background: #ffd447; box-shadow: 0 4px 0 #4a3426; color: #4a3426; }

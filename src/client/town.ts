@@ -379,6 +379,11 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), toon(cols[i % 5]));
         b.position.set(-1.2 + (i % 5) * 0.6, 1.45 + Math.floor(i / 5) * 0.4, -2.17); g.add(b);
       }
+      // the prize shelf above the board: the big bear in the middle, chick plushes and pinwheels
+      add(g, new THREE.Mesh(box(3.2, 0.06, 0.4), toon('#c08d58')), 1.03).position.set(0, 2.62, -2.0);
+      for (const sx of [-1.5, 1.5]) { const br = new THREE.Mesh(box(0.05, 0.25, 0.3), toon('#8a5a3b')); br.position.set(sx, 2.5, -2.05); g.add(br); }
+      const prizes: [string, number, number][] = [['plushbear', 0, 1.25], ['plushchick', -0.75, 1.2], ['plushchick', 0.75, 1.2], ['pinwheel', -1.3, 1.1], ['pinwheel', 1.3, 1.1]];
+      for (const [id, px, sc] of prizes) { const it = buildItem(id); it.scale.setScalar(sc); it.position.set(px, 2.65, -2.0); g.add(it); }
     } else if (st.id === 'nm-fish') {
       // a wide, shallow blue pool on the ground with a rim to sit at, fish darting about,
       // paper scoops and little bowls waiting on the rim
