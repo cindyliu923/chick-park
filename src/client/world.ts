@@ -1100,7 +1100,7 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     for (const c of CUSHIONS) {
       // a quilted futon pointing in toward the middle of the spa, a rolled towel at its head
-      const f = futonModel('#ffc2d1', '#ffe0e8'); f.position.set(c.x, 0, c.z); f.rotation.y = Math.atan2(c.x - 22, c.z - 20.5); scene.add(f);
+      const ry = Math.atan2(-c.x, -c.z), f = futonModel('#ffc2d1', '#ffe0e8'); f.position.set(c.x + Math.sin(ry) * 0.85, 0, c.z + Math.cos(ry) * 0.85); f.rotation.y = ry + Math.PI; scene.add(f); // the towel under your head as you lie facing the spot's way
     }
     // a curved bamboo screen behind the mats
     {

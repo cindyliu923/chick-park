@@ -898,8 +898,10 @@ export class Chick {
       eyeY = 0.1; combRot = -0.35; tlean = -0.05; wingL = wingR = 0;
       if (this.spawnT > 1.1) { this.spawnT = 0; fx.spawn(['Z', 'z', 'Z'][Math.floor(t) % 3], '#5a5fb8', this.worldPoint(0.3, 0.75, 0.2), V(0.25, 0.45, 0.05), 2.6, 0.8 + Math.random() * 0.4); }
     } else if (act === 'massage') {
-      ty = 0.12; const p = Math.max(0, Math.sin(t * 5));
-      tsy = 1 - p * 0.08; tsx = 1 + p * 0.05; eyeY = 0.45; combRot = Math.sin(t * 5) * 0.25; wingL = wingR = 0.12 + p * 0.3;
+      // lying face down on the futon, eyes closed, someone kneading your back
+      const p = Math.max(0, Math.sin(t * 5));
+      tilt = 1.35; ty = 0.78 - p * 0.03; tsy = 1 - p * 0.05; tsx = 1 + p * 0.04; eyeY = 0.12; combRot = Math.sin(t * 5) * 0.15;
+      wingL = wingR = 1.2; wingFwd = -0.3; legSwing = Math.sin(t * 1.5) * 0.15;
       if (this.spawnT > 0.8) { this.spawnT = 0; fx.spawn(Math.random() < 0.5 ? '♥' : '~', Math.random() < 0.5 ? '#ff6f91' : '#ff9f43', this.worldPoint((Math.random() - 0.5) * 1.2, 0.7, 0), V((Math.random() - 0.5) * 0.3, 0.6, 0), 1.6, 0.7); }
     } else if (act === 'lie') {
       // flat on its back, feet kicking, looking at the sky
@@ -1007,7 +1009,8 @@ export class Chick {
     this.hands.forEach((h) => {
       const on = act === 'massage';
       const ph = Math.max(0, Math.sin(t * 5 + (h.userData.s > 0 ? Math.PI : 0)));
-      h.position.set(h.userData.s * 0.42, BODY_Y + 1.05 - ph * 0.18 + (on ? 0 : 0.6), -0.15);
+      // pressing down on the back (the rig is tipped forward, so its -z is up)
+      h.position.set(h.userData.s * 0.4, BODY_Y + 0.05, -1.0 - (1 - ph) * 0.22 + (on ? 0 : -0.6));
       show(h, on);
       if (h.visible) h.scale.y *= 0.7 * (1 - ph * 0.2);
     });
