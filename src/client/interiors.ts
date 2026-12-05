@@ -328,7 +328,7 @@ function breakfast(r: Room) {
   }
   r.solid(-4.4, -D / 2 + 0.6, 1.1); r.solid(-3.5, -D / 2 + 0.6, 0.5); r.solid(-5.3, -D / 2 + 0.6, 0.5);
   // the menu with prices over the counter
-  const menu = board([['火腿蛋吐司', '35'], ['豬排漢堡', '55'], ['起司蛋餅', '40'], ['鐵板麵', '50'], ['豆漿 / 紅茶', '20']], 3.4, 1.5, '#2f3a2f', '#fff6df', { chalk: true, title: '啾早餐 MENU', border: '#8a5f3c' });
+  const menu = board([['起司蛋餅', '40'], ['豬排漢堡', '55'], ['果醬吐司', '30'], ['蘿蔔糕', '35'], ['黑胡椒鐵板麵', '50'], ['紫米飯糰', '45'], ['大冰奶', '25'], ['豆漿 / 米漿', '20']], 3.4, 1.9, '#2f3a2f', '#fff6df', { chalk: true, title: '啾早餐 MENU', border: '#8a5f3c' });
   menu.position.set(0, 2.55, -D / 2 + 0.03); g.add(menu); r.decor(walls.back, menu);
   // takeaway bags hanging on hooks by the counter
   for (let k = 0; k < 4; k++) {

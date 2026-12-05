@@ -185,6 +185,56 @@ function onigiri() {
   return g;
 }
 
+/** 蛋餅: a rolled egg crepe cut into slices, on a paper plate with a dab of soy paste */
+function danbing() {
+  const g = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.02, 20), toon('#ffffff')); g.add(plate);
+  for (let k = 0; k < 4; k++) {
+    const sl = new THREE.Group(); sl.position.set(-0.13 + k * 0.088, 0.055, 0); sl.rotation.y = 0.15; g.add(sl);
+    const roll = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 14), toon('#f2d08f')), 1.08); roll.rotation.z = Math.PI / 2; sl.add(roll);
+    const egg = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.012, 6, 12), toon('#ffd447')); egg.rotation.y = Math.PI / 2; egg.position.x = 0.041; sl.add(egg);
+    const scal = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), toon('#5aa55a')); scal.position.set(0.042, 0.01, 0.01); sl.add(scal);
+  }
+  const sauce = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 6), toon('#5a2a14')); sauce.scale.y = 0.3; sauce.position.set(0.12, 0.02, 0.1); g.add(sauce);
+  return g;
+}
+/** 蘿蔔糕: pan-fried turnip cakes, golden on top, in a paper tray */
+function turnipCake() {
+  const g = new THREE.Group();
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.2), toon('#f4efe6')); g.add(tray);
+  for (let k = 0; k < 3; k++) { const c = box(0.08, 0.05, 0.12, '#f1e6c8', 1.08); c.position.set(-0.09 + k * 0.09, 0.045, 0); c.rotation.y = (k - 1) * 0.1; g.add(c); const crust = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.006, 0.115), toon('#d9953f')); crust.position.set(-0.09 + k * 0.09, 0.072, 0); crust.rotation.y = (k - 1) * 0.1; g.add(crust); }
+  return g;
+}
+/** 鐵板麵: noodles in black-pepper sauce with a sunny egg, in a takeaway box */
+function ironNoodle() {
+  const g = new THREE.Group();
+  const bx = box(0.3, 0.08, 0.22, '#ffffff', 1.05); bx.position.y = 0.04; g.add(bx);
+  const sauce = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.01, 0.19), toon('#7a4a2a')); sauce.position.y = 0.085; g.add(sauce);
+  for (let k = 0; k < 10; k++) { const n = new THREE.Mesh(new THREE.TorusGeometry(0.03 + (k % 3) * 0.008, 0.006, 4, 10), toon('#e9c77a')); n.rotation.x = Math.PI / 2; n.position.set(-0.1 + (k % 5) * 0.05, 0.092, -0.05 + Math.floor(k / 5) * 0.08); g.add(n); }
+  const white = new THREE.Mesh(new THREE.CircleGeometry(0.06, 14), toon('#ffffff')); white.rotation.x = -Math.PI / 2; white.position.set(0.06, 0.1, 0.03); g.add(white);
+  const yolk = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), toon('#ffb52e')); yolk.scale.y = 0.5; yolk.position.set(0.06, 0.105, 0.03); g.add(yolk);
+  return g;
+}
+/** 豬排漢堡: a sesame bun with a breaded pork cutlet, lettuce and a slice of tomato, half in paper */
+function porkBurger() {
+  const g = new THREE.Group();
+  const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.05, 18), toon('#e0a95a')); bottom.position.y = 0.025; g.add(outline(bottom, 1.06));
+  const lettuce = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.14, 0.015, 12), toon('#7fc45a')); lettuce.position.y = 0.058; g.add(lettuce);
+  const pork = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12), toon('#c98443')); pork.position.y = 0.085; pork.scale.z = 0.9; g.add(outline(pork, 1.05));
+  const tom = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 14), toon('#e8473f')); tom.position.y = 0.112; g.add(tom);
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon('#e0a95a')); top.scale.y = 0.6; top.position.y = 0.118; g.add(outline(top, 1.06));
+  for (let k = 0; k < 8; k++) { const sd = new THREE.Mesh(new THREE.SphereGeometry(0.008, 4, 3), toon('#fff6df')); const a = k * 0.8; sd.position.set(Math.cos(a) * 0.06, 0.19 - (k % 2) * 0.01, Math.sin(a) * 0.06); g.add(sd); }
+  const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.08, 18, 1, true, Math.PI * 0.2, Math.PI * 1.1), toon('#fff6df', { side: THREE.DoubleSide })); wrap.position.y = 0.05; g.add(wrap);
+  return g;
+}
+/** 紫米飯糰: a Taiwanese rice roll of purple rice with you tiao inside, in a plastic wrap */
+function purpleRice() {
+  const g = new THREE.Group();
+  const roll = outline(new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.16, 8, 14), toon('#7a3f78')), 1.06); roll.rotation.z = Math.PI / 2; roll.position.y = 0.09; g.add(roll);
+  const end = new THREE.Mesh(new THREE.CircleGeometry(0.075, 14), toon('#f2d08f')); end.rotation.y = Math.PI / 2; end.position.set(0.175, 0.09, 0); g.add(end);
+  const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.24, 14, 1, true), new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })); wrap.rotation.z = Math.PI / 2; wrap.position.set(-0.04, 0.09, 0); g.add(wrap);
+  return g;
+}
 function toast() {
   const g = new THREE.Group();
   const crust = box(0.3, 0.3, 0.05, '#c98e5a'); g.add(crust);
@@ -459,7 +509,7 @@ const STRAW_TIP = V(0.129, 0.661, -0.02);
 const MOUTH: Record<string, THREE.Vector3> = {
   waffle: V(0, 0.22, 0.05), chocowaffle: V(0, 0.22, 0.05), chickcake: V(0, 0.24, 0), flan: V(0, 0.26, 0),
   qqballs: V(0, 0.36, 0.02), tanghulu: V(0, 0.6, 0), grilledcorn: V(0, 0.5, 0.05), cottoncandy: V(0, 0.6, 0.12),
-  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), canmilktea: V(0.03, 0.2, 0), sportsdrink: V(0, 0.33, 0), water: V(0, 0.33, 0), greentea: V(0, 0.33, 0), milk: V(0, 0.2, 0.05), cupnoodle: V(0, 0.15, 0), teaegg: V(0, 0.17, 0), juicebox: V(0.07, 0.29, 0), chips: V(0, 0.24, 0), cookies: V(0.04, 0.2, 0.02), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
+  scallion: V(0, 0.24, 0.03), sandwich: V(0, 0.16, 0.07), canmilktea: V(0.03, 0.2, 0), sportsdrink: V(0, 0.33, 0), water: V(0, 0.33, 0), danbing: V(0, 0.1, 0.05), turnipcake: V(0, 0.09, 0.05), ironnoodle: V(0, 0.12, 0.04), porkburger: V(0, 0.18, 0.05), purplerice: V(0.15, 0.1, 0), greentea: V(0, 0.33, 0), milk: V(0, 0.2, 0.05), cupnoodle: V(0, 0.15, 0), teaegg: V(0, 0.17, 0), juicebox: V(0.07, 0.29, 0), chips: V(0, 0.24, 0), cookies: V(0.04, 0.2, 0.02), bunnyapple: V(0, 0.1, 0.12), lemonade: V(0.096, 0.43, -0.02), icecream: V(0, 0.43, 0), onigiri: V(0, 0.2, 0.06), toast: V(0, 0.2, 0.03), pineapplebun: V(0, 0.16, 0.12),
 };
 export function mouthPoint(id: string): THREE.Vector3 {
   return (MOUTH[id] ?? (ITEMS[id]?.kind === 'drink' ? STRAW_TIP : V(0, 0.2, 0))).clone(); // callers scale it
@@ -479,6 +529,11 @@ function book() {
 export function buildItem(id: string): THREE.Object3D {
   const kind = ITEMS[id]?.kind;
   switch (id) {
+    case 'danbing': return danbing();
+    case 'turnipcake': return turnipCake();
+    case 'ironnoodle': return ironNoodle();
+    case 'porkburger': return porkBurger();
+    case 'purplerice': return purpleRice();
     case 'waffle': return waffle(false);
     case 'chocowaffle': return waffle(true);
     case 'chickcake': return chickCakes();
