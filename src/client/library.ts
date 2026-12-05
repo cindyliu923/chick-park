@@ -63,7 +63,7 @@ export const libraryGlass = new THREE.MeshBasicMaterial({ color: '#f3ead8' });
 export class Library {
   private hall = new THREE.Group();
   private librarian: Chick;
-  private pages: THREE.Mesh[] = [];
+  private pages: THREE.Object3D[] = [];
   private greeted = -1e9;
 
   constructor(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]) {
@@ -297,8 +297,17 @@ export class Library {
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2b0 })); bulb.position.set(0, 1.24, 0); tg.add(bulb);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), toon('#e2b23c')); stem.position.set(0, 1.1, 0); tg.add(stem);
       // an open book on the table, pages gently turning
-      const pg = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.42), toon('#fffaf0', { side: THREE.DoubleSide })); pg.position.set(0.6, 0.9, 0); pg.rotation.x = -Math.PI / 2; tg.add(pg); this.pages.push(pg);
-      const cover = new THREE.Mesh(box(0.66, 0.03, 0.44), toon('#3b5bb5')); cover.position.set(0.6, 0.885, 0); tg.add(cover);
+      // (the cover lies on the table top at 0.88; two blocks of pages sit on it, sloping down into
+      // the gutter; a loose page turns over the gutter from the right-hand block to the left)
+      const cover = new THREE.Mesh(box(0.68, 0.02, 0.46), toon('#3b5bb5')); cover.position.set(0.6, 0.89, 0); tg.add(cover);
+      for (const s of [-1, 1]) {
+        const block = new THREE.Mesh(box(0.31, 0.025, 0.42), toon('#f6efdc')); block.position.set(0.6 + s * 0.165, 0.9125, 0); block.rotation.z = -s * 0.05; tg.add(block);
+        const edge = new THREE.Mesh(box(0.004, 0.026, 0.42), toon('#d9cfb5')); edge.position.set(0.6 + s * 0.32, 0.912, 0); tg.add(edge);
+      }
+      const pivot = new THREE.Group(); pivot.position.set(0.6, 0.927, 0); tg.add(pivot);
+      const pg = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.41).rotateX(-Math.PI / 2).translate(0.15, 0.012, 0), toon('#fffaf0', { side: THREE.DoubleSide })); pivot.add(pg);
+      for (let k = 0; k < 5; k++) { const ln = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.012).rotateX(-Math.PI / 2).translate(0.16, 0.013, -0.12 + k * 0.06), toon('#b9b0a0')); pivot.add(ln); } // lines of print
+      this.pages.push(pivot);
       for (const s of [-1, 1]) for (const cx of [-0.9, 0.9]) {
         const chair = new THREE.Group(); chair.position.set(cx, 0, s * 1.1); tg.add(chair);
         add(chair, new THREE.Mesh(box(0.6, 0.08, 0.55), toon('#c99a6b')), 1.05).position.y = 0.48;
@@ -357,7 +366,11 @@ export class Library {
     this.hall.visible = inside; this.librarian.root.visible = inside;
     if (!inside) return;
     this.librarian.update(dt, t, fx, camDir);
-    for (const [i, p] of this.pages.entries()) p.rotation.z = Math.max(0, Math.sin(t * 0.6 + i * 2)) * 0.6;
+    // now and then a page turns: lifted at the gutter, over, and laid down on the left
+    for (const [i, p] of this.pages.entries()) {
+      const ph = (t * 0.12 + i * 0.37) % 1, u = Math.min(1, ph / 0.14);
+      p.rotation.z = ph < 0.14 ? (1 - Math.cos(u * Math.PI)) / 2 * (Math.PI - 0.1) : 0;
+    }
     if (me && Math.hypot(me.x - LIB_DESK.x, me.z - LIB_DESK.z) < 3.2 && t - this.greeted > 20) {
       this.greeted = t;
       this.librarian.say(['歡迎來到啾啾圖書館～', '想借哪一本繪本呢？', '看完記得放回書架喔', '說話小小聲，大家都在看書喔 🤫'][Math.floor(Math.random() * 4)]);
