@@ -1061,7 +1061,7 @@ function dive(what: string) {
   if (what === 'books') return openBooks();
   if (what === 'slide') {
     if (!me.chick.wear) return toast('要先換上泳衣才能溜滑梯喔');
-    slideT = 0; me.chick.activity = 'ride'; drums.chime(); ev('slide');
+    slideT = 0; me.chick.activity = 'sit'; drums.chime(); ev('slide'); // sit down and go, feet first
     return;
   }
   if (what === 'up') {
@@ -1615,7 +1615,7 @@ function frame() {
       // down the chute, faster and faster, then splash
       slideT += dt;
       const u = Math.min(1, (slideT / 2.4) ** 1.3), p = slideCurve.getPointAt(u), tg = slideCurve.getTangentAt(u);
-      me.x = p.x; me.z = p.z; my = p.y - 0.25; me.ry = Math.atan2(tg.x, tg.z);
+      me.x = p.x; me.z = p.z; my = p.y - 0.6; me.ry = Math.atan2(tg.x, tg.z); // sitting in the bottom of the open chute
       if (u >= 1) {
         slideT = -1; me.chick.activity = 'idle';
         for (let k = 0; k < 12; k++) fx.spawn(k % 2 ? '∘' : '💦', '#bff0ff', new THREE.Vector3(p.x, 0.4, p.z), new THREE.Vector3(Math.cos(k) * 1.6, 2 + (k % 3) * 0.5, Math.sin(k) * 1.6), 1.0, 0.8);

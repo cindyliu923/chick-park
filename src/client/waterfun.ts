@@ -40,6 +40,36 @@ export const slideCurve = (() => {
   return new THREE.CatmullRomCurve3(pts);
 })();
 
+/** the frame at u along a curve: tangent, sideways (level), and "up" across the chute */
+function frameAt(c: THREE.Curve<THREE.Vector3>, u: number) {
+  const t = c.getTangentAt(u), side = new THREE.Vector3().crossVectors(t, V(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(side, t).normalize();
+  return { p: c.getPointAt(u), side, up };
+}
+/** a U-shaped trough along a curve: the bottom of a pipe of radius r, `half` radians either side of straight down */
+function troughGeo(c: THREE.Curve<THREE.Vector3>, segs: number, r: number, half: number) {
+  const across = 12, pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const { p, side, up } = frameAt(c, i / segs);
+    for (let j = 0; j <= across; j++) {
+      const a = -half + (2 * half * j) / across; // 0 is straight down
+      const q = p.clone().addScaledVector(side, Math.sin(a) * r).addScaledVector(up, -Math.cos(a) * r);
+      pos.push(q.x, q.y, q.z);
+    }
+  }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < across; j++) {
+    const a = i * (across + 1) + j, b = a + across + 1;
+    idx.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+/** the line along one edge of that trough, for its rolled lip */
+function edgeCurve(c: THREE.Curve<THREE.Vector3>, r: number, a: number) {
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 60; i++) { const { p, side, up } = frameAt(c, i / 60); pts.push(p.clone().addScaledVector(side, Math.sin(a) * r).addScaledVector(up, -Math.cos(a) * r)); }
+  return new THREE.CatmullRomCurve3(pts);
+}
+
 /** lights of the water park: bollard tops, arch strips (warm at night), and the slide's neon rings */
 export const parkGlow = new THREE.MeshBasicMaterial({ color: '#f4f6fb' });
 const parkWood = new THREE.MeshLambertMaterial({ color: '#b5875a' });
@@ -184,8 +214,18 @@ export class WaterFun {
     const lad = new THREE.Group(); lad.position.set(0, 0, 0.95); tower.add(lad);
     for (const s of [-1, 1]) { const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, SLIDE.top + 0.6, 6), toon('#d7dde6')); rl.position.set(s * 0.35, (SLIDE.top + 0.6) / 2, 0); lad.add(rl); }
     for (let k = 1; k < 9; k++) { const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 6), toon('#d7dde6')); rung.rotation.z = Math.PI / 2; rung.position.y = k * (SLIDE.top / 8.5); lad.add(rung); }
-    const chute = new THREE.Mesh(new THREE.TubeGeometry(slideCurve, 80, 0.45, 12, false), toon('#5b8def', { side: THREE.DoubleSide, transparent: true, opacity: 0.92 }));
+    // an open chute: a U-shaped trough (so you see who's coming down), its edges rolled into a
+    // thick round lip, water running along the bottom, on posts down to the floor
+    const chute = new THREE.Mesh(troughGeo(slideCurve, 120, 0.62, 1.25), toon('#5b8def', { side: THREE.DoubleSide }));
     this.slide.add(chute);
+    for (const s of [-1, 1]) this.slide.add(new THREE.Mesh(new THREE.TubeGeometry(edgeCurve(slideCurve, 0.62, 1.25 * s), 120, 0.06, 8, false), toon('#7fa8f5')));
+    const film = new THREE.Mesh(troughGeo(slideCurve, 120, 0.6, 0.5), new THREE.MeshBasicMaterial({ color: '#bfeaff', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+    this.slide.add(film);
+    for (const u of [0.62, 0.78, 0.9]) {
+      const p = slideCurve.getPointAt(u), h = p.y - 0.62;
+      if (h < 0.3) continue;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, h, 8), toon('#ffffff')); post.position.set(p.x, h / 2, p.z); this.slide.add(post);
+    }
     const slideSign = label('溜滑梯 💦', 1.6, 0.45, '#ffffff', '#3b5bb5', 54); slideSign.position.set(SLIDE.ladder.x, 2.4, SLIDE.ladder.z + 0.3); this.slide.add(slideSign);
     col.circles.push({ x: tower.position.x, z: tower.position.z, r: 1.5 });
   }
