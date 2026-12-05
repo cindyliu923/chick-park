@@ -9,7 +9,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** a hull surface lofted through cross-sections. `section(t)` gives the points across the hull
  *  at t (0 stern .. 1 bow) as [x, y, band], where band runs 0 at the keel to 1 at the gunwale. */
-function loft(stations: number, section: (t: number) => { z: number; pts: [number, number, number][] }) {
+export function loft(stations: number, section: (t: number) => { z: number; pts: [number, number, number][] }) {
   const pos: number[] = [], band: number[] = [], idx: number[] = [];
   let across = 0;
   for (let i = 0; i <= stations; i++) {

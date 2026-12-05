@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { DIVE_POINT, DIVE_SHOP, DOCK, REEF, REEF_CHESTS, REEF_ROPE, REEF_SURFACE, dockAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
+import { anemone, boulder, brainCoral, branchCoral, causticsTexture, fishModel, kelpPlant, seaFan, starfish, tubeSponge } from './reefparts';
+import { loft } from './boats';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
 
@@ -58,6 +60,7 @@ export class Reef {
   private lids = new Map<string, { lid: THREE.Object3D; open: number; until: number }>();
   private vents: THREE.Vector3[] = [];
   private ventT = 0;
+  private caustics: THREE.Texture | null = null;
   diveKeeper: Chick;
 
   constructor(scene: THREE.Scene, col: Colliders) {
@@ -89,14 +92,21 @@ export class Reef {
       r.position.set((rnd() - 0.5) * (W - 10), REEF_SURFACE / 2, (rnd() - 0.5) * (D - 10)); r.rotation.z = 0.25; g.add(r); this.rays.push(r);
     }
     // rocky edges so the sea floor doesn't just stop
-    const rockM = toon('#5d7f99');
     for (let k = 0; k < 46; k++) {
       const side = k % 4, u = rnd() - 0.5;
       const x = side < 2 ? u * W : (side === 2 ? -1 : 1) * (W / 2 - 1);
       const z = side < 2 ? (side === 0 ? -1 : 1) * (D / 2 - 1) : u * D;
-      const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 + rnd() * 2.2, 0), rockM);
-      rk.position.set(x, 0.4, z); rk.rotation.set(rnd() * 3, rnd() * 3, 0); rk.scale.y = 0.6 + rnd() * 0.8; g.add(outline(rk, 1.03));
+      const rk = boulder(1.4 + rnd() * 2.2, k * 3.1);
+      rk.position.set(x, 0.3, z); rk.rotation.y = rnd() * 6; rk.scale.y = 0.7 + rnd() * 0.6; g.add(rk);
     }
+    // a few boulders out on the sand too, with weed on top
+    for (const [bx, bz, bs] of [[-3, -12, 1.2], [8, 8, 0.9], [-20, 6, 1.0], [2, 15, 0.7]]) { const rk = boulder(bs, bx * 7); rk.position.set(bx, 0.2, bz); g.add(rk); col.circles.push({ x: REEF.x + bx, z: REEF.z + bz, r: bs + 0.2 }); }
+    // dappled light dancing on the sand
+    this.caustics = causticsTexture(); this.caustics.repeat.set(W / 7, D / 7);
+    const cm = new THREE.Mesh(new THREE.PlaneGeometry(W + 2, D + 2), new THREE.MeshBasicMaterial({ map: this.caustics, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
+    cm.rotation.x = -Math.PI / 2; cm.position.y = 0.03; g.add(cm);
+    // starfish and shells scattered on the sand
+    for (let k = 0; k < 14; k++) { const sf = starfish(['#ff7a4a', '#ff9fb1', '#ffb347', '#c97bd6'][k % 4]); sf.position.set((rnd() - 0.5) * (W - 8), 0.02, (rnd() - 0.5) * (D - 8)); sf.rotation.y = rnd() * 6; sf.scale.setScalar(0.8 + rnd() * 0.6); g.add(sf); }
     col.segs.push(
       { ax: REEF.x - W / 2, az: REEF.z - D / 2, bx: REEF.x + W / 2, bz: REEF.z - D / 2, r: 1.6 },
       { ax: REEF.x - W / 2, az: REEF.z + D / 2, bx: REEF.x + W / 2, bz: REEF.z + D / 2, r: 1.6 },
@@ -112,22 +122,15 @@ export class Reef {
         if (Math.hypot(x - (REEF_ROPE.x - REEF.x), z - (REEF_ROPE.z - REEF.z)) < 5) continue;
         const c = coralCols[Math.floor(rnd() * coralCols.length)], kind = k % 4;
         const o = new THREE.Group(); o.position.set(x, 0, z); g.add(o);
-        if (kind === 0) { // branching coral
-          for (let b = 0; b < 5; b++) {
-            const h = 0.8 + rnd() * 1.2, a = (b / 5) * Math.PI * 2;
-            const br = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, h, 6), toon(c)); br.position.set(Math.cos(a) * 0.25, h / 2, Math.sin(a) * 0.25); br.rotation.set(Math.sin(a) * 0.4, 0, Math.cos(a) * 0.4); o.add(br);
-            const tip = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), toon(c)); tip.position.set(Math.cos(a) * (0.25 + h * 0.38), h * 0.95, Math.sin(a) * (0.25 + h * 0.38)); o.add(tip);
-          }
-        } else if (kind === 1) { // brain coral
-          const b = new THREE.Mesh(new THREE.SphereGeometry(0.7 + rnd() * 0.4, 14, 10), toon(c)); b.scale.y = 0.6; b.position.y = 0.3; o.add(outline(b, 1.05));
-        } else if (kind === 2) { // sea fan
-          const f = new THREE.Mesh(new THREE.CircleGeometry(0.9 + rnd() * 0.5, 14, 0, Math.PI), toon(c, { side: THREE.DoubleSide })); f.position.y = 0.1; f.rotation.y = rnd() * 3; o.add(f);
-        } else { // anemone with swaying fingers
-          for (let b = 0; b < 9; b++) {
-            const a = (b / 9) * Math.PI * 2;
-            const fi = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.6, 5), toon(c)); fi.position.set(Math.cos(a) * 0.22, 0.3, Math.sin(a) * 0.22); fi.rotation.set(Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5); o.add(fi);
-            this.kelp.push({ m: fi, ph: a });
-          }
+        if (kind === 0) { // staghorn coral, forking and tapering
+          const bc = branchCoral(c, k * 1.7 + x); bc.scale.setScalar(1.1 + rnd() * 0.6); o.add(bc);
+        } else if (kind === 1) { // brain coral with its grooves
+          o.add(brainCoral(c, 0.7 + rnd() * 0.4));
+          if (rnd() < 0.6) { const ts = tubeSponge(coralCols[(k + 2) % coralCols.length], k); ts.position.set(0.9, 0, 0.3); o.add(ts); }
+        } else if (kind === 2) { // a sea fan, with a little anemone at its foot
+          const f = seaFan(c, 1.4 + rnd() * 0.8); f.rotation.y = rnd() * 3; o.add(f);
+        } else { // anemone
+          const an = anemone(c, this.kelp); an.scale.setScalar(1.2 + rnd() * 0.5); o.add(an);
         }
         col.circles.push({ x: REEF.x + x, z: REEF.z + z, r: kind === 1 ? 0.8 : 0.5 });
       }
@@ -137,30 +140,42 @@ export class Reef {
     placeCoral(6, -2, 8, 6);
 
     // kelp forest: tall swaying strands
-    const kelpM = toon('#3f9b5f');
     for (let k = 0; k < 26; k++) {
       const x = 14 + rnd() * 12, z = 2 + rnd() * 14;
-      const strand = new THREE.Group(); strand.position.set(x, 0, z); g.add(strand);
-      let parent: THREE.Object3D = strand;
-      const segs = 5 + Math.floor(rnd() * 4);
-      for (let s = 0; s < segs; s++) {
-        const seg = new THREE.Group(); seg.position.y = s === 0 ? 0 : 0.9; parent.add(seg);
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.95, 0.04), kelpM); leaf.position.y = 0.45; seg.add(leaf);
-        this.kelp.push({ m: seg, ph: k * 0.7 + s * 0.5 });
-        parent = seg;
-      }
+      const plant = kelpPlant(4.5 + rnd() * 3, k, this.kelp); plant.position.set(x, 0, z); g.add(plant);
       col.circles.push({ x: REEF.x + x, z: REEF.z + z, r: 0.3 });
     }
 
     // the old shipwreck lying on its side
     const ship = new THREE.Group(); ship.position.set(12, 0, -12); ship.rotation.set(0, -0.5, 0.35); g.add(ship);
-    const wood = toon('#8a6a4a'), dark = toon('#5c4532');
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(10, 2.4, 3.4), wood); hull.position.y = 1.2; ship.add(outline(hull, 1.02));
-    const bow = new THREE.Mesh(new THREE.ConeGeometry(1.75, 3, 4), wood); bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.scale.set(1, 1, 0.98); bow.position.set(6.4, 1.2, 0); ship.add(outline(bow, 1.02));
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.15, 3.2), dark); deck.position.y = 2.45; ship.add(deck);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 4, 8), dark); mast.position.set(-1, 4.3, 0); mast.rotation.z = 0.5; ship.add(mast);
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.6), toon('#efe3c6', { side: THREE.DoubleSide })); sail.position.set(-1.7, 5.2, 0.05); sail.rotation.z = 0.5; ship.add(sail);
-    for (let k = 0; k < 4; k++) { const ph = new THREE.Mesh(new THREE.CircleGeometry(0.28, 14), INK); ph.position.set(-3 + k * 2, 1.3, 1.71); ship.add(ph); }
+    // an old wooden hull lying on its side: planked sides with a broken hole showing the ribs,
+    // a snapped mast with a torn sail, barnacles and weed growing on it
+    const dark = toon('#5c4532');
+    const hw = (t: number) => 1.6 * Math.sin(Math.PI * (0.08 + t * 0.84)) + 0.1, keel = (t: number) => -0.2 + Math.pow(Math.abs(t - 0.5) * 2, 3) * 0.9;
+    const hullG = loft(20, (t) => {
+      const w = hw(t), k = keel(t), pts: [number, number, number][] = [];
+      const half: [number, number, number][] = [[w, 2.4, 1], [w * 1.02, 1.6, 0.7], [w * 0.85, 0.7, 0.4], [w * 0.4, 0.15 + k * 0.5, 0.1], [0, k, 0]];
+      for (const [px, py, bb] of half) pts.push([-px, py, bb]);
+      for (let i = half.length - 2; i >= 0; i--) { const [px, py, bb] = half[i]; pts.push([px, py, bb]); }
+      return { z: -5 + t * 11, pts };
+    });
+    hullG.rotateY(Math.PI / 2);
+    const plankTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d')!; for (let k = 0; k < 8; k++) { x.fillStyle = ['#7a5c3e', '#6e5236', '#836446'][k % 3]; x.fillRect(0, k * 8, 64, 8); x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(0, k * 8 + 7, 64, 1); } x.fillStyle = 'rgba(90,140,90,0.35)'; for (let k = 0; k < 30; k++) x.fillRect(Math.random() * 64, Math.random() * 64, 3, 2); const t2 = new THREE.CanvasTexture(c); t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(4, 1); t2.colorSpace = THREE.SRGBColorSpace; return t2; })();
+    // the hull's uv from its position so the planks run along it
+    { const pp = hullG.attributes.position as THREE.BufferAttribute, uv: number[] = []; for (let i = 0; i < pp.count; i++) uv.push(pp.getX(i) / 3, pp.getY(i) / 0.6); hullG.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
+    const hullM = new THREE.Mesh(hullG, new THREE.MeshLambertMaterial({ map: plankTex, side: THREE.DoubleSide })); ship.add(hullM);
+    // ribs showing through the broken middle, and the deck beams
+    for (let k = -1; k <= 2; k++) { const rib = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.1, 6, 16, Math.PI), dark); rib.rotation.set(0, Math.PI / 2, Math.PI); rib.position.set(k * 0.9, 2.3, 0); ship.add(rib); }
+    for (let k = -4; k <= 5; k += 1.6) { const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 3.0), dark); beam.position.set(k, 2.35, 0); ship.add(beam); }
+    // the snapped mast and a torn sail
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 3.6, 10), dark); mast.position.set(-1, 4.0, 0); mast.rotation.z = 0.5; ship.add(mast);
+    const sailG = new THREE.PlaneGeometry(2.2, 1.6, 6, 4); { const sp2 = sailG.attributes.position as THREE.BufferAttribute; for (let i = 0; i < sp2.count; i++) sp2.setZ(i, Math.sin(sp2.getX(i) * 2) * 0.15); }
+    const sailTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d')!; x.fillStyle = '#e6dcc0'; x.fillRect(0, 0, 64, 48); x.clearRect(40, 26, 18, 22); x.clearRect(10, 36, 10, 12); return new THREE.CanvasTexture(c); })();
+    const sail = new THREE.Mesh(sailG, new THREE.MeshLambertMaterial({ map: sailTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide })); sail.position.set(-1.7, 5.1, 0.05); sail.rotation.z = 0.5; ship.add(sail);
+    // portholes with brass rims, barnacles and weed
+    for (let k = 0; k < 4; k++) { const ph = new THREE.Mesh(new THREE.CircleGeometry(0.24, 14), INK); ph.position.set(-3 + k * 2, 1.5, hw(0.2 + k * 0.17) + 0.02); ship.add(ph); const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.04, 6, 16), toon('#b58a3a')); rim.position.copy(ph.position); ship.add(rim); }
+    for (let k = 0; k < 30; k++) { const bn = new THREE.Mesh(new THREE.SphereGeometry(0.06 + rnd() * 0.05, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2), toon('#d9d4c4')); const t2 = rnd(); bn.position.set(-5 + t2 * 11, 0.3 + rnd() * 1.4, hw(t2) * 0.98); bn.rotation.x = Math.PI / 2; ship.add(bn); }
+    for (let k = 0; k < 6; k++) { const kp = kelpPlant(1.5 + rnd() * 1.5, k + 50, this.kelp); kp.position.set(-4 + k * 1.8, 2.4, -0.8 + rnd() * 1.6); kp.scale.setScalar(0.6); ship.add(kp); }
     const wreckSign = label('沉船「啾啾號」', 2.6, 0.6, '#efe3c6', '#5c4532', 60); wreckSign.position.set(9, 1.4, -8.5); wreckSign.rotation.y = -0.3; g.add(wreckSign);
     g.updateMatrixWorld(true);
     for (let k = -4; k <= 6; k += 1.5) { const q = ship.localToWorld(V(k, 1.2, 0)); col.circles.push({ x: q.x, z: q.z, r: 1.7 }); }
@@ -189,17 +204,17 @@ export class Reef {
 
     // schools of fish swimming in loops, and a sea turtle gliding around the whole reef
     const schoolDefs = [
-      { col: '#ff8a3c', n: 9, cx: -14, cz: -6, r: 6, y: 2.2, speed: 0.35, size: 0.8 },
-      { col: '#ffd447', n: 12, cx: 4, cz: 6, r: 8, y: 3.4, speed: -0.25, size: 0.7 },
-      { col: '#5b8def', n: 8, cx: 18, cz: -4, r: 5, y: 4.2, speed: 0.3, size: 1.0 },
+      { col: '#ff8a3c', n: 9, cx: -14, cz: -6, r: 6, y: 2.2, speed: 0.35, size: 0.8, stripe: '#ffffff' },
+      { col: '#ffd447', n: 12, cx: 4, cz: 6, r: 8, y: 3.4, speed: -0.25, size: 0.7, stripe: undefined as string | undefined },
+      { col: '#5b8def', n: 8, cx: 18, cz: -4, r: 5, y: 4.2, speed: 0.3, size: 1.0, stripe: '#ffd447' },
       { col: '#ff7aa8', n: 7, cx: -8, cz: 12, r: 4, y: 1.6, speed: -0.45, size: 0.7 },
       { col: '#7ee7d6', n: 10, cx: 20, cz: 10, r: 4, y: 2.8, speed: 0.4, size: 0.6 },
     ];
     for (const s of schoolDefs) {
       const fish: THREE.Object3D[] = [];
       for (let k = 0; k < s.n; k++) {
-        const f = fishMesh(s.col, s.size * (0.8 + rnd() * 0.4));
-        f.userData = { off: (k / s.n) * Math.PI * 2 + rnd() * 0.3, dy: (rnd() - 0.5) * 1.2, dr: (rnd() - 0.5) * 1.6 };
+        const f = fishModel(s.col, s.size * 1.6 * (0.8 + rnd() * 0.4), s.stripe);
+        Object.assign(f.userData, { off: (k / s.n) * Math.PI * 2 + rnd() * 0.3, dy: (rnd() - 0.5) * 1.2, dr: (rnd() - 0.5) * 1.6 });
         g.add(f); fish.push(f);
       }
       this.schools.push({ fish, cx: s.cx, cz: s.cz, r: s.r, y: s.y, speed: s.speed, ph: 0 });
@@ -267,6 +282,7 @@ export class Reef {
         f.position.set(s.cx + Math.cos(a) * r, s.y + u.dy + Math.sin(t * 2 + u.off) * 0.15, s.cz + Math.sin(a) * r);
         // face along the loop
         f.rotation.y = Math.atan2(-Math.sin(a) * Math.sign(s.speed), Math.cos(a) * Math.sign(s.speed));
+        const tl = f.userData.tail as THREE.Object3D | undefined; if (tl) tl.rotation.y = Math.sin(t * 9 + u.off) * 0.4;
       }
     }
     const ta = t * 0.06;
@@ -274,6 +290,7 @@ export class Reef {
     this.turtle.rotation.y = Math.atan2(-Math.sin(ta) * 20, Math.cos(ta) * 13);
     for (const c of this.turtle.children) if (c.name.startsWith('fl')) c.rotation.z = Math.sin(t * 2 + (c.name.includes('-') ? 0 : Math.PI)) * 0.4;
     (this.surface.material as THREE.MeshBasicMaterial).map!.offset.set(t * 0.01, t * 0.007);
+    if (this.caustics) this.caustics.offset.set(Math.sin(t * 0.13) * 0.4 + t * 0.02, Math.cos(t * 0.11) * 0.4);
     for (const [i, r] of this.rays.entries()) (r.material as THREE.MeshBasicMaterial).opacity = 0.09 + Math.sin(t * 0.7 + i) * 0.03;
     for (const l of this.lids.values()) {
       const want = performance.now() / 1000 < l.until - 40 ? 1 : 0; // shut again after a few seconds
