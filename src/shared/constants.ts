@@ -614,7 +614,7 @@ export const SPOTS: Spot[] = [
   { id: 'ringmt', kind: 'play' as const, x: MUAY_RING.x - 1.6, z: MUAY_RING.z, ry: Math.PI / 2 },
   { id: 'ringmt2', kind: 'play' as const, x: MUAY_RING.x + 1.6, z: MUAY_RING.z, ry: -Math.PI / 2 }, // blue corner: wait here for a player to take the red
   // the foot of each bouldering wall, facing it
-  ...BOULDER.walls.map((w, i) => ({ id: `boulder${i}`, kind: 'play' as const, x: w.x, z: BOULDER.baseZ + 0.75, ry: Math.PI })),
+  ...BOULDER.walls.map((w, i) => ({ id: `boulder${i}`, kind: 'play' as const, x: w.x, z: BOULDER.baseZ + 1.2, ry: Math.PI })), // belly just touching the holds (a chick is about 1 m round)
   ...FISH_SPOTS.map((f) => ({ id: f.id, kind: 'fish' as const, x: f.x, z: f.z, ry: f.ry })),
   ...CONF_SEATS.map((s, i) => ({ id: `conf${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: Math.PI })),
   ...LIB_SEATS.map((s, i) => ({ id: `lib${i}`, kind: 'sit' as const, x: s.x, z: s.z, ry: s.ry })),

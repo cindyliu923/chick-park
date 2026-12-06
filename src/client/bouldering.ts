@@ -29,15 +29,50 @@ function tag(text: string, color: string) {
   return new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.11), new THREE.MeshBasicMaterial({ map: t }));
 }
 
-/** a climbing hold, facing +z: jugs to pull on, crimps, round slopers, pinches */
+/** a climbing hold, flat on the wall and facing +z: a lumpy resin shape (no two alike) with a
+ *  matt grippy surface, a bolt hole and its dark hex bolt in the middle. Jugs are deep cups you can
+ *  wrap a hand into, crimps thin edges, slopers smooth domes, pinches tall ridges. */
 function hold(kind: number, color: string, rnd: () => number) {
-  const m = toon(color);
-  let o: THREE.Mesh;
-  if (kind === 0) { o = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), m); o.rotation.x = Math.PI / 2; o.scale.set(1.3, 1, 0.9); } // jug
-  else if (kind === 1) { o = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.14, 4, 8), m); o.rotation.z = Math.PI / 2 + (rnd() - 0.5) * 0.6; o.scale.z = 0.8; } // crimp
-  else if (kind === 2) { o = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), m); o.scale.set(1, 0.85, 0.45); } // sloper
-  else { o = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.12, 4, 8), m); o.rotation.z = (rnd() - 0.5) * 0.8; o.scale.z = 1.2; } // pinch
-  return outline(o, 1.08);
+  const g = new THREE.Group();
+  const size = [0.14, 0.09, 0.17, 0.11][kind];
+  const geo = new THREE.IcosahedronGeometry(size, 2), P = geo.attributes.position, v = new THREE.Vector3();
+  const sx = [1.4, 1.9, 1.15, 0.7][kind], sy = [1.0, 0.45, 0.95, 1.6][kind], sz = [0.75, 0.55, 0.42, 0.7][kind];
+  const ph = rnd() * 10;
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i);
+    const n = 1 + Math.sin(v.x * 31 + ph) * 0.08 + Math.sin(v.y * 27 + ph * 2) * 0.07 + Math.sin(v.z * 23 + ph) * 0.05; // lumpy, like poured resin
+    let z = v.z * sz * n;
+    if (z < 0) z *= 0.15; // the back is flat against the wall
+    // a jug's top is scooped out into a cup; a crimp's top is a sharp little edge
+    let y = v.y * sy * n;
+    if (kind === 0 && v.y > 0 && v.z > 0) z -= (v.y / size) * size * 0.35;
+    if (kind === 1 && v.y > 0) y *= 0.6;
+    P.setXYZ(i, v.x * sx * n, y, Math.max(-0.005, z));
+  }
+  geo.computeVertexNormals();
+  const body = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color })); g.add(outline(body, 1.05));
+  // the bolt: a dark washer in a recess at the middle of the hold
+  const front = size * sz * 0.9;
+  const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 6).rotateX(Math.PI / 2), toon('#2b2d33')); bolt.position.z = front; g.add(bolt);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.03, 12), toon(new THREE.Color(color).multiplyScalar(0.7).getStyle())); ring.position.z = front - 0.004; g.add(ring);
+  g.rotation.z = (rnd() - 0.5) * 1.2;
+  return g;
+}
+
+/** a volume: a big faceted wedge bolted on, with holds of its own */
+function volume(color: string, rnd: () => number) {
+  const g = new THREE.Group();
+  const w = 0.7 + rnd() * 0.3, h = 0.55 + rnd() * 0.25, d = 0.3 + rnd() * 0.15;
+  const geo = new THREE.BufferGeometry();
+  const pts = [[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0], [-w * 0.15, -h * 0.1, d], [w * 0.2, h * 0.05, d * 0.9]];
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
+  geo.setIndex([0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 3, 5, 3, 4, 5, 3, 0, 4]);
+  const flat = geo.toNonIndexed(); flat.computeVertexNormals();
+  g.add(outline(new THREE.Mesh(flat, toon(color)), 1.03));
+  for (const [x, y] of [[-w / 2 + 0.07, -h / 2 + 0.07], [w / 2 - 0.07, -h / 2 + 0.07], [w / 2 - 0.07, h / 2 - 0.07], [-w / 2 + 0.07, h / 2 - 0.07]]) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.01, 6).rotateX(Math.PI / 2), toon('#2b2d33')); b.position.set(x * 0.85, y * 0.85, 0.04); g.add(b);
+  }
+  return g;
 }
 
 export function buildBouldering(g: THREE.Group, room: Room, col: Colliders) {
@@ -59,18 +94,22 @@ export function buildBouldering(g: THREE.Group, room: Room, col: Colliders) {
       const [c, grade] = routes[(i * 2 + r) % routes.length], x0 = (r ? 0.9 : -0.9) + (rnd() - 0.5) * 0.4;
       for (let k = 0; k < 9; k++) {
         const v = 0.45 + k * ((len - 0.8) / 8), u = x0 + Math.sin(k * 1.7 + r) * 0.55;
-        const h = hold(k === 0 || k === 8 ? 0 : Math.floor(rnd() * 4), c, rnd); h.position.set(u, v, 0.02); panel.add(h);
+        const h = hold(k === 0 || k === 8 ? 0 : Math.floor(rnd() * 4), c, rnd); h.position.set(u, v, 0.004); panel.add(h);
         if (k === 0) { const t = tag(grade, c); t.position.set(u, v - 0.2, 0.004); panel.add(t); } // the start, taped and graded
         if (k === 8) { const t = tag('TOP', c); t.position.set(u, v + 0.2, 0.004); panel.add(t); }
       }
     }
     // a big triangular volume bolted on
-    const vol = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.45, 3), toon(['#5bb8f0', '#ff7aa8', '#7ed36a', '#ffd447'][i % 4]));
-    vol.rotation.x = Math.PI / 2; vol.position.set((i % 2 ? -1 : 1) * 1.4, len * 0.55, 0.22); panel.add(outline(vol, 1.04));
+    const vol = volume(['#5bb8f0', '#ff7aa8', '#7ed36a', '#e9e2d4'][i % 4], rnd); vol.position.set((i % 2 ? -1 : 1) * 1.45, len * 0.55, 0); vol.rotation.z = (rnd() - 0.5) * 0.8; panel.add(vol);
+    // seams between the plywood sheets, and a padded strip along the top
+    for (const y of [len / 3, (len * 2) / 3]) { const sm = new THREE.Mesh(new THREE.BoxGeometry(BOULDER.width, 0.012, 0.004), toon('#b89c6f')); sm.position.set(0, y, 0.002); panel.add(sm); }
+    { const sm = new THREE.Mesh(new THREE.BoxGeometry(0.012, len, 0.004), toon('#b89c6f')); sm.position.set(0, len / 2, 0.002); panel.add(sm); }
+    // the side frame: a timber edge down each side
+    for (const sd of [-1, 1]) { const fr = new THREE.Mesh(new THREE.BoxGeometry(0.1, len, 0.18), toon('#c08d58')); fr.position.set(sd * (BOULDER.width / 2 - 0.05), len / 2, -0.03); panel.add(fr); }
     // scattered extra holds of every colour (gyms are full of them)
-    for (let k = 0; k < 10; k++) { const h = hold(Math.floor(rnd() * 4), routes[Math.floor(rnd() * routes.length)][0], rnd); h.scale.multiplyScalar(0.8); h.position.set((rnd() - 0.5) * (BOULDER.width - 0.4), 0.4 + rnd() * (len - 0.7), 0.02); panel.add(h); }
+    for (let k = 0; k < 10; k++) { const h = hold(Math.floor(rnd() * 4), routes[Math.floor(rnd() * routes.length)][0], rnd); h.scale.multiplyScalar(0.8); h.position.set((rnd() - 0.5) * (BOULDER.width - 0.4), 0.4 + rnd() * (len - 0.7), 0.004); panel.add(h); }
     // the lip at the top of the panel
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(BOULDER.width, 0.1, 0.18), edge); lip.position.set(0, len, -0.04); panel.add(lip);
+    const lip = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, BOULDER.width - 0.2, 4, 10).rotateZ(Math.PI / 2), toon('#2f5fb3')); lip.position.set(0, len + 0.02, 0.02); panel.add(lip); // the padded top edge
   });
   // close the wall in: side fillers where panels of different angles meet, and a top deck back to the hall's wall
   const fill = (x: number, za: number, zb: number) => {
@@ -92,8 +131,15 @@ export function buildBouldering(g: THREE.Group, room: Room, col: Colliders) {
     const { x0, x1, z0: mz0, z1: mz1, h } = BOULDER.mats, a = L(x0, mz0), b = L(x1, mz1);
     const n = Math.round((b.x - a.x) / 2.5), w = (b.x - a.x) / n, d = b.z - a.z;
     for (let k = 0; k < n; k++) {
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(w - 0.02, h, d), toon('#2f5fb3')); pad.position.set(a.x + (k + 0.5) * w, h / 2, a.z + d / 2); g.add(pad);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(w - 0.01, 0.06, d + 0.01), toon('#24407a')); band.position.set(a.x + (k + 0.5) * w, h - 0.05, a.z + d / 2); g.add(band);
+      // a thick pad with soft rounded edges, a darker side band with stitching, carry handles
+      const shape = new THREE.Shape(), r = 0.12, pw = w - 0.03;
+      shape.moveTo(-pw / 2 + r, -d / 2); shape.lineTo(pw / 2 - r, -d / 2); shape.quadraticCurveTo(pw / 2, -d / 2, pw / 2, -d / 2 + r); shape.lineTo(pw / 2, d / 2 - r); shape.quadraticCurveTo(pw / 2, d / 2, pw / 2 - r, d / 2);
+      shape.lineTo(-pw / 2 + r, d / 2); shape.quadraticCurveTo(-pw / 2, d / 2, -pw / 2, d / 2 - r); shape.lineTo(-pw / 2, -d / 2 + r); shape.quadraticCurveTo(-pw / 2, -d / 2, -pw / 2 + r, -d / 2);
+      const pg = new THREE.ExtrudeGeometry(shape, { depth: h - 0.08, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3, curveSegments: 4 }); pg.rotateX(-Math.PI / 2);
+      const pad = new THREE.Mesh(pg, toon('#2f5fb3')); pad.position.set(a.x + (k + 0.5) * w, 0.04, a.z + d / 2); g.add(pad);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.06, 0.1, 0.02), toon('#24407a')); band.position.set(a.x + (k + 0.5) * w, h * 0.45, b.z + 0.03); g.add(band);
+      const stitch = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.008, 0.005), toon('#c9d6ee')); stitch.position.set(a.x + (k + 0.5) * w, h * 0.45 + 0.065, b.z + 0.042); g.add(stitch);
+      for (const hx of [-0.5, 0.5]) { const hd = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.018, 4, 12, Math.PI), toon('#1d2a4a')); hd.position.set(a.x + (k + 0.5) * w + hx, h * 0.45, b.z + 0.05); g.add(hd); }
       if (k) { const seam = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, d), toon('#3b6fd1')); seam.position.set(a.x + k * w, h + 0.01, a.z + d / 2); g.add(seam); }
     }
     const lab = tag('落地區', '#24407a'); lab.scale.setScalar(2.4); lab.rotation.x = -Math.PI / 2; lab.position.set(a.x + 1.4, h + 0.02, b.z - 0.5); g.add(lab);
