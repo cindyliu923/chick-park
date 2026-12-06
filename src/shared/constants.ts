@@ -347,6 +347,8 @@ export const confEntry = { x: CONF_HALL.x, z: CONF_HALL.z + CONF_HALL.d / 2 - 4,
 export const confExit = { x: CONF_HALL.x, z: CONF_HALL.z + CONF_HALL.d / 2 - 0.9 };
 export const CONF_PODIUM = { x: CONF_HALL.x - 3.5, z: CONF_HALL.z - CONF_HALL.d / 2 + 4.2 };
 export const CONF_SCREEN = { x: CONF_HALL.x, z: CONF_HALL.z - CONF_HALL.d / 2 + 0.35 };
+/** the stage across the back of the hall: raised, with three-step treads up at each front corner */
+export const CONF_STAGE = { x0: CONF_HALL.x - 13, x1: CONF_HALL.x + 13, z0: CONF_HALL.z - CONF_HALL.d / 2, z1: CONF_HALL.z - CONF_HALL.d / 2 + 5.6, h: 0.45, steps: [CONF_HALL.x - 6.6, CONF_HALL.x + 6.6], stepW: 1.6, stepD: 1.05 };
 /** audience seats: four rows of six facing the stage */
 export const CONF_SEATS = [0, 1, 2, 3].flatMap((row) => [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((c) => ({ x: CONF_HALL.x + c * 2.4, z: CONF_HALL.z - 3.2 + row * 2.3 })));
 // 啾啾釣魚碼頭: a wooden pier on the south-west shore, reaching out over the sea.
@@ -821,6 +823,10 @@ export function groundHeight(x: number, z: number): number {
   { const S = SEA_SLIDE, { lx, lz } = slideLocal(x, z);
     if (Math.abs(lx) < S.deck && Math.abs(lz) < S.deck) return S.top + 0.08;
     if (lx >= S.deck && lx < S.deck + S.run && Math.abs(lz) < S.stairW) return S.top * (1 - (lx - S.deck) / S.run); }
+  // the conference stage, and its steps
+  { const S = CONF_STAGE;
+    if (x > S.x0 && x < S.x1 && z > S.z0 && z < S.z1) return S.h;
+    if (z >= S.z1 && z < S.z1 + S.stepD && S.steps.some((sx) => Math.abs(x - sx) < S.stepW / 2)) return S.h * (1 - Math.floor(((z - S.z1) / S.stepD) * 3) / 3); }
   // the pool slide's stairs and deck (5F, a room far out over the sea)
   { const S = SLIDE;
     if (x > S.x0 && x < S.x1 && z > S.z0 && z < S.z1) return S.top + 0.08;

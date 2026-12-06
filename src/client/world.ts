@@ -1021,7 +1021,11 @@ export function buildWorld(scene: THREE.Scene): World {
       }
     }
   }
+  // (only where nothing else is built to sit on: the conference chairs, library chairs and beanbags,
+  // the breakfast shop's stools, the cinema's beanbags and the throne are made where they stand)
   for (const s of SPOTS.filter((sp) => sp.kind === 'sit' && !sp.id.startsWith('beach') && !sp.id.startsWith('bench'))) {
+    solid(s.x, s.z, 0.3);
+    if (!/^(meet|m\ds|cafe)/.test(s.id)) continue;
     const theme = /^m(\d)s\d$/.exec(s.id)?.[1];
     if (theme === '2' || theme === '0' || s.id.startsWith('meet')) {
       // forest and nest: a tree stump with rings on top
@@ -1035,7 +1039,6 @@ export function buildWorld(scene: THREE.Scene): World {
     } else {
       const st = stoolModel(theme === '1' ? '#7ec8ff' : s.id.startsWith('meet') ? '#c08d58' : '#ffb3c7'); st.position.set(s.x, 0, s.z); st.rotation.y = s.ry; scene.add(st);
     }
-    solid(s.x, s.z, 0.3);
   }
 
   // vending machines: a lit front of drinks and snacks, a coin slot and a pick-up flap
