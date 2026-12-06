@@ -277,6 +277,10 @@ export const SHRINE_OMIKUJI = { x: SHRINE.x - 6, z: SHRINE.z + 4 };
 export const HALL = { x: 0, z: -175, w: 20, d: 28 };
 export const CASTLE_DOOR = { x: CASTLE.x, z: CASTLE.z + 6.4 };
 export const HALL_DOOR = { x: HALL.x, z: HALL.z + HALL.d / 2 - 2 };
+/** the throne's dais (a raised platform with a lower step in front) and the top of its seat, where a
+ *  sitting chick rests (a seat 0.48 above where its feet would stand) */
+export const THRONE_DAIS = { x0: HALL.x - 2.5, x1: HALL.x + 2.5, z0: HALL.z - HALL.d / 2 + 1.3, z1: HALL.z - HALL.d / 2 + 4.5, h: 0.3, stepW: 5.4, stepD: 0.5 };
+export const THRONE_SEAT = THRONE_DAIS.h + 0.48;
 export function inHall(x: number, z: number, pad = 0) {
   return Math.abs(x - HALL.x) <= HALL.w / 2 + pad && Math.abs(z - HALL.z) <= HALL.d / 2 + pad;
 }
@@ -823,6 +827,10 @@ export function groundHeight(x: number, z: number): number {
   { const S = SEA_SLIDE, { lx, lz } = slideLocal(x, z);
     if (Math.abs(lx) < S.deck && Math.abs(lz) < S.deck) return S.top + 0.08;
     if (lx >= S.deck && lx < S.deck + S.run && Math.abs(lz) < S.stairW) return S.top * (1 - (lx - S.deck) / S.run); }
+  // the throne's dais and the step in front of it
+  { const T = THRONE_DAIS;
+    if (x > T.x0 && x < T.x1 && z > T.z0 && z < T.z1) return T.h;
+    if (Math.abs(x - (T.x0 + T.x1) / 2) < T.stepW / 2 && z >= T.z1 && z < T.z1 + T.stepD) return T.h / 2; }
   // the conference stage, and its steps
   { const S = CONF_STAGE;
     if (x > S.x0 && x < S.x1 && z > S.z0 && z < S.z1) return S.h;
