@@ -29,11 +29,12 @@ function label(text: string, w: number, h: number, bg: string, fg: string, size:
 
 /** the slide's path: a turn round the tower, then a straight chute down into the pool */
 export const slideCurve = (() => {
-  const pts: THREE.Vector3[] = [];
-  const cx = SLIDE.x - 1.2, cz = SLIDE.z;
+  // it starts at the deck's edge with the trough's bottom level with the deck (so you sit straight in)
+  const cx = SLIDE.x - 1.2, cz = SLIDE.z, R = 0.62, start = SLIDE.top + 0.08 + R;
+  const pts: THREE.Vector3[] = [V(SLIDE.x1 - 0.1, start, cz)];
   for (let k = 0; k <= 12; k++) {
     const a = Math.PI / 2 + (k / 12) * Math.PI; // half a turn round the tower, from the east side to the west
-    pts.push(V(cx + Math.sin(a) * 1.8, SLIDE.top - (k / 12) * 2.2, cz + Math.cos(a) * 1.8));
+    pts.push(V(cx + Math.sin(a) * (1.8 + 0.25 * (1 - k / 12)), start - 0.15 - (k / 12) * 2.75, cz + Math.cos(a) * (1.8 + 0.25 * (1 - k / 12))));
   }
   const last = pts[pts.length - 1];
   pts.push(V(last.x - 2.2, 0.75, last.z - 1.0), V(last.x - 4.6, -0.05, last.z - 2.2)); // into the water, a hand below the pool's edge
@@ -329,7 +330,7 @@ export class WaterFun {
         for (const y of [H + 0.55, H + 1.0]) tube(V(ax, y, az), V(bx, y, bz), 0.035, rail);
         for (const [x, z] of [[ax, az], [bx, bz]]) sl.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6).translate(x, H + 0.5, z), rail));
       };
-      const mouth0 = S.launch.z - 0.6, mouth1 = S.launch.z + 0.6;
+      const mouth0 = S.launch.z - 0.78, mouth1 = S.launch.z + 0.78; // wide enough for the chute's lips
       railRun(S.x0, S.z0, S.x1, S.z0); railRun(S.x0, S.z1, S.x1, S.z1); railRun(S.x0, S.z0, S.x0, S.stairZ0);
       railRun(S.x1, S.z0, S.x1, mouth0); railRun(S.x1, mouth1, S.x1, S.z1);
       // the stairs: from the foot on the pool deck up eastward to the deck's west edge

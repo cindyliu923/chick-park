@@ -135,7 +135,7 @@ function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colli
   // the ceiling and its lights only show from below, so the camera can look in from above
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), toon('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; g.add(ceil);
   const lightM = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
-  for (let i = -1; i <= 1; i++) for (const lx of [-W / 4, W / 4]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), lightM); l.rotation.x = Math.PI / 2; l.position.set(lx, H - 0.05, i * D / 3.2); g.add(l); }
+  for (let i = -1; i <= 1; i++) for (const lx of [-W / 4, W / 4]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), lightM); l.rotation.x = Math.PI / 2; l.position.set(lx, H - 0.058, i * D / 3.2); g.add(l); } // just below its fitting's frame (interiors.ts), not in the same plane
   // the way out: glass double doors full of daylight, with the street showing through the windows
   const day = new THREE.MeshBasicMaterial({ color: 0xcdeeff });
   const exitDoor = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.7), day); exitDoor.position.set(0, 1.35, D / 2 - 0.01); exitDoor.rotation.y = Math.PI; g.add(exitDoor);

@@ -25,7 +25,7 @@ import { Sky } from './sky';
 import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvents } from './town';
 import { vehicleModel } from './vehicles';
 import { Baker } from './bake';
-import { findFights, settleFights } from './zfight';
+import { findFights, settleLater } from './zfight';
 import { playGoldfish } from './goldfish-game';
 import { account, deleteAccount, signOut } from './account';
 import { BALLOON_PRIZES, balloonPrize, playBalloons } from './balloon-game';
@@ -76,7 +76,7 @@ const camera = new THREE.PerspectiveCamera(45, 1, 0.3, 1000);
 const baker = new Baker(scene as THREE.Scene);
 // debug only: keep meshes separate, so the walk-through audit can see each object
 const noBake = store.get('chick.debug', false) && new URLSearchParams(location.search).has('nobake');
-let settled = false;
+let settled = false, settler: { tick(): void } | null = null;
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.enablePan = false;
@@ -1996,7 +1996,8 @@ function frame() {
   renderer.render(scene, camera);
   // once everything is built: lift every decal (window, light panel, sign, trim) off the surface
   // it sits on, so the two don't flicker (debug ?nofix leaves them, to inspect)
-  if (!settled) { settled = true; if (!(store.get('chick.debug', false) && new URLSearchParams(location.search).has('nofix'))) settleFights(scene); }
+  if (!settled) { settled = true; if (!(store.get('chick.debug', false) && new URLSearchParams(location.search).has('nofix'))) { const t0 = performance.now(); settler = settleLater(scene); (window as unknown as { __settleMs: number }).__settleMs = Math.round(performance.now() - t0); } }
+  settler?.tick();
   if (!noBake) baker.tick(performance.now() / 1000);
   camera.position.copy(saved); camera.lookAt(controls.target); // hand the orbit camera back untouched
   for (const o of cutAway) o.visible = true;
