@@ -109,6 +109,7 @@ export class WaterFun {
       }
       for (const s of [-1, 1]) for (const k of [1, 3.5, 6]) {
         const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 1.6, 10), post); p.position.set(s * 1.1, -0.15, k); j.add(p);
+        j.updateMatrixWorld(true); const pw = j.localToWorld(new THREE.Vector3(s * 1.1, 0, k)); col.circles.push({ x: pw.x, z: pw.z, r: 0.2 });
         // old tyres hung on the posts as fenders, and a cleat on the deck
         const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.08, 8, 16), toon('#2b2b30')); tyre.rotation.y = Math.PI / 2; tyre.position.set(s * 1.26, -0.05, k); j.add(tyre);
         const cleat = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.14, 3, 6), toon('#8f969e')); cleat.rotation.x = Math.PI / 2; cleat.position.set(s * 1.0, 0.37, k + 0.4); j.add(cleat);
@@ -219,7 +220,7 @@ export class WaterFun {
       for (const u of [0.22, 0.42, 0.62, 0.8]) {
         const p = seaSlideCurve.getPointAt(u), bed = shelfY(p.x, p.z), h = p.y - 0.62 - bed;
         const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, h, 8), post); leg.position.set(p.x, bed + h / 2, p.z); scene.add(leg);
-        if (bed >= 0) col.circles.push({ x: p.x, z: p.z, r: 0.2 });
+        col.circles.push({ x: p.x, z: p.z, r: 0.2 }); // even in the shallows, where you wade
       }
       // the deck's edges and the stairs' sides are walls (you can't walk under the deck or step off
       // its edge); the gaps are the stairs' foot and top

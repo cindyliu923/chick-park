@@ -53,6 +53,8 @@ const glowPoints: THREE.Vector3[] = [];
 /** guitar, bass and sax on their stands, hidden while someone plays them */
 export const standProps = new Map<string, THREE.Object3D>();
 const solid = (x: number, z: number, r: number) => colliders.circles.push({ x, z, r });
+/** a solid circle at a point given in an object's own frame */
+const solidLocal = (o: THREE.Object3D, x: number, z: number, r: number) => { o.updateMatrixWorld(true); const p = o.localToWorld(new THREE.Vector3(x, 0, z)); solid(p.x, p.z, r); };
 /** A wall along local x from -half to +half (at local z = lz) of a placed object. */
 function wall(cx: number, cz: number, ry: number, half: number, r: number, lz = 0) {
   const c = Math.cos(ry), s = Math.sin(ry);
@@ -919,7 +921,10 @@ export function buildWorld(scene: THREE.Scene): World {
       else if (b.id === 'mic') { m = micStandModel(); m.position.set(b.x + 0.65, STAGE.h, b.z); m.rotation.y = -Math.PI / 2; }
       else { m = onStand(heldModel(b.id)!); m.position.set(b.x + 0.2, STAGE.h, b.z + (b.z < 0 ? -0.9 : 0.9)); m.rotation.y = Math.PI / 2; standProps.set(b.id, m); markDynamic(m); }
       g.add(m);
+      // the instrument (on its stand) is solid; whoever plays it is put at its spot directly
+      solid(STAGE.x + m.position.x, STAGE.z + m.position.z, b.id === 'keys' ? 0.45 : 0.25);
     }
+    for (const sz of [-1, 1]) solid(STAGE.x + 2.6, STAGE.z + sz * 3.3, 0.45); // the speakers
     g.position.set(STAGE.x, 0, STAGE.z);
     scene.add(g);
     colliders.segs.push({ ax: STAGE.x - 3.6, az: STAGE.z - 4.8, bx: STAGE.x - 3.6, bz: STAGE.z + 4.8, r: 1.0 });
@@ -929,6 +934,8 @@ export function buildWorld(scene: THREE.Scene): World {
     kit.scale.setScalar(DRUM_SCALE); kit.rotation.y = ds.ry;
     kit.position.set(ds.x - Math.sin(ds.ry) * DRUM_SEAT.z * DRUM_SCALE, STAGE.h, ds.z - Math.cos(ds.ry) * DRUM_SEAT.z * DRUM_SCALE);
     scene.add(kit);
+    // the drums in front of the throne: one round of toms and cymbal stands, solid
+    { const k = (0.35 - DRUM_SEAT.z) * DRUM_SCALE; solid(ds.x + Math.sin(ds.ry) * k, ds.z + Math.cos(ds.ry) * k, 0.8); }
     placeSign(scene, '爵士小舞台', STAGE.x + 6.8, STAGE.z + 5.8, 2.6);
   }
 
@@ -936,6 +943,7 @@ export function buildWorld(scene: THREE.Scene): World {
   {
     const shop = kiosk('啾啾茶飲', '珍奶・冰沙・小雞限定', '#ff9bb8', bobaCup());
     shop.position.set(DRINK_SHOP.x, 0, DRINK_SHOP.z); shop.rotation.y = -Math.PI / 2; scene.add(shop);
+    solidLocal(shop, 1.9, 1.7, 0.35); // its chalkboard out front
     // on the counter: every drink on the menu, ready to go, a sealing machine, and jars of
     // tapioca pearls and fruit on the back shelf
     SHOPS.drink.items.forEach((id, k) => { shop.add(placeOn(buildItem(id), -0.4 + k * 0.32, 1.21, 0.95, 1.25)); }); // straws clear of the awning
@@ -957,6 +965,7 @@ export function buildWorld(scene: THREE.Scene): World {
     wall(DRINK_SHOP.x, DRINK_SHOP.z, -Math.PI / 2, 1.5, 0.85, 0.25);
     const stand = kiosk('啾啾鬆餅', '鬆餅・布丁・玉米杯', '#f2a541', waffle());
     stand.position.set(WAFFLE_STAND.x, 0, WAFFLE_STAND.z); stand.rotation.y = -Math.PI / 2; scene.add(stand);
+    solidLocal(stand, 1.9, 1.7, 0.35);
     // on the counter: the menu's waffles and cakes on plates, a waffle iron and a jar of syrup
     SHOPS.waffle.items.forEach((id, k) => {
       const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.03, 18), toon('#ffffff')); plate.position.set(-0.25 + k * 0.42, 1.23, 0.95); stand.add(plate);
@@ -1040,8 +1049,11 @@ export function buildWorld(scene: THREE.Scene): World {
 
   // meeting spots, each with a table and its own whiteboard, dressed for where they are
   const whiteboards: Record<string, THREE.Mesh> = {};
+  // every meeting seat (mushroom stools, garden chairs…) is solid to walk into; you sit by pressing
+  for (const sp of SPOTS) if (/^m\d+s\d+$/.test(sp.id)) solid(sp.x, sp.z, 0.25);
   for (const m of MEETINGS) {
     const g = new THREE.Group();
+    const solidLater: [number, number, number][] = []; // solid things placed in the room's own frame
     const tableTop = m.theme === 'forest' ? toon('#c08d58') : m.theme === 'garden' ? toon('#ffffff') : m.theme === 'beach' ? toon('#fff4d6') : toon('#fff4d6');
     if (m.theme === 'nest') {
       // a packed-earth floor inside a curb of stone blocks
@@ -1086,7 +1098,7 @@ export function buildWorld(scene: THREE.Scene): World {
         const a = (k / 10) * Math.PI * 2 + 0.2, r = 4.2 + (k % 3) * 0.3;
         if (Math.abs(Math.sin(a - Math.PI)) < 0.35 && Math.cos(a - Math.PI) > 0) continue; // keep the board side clear
         const cap = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(k % 2 ? '#ff5a4f' : '#f2a541')), 1.06);
-        cap.position.set(Math.sin(a) * r, 0.32, Math.cos(a) * r);
+        cap.position.set(Math.sin(a) * r, 0.32, Math.cos(a) * r); solidLater.push([Math.sin(a) * r, Math.cos(a) * r, 0.3]);
         const stem = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.32, 8), toon('#fff4e6'))); stem.position.set(Math.sin(a) * r, 0.16, Math.cos(a) * r);
         for (let d = 0; d < 3; d++) { const dot = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), toon('#ffffff')); dot.position.set(Math.sin(a) * r + (d - 1) * 0.1, 0.5, Math.cos(a) * r + 0.12); g.add(dot); }
       }
@@ -1111,7 +1123,7 @@ export function buildWorld(scene: THREE.Scene): World {
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2 + 0.5;
         if (Math.cos(a) < -0.6) continue;
-        const pot = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.42, 14), new THREE.MeshLambertMaterial({ map: groundTex2('tex-brick', 1, 0.3), color: '#e8b89a' })), 1.06); pot.position.set(Math.sin(a) * 4.3, 0.21, Math.cos(a) * 4.3);
+        const pot = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.42, 14), new THREE.MeshLambertMaterial({ map: groundTex2('tex-brick', 1, 0.3), color: '#e8b89a' })), 1.06); pot.position.set(Math.sin(a) * 4.3, 0.21, Math.cos(a) * 4.3); solidLater.push([Math.sin(a) * 4.3, Math.cos(a) * 4.3, 0.3]);
         const lv = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), toon('#5fae55')), 1.04); lv.scale.y = 0.6; lv.position.set(Math.sin(a) * 4.3, 0.5, Math.cos(a) * 4.3);
         const bloom = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 8), toon(['#ff8fb1', '#ffd447', '#c9a7ff'][k % 3])), 1.05); bloom.position.set(Math.sin(a) * 4.3, 0.6, Math.cos(a) * 4.3);
       }
@@ -1141,6 +1153,7 @@ export function buildWorld(scene: THREE.Scene): World {
     whiteboards[m.id] = board;
     g.position.set(m.x, 0, m.z);
     g.rotation.y = faceOrigin(m.x, m.z) + Math.PI;
+    for (const [lx, lz, r] of solidLater) solidLocal(g, lx, lz, r);
     scene.add(g);
     // solid props (in the room's own coordinates)
     g.updateMatrixWorld(true);
@@ -1195,6 +1208,7 @@ export function buildWorld(scene: THREE.Scene): World {
       for (let k = 0; k < 28; k++) {
         const a = Math.PI * 0.08 + (k / 27) * Math.PI * 0.7, x = 22 + Math.sin(a) * 6.3, z = 20.5 + Math.cos(a) * 6.3, h = 1.8 + (k % 3) * 0.12;
         const stalk = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, h, 8), bamboo[k % 3]), 1.08); stalk.position.set(x, h / 2, z);
+        if (k % 2 === 0) solid(x, z, 0.2); // a screen you can't walk through
         for (const y of [0.5, 1.1]) { const node = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 4, 10), bamboo[1]); node.rotation.x = Math.PI / 2; node.position.set(x, y + (k % 2) * 0.1, z); scene.add(node); }
       }
       // candle jars that glow after dark, and two potted palms

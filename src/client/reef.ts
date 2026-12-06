@@ -289,6 +289,8 @@ export class Reef {
     const hutW = shop.localToWorld(shopPos.clone());
     col.circles.push({ x: hutW.x, z: hutW.z, r: 2.0 });
     for (const lp of [V(2.3, 0, shopPos.z + 1.8), V(-2.6, 0, shopPos.z + 2.2), V(-2.1, 0, shopPos.z - 0.3)]) { const w = shop.localToWorld(lp); col.circles.push({ x: w.x, z: w.z, r: 0.6 }); }
+    // the tank rack, the rinse tank, the flagpole and the surfboard (see diveshop.ts for where they stand)
+    for (const [lx, lz, r] of [[1.7 + 0.6, 1.2 + 0.6, 0.55], [-1.7 - 0.9, 1.2 + 1.0, 0.6], [-1.7 - 0.4, -1.2 - 0.2, 0.15], [-0.9, 1.2 + 0.95, 0.3], [1.0, 1.2 + 2.3, 0.4]] as const) { const w = shop.localToWorld(V(lx, 0, shopPos.z + lz)); col.circles.push({ x: w.x, z: w.z, r }); }
     const kp = shop.localToWorld(V(0, 0, shopPos.z + 0.55));
     this.diveKeeper = new Chick({ species: 'penguin', style: 'mochi', color: '#34406a', acc: 'none', name: '潛水教練企鵝', npc: true });
     this.diveKeeper.setWear('ring-blue');

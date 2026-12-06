@@ -105,6 +105,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   // the entrance: an orange portal, glass double doors, a navy sign with stars
   add(b, new THREE.Mesh(box(4.4, 0.45, 1.6), orange), 1.03, true).position.set(0, 3.05, D / 2 + 0.85);
   for (const sx of [-1, 1]) add(b, new THREE.Mesh(box(0.35, 3.05, 0.35), orange), 1.04).position.set(sx * 2.0, 1.52, D / 2 + 1.5);
+  b.updateMatrixWorld(true); for (const sx of [-1, 1]) { const p = b.localToWorld(new THREE.Vector3(sx * 2.0, 0, D / 2 + 1.5)); col.circles.push({ x: p.x, z: p.z, r: 0.3 }); } // the portal's posts
   const doors = new THREE.Mesh(box(3.2, 2.7, 0.12), new THREE.MeshBasicMaterial({ color: '#dff2fb', transparent: true, opacity: 0.6 }));
   doors.position.set(0, 1.35, D / 2 + 0.05); b.add(doors);
   const frame = new THREE.Mesh(box(0.08, 2.7, 0.14), INK); frame.position.set(0, 1.35, D / 2 + 0.08); b.add(frame);

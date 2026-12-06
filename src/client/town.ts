@@ -207,6 +207,8 @@ function bigStore(scene: THREE.Scene, cx: number, line: number, col: Colliders) 
   scene.add(g);
   // the front of the store is a wall; the door takes you inside
   col.segs.push({ ax: cx - W / 2, az: line - A, bx: cx + W / 2, bz: line - A, r: 0.2 });
+  // its back wall and sides (faces +z, so the building runs back toward -z)
+  col.segs.push({ ax: cx - W / 2, az: line - D, bx: cx + W / 2, bz: line - D, r: 0.15 }, { ax: cx - W / 2, az: line - A, bx: cx - W / 2, bz: line - D, r: 0.15 }, { ax: cx + W / 2, az: line - A, bx: cx + W / 2, bz: line - D, r: 0.15 });
   for (const x of [-W / 2 + 0.2, W / 2 - 0.2, -1.6, 1.6]) col.circles.push({ x: cx + x, z: line - 0.2, r: 0.28 });
   doors.push({ l: dl, r: dr, x: cx, z: line - A, open: 0 }); markDynamic(dl, dr);
 }
@@ -298,6 +300,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x4a3426 })));
     for (let x = NIGHT_MARKET.x0 + 3; x < NIGHT_MARKET.x1; x += 7) for (const s of [-1, 1]) {
       add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 4.9, 8), wood)).position.set(x, 2.45, s * 5.2);
+      solid(x, s * 5.2, 0.15);
     }
   }
   // little red plastic stools out front of the stalls (decoration you can walk past)
@@ -687,6 +690,13 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
         });
         seg(-W / 2, -A - 0.1, W / 2, -A - 0.1, 0.2); // the shop front (its door takes you inside)
       } else wall(x, z, ry, W / 2, 0.3, -A - 0.1); // shop front
+      {
+        // and the rest of the house is solid too: its back wall and both sides (it used to be only
+        // the front, so you could walk into a house from behind)
+        const { D } = { D: 5.5 }, cs = Math.cos(ry), sn = Math.sin(ry);
+        const seg = (l1x: number, l1z: number, l2x: number, l2z: number) => col.segs.push({ ax: x + l1x * cs + l1z * sn, az: z - l1x * sn + l1z * cs, bx: x + l2x * cs + l2z * sn, bz: z - l2x * sn + l2z * cs, r: 0.15 });
+        seg(-W / 2, -D, W / 2, -D); seg(-W / 2, -A - 0.1, -W / 2, -D); seg(W / 2, -A - 0.1, W / 2, -D);
+      }
       for (const px of [-W / 2 + 0.2, W / 2 - 0.2]) {
         const cs = Math.cos(ry), sn = Math.sin(ry);
         solid(x + px * cs - 0.2 * sn, z - px * sn - 0.2 * cs, 0.28);

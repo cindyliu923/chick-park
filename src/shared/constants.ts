@@ -789,6 +789,11 @@ export function groundHeight(x: number, z: number): number {
   // up on the boxing rings' canvas, wherever you stand inside the ropes
   const r = MUAY_RING; if (Math.abs(x - r.x) < r.size / 2 + 0.4 && Math.abs(z - r.z) < r.size / 2 + 0.4) return r.h + 0.005;
   const m = BOULDER.mats; if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1) return m.h; // on the crash mats
+  // the boarding jetties' plank decks (7 m out from the shore, 2.4 m wide)
+  for (const b of [BANANA_BOARD, SWAN_BOARD]) { const dx = x - b.x, dz = z - b.z, along = dx * wfOut.x + dz * wfOut.z, side = dx * wfSide.x + dz * wfSide.z; if (Math.abs(side) < 1.2 && along > -0.5 && along < 6.5) return 0.345; }
+  // the Ferris wheel's stone plinth (8.2 × 3.2 m, 0.4 m high, turned to face the boarding spot)
+  { const a = SPOT_BY_ID.wheel?.ry ?? 0, dx = x - WHEEL.x, dz = z - WHEEL.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
+    if (Math.abs(lx) < 4.1 && Math.abs(lz) < 1.6) return 0.4; }
   // up the beach slide's stairs, and on its deck
   { const S = SEA_SLIDE, { lx, lz } = slideLocal(x, z);
     if (Math.abs(lx) < S.deck && Math.abs(lz) < S.deck) return S.top + 0.08;
