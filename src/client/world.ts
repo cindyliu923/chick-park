@@ -552,6 +552,7 @@ export function buildWorld(scene: THREE.Scene): World {
       food: ['tex-wood', 3, '#ffe6ec'], spa: ['tex-wood', 3, '#fff0f0'], dock: ['tex-wood', 3, '#ffffff'],
       waterfun: ['ground-sand', 4, '#ffffff'], volley: ['ground-sand', 4, '#ffffff'], beach: ['ground-sand', 4, '#ffffff'],
       nap: ['ground-grass', 5, '#d8ecb8'], cinema: ['ground-grass', 5, '#d4e6b4'],
+      beer: ['tex-wood', 3, '#f0d9bd'], gossip: ['ground-cobble', 3.2, '#f6eee2'],
     };
     const meeting = zn.id.startsWith('meeting');
     const [file, tile, tint] = FLOOR[zn.id] ?? (meeting ? ['ground-path', 3, zn.floor] : ['ground-path', 3, zn.floor]);

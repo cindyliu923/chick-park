@@ -26,6 +26,7 @@ import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvent
 import { vehicleModel } from './vehicles';
 import { Baker } from './bake';
 import { findFights, settleLater } from './zfight';
+import { Hangouts } from './hangouts';
 import { playGoldfish } from './goldfish-game';
 import { account, deleteAccount, signOut } from './account';
 import { BALLOON_PRIZES, balloonPrize, playBalloons } from './balloon-game';
@@ -106,6 +107,7 @@ const gym = buildGym(scene, world.colliders, world.glowPoints);
 const fishing = new Fishing(scene, world.colliders, world.glowPoints);
 const reef = new Reef(scene, world.colliders);
 const waterfun = new WaterFun(scene, world.colliders);
+const hangouts = new Hangouts(scene, world.colliders, world.glowPoints);
 const library = new Library(scene, world.colliders, world.glowPoints);
 buildMuayThai(scene, world.colliders, world.glowPoints);
 const muay = new MuayThai(scene, world.colliders);
@@ -1937,6 +1939,7 @@ function frame() {
   if (underSea) { fog.color.set('#1a6aa0'); fog.near = 2; fog.far = 30; hemi.intensity = 1.7; hemi.color.set('#cdeeff'); hemi.groundColor.set('#5fa8d8'); }
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
   town.update(t, sky.night, dt, fx, camDir, me);
+  hangouts.update(t, dt, sky.night, fx, camDir, me);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();

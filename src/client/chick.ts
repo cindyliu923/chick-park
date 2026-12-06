@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
-import { BOULDER, ITEMS, SWIMWEAR } from '../shared/constants';
+import { ALCOHOL, BOULDER, ITEMS, SWIMWEAR } from '../shared/constants';
 import { buildItem, mouthPoint } from './items';
 import { heldModel } from './instruments';
 import { gloveModel } from './boxing';
@@ -240,7 +240,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4, angry: 1.8, bump: 0.6 };
+const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4, angry: 1.8, bump: 0.6, cheers: 1.7 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -300,6 +300,9 @@ export class Chick {
   /** seconds left of a smooth hop between the ground and a ride seat */
   blend = 0;
   item: string | null = null;
+  /** seconds of a rosy, swaying glow left after a drink with alcohol in it */
+  tipsy = 0;
+  private flush: THREE.MeshBasicMaterial | null = null;
 
   constructor(readonly opts: ChickOpts) {
     this.egg = opts.style === 'egg';
@@ -371,6 +374,9 @@ export class Chick {
       g.scale.setScalar(0.3);
       this.eyes.push(decal(g, V(s * 0.4, 0.14, 0.9), 0.02));
     }
+    // a deeper flush over the blush, shown only after a drink (its own material: it fades per chick)
+    this.flush = new THREE.MeshBasicMaterial({ color: 0xff5d78, transparent: true, opacity: 0, depthWrite: false });
+    for (const s of [-1, 1]) { const f = new THREE.Mesh(circle, this.flush); f.scale.set(0.22, 0.13, 1); decal(f, V(s * 0.66, -0.08, 0.75), 0.016); }
     // blush with the red dots from the original drawing
     for (const s of [-1, 1]) {
       const b = new THREE.Mesh(circle, BLUSH); b.scale.set(0.15, 0.09, 1);
@@ -837,6 +843,7 @@ export class Chick {
 
   playEmote(id: string) {
     this.emote = { id, t: 0, fired: false };
+    if (id === 'sip' && this.item && ALCOHOL.includes(this.item)) this.tipsy = Math.min(90, this.tipsy + 22); // each sip, a little rosier
   }
 
   say(text: string) {
@@ -979,6 +986,14 @@ export class Chick {
       wingL = 0.7 + Math.sin(t * 3.5) * 0.5; wingR = 0.7 + Math.sin(t * 3.5 + Math.PI) * 0.5; wingFwd = -0.3 + Math.sin(t * 3.5) * 0.25;
       if (this.spawnT > 0.9) { this.spawnT = 0; for (let k = 0; k < 2; k++) fx.spawn('∘', '#e6f7ff', this.worldPoint(0.05 * k, 0.55, 0.55), V((Math.random() - 0.5) * 0.2, 0.9 + k * 0.2, 0), 2.2, 0.5 + k * 0.2); }
     }
+    // after a drink: a rosy face, a slow happy sway, now and then a little hiccup bubble
+    if (this.tipsy > 0) {
+      this.tipsy = Math.max(0, this.tipsy - dt);
+      const g = Math.min(1, this.tipsy / 30);
+      if (act === 'idle' || act === 'sit') { spin += Math.sin(t * 1.3) * 0.09 * g; tlean += Math.sin(t * 0.9) * 0.05 * g; }
+      if (g > 0.4 && Math.random() < dt * 0.08) fx.spawn('♪', '#ff8fa3', this.worldPoint(0.3, 1.3, 0.3), V(0.1, 0.5, 0), 1.0, 0.6);
+    }
+    if (this.flush) this.flush.opacity = Math.min(0.6, this.tipsy / 40);
     // carrying something: bring the right wing forward so it holds it out in front
     if (this.item && this.cup.visible && (act === 'idle' || act === 'sit' || act === 'lie')) { wingFwd = Math.min(wingFwd, -0.5); wingR = Math.max(wingR, 0.3); }
     // Thai boxing moves, on top of whatever else
@@ -1030,6 +1045,13 @@ export class Chick {
         }
         case 'jump': bob += Math.sin(Math.min(k / 0.6, 1) * Math.PI) * 0.7; wingL = wingR = 0.9; tsy *= k < 0.1 ? 0.9 : 1.05; break;
         case 'sip': tlean = -0.18; eyeY = 0.45; wingFwd = -1.2; wingR = 0.7; break;
+        case 'cheers': {
+          // raise the glass up and out, clink, and a happy little bounce
+          const u = Math.min(1, k / 0.45);
+          wingR = 0.6 + u * 0.9; wingFwd = -1.0 - u * 0.25; tlean = -0.1 * u; eyeY = 0.5; bob += k > 0.45 && k < 0.9 ? Math.sin(((k - 0.45) / 0.45) * Math.PI) * 0.12 : 0;
+          if (!e.fired && k > 0.45) { e.fired = true; fx.spawn(this.item && ITEMS[this.item]?.kind === 'drink' ? '🍻' : '🎉', '#ffd447', this.worldPoint(0.45, 1.35, 0.6), V(0.1, 0.7, 0), 1.6, 1.0); fx.spawn('乾杯！', '#ff8a3c', this.worldPoint(0, 1.6, 0.4), V(0, 0.6, 0), 1.6, 1.1); }
+          break;
+        }
         case 'catch': bob += Math.sin(Math.min(k / 0.5, 1) * Math.PI) * 0.4; wingL = wingR = 1.2; eyeY = 0.4; combRot = 0.3; break;
         case 'swing': { const u = Math.min(1, k / 0.6); wingR = u < 0.3 ? 0.9 + u * 2 : 1.5 + Math.sin(u * Math.PI) * 0.8; wingFwd = u < 0.3 ? 0.4 : -1.0; tlean = u < 0.3 ? -0.1 : 0.15; spin = u < 0.3 ? 0.35 : -0.25; break; }
         case 'shoot': { const u = Math.min(1, k / 0.5); bob += Math.sin(u * Math.PI) * 0.45; wingL = wingR = 0.6 + u * 1.2; wingFwd = -0.9 + u * 0.4; tlean = -0.15; break; }

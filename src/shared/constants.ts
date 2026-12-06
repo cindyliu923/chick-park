@@ -57,6 +57,7 @@ export const EMOTES = [
   { id: 'kiss', label: '飛吻' },
   { id: 'jump', label: '跳跳' },
   { id: 'angry', label: '生氣' },
+  { id: 'cheers', label: '乾杯' },
 ] as const;
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
 export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip', 'bump'];
@@ -116,7 +117,16 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   milk: { label: '鮮奶', kind: 'drink', color: '#ffffff' },
   cupnoodle: { label: '泡麵', kind: 'food', color: '#e8473f' },
   teaegg: { label: '茶葉蛋', kind: 'food', color: '#8a5a3a' },
+  beer: { label: '生啤酒', kind: 'drink', color: '#f2b632' },
+  cocktail: { label: '水果調酒', kind: 'drink', color: '#ff8a5c' },
+  plumwine: { label: '梅酒', kind: 'drink', color: '#e8b04a' },
+  nabeer: { label: '無酒精啤酒', kind: 'drink', color: '#f6d36b' },
+  edamame: { label: '鹽烤毛豆', kind: 'food', color: '#7fbf4a' },
+  oolong: { label: '熱烏龍茶', kind: 'drink', color: '#c9883a' },
+  seeds: { label: '一盤瓜子', kind: 'food', color: '#3a3a40' },
 };
+/** drinks with alcohol in them (the game's own: a rosy face and a little sway, nothing more) */
+export const ALCOHOL: readonly string[] = ['beer', 'cocktail', 'plumwine'];
 export const ITEM_IDS: readonly string[] = Object.keys(ITEMS);
 /** kept for older code paths: the drink shop menu */
 export const DRINKS = ['boba', 'mango', 'corn', 'pudding', 'cloud'].map((id) => ({ id, ...ITEMS[id] }));
@@ -540,6 +550,8 @@ export const SHOPS: Record<string, Shop> = {
   coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
   libdesk: { name: '借書櫃台', verb: '借書', items: ['book'] },
   confcafe: { name: '咖啡吧', verb: '買咖啡點心', items: ['coffee', 'water', 'cookies', 'chips'] },
+  beer: { name: '海景啤酒花園・吧台', verb: '點飲料', items: ['beer', 'cocktail', 'plumwine', 'nabeer', 'lemonade', 'edamame'] },
+  gossip: { name: '八卦涼亭・阿姨的茶', verb: '喝茶嗑瓜子', items: ['oolong', 'seeds'] },
   swimshop: { name: '泳衣店', verb: '選泳衣', items: [] },
   diveshop: { name: '潛水店', verb: '選泳衣', items: [] },
   wfswim: { name: '海灘泳衣店', verb: '選泳衣', items: [] },
@@ -568,6 +580,18 @@ export const BOARD_SIZES = [5, 10, 20];
 export const BOARD_MAX_STROKES = 400;
 export interface Stroke { c: number; w: number; p: number[] } // p: x,y pairs in 0..1000
 
+/** 海景啤酒花園: a wooden deck outside the tram track on the north-east shore. Its frame: +z looks
+ *  out to sea, the bar is on the land side (-z). */
+export const BEER = { x: 71, z: 55, ry: Math.atan2(71, 55) };
+export const beerAt = (lx: number, lz: number) => ({ x: BEER.x + lx * Math.cos(BEER.ry) + lz * Math.sin(BEER.ry), z: BEER.z - lx * Math.sin(BEER.ry) + lz * Math.cos(BEER.ry) });
+/** its three picnic tables (in the deck's frame), long side along x, a bench either side */
+export const BEER_TABLES = [{ x: -3.1, z: 0.6 }, { x: 3.1, z: 0.6 }, { x: 0, z: 3.7 }];
+/** 八卦涼亭: a six-sided pavilion between the castle plaza and the night market; its entrance
+ *  faces the path up from the market (-z in its frame, which is the market's way) */
+export const GOSSIP = { x: 43, z: 29, ry: 0 };
+export const gossipAt = (lx: number, lz: number) => ({ x: GOSSIP.x + lx * Math.cos(GOSSIP.ry) + lz * Math.sin(GOSSIP.ry), z: GOSSIP.z - lx * Math.sin(GOSSIP.ry) + lz * Math.cos(GOSSIP.ry) });
+export const GOSSIP_R = 3.2; // the pavilion's columns stand on this circle
+
 export interface Zone { id: string; name: string; x: number; z: number; r: number; floor: string }
 export const ZONES: Zone[] = [
   { id: 'plaza', name: '城堡廣場', x: PLAZA.x, z: PLAZA.z, r: PLAZA.r, floor: '#f6e8c0' },
@@ -592,6 +616,8 @@ export const ZONES: Zone[] = [
   { id: 'shrine', name: '啾啾神社', x: SHRINE.x, z: SHRINE.z + 2, r: 10, floor: '#e9e2d4' },
   { id: 'cinema', name: '露天電影院', x: CINEMA.x, z: CINEMA.z + 2, r: 11, floor: '#d7ecc6' },
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
+  { id: 'beer', name: '海景啤酒花園', x: BEER.x, z: BEER.z, r: 7.5, floor: '#e6c9a0' },
+  { id: 'gossip', name: '八卦涼亭', x: GOSSIP.x, z: GOSSIP.z, r: 6.5, floor: '#f1e8da' },
 ];
 
 /** Walkways drawn on the ground: [ax, az, bx, bz, width]. */
@@ -611,6 +637,8 @@ export const PATHS: [number, number, number, number, number][] = [
   [GYM_DOOR.x, GYM_DOOR.z, 33, -33, 3], // from the ferris wheel to the sports centre
   [-9, -9, -11, -11, 3.0],
   [-4, 39, -24, 42, 3], // to the cinema
+  [NIGHT_MARKET.x0 - 4, 3, GOSSIP.x - 0.5, GOSSIP.z - 6.6, 2.6], // from the night market's gate up to the gossip pavilion
+  [NIGHT_MARKET.x1 - 2, 4, beerAt(-4.6, -5.4).x, beerAt(-4.6, -5.4).z, 2.8], // from the night market's far end out to the beer garden by the sea, arriving beside the bar
 ];
 
 const wheelFace = face(WHEEL.x, WHEEL.z, 0, 0);
@@ -669,6 +697,12 @@ export const SPOTS: Spot[] = [
     return [[-4, 1.2], [4, 1.2], [-4, -1.6], [4, -1.6]].flatMap(([tx, tz], i) => [-1, 1].map((sd) => ({ id: `bf${i}${sd < 0 ? 'a' : 'b'}`, kind: 'sit' as const, x: r.x + tx + sd * 0.85, z: r.z + tz, ry: sd < 0 ? Math.PI / 2 : -Math.PI / 2 })));
   })(),
   { id: 'libdesk', kind: 'shop' as const, x: LIB_DESK.x, z: LIB_DESK.z + 1.4, ry: Math.PI },
+  // the beer garden: order at the bar (facing it, on the deck), sit on a bench at a picnic table
+  { id: 'beer', kind: 'shop' as const, ...beerAt(0, -3.5), ry: BEER.ry + Math.PI },
+  ...BEER_TABLES.flatMap((t, i) => [-1, 1].flatMap((side) => [-0.6, 0.6].map((dx, k) => ({ id: `beer${i}${side < 0 ? 'a' : 'b'}${k}`, kind: 'sit' as const, ...beerAt(t.x + dx, t.z + side * 1.05), ry: BEER.ry + (side < 0 ? 0 : Math.PI) })))),
+  // the gossip pavilion: the aunties' tea and seeds by their bench, four stone stools round the table
+  { id: 'gossip', kind: 'shop' as const, ...gossipAt(0, 1.75), ry: GOSSIP.ry },
+  ...[0, 1, 2, 3].map((k) => { const a = Math.PI / 4 + (k * Math.PI) / 2, lx = Math.sin(a) * 1.25, lz = Math.cos(a) * 1.25; return { id: `gos${k}`, kind: 'sit' as const, ...gossipAt(lx, lz), ry: GOSSIP.ry + Math.atan2(-lx, -lz) }; }),
   { id: 'confcafe', kind: 'shop' as const, x: CONF_HALL.x + CONF_HALL.w / 2 - 3, z: CONF_HALL.z + CONF_HALL.d / 2 - 4.6, ry: Math.PI / 2 },
   // the drinks machine in the sports centre lobby (it stands in the back-right corner, facing the room)
   { id: 'gymvend', kind: 'shop' as const, x: gymFloor('gym0').x + gymFloor('gym0').w / 2 - 1.2, z: gymFloor('gym0').z - gymFloor('gym0').d / 2 + 2.4, ry: Math.PI },
@@ -829,6 +863,8 @@ export function groundHeight(x: number, z: number): number {
   { const S = SEA_SLIDE, { lx, lz } = slideLocal(x, z);
     if (Math.abs(lx) < S.deck && Math.abs(lz) < S.deck) return S.top + 0.08;
     if (lx >= S.deck && lx < S.deck + S.run && Math.abs(lz) < S.stairW) return S.top * (1 - (lx - S.deck) / S.run); }
+  // the gossip pavilion's round stone platform and the step ring round it
+  { const d = Math.hypot(x - GOSSIP.x, z - GOSSIP.z); if (d < 3.6) return 0.18; if (d < 4.05) return 0.09; }
   // the throne's dais and the step in front of it
   { const T = THRONE_DAIS;
     if (x > T.x0 && x < T.x1 && z > T.z0 && z < T.z1) return T.h;
