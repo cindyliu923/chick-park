@@ -1220,7 +1220,7 @@ function primaryAction() {
       // tell the server exactly where we are first, so a last-second dash still counts
       net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
       net?.send({ t: 'vb', k: 'hit', c: mc.def.id });
-      me.chick.playEmote(mc.def.needs ? 'swing' : 'jump');
+      me.chick.playEmote(mc.def.needs ? 'swing' : 'bump');
     } else {
       const tr = mc.active(now);
       if (tr && tr.to === mc.sideOf(me.id) && now > tr.t0) toast(Math.hypot(me.x - tr.x1, me.z - tr.z1) > 2.5 ? '再靠近圈圈一點！' : '球還在天上，等它快掉下來再打！', 1600);
@@ -1415,14 +1415,17 @@ function updateFlying(dt: number) {
     const f = flying[i];
     f.t += dt;
     const rim = new THREE.Vector3(f.hoop.x, 3.1, f.hoop.z);
+    // a miss clips the front of the rim (the side facing the shooter) and comes back out toward them
+    const back = new THREE.Vector3(f.from.x - rim.x, 0, f.from.z - rim.z).normalize();
     if (f.t < 0.9) {
-      const u = f.t / 0.9, target = f.made ? rim : rim.clone().add(new THREE.Vector3(0.36, 0.1, 0.1));
+      const u = f.t / 0.9, target = f.made ? rim : rim.clone().addScaledVector(back, 0.36).add(new THREE.Vector3(0, 0.1, 0));
       f.ball.position.lerpVectors(f.from, target, u); f.ball.position.y += Math.sin(u * Math.PI) * 2.2;
       f.ball.rotation.x -= dt * 8;
     } else {
       // through the net, or off the rim
       const k = f.t - 0.9;
-      f.ball.position.set(rim.x + (f.made ? 0 : 0.36 + k * 1.5), Math.max(0.24, 3.1 - k * 3 - 4.9 * k * k), rim.z + (f.made ? 0 : k * 1.2));
+      const out = f.made ? 0 : 0.36 + k * 1.9, side = f.made ? 0 : k * 0.5; // off the rim: back toward the shooter, a little to one side
+      f.ball.position.set(rim.x + back.x * out - back.z * side, Math.max(0.24, 3.1 + (f.made ? -k * 3 : k * 1.2) - 4.9 * k * k), rim.z + back.z * out + back.x * side);
       if (k > 0.05 && k < 0.08 && f.made) fx.spawn('✨', '#ffd447', rim.clone(), new THREE.Vector3(0, 0.6, 0), 0.8, 0.8);
     }
     if (f.t > 2) { f.ball.removeFromParent(); flying.splice(i, 1); }

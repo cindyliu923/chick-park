@@ -59,7 +59,7 @@ export const EMOTES = [
   { id: 'angry', label: '生氣' },
 ] as const;
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
-export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip'];
+export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip', 'bump'];
 
 // ---------------------------------------------------------------------------
 // Things you can buy and hold. kind: drink/food get used up; keep stays with you.

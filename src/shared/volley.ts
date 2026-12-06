@@ -132,10 +132,12 @@ export function ballAt(c: CourtDef, tr: Traj, t: number) {
   const u = Math.min(1, (t - tr.t0) / (tr.t1 - tr.t0));
   const apex = c.apex + Math.hypot(tr.x1 - tr.x0, tr.z1 - tr.z0) * c.apexPerDist;
   let y = tr.y0 + (tr.y1 - tr.y0) * u + 4 * apex * u * (1 - u);
-  // table tennis: the ball bounces once on the table on its way down
-  if (c.ball === 'pingpong' && u > 0.55 && u < 1) {
-    const k = (u - 0.55) / 0.45;
-    y = 0.95 + Math.sin(k * Math.PI) * 0.6 + (tr.y1 - 0.95) * k * k;
+  // table tennis: two arcs that meet on the table: over the net and down onto the receiver's
+  // half, then up off the table to the receiver's bat
+  if (c.ball === 'pingpong' && u < 1) {
+    const TABLE = 0.99, UB = 0.6; // the table's top (with the ball's radius), and when it bounces
+    if (u < UB) { const s = u / UB; y = tr.y0 + (TABLE - tr.y0) * s + 4 * 0.55 * s * (1 - s); }
+    else { const s = (u - UB) / (1 - UB); y = TABLE + (tr.y1 - TABLE) * s + 4 * 0.35 * s * (1 - s); }
   }
   if (t > tr.t1) {
     const k = t - tr.t1; // keep falling after nobody hits it, with a little bounce

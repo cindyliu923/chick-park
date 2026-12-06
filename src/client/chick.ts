@@ -240,7 +240,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4, angry: 1.8 };
+const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4, angry: 1.8, bump: 0.6 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -1032,6 +1032,13 @@ export class Chick {
         case 'swing': { const u = Math.min(1, k / 0.6); wingR = u < 0.3 ? 0.9 + u * 2 : 1.5 + Math.sin(u * Math.PI) * 0.8; wingFwd = u < 0.3 ? 0.4 : -1.0; tlean = u < 0.3 ? -0.1 : 0.15; spin = u < 0.3 ? 0.35 : -0.25; break; }
         case 'shoot': { const u = Math.min(1, k / 0.5); bob += Math.sin(u * Math.PI) * 0.45; wingL = wingR = 0.6 + u * 1.2; wingFwd = -0.9 + u * 0.4; tlean = -0.15; break; }
         case 'bow': tlean = Math.sin(Math.min(1, k / 1.4) * Math.PI) * 0.55; eyeY = 0.15; wingL = wingR = 0.05; break;
+        case 'bump': {
+          // a volleyball dig: knees bent, wings together out in front and low, then a lift up through the ball
+          const u = Math.min(1, k / 0.55), crouch = u < 0.45 ? u / 0.45 : 1 - (u - 0.45) / 0.55;
+          tsy *= 1 - crouch * 0.12; tsx *= 1 + crouch * 0.06; ty -= crouch * 0.12; bob += u > 0.45 ? Math.sin(((u - 0.45) / 0.55) * Math.PI) * 0.12 : 0;
+          wingL = wingR = 0.15; wingFwd = -1.25 + crouch * 0.25; tlean = 0.2 * crouch; eyeY = 0.6;
+          break;
+        }
         case 'angry': {
           // in a huff: puffed up, wings planted on the hips, stamping one foot then the other,
           // eyes narrowed, a cross-vein mark popping and steam puffing off the top

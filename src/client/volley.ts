@@ -171,7 +171,7 @@ export class Volley {
     }
     // the ball, its shadow and the landing marker
     this.ball = def.ball === 'volley' ? outline(new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 14), new THREE.MeshToonMaterial({ map: ballTexture() })), 1.06)
-      : def.ball === 'pingpong' ? outline(new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), toon('#ff9f3d')), 1.1)
+      : def.ball === 'pingpong' ? outline(new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), toon('#ff9f3d')), 1.12)
       : shuttlecock();
     this.ball.castShadow = true; this.ball.visible = false; scene.add(this.ball);
     this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
@@ -282,7 +282,7 @@ export class Volley {
       if (key !== this.lastKey && now >= tr.t0) {
         this.lastKey = key;
         this.onHitSound();
-        const move = this.def.needs ? 'swing' : 'jump'; // a racket swing, or a volleyball bump
+        const move = this.def.needs ? 'swing' : 'bump'; // a racket swing, or a volleyball bump
         if (tr.by === 'npc') this.nearestNpc(tr.x0, tr.z0)?.playEmote(move);
         else if (tr.by !== myId) chickOf(tr.by)?.playEmote(move);
         fx.spawn('✦', '#ffd447', V(tr.x0, tr.y0 + 0.4, tr.z0), V(0, 1, 0), 0.6, 0.6);
