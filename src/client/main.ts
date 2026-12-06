@@ -32,7 +32,7 @@ import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } fr
 import { buildHall } from './hall';
 import { buildTram, tramWait } from './tram';
 import { Net } from './net';
-import { buildWorld, carouselBulbs, kioskBulb, spaCandle, lampGlass, lampPool, phoneGlass, stageBulbs, standProps, windowGlass } from './world';
+import { buildWorld, carouselBulbs, kioskBulb, signLamp, spaCandle, lampGlass, lampPool, phoneGlass, stageBulbs, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
 import { matModel } from './picnic';
 import { buildItem } from './items';
@@ -1871,7 +1871,7 @@ function frame() {
   parkGlow.color.set('#f4f6fb').lerp(new THREE.Color('#ffe3a0'), sky.night); for (const m of slideRings) m.opacity = 0.45 + sky.night * 0.5;
   confInside.color.set('#e8e8ea').lerp(new THREE.Color('#ffe0a8'), sky.night); confStrip.color.set('#f4f6fb').lerp(new THREE.Color('#fff0c8'), sky.night);
   libraryGlass.color.set('#f3ead8').lerp(new THREE.Color('#ffc977'), sky.night);
-  kioskBulb.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night);
+  kioskBulb.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), sky.night); signLamp.color.set('#f4efe3').lerp(new THREE.Color('#ffb84d'), sky.night);
   spaCandle.color.set('#f6e6c8').lerp(new THREE.Color('#ffb45a'), sky.night);
   shrineWindow.color.set('#fff4dc').lerp(new THREE.Color('#ffc977'), sky.night); shrineLantern.emissive.set('#ff9a3c').multiplyScalar(sky.night * 0.7);
   carouselBulbs.color.setScalar(0.75 + sky.night * 0.45);

@@ -65,16 +65,64 @@ function boardMesh(w: number, h: number, depth: number, tex: THREE.Texture) {
   const face = new THREE.MeshBasicMaterial({ map: tex });
   return new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), [woodM, woodM, woodM, woodM, face, face]);
 }
+/** a little picture for each place, painted on the left of its sign */
+const SIGN_ICONS: Record<string, string> = { 露天電影院: 'film', 蛋殼城堡: 'castle', 爵士小舞台: 'note', 美食街: 'cup', 午睡草地: 'moon', '小雞 SPA': 'steam', 貝殼海灘: 'shell', 沙灘排球: 'ball', 摩天輪: 'wheel', 旋轉木馬: 'horse' };
+/** simple painted pictures, drawn with shapes (emoji fonts aren't on every phone) */
+function drawSignIcon(x: CanvasRenderingContext2D, k: string, cx: number, cy: number) {
+  const ink = '#4a3426'; x.save(); x.translate(cx, cy); x.lineWidth = 5; x.strokeStyle = ink; x.fillStyle = ink; x.lineCap = 'round'; x.lineJoin = 'round';
+  const P = (pts: number[][], fill?: string) => { x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); if (fill) { x.fillStyle = fill; x.fill(); } x.stroke(); };
+  if (k === 'film') { x.fillStyle = '#2b2d33'; x.fillRect(-26, -14, 52, 34); P([[-26, -14], [26, -14], [30, -30], [-22, -30]], '#ffffff'); x.fillStyle = ink; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(-18 + i * 16, -14); x.lineTo(-12 + i * 16, -30); x.stroke(); } }
+  else if (k === 'castle') { P([[-28, 26], [-28, -6], [-16, -6], [-16, -16], [-6, -16], [-6, -6], [6, -6], [6, -16], [16, -16], [16, -6], [28, -6], [28, 26]], '#fff6df'); P([[-8, 26], [-8, 10], [8, 10], [8, 26]], '#c9553f'); P([[-6, -16], [0, -34], [6, -16]], '#c9553f'); }
+  else if (k === 'note') { x.beginPath(); x.ellipse(-12, 18, 11, 8, -0.4, 0, Math.PI * 2); x.fill(); x.beginPath(); x.ellipse(16, 12, 11, 8, -0.4, 0, Math.PI * 2); x.fill(); x.fillRect(-3, -26, 5, 44); x.fillRect(25, -32, 5, 44); P([[-1, -26], [30, -32], [30, -22], [-1, -16]], ink); }
+  else if (k === 'cup') { P([[-18, -16], [18, -16], [13, 28], [-13, 28]], '#e8c9a0'); for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(-8 + (i % 3) * 8, 22 - Math.floor(i / 3) * 7, 3, 0, Math.PI * 2); x.fill(); } P([[-20, -16], [20, -16], [20, -22], [-20, -22]], '#ffffff'); x.beginPath(); x.moveTo(4, -22); x.lineTo(12, -38); x.stroke(); }
+  else if (k === 'moon') { x.fillStyle = '#fff6df'; x.beginPath(); x.arc(0, 0, 26, 0, Math.PI * 2); x.fill(); x.stroke(); x.fillStyle = '#ffd447'; x.beginPath(); x.arc(12, -8, 24, 0, Math.PI * 2); x.fill(); x.fillStyle = ink; x.font = `900 20px ${FONT}`; x.fillText('z', 22, 14); x.font = `900 14px ${FONT}`; x.fillText('z', 32, 0); }
+  else if (k === 'steam') { x.beginPath(); x.ellipse(0, 16, 28, 12, 0, 0, Math.PI * 2); x.fillStyle = '#7fc4e8'; x.fill(); x.stroke(); for (const dx of [-12, 0, 12]) { x.beginPath(); x.moveTo(dx, 2); x.bezierCurveTo(dx - 8, -8, dx + 8, -16, dx, -30); x.stroke(); } }
+  else if (k === 'shell') { x.beginPath(); x.moveTo(0, 26); x.lineTo(-26, -4); x.arc(0, -4, 26, Math.PI, 0); x.closePath(); x.fillStyle = '#ffb3a7'; x.fill(); x.stroke(); for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) { x.beginPath(); x.moveTo(0, 26); x.lineTo(Math.sin(a) * 24, -4 - Math.cos(a) * 24); x.stroke(); } }
+  else if (k === 'ball') { x.fillStyle = '#ffffff'; x.beginPath(); x.arc(0, 0, 28, 0, Math.PI * 2); x.fill(); x.stroke(); x.beginPath(); x.arc(-28, -10, 30, -0.4, 0.9); x.stroke(); x.beginPath(); x.arc(20, -30, 30, 1.2, 2.6); x.stroke(); x.beginPath(); x.arc(10, 34, 30, 3.8, 5.2); x.stroke(); }
+  else if (k === 'wheel') { x.beginPath(); x.arc(0, -4, 26, 0, Math.PI * 2); x.stroke(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; x.beginPath(); x.moveTo(0, -4); x.lineTo(Math.cos(a) * 26, -4 + Math.sin(a) * 26); x.stroke(); x.fillStyle = ['#ff7aa8', '#5bb8f0', '#7ed36a', '#ffffff'][i % 4]; x.beginPath(); x.arc(Math.cos(a) * 26, -4 + Math.sin(a) * 26, 6, 0, Math.PI * 2); x.fill(); x.stroke(); } x.beginPath(); x.moveTo(-14, 34); x.lineTo(0, -4); x.lineTo(14, 34); x.stroke(); }
+  else if (k === 'horse') { P([[-22, 6], [-10, -6], [6, -6], [16, -22], [28, -18], [22, -8], [18, 6], [18, 14], [-22, 14]], '#ffffff'); x.fillRect(-18, 14, 5, 14); x.fillRect(10, 14, 5, 14); x.beginPath(); x.moveTo(-2, -38); x.lineTo(-2, 32); x.stroke(); }
+  x.restore();
+}
+/** a park signpost: a painted board (a picture and the name, under a varnished edge) in a frame,
+ *  hung between two square posts with carved caps on stone footings, a little shingled roof over
+ *  it, and a lantern on one post that lights at night */
 function signBoard(text: string, w = 2.4, h = 1.6) {
   const g = new THREE.Group();
-  const board = boardMesh(w, w * (160 / 512), 0.08, textTexture([{ text, size: 76, y: 86 }], 512, 160, '#fff6df'));
-  board.position.y = h; board.castShadow = true; g.add(board);
-  for (const s of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, h + 0.1, 8), postM);
-    post.position.set(s * (w / 2 - 0.15), (h + 0.1) / 2, -0.05); g.add(post);
+  const bh = w * (180 / 512), icon = SIGN_ICONS[text];
+  const tex = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 180; const x = c.getContext('2d')!;
+    const gr = x.createLinearGradient(0, 0, 0, 180); gr.addColorStop(0, '#fff8e6'); gr.addColorStop(1, '#f6e6c4'); x.fillStyle = gr; x.fillRect(0, 0, 512, 180);
+    x.strokeStyle = 'rgba(160,120,70,0.18)'; x.lineWidth = 2; for (let k = 0; k < 9; k++) { x.beginPath(); x.moveTo(0, 14 + k * 19); x.bezierCurveTo(170, 20 + k * 19, 340, 8 + k * 19, 512, 16 + k * 19); x.stroke(); } // wood grain
+    x.strokeStyle = '#c9553f'; x.lineWidth = 5; x.strokeRect(18, 18, 476, 144); // a painted inner border
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (icon) { x.fillStyle = '#ffd447'; x.beginPath(); x.arc(84, 90, 52, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#4a3426'; x.lineWidth = 4; x.stroke(); drawSignIcon(x, icon, 84, 90); }
+    x.fillStyle = '#4a3426'; x.font = `900 ${text.length > 4 ? 64 : 76}px ${FONT}`; x.fillText(text, icon ? 300 : 256, 94, icon ? 370 : 460);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  const board = boardMesh(w, bh, 0.08, tex); board.position.y = h; board.castShadow = true; g.add(board);
+  // the frame round it
+  const frameM = toon('#7a5536');
+  for (const y of [h + bh / 2 + 0.04, h - bh / 2 - 0.04]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.08, 0.12), frameM); f.position.y = y; g.add(f); }
+  // the posts: square, with a carved cap and a stone footing
+  for (const sd of [-1, 1]) {
+    const px = sd * (w / 2 + 0.1), top = h + bh / 2 + 0.35;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, top, 0.12), frameM); post.position.set(px, top / 2, 0); post.castShadow = true; g.add(post);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.16, 4).rotateY(Math.PI / 4), toon('#5c3f28')); cap.position.set(px, top + 0.08, 0); g.add(cap);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.18, 8), toon('#bdb6aa')); foot.position.set(px, 0.09, 0); g.add(foot);
   }
+  // a little shingled roof over the board
+  const roofY = h + bh / 2 + 0.3;
+  for (const sd of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.05, 0.3), toon('#c9553f')); r.position.set(0, roofY, sd * 0.12); r.rotation.x = sd * 0.5; g.add(r); }
+  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, w + 0.55, 8).rotateZ(Math.PI / 2), toon('#8a3a2a')); ridge.position.y = roofY + 0.08; g.add(ridge);
+  // a lantern hung off one post
+  const lp = new THREE.Group(); lp.position.set(w / 2 + 0.1, h + bh / 2 + 0.05, 0.12); g.add(lp);
+  lp.add(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.2).translate(0, 0, 0.06), frameM));
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 8), signLamp); lantern.position.set(0, -0.12, 0.16); lp.add(lantern);
+  lp.add(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.06, 8).translate(0, -0.01, 0.16), toon('#2b2d33')));
   return g;
 }
+/** the signs' little lanterns: glow after dark */
+export const signLamp = new THREE.MeshBasicMaterial({ color: '#f4efe3' });
 function placeSign(scene: THREE.Scene, text: string, x: number, z: number, w = 2.4, ry = faceOrigin(x, z)) {
   const s = signBoard(text, w);
   s.position.set(x, 0, z); s.rotation.y = ry;
