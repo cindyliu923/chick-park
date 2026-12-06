@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
   CONF_DOOR, confEntry, confExit, SHOP_ROOMS, TOWN_SHOPS, shopDoor, shopEntry, shopExit, shopStreet,
-  BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_FLOORS, GYM_RY, HOOPS, liftArrive, liftOf, roomAt,
+  BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
@@ -1276,7 +1276,7 @@ function primaryAction() {
     return goTo(nearPortal.to, nearPortal.msg);
   }
   if (nearDoor === 'lift') return openSheet('liftPanel');
-  if (nearDoor === 'gym') return goTo({ ...liftArrive(GYM_FLOORS[0]), ry: Math.PI }, '歡迎來到小雞運動中心！櫃台可以借球拍 🏸 搭電梯上樓打球');
+  if (nearDoor === 'gym' && !nearPortal) return goTo(GYM_LOBBY_DOOR.inside, '歡迎來到小雞運動中心！櫃台可以借球拍 🏸 搭電梯上樓打球');
   if (nearDoor) {
     const into = nearDoor === 'in';
     goTo(into ? { x: HALL_DOOR.x, z: HALL_DOOR.z - 0.5, ry: Math.PI } : { x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 1.2, ry: 0 }, into ? '歡迎來到蛋殼城堡大廳 👑' : '回到遊樂園囉！');
@@ -1498,6 +1498,7 @@ function updateActionButton() {
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
   else if (Math.hypot(GYM_DOOR.x - me.x, GYM_DOOR.z - me.z) < 2.8) { nearDoor = 'gym'; label = '進入運動中心'; }
+  else if (Math.hypot(GYM_LOBBY_DOOR.exit.x - me.x, GYM_LOBBY_DOOR.exit.z - me.z) < 2.0) { nearPortal = { shop: '', to: { x: GYM_DOOR.x + Math.sin(GYM_RY) * 1.2, z: GYM_DOOR.z + Math.cos(GYM_RY) * 1.2, ry: GYM_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開運動中心'; }
   else if (Math.hypot(MUAY_DOOR.x - me.x, MUAY_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: muayEntry, msg: '歡迎來到啾啾泰拳館 🥊 走進紅色角就能挑戰對手！' }; nearDoor = 'gym'; label = '進入泰拳館'; }
   else if (Math.hypot(muayExit.x - me.x, muayExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: MUAY_DOOR.x + Math.sin(MUAY_RY) * 1.4, z: MUAY_DOOR.z + Math.cos(MUAY_RY) * 1.4, ry: MUAY_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開泰拳館'; }
   else if (Math.hypot(LIB_DOOR.x - me.x, LIB_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: libEntry, msg: '歡迎來到啾啾圖書館 📚 跟松鼠館長借繪本，坐下來慢慢看' }; nearDoor = 'gym'; label = '進入圖書館'; }
@@ -1515,7 +1516,7 @@ function updateActionButton() {
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
   else if (Math.hypot(SHRINE_OMIKUJI.x - me.x, SHRINE_OMIKUJI.z - me.z) < 2.6) { nearShrine = 'omikuji'; label = '抽籤'; }
   if (me.activity === 'idle' && !nearBoard && !nearShrine && !nearDoor) {
-    let best = SPOT_REACH;
+    let best = nearDive === 'dive' ? 0.8 : SPOT_REACH; // at the end of the pier diving wins, unless you're standing right on a fishing spot
     for (const s of SPOTS) {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
       if (d < best && !(s.kind !== 'shop' && occupied(s))) { best = d; nearSpot = s; }

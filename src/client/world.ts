@@ -536,7 +536,11 @@ export function buildWorld(scene: THREE.Scene): World {
     shelf.receiveShadow = true; scene.add(shelf);
   }
 
-  // zone floors and walkways
+  // zone floors and walkways. Flat layers on the ground lie a few millimetres apart, which from far
+  // off is too little for the depth buffer: each layer also draws a set amount in front of the one
+  // below it (paths over the grass, each area's floor over the paths and over its neighbours, the
+  // stone edges on top), so where they overlap nothing flickers
+  const layer = (k: number) => ({ polygonOffset: true, polygonOffsetFactor: -0.5 - k * 0.02, polygonOffsetUnits: -1 - k * 0.5 });
   for (const zn of ZONES) {
     if (zn.id === 'beach' || zn.id === 'castle' || zn.id === 'town' || zn.id === 'nightmarket') continue;
     if (zn.id === 'shrine') continue; // the shrine lays its own gravel
@@ -551,18 +555,18 @@ export function buildWorld(scene: THREE.Scene): World {
     };
     const meeting = zn.id.startsWith('meeting');
     const [file, tile, tint] = FLOOR[zn.id] ?? (meeting ? ['ground-path', 3, zn.floor] : ['ground-path', 3, zn.floor]);
-    const f = new THREE.Mesh(new THREE.CircleGeometry(zn.r, 64), new THREE.MeshLambertMaterial({ map: groundTex2(file, (zn.r * 2) / tile), color: tint }));
+    const f = new THREE.Mesh(new THREE.CircleGeometry(zn.r, 64), new THREE.MeshLambertMaterial({ map: groundTex2(file, (zn.r * 2) / tile), color: tint, ...layer(3 + ZONES.indexOf(zn)) }));
     f.rotation.x = -Math.PI / 2; f.position.set(zn.x, 0.008, zn.z); f.receiveShadow = true; scene.add(f);
     // a ring of stone round the paved areas, a wooden edge round the decks
     if (file === 'ground-cobble' || file === 'tex-wood') {
       const ring = new THREE.Mesh(new THREE.RingGeometry(zn.r - 0.05, zn.r + 0.3, 64), file === 'tex-wood'
-        ? new THREE.MeshLambertMaterial({ color: '#8a5f3c' }) : new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 10, 0.4), color: '#e6e0d6' }));
+        ? new THREE.MeshLambertMaterial({ color: '#8a5f3c', ...layer(60) }) : new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 10, 0.4), color: '#e6e0d6', ...layer(60) }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(zn.x, 0.011, zn.z); ring.receiveShadow = true; scene.add(ring);
     }
   }
   for (const [ax, az, bx, bz, w] of PATHS) {
     const len = Math.hypot(bx - ax, bz - az);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, len + w * 0.6), new THREE.MeshLambertMaterial({ map: groundTex('path', w / 3, (len + w * 0.6) / 3) }));
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, len + w * 0.6), new THREE.MeshLambertMaterial({ map: groundTex('path', w / 3, (len + w * 0.6) / 3), ...layer(1) }));
     p.rotation.x = -Math.PI / 2; p.rotation.z = Math.atan2(bx - ax, bz - az);
     p.position.set((ax + bx) / 2, 0.006, (az + bz) / 2); p.receiveShadow = true; scene.add(p);
   }
@@ -570,11 +574,11 @@ export function buildWorld(scene: THREE.Scene): World {
   // lines of pale kerb stone (it's paving you walk across, not a painted stripe)
   {
     const band = new THREE.Mesh(new THREE.RingGeometry(PLAZA.r - 2.2, PLAZA.r - 1.4, 96, 1),
-      new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 9), color: '#9d9488' }));
+      new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 9), color: '#9d9488', ...layer(62) }));
     band.rotation.x = -Math.PI / 2; band.position.y = 0.012; band.receiveShadow = true; scene.add(band);
     for (const r of [PLAZA.r - 2.2, PLAZA.r - 1.4]) {
       const kerb = new THREE.Mesh(new THREE.RingGeometry(r - 0.07, r + 0.07, 96, 1),
-        new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 30), color: '#eee6d8' }));
+        new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 30), color: '#eee6d8', ...layer(64) }));
       kerb.rotation.x = -Math.PI / 2; kerb.position.y = 0.014; kerb.receiveShadow = true; scene.add(kerb);
     }
   }

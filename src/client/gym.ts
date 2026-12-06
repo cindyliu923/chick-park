@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { softCone } from './soft';
-import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, SWIMWEAR, gymFloor, liftOf, type Room } from '../shared/constants';
+import { GYM, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, SWIMWEAR, gymFloor, liftOf, type Room } from '../shared/constants';
 import { buildBouldering } from './bouldering';
 import { Chick, INK, outline, toon, lookAtVisitor } from './chick';
 import { FONT, type FX } from './fx';
@@ -449,6 +449,23 @@ function buildFloor(room: Room, i: number, col: Colliders) {
         col.circles.push({ x: room.x + px, z: room.z + pz, r: 0.4 });
       }
     }
+    // the way in and out: glass double doors in the front wall in an aluminium frame, push bars, an
+    // automatic-door sensor, a lit EXIT sign above, daylight and the park beyond, a mat inside
+    { const dx = GYM_LOBBY_DOOR.x - room.x, fz = D / 2, al = toon('#aeb5bf');
+      const outside = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.8), new THREE.MeshBasicMaterial({ color: 0xcdeeff })); outside.position.set(dx, 1.4, fz - 0.01); outside.rotation.y = Math.PI; g.add(outside); decor(front, outside);
+      const grass = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), new THREE.MeshBasicMaterial({ color: 0x9fd18a })); grass.position.set(dx, 0.25, fz - 0.015); grass.rotation.y = Math.PI; g.add(grass); decor(front, grass); // the lawn outside
+      for (const [w, h, x, y] of [[2.84, 0.12, 0, 2.86], [0.12, 2.92, -1.36, 1.46], [0.12, 2.92, 1.36, 1.46], [0.06, 2.8, 0, 1.4]] as const) { const f = new THREE.Mesh(box(w, h, 0.12), al); f.position.set(dx + x, y, fz - 0.06); g.add(f); decor(front, f); }
+      const gl = new THREE.MeshBasicMaterial({ color: '#e8f6ff', transparent: true, opacity: 0.3, depthWrite: false });
+      for (const s2 of [-1, 1]) {
+        const p2 = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 2.76), gl); p2.position.set(dx + s2 * 0.68, 1.4, fz - 0.07); p2.rotation.y = Math.PI; g.add(p2); decor(front, p2);
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 8).rotateZ(Math.PI / 2), toon('#d7dde6')); bar.position.set(dx + s2 * 0.6, 1.05, fz - 0.18); g.add(bar); decor(front, bar);
+        for (const e of [-0.4, 0.4]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 6).rotateX(Math.PI / 2), toon('#d7dde6')); st.position.set(dx + s2 * 0.6 + e, 1.05, fz - 0.13); g.add(st); decor(front, st); }
+      }
+      const sensor = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.1, 0.08, 2, 0.02), toon('#3a3d44')); sensor.position.set(dx, 3.0, fz - 0.06); g.add(sensor); decor(front, sensor);
+      const ex = label('出口 EXIT', 1.2, 0.34, '#1f9d55', '#ffffff', 40); ex.position.set(dx, 3.4, fz - 0.07); ex.rotation.y = Math.PI; g.add(ex); decor(front, ex);
+      const exBox = new THREE.Mesh(box(1.26, 0.4, 0.06), toon('#f4f6fb')); exBox.position.set(dx, 3.4, fz - 0.03); g.add(exBox); decor(front, exBox);
+      const mat = new THREE.Mesh(new RoundedBoxGeometry(2.4, 0.02, 1.2, 2, 0.008), toon('#4a4f58')); mat.position.set(dx, 0.01, fz - 0.9); g.add(mat);
+      const matIn = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.95), toon('#6b7280')); matIn.rotation.x = -Math.PI / 2; matIn.position.set(dx, 0.023, fz - 0.9); g.add(matIn); }
     // two drinks machines side by side against the back wall (the right-hand one with its recycling bin)
     for (const [k, c] of [[0, '#e8473f'], [1, '#3b6fd8']] as const) { const vm = vendingModel(c, k + 3); vm.scale.setScalar(1.1); vm.position.set(W / 2 - 3.4 + k * 1.5, 0, -D / 2 + 0.55); g.add(vm); }
     col.segs.push({ ax: room.x + W / 2 - 4.1, az: room.z - D / 2 + 0.6, bx: room.x + W / 2 - 1.0, bz: room.z - D / 2 + 0.6, r: 0.55 });
@@ -732,10 +749,14 @@ function hallDetail(g: THREE.Group, room: Room, i: number, col: Colliders) {
         const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.38, 16), new THREE.MeshBasicMaterial({ color: '#fffbe8' })); lamp.rotation.x = Math.PI / 2; lamp.position.set(x, H - 1.92, z); g.add(lamp);
       }
     }
-    // sound-absorbing panels high on the long walls
-    for (let x = -W / 2 + 2; x < W / 2 - 1; x += 2.6) for (const s of [-1, 1]) {
-      const pnl = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 0.08), toon(i === 4 ? '#cfe9f5' : '#e9e2d4')); pnl.position.set(x, 5.6, s * (D / 2 - 0.05)); g.add(pnl);
-    }
+    // sound-absorbing panels high on the front wall (the back wall has the windows and the floor's
+    // name): fabric over a padded core, in an aluminium frame, held off the wall on little stand-offs
+    { const fab = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d')!; x.fillStyle = i === 4 ? '#cfe3ee' : '#e4dccb'; x.fillRect(0, 0, 32, 32); for (let k = 0; k < 160; k++) { x.fillStyle = `rgba(0,0,0,${0.03 + (k % 4) * 0.01})`; x.fillRect((k * 7) % 32, (k * 13) % 32, 1, 1); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 2); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+      const fm = new THREE.MeshLambertMaterial({ map: fab }), frameM2 = toon('#b8c0ca');
+      for (let x = -W / 2 + 5; x < W / 2 - 1.5; x += 2.6) {
+        const pnl = new THREE.Mesh(new RoundedBoxGeometry(2.2, 1.2, 0.08, 2, 0.03), fm); pnl.position.set(x, 5.6, D / 2 - 0.09); g.add(pnl);
+        for (const [w, h, yy] of [[2.26, 0.04, 0.62], [2.26, 0.04, -0.62]] as const) { const f = new THREE.Mesh(box(w, h, 0.1), frameM2); f.position.set(x, 5.6 + yy, D / 2 - 0.09); g.add(f); }
+      } }
   }
   // a fire extinguisher in its bracket and a green exit sign over the lift side
   {

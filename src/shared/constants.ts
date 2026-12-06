@@ -489,6 +489,8 @@ export function roomAt(x: number, z: number, pad = 0): Room | null {
 /** the lift on each gym floor, by the front-left corner; you step out just in front of it */
 export const liftOf = (r: Room) => ({ x: r.x - r.w / 2 + 2.2, z: r.z + r.d / 2 - 1.6 });
 export const liftArrive = (r: Room) => ({ x: r.x - r.w / 2 + 3.2, z: r.z + r.d / 2 - 6 });
+/** the sports centre lobby's glass entrance doors, in its front wall: you come in here and leave here */
+export const GYM_LOBBY_DOOR = (() => { const r = GYM_FLOORS[0]; return { x: r.x + 2.5, z: r.z + r.d / 2, inside: { x: r.x + 2.5, z: r.z + r.d / 2 - 2.0, ry: Math.PI }, exit: { x: r.x + 2.5, z: r.z + r.d / 2 - 0.9 } }; })();
 /** basketball hoops on 3F: along the back wall, each with a throwing spot in front */
 /** 4F is a full basketball court along x: a hoop at each end (rims face the middle) */
 export const HOOP_RIMS = [-1, 1].map((s) => ({ x: gymFloor('gym3').x + s * 12.4, z: gymFloor('gym3').z, face: -s }));
