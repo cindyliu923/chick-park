@@ -899,7 +899,7 @@ export class Chick {
         else if (u < 8.2) {
           const p = (u - 1.2) / 7, step = Math.floor(p * 9), f = p * 9 - step, e = f * f * (3 - 2 * f);
           h = top * Math.min(1, (step + e) / 9);
-          const side = step % 2; wingL = side ? 2.5 : 1.7; wingR = side ? 1.7 : 2.5; wingFwd = -0.55; legSwing = (side ? 1 : -1) * 0.5 * (1 - e); tlean = 0.1; eyeY = 0.85;
+          const side = step % 2; wingL = side ? 2.5 : 1.7; wingR = side ? 1.7 : 2.5; wingFwd = -0.55; legSwing = (side ? 1 : -1) * 0.5 * (1 - e); tlean = -0.04; eyeY = 0.85; // body upright, only the wings and feet reach the wall
         } else if (u < 9.4) { h = top; wingL = 2.6; wingR = 1.2 + Math.abs(Math.sin(u * 9)) * 1.2; wingFwd = -0.3; eyeY = 0.4; if (prevU < 8.2 || (u >= 8.2 && prevU < 8.2)) fx.spawn('完攀！🎉', '#ffd447', this.worldPoint(0, 1.2, 0), V(0, 0.8, 0), 1.6, 1.2); }
         else if (u < 10.0) { const f = (u - 9.4) / 0.6; h = top * (1 - f * f); wingL = wingR = 1.4; legSwing = 0.3; } // let go and drop
         else { const f = Math.min(1, (u - 10) / 0.3); tsy = 1 - Math.sin(f * Math.PI) * 0.12; tsx = 1 + Math.sin(f * Math.PI) * 0.08; } // a soft landing on the mat

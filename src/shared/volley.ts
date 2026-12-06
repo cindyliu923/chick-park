@@ -66,7 +66,7 @@ export const COURTS: Record<string, CourtDef> = {
     id: 'badminton', label: '羽毛球', ball: 'shuttle', x: G1.x, z: G1.z - 1, half: 6.2, w: 2.8, net: 1.7, toWin: 11, teamMax: 2,
     // a shuttle floats: slower flights, shots that land nearer the middle of each half, and a friendlier hit
     aimMin: 1.8, aimMax: 4.6, aimZ: 1.6, apex: 3.4, apexPerDist: 0.06, time: 2.3, timePerDist: 0.07,
-    hitReach: 3.2, hitEarly: 1.7, hitLate: 0.45,
+    hitReach: 3.2, hitEarly: 1.1, hitLate: 0.3,
     npc: { name: '狐狸隊', species: 'fox', colors: ['#f28b3c', '#fff6ea'] }, reach: 11, needs: 'racket',
   },
   pp1: {
@@ -132,6 +132,9 @@ export function ballAt(c: CourtDef, tr: Traj, t: number) {
   const u = Math.min(1, (t - tr.t0) / (tr.t1 - tr.t0));
   const apex = c.apex + Math.hypot(tr.x1 - tr.x0, tr.z1 - tr.z0) * c.apexPerDist;
   let y = tr.y0 + (tr.y1 - tr.y0) * u + 4 * apex * u * (1 - u);
+  // a shuttle: hit hard, it slows in the air (feathers drag), peaks early and drops more steeply
+  let h = u;
+  if (c.ball === 'shuttle') { h = 1 - Math.pow(1 - u, 1.7); const s = Math.pow(u, 0.72); y = tr.y0 + (tr.y1 - tr.y0) * u + 4 * apex * s * (1 - s); }
   // table tennis: two arcs that meet on the table: over the net and down onto the receiver's
   // half, then up off the table to the receiver's bat
   if (c.ball === 'pingpong' && u < 1) {
@@ -142,10 +145,25 @@ export function ballAt(c: CourtDef, tr: Traj, t: number) {
   if (t > tr.t1) {
     const k = t - tr.t1; // keep falling after nobody hits it, with a little bounce
     const floor = c.ball === 'shuttle' ? 0.12 : c.ball === 'pingpong' ? 0.06 : 0.25;
-    y = Math.max(floor, tr.y1 - 6 * k - 4.9 * k * k);
+    y = Math.max(floor, c.ball === 'shuttle' ? tr.y1 - 3.2 * k : tr.y1 - 6 * k - 4.9 * k * k); // a shuttle falls at its slow terminal speed
     if (y <= floor && c.ball !== 'shuttle') y = floor + Math.max(0, Math.sin((k - 0.15) * 9) * 0.35 * Math.exp(-k * 3));
   }
-  return { x: tr.x0 + (tr.x1 - tr.x0) * u, y, z: tr.z0 + (tr.z1 - tr.z0) * u };
+  return { x: tr.x0 + (tr.x1 - tr.x0) * h, y, z: tr.z0 + (tr.z1 - tr.z0) * h };
+}
+
+/** the heights you can reach the ball at: a racket overhead, a dig near the sand, a bat over the table */
+const HIT_Y: Record<CourtDef['ball'], [number, number]> = { shuttle: [0.35, 3.5], volley: [0.3, 2.6], pingpong: [0.75, 1.7] };
+/**
+ * Can someone standing at (x, z) hit this flight at time `now`? Only while it is coming down to
+ * them, within reach of where it actually is, and at a height they can get a racket (or arms) to:
+ * not while it's still high over the net, and not once it is on the floor. Shared by the server
+ * (which decides) and the client (which lights the button), so both agree.
+ */
+export function canReach(c: CourtDef, tr: Traj, now: number, x: number, z: number, slack = 0) {
+  const hr = hitRules(c);
+  if (now < tr.t1 - hr.early || now > tr.t1 + hr.late) return false;
+  const p = ballAt(c, tr, now), [lo, hi] = HIT_Y[c.ball];
+  return p.y >= lo && p.y <= hi && Math.hypot(x - p.x, z - p.z) <= hr.reach - slack;
 }
 
 /** the computer players' resting places on a side */

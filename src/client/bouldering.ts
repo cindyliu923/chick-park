@@ -125,7 +125,12 @@ export function buildBouldering(g: THREE.Group, room: Room, col: Colliders) {
     const deck = new THREE.Mesh(new THREE.BoxGeometry(BOULDER.width, 0.12, Math.abs(tops[i] - back)), toon('#8a8f98')); deck.position.set(lx, H + 0.06, (tops[i] + back) / 2); g.add(deck);
     const kick = new THREE.Mesh(new THREE.BoxGeometry(BOULDER.width, 0.3, Math.max(0.05, z0 - back)), toon('#6b6f78')); kick.position.set(lx, 0.15, (z0 + back) / 2); g.add(kick);
   });
-  col.segs.push({ ax: room.x + L(BOULDER.walls[0].x, 0).x - BOULDER.width / 2, az: BOULDER.baseZ - 0.2, bx: room.x + L(BOULDER.walls[BOULDER.walls.length - 1].x, 0).x + BOULDER.width / 2, bz: BOULDER.baseZ - 0.2, r: 0.3 });
+  // solid all the way: each panel keeps you out past where it leans furthest over you, up to the
+  // top of a chick's head, so neither a body nor a face can go into it
+  for (const w of BOULDER.walls) {
+    const z = BOULDER.baseZ + Math.max(0, 2.1 * Math.tan(w.angle));
+    col.segs.push({ ax: w.x - BOULDER.width / 2, az: z, bx: w.x + BOULDER.width / 2, bz: z, r: 0.45 });
+  }
   // crash mats: thick blue pads side by side, a covered strip over every seam, a darker band round the top edge
   {
     const { x0, x1, z0: mz0, z1: mz1, h } = BOULDER.mats, a = L(x0, mz0), b = L(x1, mz1);

@@ -10,7 +10,7 @@ import {
 import { cleanChat, cleanName } from '../shared/filter';
 import {
   HIT_EARLY, HIT_HEIGHT, HIT_LATE, HIT_REACH, NPC_MISS, SERVE_DELAY, TEAM_MAX, TEAM_NAMES, WIN_PAUSE,
-  COURTS, PARTNER_MISS, aimAt, emptyVb, hitRules, needsPartner, partnerHome, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
+  COURTS, PARTNER_MISS, aimAt, ballAt, canReach, emptyVb, hitRules, needsPartner, partnerHome, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
 } from '../shared/volley';
 import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Stats, twDay } from './stats';
@@ -799,10 +799,12 @@ export class Island extends DurableObject<Env> {
     const c: Traj = v.cur;
     if (k === 'hit') {
       const hr = hitRules(def);
-      const ok = a.court === id && a.vb === c.to && !v.next && !v.pointAt && v.winner < 0 && now >= c.t1 - hr.early && now <= c.t1 + hr.late
-        && Math.hypot(a.x - c.x1, a.z - c.z1) <= hr.reach;
+      const ok = a.court === id && a.vb === c.to && !v.next && !v.pointAt && v.winner < 0 && (canReach(def, c, now, a.x, a.z) || canReach(def, c, now - 0.15, a.x, a.z)); // a little grace for the network
       if (!ok) { if (changed) this.vbBroadcast(id); return; }
-      const from = { x: a.x, y: HIT_HEIGHT + (def.ball === 'pingpong' ? 0 : 0.3), z: a.z };
+      // the return starts where the ball is now (no jump to the player)
+      const bp = ballAt(def, c, Math.min(now, c.t1 + hitRules(def).late));
+      const from = { x: bp.x, y: Math.max(bp.y, def.ball === 'pingpong' ? 0.95 : 0.6), z: bp.z };
+      void hr; void HIT_HEIGHT;
       v.cur = flight(def, from, aimAt(def, (1 - c.to) as Side), now, (1 - c.to) as Side, a.id);
       this.vbPlan(id);
       return this.vbBroadcast(id);

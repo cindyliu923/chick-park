@@ -3,6 +3,7 @@ import { softCone } from './soft';
 import {
   HIT_EARLY, HIT_LATE, HIT_REACH, TEAM_COLORS, hitRules, needsPartner, partnerHome, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
   type CourtDef, type Side, type Traj, type VbState,
+  canReach,
 } from '../shared/volley';
 import { Chick, INK, outline, toon } from './chick';
 import type { FX } from './fx';
@@ -247,8 +248,7 @@ export class Volley {
     // The server moves on to it by itself when the hit arrives.
     const s = this.state, c = s.next ?? s.cur;
     if (!c || s.pointAt || s.winner >= 0 || this.sideOf(id) !== c.to || now < c.t0) return false;
-    const hr = hitRules(this.def);
-    return now >= c.t1 - hr.early && now <= c.t1 + hr.late && Math.hypot(x - c.x1, z - c.z1) <= hr.reach - 0.15;
+    return canReach(this.def, c, now, x, z, 0.15);
   }
 
   /** has something happened that the server should hear about (the ball landed unreturned, a point is due)? */
