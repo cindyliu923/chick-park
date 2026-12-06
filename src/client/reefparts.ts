@@ -181,15 +181,19 @@ export function fishModel(color: string, size: number, stripe?: string) {
 }
 
 /** dappled sunlight on the seabed: a bright network that drifts, added on top of the sand */
+/** the light patterns sunlight makes through moving water: a tiling net of bright, bent lines
+ *  (where the nearest two of a scatter of points are about equally near), white on black, to add on */
 export function causticsTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!;
-  x.fillStyle = '#000000'; x.fillRect(0, 0, 256, 256);
-  x.strokeStyle = 'rgba(200,240,255,0.9)'; x.lineCap = 'round';
-  const pts = Array.from({ length: 22 }, (_, i) => [hash(i, 1, 2) * 256, hash(i, 3, 4) * 256]);
-  for (const [px, py] of pts) for (const [qx, qy] of pts) {
-    const d = Math.hypot(px - qx, py - qy); if (d < 20 || d > 70) continue;
-    x.lineWidth = 2 + (70 - d) / 20; x.globalAlpha = 0.5; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo((px + qx) / 2 + 10, (py + qy) / 2 - 8, qx, qy); x.stroke();
+  const N = 128, G = 6, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d')!, img = x.createImageData(N, N);
+  const pts: number[][] = []; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) pts.push([(gx + 0.15 + rnd() * 0.7) / G, (gy + 0.15 + rnd() * 0.7) / G]);
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const u0 = px / N, v0 = py / N, u = u0 + 0.035 * Math.sin(2 * Math.PI * (2 * v0 + 0.3)), v = v0 + 0.035 * Math.sin(2 * Math.PI * (2 * u0)); let f1 = 9, f2 = 9;
+    for (const [qx, qy] of pts) for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) { const d = Math.hypot(qx + ox - u, qy + oy - v); if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d; }
+    const k = Math.max(0, 1 - (f2 - f1) / 0.04) ** 2.6 * 255, o = (py * N + px) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = k; img.data[o + 3] = 255;
   }
+  x.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

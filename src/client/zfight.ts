@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 interface Face { n: THREE.Vector3; d: number; u: THREE.Vector3; v: THREE.Vector3; box: [number, number, number, number]; m: THREE.Mesh; slot: number; key: string; mid: THREE.Vector3; area: number; cells: number[] }
 
-export interface Fight { at: string; a: THREE.Mesh; b: THREE.Mesh; slotA: number; slotB: number; area: number; small: 'a' | 'b'; colA: string; colB: string; n: THREE.Vector3 }
+export interface Fight { at: string; a: THREE.Mesh; b: THREE.Mesh; slotA: number; slotB: number; area: number; small: 'a' | 'b'; ratio: number; colA: string; colB: string; n: THREE.Vector3 }
 
 const CELL = 6;
 const mats = (m: THREE.Mesh) => (Array.isArray(m.material) ? m.material : [m.material]);
@@ -118,7 +118,7 @@ function fightsOf(from: Face[], buckets: Buckets): Fight[] {
     if (ou <= 0.01 || ov <= 0.01) continue;
     seen.add(pair);
     if (resting(a) || resting(b)) continue; // pressed flat against something else: never seen
-    out.push({ at: `${a.mid.x.toFixed(1)},${a.mid.y.toFixed(1)},${a.mid.z.toFixed(1)}`, a: a.m, b: b.m, slotA: a.slot, slotB: b.slot, area: +(ou * ov).toFixed(3), small: a.area <= b.area ? 'a' : 'b', colA: a.key, colB: b.key, n: a.n.clone() });
+    out.push({ at: `${a.mid.x.toFixed(1)},${a.mid.y.toFixed(1)},${a.mid.z.toFixed(1)}`, a: a.m, b: b.m, slotA: a.slot, slotB: b.slot, area: +(ou * ov).toFixed(3), small: a.area <= b.area ? 'a' : 'b', ratio: Math.max(a.area, b.area) / Math.max(1e-6, Math.min(a.area, b.area)), colA: a.key, colB: b.key, n: a.n.clone() });
   }
   return out.sort((p, q) => q.area - p.area);
 }
@@ -137,28 +137,35 @@ export function findFights(root: THREE.Object3D): Fight[] {
 export function settleFights(root: THREE.Object3D, gap = 0.008, passes = 5, later?: THREE.Object3D[]) {
   root.updateMatrixWorld(true);
   let faces = collect(root, undefined, later), buckets = bucketsOf(faces), from = faces, total = 0;
+  const moved = new Map<number, THREE.Vector3[]>(); // every way each mesh has been moved, over all the passes
   for (let k = 0; k < passes; k++) {
     const fights = fightsOf(from, buckets); if (!k) total = fights.length;
     if (!fights.length) break;
-    const moved = settleOnce(fights, gap);
-    faces = faces.filter((f) => !moved.has(f.m));
-    from = collect(root, moved); faces.push(...from); buckets = bucketsOf(faces);
+    const meshes = settleOnce(fights, gap, moved);
+    if (!meshes.size) break;
+    faces = faces.filter((f) => !meshes.has(f.m));
+    from = collect(root, meshes); faces.push(...from); buckets = bucketsOf(faces);
   }
   return total;
 }
-function settleOnce(fights: Fight[], gap: number) {
-  const moved = new Map<number, THREE.Vector3[]>(), meshes = new Set<THREE.Mesh>(), wp = new THREE.Vector3();
-  // a piece wedged between two others fights on both sides: pushing it out one way and then back
-  // the other undoes it, so once a mesh has moved along an axis the next fight moves its partner
-  const busy = (m: THREE.Mesh, n: THREE.Vector3) => (moved.get(m.id) ?? []).some((v) => Math.abs(v.dot(n)) > 0.9);
+function settleOnce(fights: Fight[], gap: number, moved: Map<number, THREE.Vector3[]>) {
+  const meshes = new Set<THREE.Mesh>(), wp = new THREE.Vector3();
+  // A piece that fights on two opposite sides (a log with a cut end at each end, a frame between two
+  // panels) can't step forward at both: once it has moved along an axis it stays, and the other
+  // face settles the fight instead. That face comes forward when it's of a like size (an end cap),
+  // or steps back when it's much bigger (a wall behind a sign, which must not cover the sign).
+  const along = (m: THREE.Mesh, n: THREE.Vector3) => (moved.get(m.id) ?? []).some((v) => Math.abs(v.dot(n)) > 0.9);
+  const push = (m: THREE.Mesh, dir: THREE.Vector3, d: number) => {
+    if (!m.parent) return false;
+    (moved.get(m.id) ?? moved.set(m.id, []).get(m.id)!).push(dir.clone().multiplyScalar(Math.sign(d))); meshes.add(m);
+    m.getWorldPosition(wp).addScaledVector(dir, d);
+    m.parent.worldToLocal(wp); m.position.copy(wp); // (the parent's own place is already up to date: nothing above it moved)
+    m.updateMatrixWorld(true); return true;
+  };
   for (const f of fights) {
     const small = f.small === 'a' ? f.a : f.b, big = small === f.a ? f.b : f.a;
-    const m = !busy(small, f.n) ? small : !busy(big, f.n) ? big : null;
-    if (!m || !m.parent) continue;
-    (moved.get(m.id) ?? moved.set(m.id, []).get(m.id)!).push(f.n); meshes.add(m);
-    m.getWorldPosition(wp).addScaledVector(f.n, m === small ? gap : -gap); // the partner steps back instead
-    m.parent.worldToLocal(wp); m.position.copy(wp); // (the parent's own place is already up to date: nothing above it moved)
-    m.updateMatrixWorld(true);
+    if (!along(small, f.n)) push(small, f.n, gap);
+    else if (!along(big, f.n)) push(big, f.n, f.ratio < 4 ? gap * 2 : -gap); // past the small one's own step
   }
   return meshes;
 }

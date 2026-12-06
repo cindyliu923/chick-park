@@ -384,7 +384,8 @@ function buildFloor(room: Room, i: number, col: Colliders) {
       const nb = new THREE.Group(); nb.position.set(-W / 2 + 6.4, 2.3, -D / 2 + 0.06); g.add(nb);
       nb.add(outline(new THREE.Mesh(box(2.2, 1.4, 0.06), toon('#c99a6b')), 1.04));
       ['#3b5bb5', '#ff8a3c', '#5bd18b'].forEach((pc, k) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), toon(pc)); p.position.set(-0.6 + k * 0.6, 0, 0.04); nb.add(p); const w = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.12), toon('#ffffff')); w.position.set(-0.6 + k * 0.6, 0.18, 0.045); nb.add(w); });
-      for (const [t, y] of [['↑ 搭電梯上樓：羽球・桌球・籃球・泳池・抱石', 3.0], ['← 出口', 2.45]] as const) { const sg = label(t, t.length > 6 ? 4.8 : 1.4, 0.42, '#3a3f4a', '#ffffff', 36); sg.rotation.y = -Math.PI / 2; sg.position.set(W / 2 - 0.05, y, D / 2 - 5); g.add(sg); }
+      // (on the right wall, facing in: the lift and the doors are both to your right, toward the front)
+      for (const [t, y] of [['搭電梯上樓：羽球・桌球・籃球・泳池・抱石 →', 3.0], ['出口 →', 2.45]] as const) { const sg = label(t, t.length > 6 ? 4.8 : 1.4, 0.42, '#3a3f4a', '#ffffff', 36); sg.rotation.y = -Math.PI / 2; sg.position.set(W / 2 - 0.05, y, D / 2 - 5); g.add(sg); }
     }
     // rackets hanging on the back wall either side of the sign
     for (let k = 0; k < 10; k++) {

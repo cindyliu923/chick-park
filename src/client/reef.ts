@@ -57,6 +57,7 @@ export class Reef {
   private schools: { fish: THREE.Object3D[]; cx: number; cz: number; r: number; y: number; speed: number; ph: number }[] = [];
   private turtle: THREE.Group;
   private surface: THREE.Mesh;
+  private surfaceGlints: THREE.Texture | null = null;
   private rays: THREE.Mesh[] = [];
   private lids = new Map<string, { lid: THREE.Object3D; open: number; until: number }>();
   private vents: THREE.Vector3[] = [];
@@ -67,25 +68,30 @@ export class Reef {
   constructor(scene: THREE.Scene, col: Colliders) {
     const g = this.group; g.position.set(REEF.x, 0, REEF.z); scene.add(g);
     const W = REEF.w, D = REEF.d;
-    // the water all around: a big box seen from inside, deep blue, lost in the fog
-    const box = new THREE.Mesh(new THREE.BoxGeometry(W + 2, REEF_SURFACE + 6, D + 2), new THREE.MeshBasicMaterial({ color: 0x1c6c9e, side: THREE.BackSide }));
-    box.position.y = (REEF_SURFACE + 6) / 2 - 3; g.add(box);
-    // sand with soft ripples
+    // the water all around: no walls, just open water. A great dome seen from inside, bright toward
+    // the surface and deep blue below, the same blue as the fog at eye level, so the sand and the
+    // rocks fade away into it in every direction
+    { const dome = new THREE.SphereGeometry(80, 32, 20), p = dome.attributes.position as THREE.BufferAttribute, cols: number[] = [], c = new THREE.Color();
+      const hi = new THREE.Color('#6cc6ec'), mid = new THREE.Color('#1a6aa0'), lo = new THREE.Color('#0c3e66');
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 80; c.copy(y > 0 ? mid.clone().lerp(hi, Math.min(1, y * 1.6)) : mid.clone().lerp(lo, Math.min(1, -y * 2))); cols.push(c.r, c.g, c.b); }
+      dome.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      const water = new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })); water.position.y = 2; g.add(water); } // (it hides whatever lies beyond it: the island far off must not show through the water)
+    // the sea floor: painted sand with soft ripples, stretching far out until the water swallows it
+    const SF = 170;
     const sc = document.createElement('canvas'); sc.width = sc.height = 128;
-    const sx = sc.getContext('2d')!; sx.fillStyle = '#ecdcab'; sx.fillRect(0, 0, 128, 128);
-    sx.strokeStyle = '#dcc68e'; sx.lineWidth = 3;
-    for (let k = 0; k < 6; k++) { sx.beginPath(); for (let x = 0; x <= 128; x += 8) sx.lineTo(x, k * 22 + 8 + Math.sin(x / 14 + k) * 4); sx.stroke(); }
-    const st = new THREE.CanvasTexture(sc); st.wrapS = st.wrapT = THREE.RepeatWrapping; st.repeat.set(W / 6, D / 6); st.colorSpace = THREE.SRGBColorSpace;
-    const sand = new THREE.Mesh(new THREE.PlaneGeometry(W + 2, D + 2), toon('#ffffff', { map: st }));
+    const sx = sc.getContext('2d')!; sx.fillStyle = '#e9d9a8'; sx.fillRect(0, 0, 128, 128);
+    for (let k = 0; k < 7; k++) { const gr = sx.createLinearGradient(0, k * 18, 0, k * 18 + 18); gr.addColorStop(0, 'rgba(255,248,220,0.5)'); gr.addColorStop(0.5, 'rgba(200,175,120,0.25)'); gr.addColorStop(1, 'rgba(255,248,220,0)'); sx.fillStyle = gr; sx.beginPath(); sx.moveTo(0, k * 18); for (let xx = 0; xx <= 128; xx += 8) sx.lineTo(xx, k * 18 + Math.sin(xx / 20.37 * Math.PI * 2 / 2 + k) * 3); sx.lineTo(128, k * 18 + 18); sx.lineTo(0, k * 18 + 18); sx.fill(); }
+    for (let k = 0; k < 500; k++) { sx.fillStyle = `rgba(${k % 2 ? 120 : 255},${k % 2 ? 100 : 250},${k % 2 ? 70 : 230},0.18)`; sx.fillRect((k * 37) % 128, (k * 71) % 128, 1, 1); } // grains
+    const st = new THREE.CanvasTexture(sc); st.wrapS = st.wrapT = THREE.RepeatWrapping; st.repeat.set(SF / 5, SF / 5); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 8;
+    const sand = new THREE.Mesh(new THREE.PlaneGeometry(SF, SF), toon('#ffffff', { map: st }));
     sand.rotation.x = -Math.PI / 2; sand.position.y = 0.01; g.add(sand);
-    // the shimmering surface far overhead (seen only from below)
-    const wc = document.createElement('canvas'); wc.width = wc.height = 128;
-    const wx = wc.getContext('2d')!; wx.fillStyle = '#5fc3ee'; wx.fillRect(0, 0, 128, 128);
-    wx.strokeStyle = 'rgba(255,255,255,0.7)'; wx.lineWidth = 3;
-    for (let k = 0; k < 14; k++) { wx.beginPath(); const x0 = (k * 37) % 128, y0 = (k * 53) % 128; wx.ellipse(x0, y0, 14 + (k % 3) * 6, 8, k, 0, Math.PI * 2); wx.stroke(); }
-    const wt = new THREE.CanvasTexture(wc); wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(W / 8, D / 8); wt.colorSpace = THREE.SRGBColorSpace;
-    this.surface = new THREE.Mesh(new THREE.PlaneGeometry(W + 2, D + 2), new THREE.MeshBasicMaterial({ map: wt, fog: false }));
+    // the surface far overhead, seen from below: bright water crossed by the same moving net of light,
+    // fading into the blue toward the distance
+    const wt = causticsTexture(); wt.repeat.set(SF / 9, SF / 9);
+    this.surface = new THREE.Mesh(new THREE.PlaneGeometry(SF, SF), new THREE.MeshBasicMaterial({ color: '#5cc0ea', map: null }));
     this.surface.rotation.x = Math.PI / 2; this.surface.position.y = REEF_SURFACE; g.add(this.surface);
+    const glints = new THREE.Mesh(new THREE.PlaneGeometry(SF, SF), new THREE.MeshBasicMaterial({ map: wt, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glints.rotation.x = Math.PI / 2; glints.position.y = REEF_SURFACE - 0.02; g.add(glints); this.surfaceGlints = wt;
     // light coming down through the water
     const rayM = new THREE.MeshBasicMaterial({ color: 0xbff0ff, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     for (let k = 0; k < 9; k++) {
@@ -103,8 +109,8 @@ export class Reef {
     // a few boulders out on the sand too, with weed on top
     for (const [bx, bz, bs] of [[-3, -12, 1.2], [8, 8, 0.9], [-20, 6, 1.0], [2, 15, 0.7]]) { const rk = boulder(bs, bx * 7); rk.position.set(bx, 0.2, bz); g.add(rk); col.circles.push({ x: REEF.x + bx, z: REEF.z + bz, r: bs + 0.2 }); }
     // dappled light dancing on the sand
-    this.caustics = causticsTexture(); this.caustics.repeat.set(W / 7, D / 7);
-    const cm = new THREE.Mesh(new THREE.PlaneGeometry(W + 2, D + 2), new THREE.MeshBasicMaterial({ map: this.caustics, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.caustics = causticsTexture(); this.caustics.repeat.set(SF / 7, SF / 7);
+    const cm = new THREE.Mesh(new THREE.PlaneGeometry(SF, SF), new THREE.MeshBasicMaterial({ map: this.caustics, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
     cm.rotation.x = -Math.PI / 2; cm.position.y = 0.03; g.add(cm);
     // starfish and shells scattered on the sand
     for (let k = 0; k < 14; k++) { const sf = starfish(['#ff7a4a', '#ff9fb1', '#ffb347', '#c97bd6'][k % 4]); sf.position.set((rnd() - 0.5) * (W - 8), 0.02, (rnd() - 0.5) * (D - 8)); sf.rotation.y = rnd() * 6; sf.scale.setScalar(0.8 + rnd() * 0.6); g.add(sf); }
@@ -334,7 +340,7 @@ export class Reef {
     this.turtle.position.set(Math.cos(ta) * 20, 5 + Math.sin(t * 0.5) * 0.6, Math.sin(ta) * 13);
     this.turtle.rotation.y = Math.atan2(-Math.sin(ta) * 20, Math.cos(ta) * 13);
     for (const c of this.turtle.children) if (c.name.startsWith('fl')) c.rotation.z = Math.sin(t * 2 + (c.name.includes('-') ? 0 : Math.PI)) * 0.4;
-    (this.surface.material as THREE.MeshBasicMaterial).map!.offset.set(t * 0.01, t * 0.007);
+    this.surfaceGlints?.offset.set(t * 0.01, t * 0.007);
     if (this.caustics) this.caustics.offset.set(Math.sin(t * 0.13) * 0.4 + t * 0.02, Math.cos(t * 0.11) * 0.4);
     for (const [i, r] of this.rays.entries()) (r.material as THREE.MeshBasicMaterial).opacity = 0.09 + Math.sin(t * 0.7 + i) * 0.03;
     for (const l of this.lids.values()) {

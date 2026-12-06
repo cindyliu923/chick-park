@@ -99,6 +99,10 @@ function tiles(a: string, b: string, rx: number, ry: number) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/** ground surfaces lie a few millimetres apart: each layer also draws a set step in front of the one
+ *  below (the island's paths and area floors use steps up to ~65, see world.ts), so streets laid
+ *  over a path never flicker with it */
+export const groundLayer = (k: number) => ({ polygonOffset: true, polygonOffsetFactor: -0.5 - k * 0.02, polygonOffsetUnits: -1 - k * 0.5 });
 const roomGroups = new Map<string, THREE.Group>();
 /** ceiling fans turning in the shops */
 const fans: THREE.Object3D[] = [];
@@ -280,7 +284,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     // red-brick street
     const brickTex = new THREE.TextureLoader().load('/scenery/tex-brick.webp'); brickTex.wrapS = brickTex.wrapT = THREE.RepeatWrapping;
     brickTex.repeat.set((NIGHT_MARKET.x1 - NIGHT_MARKET.x0) / 2.2, (NIGHT_MARKET.w + 4) / 2.2); brickTex.colorSpace = THREE.SRGBColorSpace; brickTex.anisotropy = 8;
-    const street = new THREE.Mesh(new THREE.PlaneGeometry(NIGHT_MARKET.x1 - NIGHT_MARKET.x0, NIGHT_MARKET.w + 4), new THREE.MeshLambertMaterial({ map: brickTex, color: '#e6c2b0' }));
+    const street = new THREE.Mesh(new THREE.PlaneGeometry(NIGHT_MARKET.x1 - NIGHT_MARKET.x0, NIGHT_MARKET.w + 4), new THREE.MeshLambertMaterial({ map: brickTex, color: '#e6c2b0', ...groundLayer(80) }));
     street.rotation.x = -Math.PI / 2; street.position.set((NIGHT_MARKET.x0 + NIGHT_MARKET.x1) / 2, 0.012, 0); street.receiveShadow = true;
     scene.add(street);
     // lantern strings across the street
@@ -465,9 +469,9 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   const paint = (file: string, rx: number, ry: number, color = '#ffffff') => {
     const t = new THREE.TextureLoader().load(`/scenery/${file}.webp`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    return new THREE.MeshLambertMaterial({ map: t, color });
+    return new THREE.MeshLambertMaterial({ map: t, color, ...groundLayer(80) }); // streets and pavements over any path
   };
-  const lineM = new THREE.MeshBasicMaterial({ color: 0xffffff }), tile = paint('tex-sidewalk', (TOWN.x0 - TOWN.x1) / 2.4, 2.2);
+  const lineM = new THREE.MeshBasicMaterial({ color: 0xffffff, ...groundLayer(90) }), tile = paint('tex-sidewalk', (TOWN.x0 - TOWN.x1) / 2.4, 2.2);
   for (const [ax, az, bx, bz, w] of ROADS) {
     const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
     const road = new THREE.Mesh(new THREE.PlaneGeometry(w, len), paint('tex-asphalt', w / 5, len / 5, '#d8dce4'));

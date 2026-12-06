@@ -921,7 +921,7 @@ export function buildWorld(scene: THREE.Scene): World {
     for (const b of BAND) {
       if (b.id === 'drum') continue;
       let m: THREE.Object3D | null = null;
-      if (b.id === 'keys') { m = keyboardModel(); m.position.set(b.x + 0.75, STAGE.h, b.z); m.rotation.y = -Math.PI / 2; }
+      if (b.id === 'keys') { m = keyboardModel(); m.position.set(b.x + 1.25, STAGE.h, b.z); m.rotation.y = Math.PI / 2; } // its keys (local -z) turned to face the player, who stands at -x facing the audience; far enough that the chick's front doesn't sink into it
       else if (b.id === 'mic') { m = micStandModel(); m.position.set(b.x + 0.65, STAGE.h, b.z); m.rotation.y = -Math.PI / 2; }
       else { m = onStand(heldModel(b.id)!); m.position.set(b.x + 0.2, STAGE.h, b.z + (b.z < 0 ? -0.9 : 0.9)); m.rotation.y = Math.PI / 2; standProps.set(b.id, m); markDynamic(m); }
       g.add(m);
@@ -1094,7 +1094,9 @@ export function buildWorld(scene: THREE.Scene): World {
       {
         const bark = new THREE.MeshLambertMaterial({ map: groundTex2('tex-wood', 0.5, 2), color: '#8a5f3c' });
         const log = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 2.6, 14), bark), 1.04); log.rotation.z = Math.PI / 2; log.rotation.y = 0.5; log.position.set(3.2, 0.3, 2.4);
-        for (const sx of [-1, 1]) { const end = new THREE.Mesh(new THREE.CircleGeometry(0.33, 14), toon('#e8c48f')); end.position.set(3.2 + Math.cos(0.5) * 1.3 * sx, 0.3, 2.4 - Math.sin(0.5) * 1.3 * sx); end.rotation.y = 0.5 + (sx > 0 ? Math.PI / 2 : -Math.PI / 2); g.add(end); }
+        // the sawn ends: growth rings and a crack, a hair proud of the log's own end (not in its plane)
+        const ringsTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; x.fillStyle = '#e8c48f'; x.fillRect(0, 0, 64, 64); for (let r = 4; r < 30; r += 3.5) { x.strokeStyle = r % 7 < 3.5 ? 'rgba(150,100,60,0.45)' : 'rgba(170,120,70,0.3)'; x.lineWidth = 1.2; x.beginPath(); x.ellipse(32 + Math.sin(r) * 0.8, 32, r, r * 0.95, 0, 0, Math.PI * 2); x.stroke(); } x.strokeStyle = 'rgba(110,70,40,0.6)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(32, 32); x.lineTo(50, 14); x.stroke(); x.strokeStyle = '#8a5f3c'; x.lineWidth = 4; x.beginPath(); x.arc(32, 32, 30, 0, Math.PI * 2); x.stroke(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+        for (const sx of [-1, 1]) { const end = new THREE.Mesh(new THREE.CircleGeometry(0.33, 20), toon('#ffffff', { map: ringsTex })); end.position.set(3.2 + Math.cos(0.5) * 1.312 * sx, 0.3, 2.4 - Math.sin(0.5) * 1.312 * sx); end.rotation.y = 0.5 + (sx > 0 ? Math.PI / 2 : -Math.PI / 2); g.add(end); }
         const moss = new THREE.MeshLambertMaterial({ map: groundTex2('tex-stone', 0.5, 0.5), color: '#9fbf86' });
         for (const [rx, rz, rs] of [[-3.6, 2.2, 0.45], [-3.1, 2.9, 0.3], [3.8, -1.2, 0.4]] as const) { const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), moss); rk.scale.y = 0.65; rk.position.set(rx, rs * 0.35, rz); rk.castShadow = true; g.add(outline(rk, 1.04)); }
         const post = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.4, 8), bark), 1.08); post.position.set(-3.4, 1.2, -1.6); post.rotation.z = 0.06;
