@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { LIB, LIB_BEANBAGS, LIB_DESK, LIB_HALL, LIB_RY, LIB_TABLES } from '../shared/constants';
 import { BOOKS } from './books';
 import { Chick, INK, outline, toon, lookAtVisitor } from './chick';
@@ -287,10 +288,21 @@ export class Library {
     for (const s of [-1, 1]) { const rail = new THREE.Mesh(box(0.08, 4.6, 0.08), toon('#6b4a30')); rail.position.set(s * 0.35, 2.3, 0); lad.add(rail); }
     for (let k = 1; k < 9; k++) { const rung = new THREE.Mesh(box(0.7, 0.06, 0.06), toon('#6b4a30')); rung.position.y = k * 0.5; lad.add(rung); }
     // reading tables with green lamps
+    const oakTop = toon('#b8845a'), oakDark = toon('#7a5236');
+    const turnedLeg = new THREE.LatheGeometry([[0.0, 0], [0.05, 0], [0.05, 0.05], [0.035, 0.1], [0.045, 0.2], [0.03, 0.45], [0.04, 0.58], [0.05, 0.62], [0.05, 0.78], [0.0, 0.78]].map(([a, b2]) => new THREE.Vector2(a, b2)), 12);
     for (const t of LIB_TABLES) {
       const tg = new THREE.Group(); tg.position.set(t.x - r.x, 0, t.z - r.z); g.add(tg);
-      add(tg, new THREE.Mesh(box(3.0, 0.12, 1.4), toon('#a8784a')), 1.03).position.y = 0.82;
-      for (const [lx, lz] of [[-1.35, -0.55], [1.35, -0.55], [-1.35, 0.55], [1.35, 0.55]]) { const leg = new THREE.Mesh(box(0.1, 0.8, 0.1), toon('#6b4a30')); leg.position.set(lx, 0.4, lz); tg.add(leg); }
+      // an oak table: a rounded top on an apron, turned legs joined by a stretcher near the floor
+      add(tg, new THREE.Mesh(new RoundedBoxGeometry(3.0, 0.1, 1.4, 2, 0.035), oakTop), 1.03).position.y = 0.83;
+      for (const [w, d, z2] of [[2.7, 0.04, -0.58], [2.7, 0.04, 0.58]] as const) { const ap = new THREE.Mesh(box(w, 0.14, d), oakDark); ap.position.set(0, 0.71, z2); tg.add(ap); }
+      for (const xx of [-1.33, 1.33]) { const ap = new THREE.Mesh(box(0.04, 0.14, 1.1), oakDark); ap.position.set(xx, 0.71, 0); tg.add(ap); }
+      for (const [lx, lz] of [[-1.35, -0.58], [1.35, -0.58], [-1.35, 0.58], [1.35, 0.58]]) { const leg = new THREE.Mesh(turnedLeg, oakDark); leg.position.set(lx, 0, lz); tg.add(leg); }
+      for (const xx of [-1.35, 1.35]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.16, 8).rotateX(Math.PI / 2), oakDark); st.position.set(xx, 0.16, 0); tg.add(st); }
+      { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.7, 8).rotateZ(Math.PI / 2), oakDark); st.position.set(0, 0.16, 0); tg.add(st); }
+      // the reading lamp's brass foot and stem (its green shade below), with a pull chain
+      { const brass = new THREE.MeshPhongMaterial({ color: '#d9b44a', shininess: 80 });
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.04, 20), brass); foot.position.set(0, 0.9, 0); tg.add(foot);
+        for (let k = 0; k < 6; k++) { const bead = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), brass); bead.position.set(0.12, 1.2 - k * 0.025, 0.02); tg.add(bead); } }
       const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.3, 0.25, 12, 1, true), toon('#3f9b5f', { side: THREE.DoubleSide })); lamp.position.set(0, 1.35, 0); tg.add(outline(lamp, 1.08));
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2b0 })); bulb.position.set(0, 1.24, 0); tg.add(bulb);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), toon('#e2b23c')); stem.position.set(0, 1.1, 0); tg.add(stem);
@@ -308,8 +320,14 @@ export class Library {
       this.pages.push(pivot);
       for (const s of [-1, 1]) for (const cx of [-0.9, 0.9]) {
         const chair = new THREE.Group(); chair.position.set(cx, 0, s * 1.1); tg.add(chair);
-        add(chair, new THREE.Mesh(box(0.6, 0.08, 0.55), toon('#c99a6b')), 1.05).position.y = 0.48;
-        const bk = add(chair, new THREE.Mesh(box(0.6, 0.6, 0.08), toon('#c99a6b')), 1.05); bk.position.set(0, 0.8, s * 0.3);
+        // a wooden chair: a shaped seat on four splayed legs with stretchers, two back posts, a
+        // curved top rail and spindles between
+        add(chair, new THREE.Mesh(new RoundedBoxGeometry(0.6, 0.07, 0.55, 2, 0.025), oakTop), 1.05).position.y = 0.48;
+        for (const [fx, fz] of [[-0.25, -0.22], [0.25, -0.22], [-0.25, 0.22], [0.25, 0.22]]) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.47, 8), oakDark); lg.position.set(fx * 1.08, 0.225, fz * 1.08); lg.rotation.set(fz * 0.25, 0, -fx * 0.25); chair.add(lg); }
+        for (const fz of [-0.23, 0.23]) { const sr = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.54, 6).rotateZ(Math.PI / 2), oakDark); sr.position.set(0, 0.14, fz); chair.add(sr); }
+        for (const fx of [-0.25, 0.25]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.62, 8), oakDark); post.position.set(fx, 0.82, s * 0.25); post.rotation.x = s * 0.1; chair.add(post); }
+        chair.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.28, 1.12, s * 0.28), new THREE.Vector3(0, 1.15, s * 0.33), new THREE.Vector3(0.28, 1.12, s * 0.28)]), 10, 0.03, 6), oakTop)); // the curved top rail
+        for (let k = 0; k < 3; k++) { const sp2 = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.56, 6), oakDark); sp2.position.set(-0.12 + k * 0.12, 0.8, s * 0.26); sp2.rotation.x = s * 0.1; chair.add(sp2); }
       }
       col.segs.push({ ax: t.x - 1.4, az: t.z, bx: t.x + 1.4, bz: t.z, r: 0.75 });
     }
