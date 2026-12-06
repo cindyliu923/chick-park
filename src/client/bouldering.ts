@@ -142,7 +142,7 @@ export function buildBouldering(g: THREE.Group, room: Room, col: Colliders) {
       for (const hx of [-0.5, 0.5]) { const hd = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.018, 4, 12, Math.PI), toon('#1d2a4a')); hd.position.set(a.x + (k + 0.5) * w + hx, h * 0.45, b.z + 0.05); g.add(hd); }
       if (k) { const seam = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, d), toon('#3b6fd1')); seam.position.set(a.x + k * w, h + 0.01, a.z + d / 2); g.add(seam); }
     }
-    const lab = tag('落地區', '#24407a'); lab.scale.setScalar(2.4); lab.rotation.x = -Math.PI / 2; lab.position.set(a.x + 1.4, h + 0.02, b.z - 0.5); g.add(lab);
+    const lab = tag('落地區', '#24407a'); lab.scale.setScalar(2.4); lab.rotation.x = -Math.PI / 2; lab.position.set(a.x + 1.4, h + 0.03, b.z - 0.5); // reads the right way up for someone facing the wall g.add(lab);
   }
   // round the side: a bench with shoes and chalk buckets, a hangboard, brushes on poles, a grade chart
   {
