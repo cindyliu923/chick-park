@@ -1,5 +1,6 @@
 import { sharedNow } from './clock';
 import * as THREE from 'three';
+import { taperedTube } from './boats';
 import { markDynamic, mergeGroup } from './bake';
 import { futonModel, stoolModel, vendingModel } from './props';
 import { softCone } from './soft';
@@ -12,7 +13,7 @@ import { buildHedges, buildTrees } from './trees';
 import { buildItem, placeOn } from './items';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildPlants } from './plants';
-import { drumKitModel, heldModel, keyboardModel, micStandModel, onStand } from './instruments';
+import { drumKitModel, DRUM_SEAT, DRUM_SCALE, heldModel, keyboardModel, micStandModel, onStand } from './instruments';
 import { FONT } from './fx';
 import { FH, FW, drawProgram } from './films';
 import { buildConference, type Conference } from './conf';
@@ -362,10 +363,19 @@ const fountainFall = new THREE.ShaderMaterial({
     }`,
 });
 const fountainJet = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, uniforms: { t: fountainTime },
+  transparent: true, depthWrite: false, uniforms: { t: fountainTime, night: fountainNight },
   vertexShader: waterVert,
-  fragmentShader: `uniform float t; varying vec2 vUv;
-    void main() { float run = fract(vUv.x * 4.0 - t * 2.2); gl_FragColor = vec4(vec3(0.88, 0.97, 1.0), 0.45 + run * 0.4); }`,
+  fragmentShader: `uniform float t; uniform float night; varying vec2 vUv;
+    void main() {
+      // pulses running down the stream, a bright core with clearer edges, thinning to nothing
+      // where the stream breaks into drops
+      float run = fract(vUv.x * 5.0 - t * 2.6), pulse = smoothstep(0.0, 0.5, run) * (1.0 - smoothstep(0.5, 1.0, run));
+      float edge = abs(vUv.y - 0.5) * 2.0, core = 1.0 - edge * edge;
+      float a = (0.35 + pulse * 0.35) * (0.55 + core * 0.45) * (1.0 - smoothstep(0.62, 0.95, vUv.x));
+      vec3 c = mix(vec3(0.8, 0.94, 1.0), vec3(1.0), pulse * core * 0.6);
+      c = mix(c, vec3(0.55, 0.9, 1.0) * 1.25, night * 0.45);
+      gl_FragColor = vec4(c, a);
+    }`,
 });
 
 export const lampGlass = new THREE.MeshBasicMaterial({ color: '#fff1cf' });
@@ -689,12 +699,34 @@ export function buildWorld(scene: THREE.Scene): World {
     for (let k = 0; k < 5; k++) { const pt = new THREE.Mesh(softCone(0.045, 0.13, 6), gold); const a = (k / 5) * Math.PI * 2; pt.position.set(Math.sin(a) * 0.1, 3.47, Math.cos(a) * 0.1); fountain.add(pt); }
     const crownBand = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 6, 20), gold); crownBand.rotation.x = Math.PI / 2; crownBand.position.y = 3.41; fountain.add(crownBand);
   }
-  // six jets arcing from under the bowl out into the pool
+  // six jets arcing from under the bowl into the pool, each from a little carved fish-head spout:
+  // a stream thick at the mouth and thinning, wavering slightly, that breaks into drops along the
+  // way and lands in a splash ringed by ripples
+  const jetCurves: THREE.CatmullRomCurve3[] = [], JET_DROPS = 22;
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2 + 0.26, pts: THREE.Vector3[] = [];
-    for (let t = 0; t <= 12; t++) { const u = t / 12, r = 0.45 + u * 0.95, y = 1.55 + u * 0.75 - u * u * 1.75; pts.push(new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r)); }
-    fountain.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.035, 6), fountainJet));
+    // from a spout on the basin's rim, up in an arc toward the middle, down onto the pool
+    for (let t = 0; t <= 12; t++) { const u = t / 12, r = 1.72 - u * 0.95, y = 0.86 + u * 0.95 - u * u * 1.26; pts.push(new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r)); }
+    const curve = new THREE.CatmullRomCurve3(pts); jetCurves.push(curve);
+    fountain.add(new THREE.Mesh(taperedTube(curve, (u: number) => 0.05 * (1 - u * 0.6), 28, 8), fountainJet));
+    // the spout: a fish head with an open mouth, looking out along the jet
+    const head = new THREE.Group(); head.position.set(Math.sin(a) * 1.8, 0.8, Math.cos(a) * 1.8); head.rotation.y = a + Math.PI; head.rotation.x = -0.35; fountain.add(head); // set into the rim, mouth to the middle
+    const sk = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), stoneM)); sk.scale.set(0.8, 0.75, 1.25);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.02, 6, 12), stoneTop); lip.position.z = 0.16; head.add(lip);
+    for (const sx of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), toon('#5c5448')); eye.position.set(sx * 0.07, 0.05, 0.08); head.add(eye); }
+    for (const sx of [-1, 1]) { const fin = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), stoneTop); fin.scale.set(0.3, 0.9, 1.2); fin.position.set(sx * 0.08, 0.05, -0.02); fin.rotation.z = sx * 0.5; head.add(fin); }
   }
+  // the drops each stream sheds, and the splash where it lands
+  const jetDropGeo = new THREE.BufferGeometry(); jetDropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * JET_DROPS * 3), 3));
+  const jetDrops = new THREE.Points(jetDropGeo, new THREE.PointsMaterial({ color: 0xf2fbff, size: 0.06, transparent: true, opacity: 0.9, depthWrite: false })); fountain.add(jetDrops);
+  const SPLASH = 10, splashGeo = new THREE.BufferGeometry(); splashGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * SPLASH * 3), 3));
+  const splash = new THREE.Points(splashGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.85, depthWrite: false })); fountain.add(splash);
+  const jetRings = jetCurves.map((c) => {
+    const end = c.getPoint(1), r = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.1, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
+    r.rotation.x = -Math.PI / 2; r.position.set(end.x, 0.565, end.z); fountain.add(r); return r;
+  });
+  const jetSeed = Array.from({ length: 6 * JET_DROPS }, () => ({ ph: Math.random(), sp: 0.55 + Math.random() * 0.25, j: Math.random() * 6.28, s: Math.random() }));
+  const splashSeed = Array.from({ length: 6 * SPLASH }, (_, i) => ({ a: (i % SPLASH) / SPLASH * Math.PI * 2 + Math.random() * 0.4, v: 0.5 + Math.random() * 0.6, ph: Math.random() }));
   // spray: fine droplets from the egg's crown falling into the bowl and over its rim
   const N_DROPS = 140;
   const dropGeo = new THREE.BufferGeometry();
@@ -893,7 +925,9 @@ export function buildWorld(scene: THREE.Scene): World {
     colliders.segs.push({ ax: STAGE.x - 3.6, az: STAGE.z - 4.8, bx: STAGE.x - 3.6, bz: STAGE.z + 4.8, r: 1.0 });
     const { kit, crash } = drumKitModel(); cymbal = crash; markDynamic(crash);
     const ds = SPOT_BY_ID.drum;
-    kit.position.set(ds.x, STAGE.h, ds.z); kit.rotation.y = ds.ry;
+    // the drummer's spot is the throne: the kit stands in front of it, scaled to the chicks
+    kit.scale.setScalar(DRUM_SCALE); kit.rotation.y = ds.ry;
+    kit.position.set(ds.x - Math.sin(ds.ry) * DRUM_SEAT.z * DRUM_SCALE, STAGE.h, ds.z - Math.cos(ds.ry) * DRUM_SEAT.z * DRUM_SCALE);
     scene.add(kit);
     placeSign(scene, '爵士小舞台', STAGE.x + 6.8, STAGE.z + 5.8, 2.6);
   }
@@ -1447,6 +1481,22 @@ export function buildWorld(scene: THREE.Scene): World {
       });
       pos.needsUpdate = true;
       fountainTime.value = now; fountainNight.value = night;
+      // the jets: drops ride the stream's arc, drifting off it more the further they go
+      {
+        const jp = jetDrops.geometry.attributes.position as THREE.BufferAttribute, sp2 = splash.geometry.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
+        jetSeed.forEach((d, i) => {
+          const c = jetCurves[Math.floor(i / JET_DROPS)], u = 0.35 + ((now * d.sp + d.ph) % 1) * 0.65;
+          c.getPoint(Math.min(1, u), v); const off = (u - 0.35) * 0.12;
+          jp.setXYZ(i, v.x + Math.sin(d.j + now * 3) * off, Math.max(0.57, v.y + Math.cos(d.j * 2 + now * 4) * off * 0.6), v.z + Math.cos(d.j + now * 2) * off);
+        });
+        jp.needsUpdate = true;
+        splashSeed.forEach((d, i) => {
+          const end = jetCurves[Math.floor(i / SPLASH)].getPoint(1), u = (now * 1.7 + d.ph) % 1;
+          sp2.setXYZ(i, end.x + Math.cos(d.a) * u * 0.22, 0.57 + Math.max(0, d.v * u * 1.2 - 2.4 * u * u) * 0.5, end.z + Math.sin(d.a) * u * 0.22);
+        });
+        sp2.needsUpdate = true;
+        jetRings.forEach((r, k) => { const u = (now * 0.9 + k * 0.37) % 1; r.scale.setScalar(1 + u * 3.2); (r.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - u); });
+      }
       ripples.forEach((rp, i) => {
         const u = (now * 0.5 + i / ripples.length) % 1;
         rp.scale.setScalar(0.35 + u * 1.1);

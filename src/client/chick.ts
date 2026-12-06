@@ -875,6 +875,8 @@ export class Chick {
       const ph = (t * 4) % 1, beat = Math.floor(t * 4);
       this.sticks.forEach((p, i) => { const sw = (beat + i) % 2 === 0 ? Math.sin(ph * Math.PI) : 0; p.rotation.x = -0.9 + sw * 1.1; });
       wingFwd = -0.7 - Math.sin(ph * Math.PI) * 0.25; wingL = wingR = 0.35;
+      // sitting on the throne, feet forward on the pedals (the right one pumping the kick drum)
+      ty = this.egg ? 0 : -0.22; legSit = -1.15 + (beat % 2 === 0 ? Math.sin(ph * Math.PI) * 0.15 : 0);
       bob = Math.pow(1 - ph, 3) * 0.08; tsy = 1 - Math.pow(1 - ph, 4) * 0.05; tsx = 1 + Math.pow(1 - ph, 4) * 0.03;
       combRot = Math.sin(t * Math.PI * 2) * 0.2; eyeY = 0.6;
       if (this.spawnT > 0.5) {

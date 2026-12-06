@@ -391,6 +391,15 @@ export function shelfY(x: number, z: number) {
 /** the sea's resting level (the waves rise and fall around it) */
 export const SEA_Y = -0.45;
 export const WATERFUN = { a: WF_A, out: wfOut, side: wfSide, center: wfAt(94) };
+/** the beach slide on the water-fun shore: a tower at (r, l) whose deck (half-width `deck`) you
+ *  reach by stairs running `run` along the shore toward +l; you slide from the deck's sea edge and
+ *  swim back in to `land` */
+export const SEA_SLIDE = (() => {
+  const r = 96.3, l = 20.5, top = 3.3, run = 4.6, deck = 1.5, stairW = 0.8;
+  return { r, l, top, run, deck, stairW, tower: wfAt(r, l), foot: wfAt(r, l + deck + run + 0.6), launch: wfAt(r + deck - 0.75, l), land: wfAt(98.3, l - 1.5) };
+})();
+/** a point in the slide tower's frame: lx along the shore (stairs at +lx), lz out to sea */
+export const slideLocal = (x: number, z: number) => ({ lx: x * wfSide.x + z * wfSide.z - SEA_SLIDE.l, lz: x * wfOut.x + z * wfOut.z - SEA_SLIDE.r });
 /** the banana boat waits at its jetty, then loops out to sea and back */
 export const BANANA = { jetty: wfAt(105, -6), dwell: 9, loop: 34, r1: 16, r2: 10, seats: 5 };
 export const BANANA_BOARD = wfAt(99.5, -6);
@@ -780,6 +789,10 @@ export function groundHeight(x: number, z: number): number {
   // up on the boxing rings' canvas, wherever you stand inside the ropes
   const r = MUAY_RING; if (Math.abs(x - r.x) < r.size / 2 + 0.4 && Math.abs(z - r.z) < r.size / 2 + 0.4) return r.h + 0.005;
   const m = BOULDER.mats; if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1) return m.h; // on the crash mats
+  // up the beach slide's stairs, and on its deck
+  { const S = SEA_SLIDE, { lx, lz } = slideLocal(x, z);
+    if (Math.abs(lx) < S.deck && Math.abs(lz) < S.deck) return S.top + 0.08;
+    if (lx >= S.deck && lx < S.deck + S.run && Math.abs(lz) < S.stairW) return S.top * (1 - (lx - S.deck) / S.run); }
   return Math.hypot(x - STAGE.x, z - STAGE.z) < STAGE.r ? STAGE.h : 0;
 }
 

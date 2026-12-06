@@ -205,6 +205,11 @@ export function heldModel(id: string): THREE.Object3D | null {
 
 /** a five-piece drum kit for a drummer sitting at -z facing +z: kick, rack tom, floor tom, snare,
  *  hi-hat, crash and ride on boom stands, and a stool. Returns the crash so it can shake. */
+/** where the drummer sits, in the kit's frame (before its scale) */
+export const DRUM_SEAT = { z: -0.78, y: 0.34 };
+/** the kit is built life-size and scaled up to suit the chicks */
+export const DRUM_SCALE = 1.3;
+
 export function drumKitModel() {
   const kit = new THREE.Group();
   const shell = new THREE.MeshPhongMaterial({ color: '#2f5fb3', shininess: 90, specular: '#cfe0ff' });
@@ -261,9 +266,12 @@ export function drumKitModel() {
   tripod(0.85, 0.55, 1.05); rod(kit, V(0.85, 1.05, 0.55), V(0.72, 1.25, 0.45), 0.01, chrome);
   const ride = cymbal(0.28); ride.position.set(0.72, 1.27, 0.45); ride.rotation.z = -0.2; kit.add(ride);
   // the drum stool
-  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.09, 20), black); seat.position.set(0, 0.5, -0.35); kit.add(seat);
-  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; rod(kit, V(0, 0.42, -0.35), V(Math.sin(a) * 0.24, 0.01, -0.35 + Math.cos(a) * 0.24), 0.012, chrome); }
-  rod(kit, V(0, 0.2, -0.35), V(0, 0.46, -0.35), 0.022, chrome);
+  // (the drummer is big: the throne sits well back, low enough for them to sit on with their
+  // feet reaching the pedals, see DRUM_SEAT)
+  const sz = DRUM_SEAT.z, sy = DRUM_SEAT.y;
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.23, 0.1, 20), black); seat.position.set(0, sy, sz); kit.add(seat);
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + Math.PI / 3; rod(kit, V(0, sy - 0.1, sz), V(Math.sin(a) * 0.3, 0.01, sz + Math.cos(a) * 0.3), 0.012, chrome); }
+  rod(kit, V(0, sy * 0.4, sz), V(0, sy - 0.05, sz), 0.022, chrome);
   // a pair of sticks resting on the snare
   for (const s of [-1, 1]) rod(kit, V(-0.42, 0.67, 0.08 + s * 0.02), V(-0.12, 0.66, 0.2 + s * 0.02), 0.007, toon('#e1c08a'));
   return { kit, crash };

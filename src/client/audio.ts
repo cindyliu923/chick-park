@@ -376,3 +376,44 @@ export class Band {
     this.last = until;
   }
 }
+
+/**
+ * The sea, heard from the shore: pink-ish noise through a low-pass filter whose opening and
+ * level rise and fall with each wave (a rush up the sand, a hiss back), with a second, slower
+ * swell under it. Louder the nearer you are to the water; silent inland and indoors.
+ */
+export class SeaSound {
+  private gain: GainNode | null = null;
+  private filter: BiquadFilterNode | null = null;
+  private level = 0;
+  constructor(private drums: Drums) {}
+
+  private start() {
+    const a = this.drums.ctx; if (!a || this.gain) return;
+    // two seconds of soft (pinkened) noise, looped
+    const len = a.sampleRate * 2, buf = a.createBuffer(2, len, a.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048; d[i] = (b0 + b1 + b2 + w * 0.02) * 0.9; }
+    }
+    const src = a.createBufferSource(); src.buffer = buf; src.loop = true;
+    this.filter = a.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.frequency.value = 500; this.filter.Q.value = 0.3;
+    this.gain = a.createGain(); this.gain.gain.value = 0;
+    src.connect(this.filter); this.filter.connect(this.gain); this.gain.connect(a.destination); src.start();
+  }
+
+  /** each frame: how near the water you are (0 far, 1 on the shore), and the shared clock */
+  update(near: number, t: number) {
+    const a = this.drums.ctx;
+    if (!a || a.state !== 'running') return;
+    if (!this.gain) this.start();
+    const want = this.drums.enabled ? near : 0;
+    this.level += (want - this.level) * 0.05;
+    // a wave every ~7 s: it builds, breaks (loud and bright), then drags back out (soft hiss)
+    const ph = (t % 7) / 7, swell = 0.6 + 0.4 * Math.sin(t * 0.37);
+    const wave = ph < 0.35 ? Math.pow(ph / 0.35, 2) : Math.exp(-(ph - 0.35) * 4.5);
+    const now = a.currentTime;
+    this.gain!.gain.setTargetAtTime(this.level * (0.05 + 0.2 * wave * swell), now, 0.15);
+    this.filter!.frequency.setTargetAtTime(380 + 1500 * wave * swell, now, 0.2);
+  }
+}

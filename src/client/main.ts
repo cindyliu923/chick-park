@@ -7,14 +7,14 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_FLOORS, GYM_RY, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
-  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, SEA_Y, onDock, groundHeight, ridePose, spotOf,
+  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
-import { Band, Drums, Music, type BandVolumes } from './audio';
+import { Band, Drums, Music, type BandVolumes, SeaSound } from './audio';
 import { Chick, labelCam, setFestiveWear } from './chick';
 import { FX } from './fx';
 import { Input } from './input';
@@ -110,7 +110,8 @@ const fireflies = new Fireflies(scene);
 /** sliding down the pool's water slide (just on this device; others see you whoosh along) */
 let slideT = -1;
 let slideSea = false; // the beach slide (else the pool's)
-let wade: { t: number; from: THREE.Vector3 } | null = null; // walking back out of the sea after the beach slide
+let wade: { t: number; from: THREE.Vector3 } | null = null;
+let wadeSwim = false; // walking back out of the sea after the beach slide
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -156,6 +157,7 @@ function openBoard(id: string) {
   openSheet('boardPanel');
 }
 const drums = new Drums();
+const sea = new SeaSound(drums);
 const music = new Music();
 const band = new Band(drums);
 const input = new Input($('joy'), $('knob'));
@@ -1502,7 +1504,7 @@ function updateActionButton() {
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
   else if (Math.hypot(DIVE_POINT.x - me.x, DIVE_POINT.z - me.z) < 1.9) { nearDive = 'dive'; label = '潛水 🤿'; }
   else if (slideT < 0 && Math.hypot(SLIDE.ladder.x - me.x, SLIDE.ladder.z - me.z) < 1.8) { nearDive = 'slide'; label = '溜滑梯 💦'; }
-  else if (slideT < 0 && !wade && Math.hypot(SEA_SLIDE.base.x - me.x, SEA_SLIDE.base.z - me.z) < 1.8) { nearDive = 'seaslide'; label = '溜滑梯 💦'; }
+  else if (slideT < 0 && !wade && Math.hypot(SEA_SLIDE.launch.x - me.x, SEA_SLIDE.launch.z - me.z) < 1.0) { nearDive = 'seaslide'; label = '溜滑梯 💦'; } // up on the deck, at the chute's mouth
   else if (inReef(me.x, me.z) && Math.hypot(REEF_ROPE.x - me.x, REEF_ROPE.z - me.z) < 2.4) { nearDive = 'up'; label = '浮上水面'; }
   else if (inReef(me.x, me.z) && reef.chestNear(me.x, me.z)) { nearDive = reef.chestNear(me.x, me.z)!.id; label = '打開寶箱'; }
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
@@ -1745,14 +1747,19 @@ function frame() {
     if (wade) {
       // swim back to the beach from where the slide dropped you, then walk up onto the sand
       wade.t += dt;
-      const u = Math.min(1, wade.t / 2.6), to = SEA_SLIDE.land;
+      // in water deep enough you swim (head above the surface); once your feet touch the sand you
+      // wade, and on the beach you walk
+      const u = Math.min(1, wade.t / 4.2), to = SEA_SLIDE.land;
       me.x = wade.from.x + (to.x - wade.from.x) * u; me.z = wade.from.z + (to.z - wade.from.z) * u;
-      my = Math.max(wade.from.y + (0 - wade.from.y) * Math.min(1, u * 1.4), groundHeight(me.x, me.z) - 0.6);
+      const bed = shelfY(me.x, me.z), depth = SEA_Y - bed;
+      wadeSwim = depth > 0.5;
+      my = wadeSwim ? SEA_Y - 0.55 : bed < 0 ? bed : groundHeight(me.x, me.z);
       me.ry = Math.atan2(to.x - wade.from.x, to.z - wade.from.z);
-      if (u >= 1) { wade = null; my = 0; }
+      me.chick.moving = !wadeSwim;
+      if (u >= 1) { wade = null; wadeSwim = false; my = groundHeight(me.x, me.z); }
     }
     place(me.chick, me.x, my, me.z, me.ry, dt);
-    me.chick.swimming = (slideT < 0 && !!me.chick.wear && inPool(me.x, me.z)) || (!!wade && wade.t < 2.0);
+    me.chick.swimming = (slideT < 0 && !!me.chick.wear && inPool(me.x, me.z)) || (!!wade && wadeSwim);
     me.chick.diving = inReef(me.x, me.z);
     me.chick.update(dt, t, fx, camDir);
 
@@ -1912,6 +1919,11 @@ function frame() {
   const underSea = !!me && inReef(me.x, me.z), fog = scene.fog as THREE.Fog;
   reef.update(t, dt, underSea, fx, camDir);
   waterfun.slide.visible = !!me && roomAt(me.x, me.z)?.id === 'gym4';
+  // the sound of the sea: loudest on the beach, fading out ~30 m inland, never indoors
+  if (me) {
+    const shore = Math.abs(Math.hypot(me.x, me.z) - ISLAND_RADIUS), indoors = !!roomAt(me.x, me.z);
+    sea.update(indoors ? 0 : Math.max(0, Math.min(1, 1 - (shore - 6) / 26)), sharedNow());
+  }
   waterfun.update(t, dt, rideNow(), fx, camDir, !!me && Math.hypot(me.x - WATERFUN.center.x, me.z - WATERFUN.center.z) < 70, me);
   if (underSea) { fog.color.set('#1a6aa0'); fog.near = 2; fog.far = 30; hemi.intensity = 1.7; hemi.color.set('#cdeeff'); hemi.groundColor.set('#5fa8d8'); }
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
