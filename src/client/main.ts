@@ -827,7 +827,7 @@ const useLabel = (id: string | null) => (id === 'book' ? '翻開繪本' : USE_LA
 function openShop(shopId: string) {
   const shop = SHOPS[shopId];
   if (!shop) return;
-  if (shopId === 'swimshop' || shopId === 'diveshop') return openSwimShop(shopId);
+  if (shopId === 'swimshop' || shopId === 'diveshop' || shopId === 'wfswim') return openSwimShop(shopId);
   $('shopTitle').textContent = shop.name;
   const grid = $('drinkGrid');
   grid.innerHTML = '';
@@ -901,7 +901,7 @@ function openShop(shopId: string) {
 }
 
 function openSwimShop(id: string) {
-  $('shopTitle').textContent = id === 'diveshop' ? '潛水店 🤿' : '泳衣店 🛟';
+  $('shopTitle').textContent = id === 'diveshop' ? '潛水店 🤿' : id === 'wfswim' ? '海灘泳衣店 🩱' : '泳衣店 🩱';
   const grid = $('drinkGrid');
   grid.innerHTML = '';
   for (const w of SWIMWEAR) {
@@ -1912,7 +1912,7 @@ function frame() {
   const underSea = !!me && inReef(me.x, me.z), fog = scene.fog as THREE.Fog;
   reef.update(t, dt, underSea, fx, camDir);
   waterfun.slide.visible = !!me && roomAt(me.x, me.z)?.id === 'gym4';
-  waterfun.update(t, dt, rideNow(), fx, camDir, !!me && Math.hypot(me.x - WATERFUN.center.x, me.z - WATERFUN.center.z) < 70);
+  waterfun.update(t, dt, rideNow(), fx, camDir, !!me && Math.hypot(me.x - WATERFUN.center.x, me.z - WATERFUN.center.z) < 70, me);
   if (underSea) { fog.color.set('#1a6aa0'); fog.near = 2; fog.far = 30; hemi.intensity = 1.7; hemi.color.set('#cdeeff'); hemi.groundColor.set('#5fa8d8'); }
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
   town.update(t, sky.night, dt, fx, camDir, me);

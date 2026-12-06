@@ -502,6 +502,7 @@ export const SHOPS: Record<string, Shop> = {
   confcafe: { name: '咖啡吧', verb: '買咖啡點心', items: ['coffee', 'water', 'cookies', 'chips'] },
   swimshop: { name: '泳衣店', verb: '選泳衣', items: [] },
   diveshop: { name: '潛水店', verb: '選泳衣', items: [] },
+  wfswim: { name: '海灘泳衣店', verb: '選泳衣', items: [] },
   gymvend: { name: '飲料機', verb: '買飲料', items: ['sportsdrink', 'water', 'juicebox', 'canmilktea'] },
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`vend${i}`, { name: '自動販賣機', verb: '買零食飲料', items: ['canmilktea', 'juicebox', 'chips', 'cookies'] }])),
 };
@@ -607,6 +608,8 @@ export const SPOTS: Spot[] = [
   ...GYM_LENDERS.map((l) => ({ id: l.id, kind: 'shop' as const, x: l.x, z: l.z, ry: Math.PI })),
   // the swim shop counter beside the pool
   { id: 'swimshop', kind: 'shop' as const, x: gymFloor('gym4').x + gymFloor('gym4').w / 2 - 3.2, z: gymFloor('gym4').z - gymFloor('gym4').d / 2 + 3.6, ry: Math.PI },
+  // the water park's beach swimwear cabana (built in waterfun.ts at WF_SWIM), its counter facing the park
+  { id: 'wfswim', kind: 'shop' as const, x: wfAt(90.6, -14).x, z: wfAt(90.6, -14).z, ry: WF_A },
   { id: 'diveshop', kind: 'shop' as const, x: dockAt(-4, DOCK.w / 2 + 4.6).x, z: dockAt(-4, DOCK.w / 2 + 4.6).z, ry: (228 / 180) * Math.PI },
   // the conference: the speaker's podium, the audience seats and the coffee bar
   { id: 'podium', kind: 'play' as const, x: CONF_PODIUM.x, z: CONF_PODIUM.z, ry: 0 },

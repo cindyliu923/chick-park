@@ -550,8 +550,8 @@ export class Island extends DurableObject<Env> {
         const w = msg.wear === null ? null : msg.wear;
         if (w !== null) {
           if (!isSwimwear(w)) return;
-          const near = [SPOT_BY_ID.swimshop, SPOT_BY_ID.diveshop].some((s) => Math.hypot(a.x - s.x, a.z - s.z) <= SPOT_REACH + 1);
-          if (!near) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: '要到泳衣店或潛水店才能換泳衣喔' }); }
+          const near = [SPOT_BY_ID.swimshop, SPOT_BY_ID.diveshop, SPOT_BY_ID.wfswim].some((s) => Math.hypot(a.x - s.x, a.z - s.z) <= SPOT_REACH + 1);
+          if (!near) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'mat', msg: '要到泳衣店、潛水店或水上樂園的海灘泳衣店才能換泳衣喔' }); }
         }
         a.wear = w;
         if (w) this.bump('wear');

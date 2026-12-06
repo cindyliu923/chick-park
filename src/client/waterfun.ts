@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { markDynamic, mergeGroup } from './bake';
 import { softCone } from './soft';
 import { SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, shelfY, swanPose, wfAt } from '../shared/constants';
-import { Chick, INK, outline, toon } from './chick';
+import { Chick, INK, lookAtVisitor, outline, toon } from './chick';
 import { bananaBoat, speedboat, swanBoat } from './boats';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
@@ -97,6 +97,7 @@ export class WaterFun {
   driver: Chick;
   /** the pool's slide, shown only on the pool floor */
   readonly slide = new THREE.Group();
+  private swimKeeper: Chick;
 
   constructor(scene: THREE.Scene, col: Colliders) {
     const ry = WATERFUN.a; // facing out to sea
@@ -229,6 +230,63 @@ export class WaterFun {
       sg.position.set(sp.x, 1.7, sp.z); sg.rotation.y = ry + Math.PI; scene.add(sg);
       for (const sd of [-1, 1]) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.95, 6), toon('#c9ced6')); lg.position.set(sp.x + WATERFUN.side.x * sd * 1.1, 0.97, sp.z + WATERFUN.side.z * sd * 1.1); scene.add(lg); }
     }
+    // the beach swimwear cabana: a timber hut on a low deck under a striped scalloped awning, a
+    // counter with folded towels, swimsuits on hangers along a rail, swim caps on a shelf, goggles on
+    // hooks, a sign, and a changing booth with a curtain beside it. Its counter faces the park.
+    {
+      const at = wfAt(92.8, -14), hut = new THREE.Group(); hut.position.set(at.x, 0, at.z); hut.rotation.y = ry + Math.PI; scene.add(hut);
+      // (hut frame: +z is toward the park, where the counter is)
+      const plank = toon('#d9b48a'), dark = toon('#8a5f3c'), white = toon('#ffffff');
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 3.4), dark); deck.position.y = 0.08; hut.add(deck);
+      for (let k = 0; k < 9; k++) hut.add(new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.012, 0.02), toon('#6b4a30')).translateY(0.165).translateZ(-1.6 + k * 0.4));
+      // walls: back and two sides in vertical boards, open at the front above the counter
+      const wall = (w: number, h: number, x: number, z: number, ryy: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), plank); m.position.set(x, 0.16 + h / 2, z); m.rotation.y = ryy; hut.add(m); for (let k = 0; k < Math.floor(w / 0.3); k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.015, h, 0.11), toon('#b8925e')); b.position.set(-w / 2 + 0.3 * (k + 1), 0, 0); m.add(b); } };
+      wall(4.0, 2.5, 0, -1.4, 0); wall(2.8, 2.5, -1.95, 0, Math.PI / 2); wall(2.8, 2.5, 1.95, 0, Math.PI / 2);
+      // the counter across the front, with towels folded on it
+      hut.add(outline(new THREE.Mesh(new THREE.BoxGeometry(3.9, 1.0, 0.5).translate(0, 0.66, 1.2), toon('#5bb8f0')), 1.03));
+      hut.add(new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.06, 0.62).translate(0, 1.19, 1.2), white));
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) hut.add(new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.07, 0.32).translate(1.2, 1.26 + j * 0.075, 1.15), toon(['#ff7aa8', '#ffd447', '#5bb8f0'][(k + j) % 3])));
+      // the roof: a flat top with a striped awning sloping out over the counter, scalloped edge
+      hut.add(new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 3.2).translate(0, 2.72, -0.1), dark));
+      const stripes = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 8; const x = c.getContext('2d')!; for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffffff' : '#ff7aa8'; x.fillRect(k * 16, 0, 16, 8); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+      const aw = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.2), new THREE.MeshLambertMaterial({ map: stripes, side: THREE.DoubleSide })); aw.rotation.x = -Math.PI / 2 + 0.45; aw.position.set(0, 2.45, 1.95); hut.add(aw);
+      for (let k = 0; k < 11; k++) { const sc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 10, Math.PI, Math.PI), toon(k % 2 ? '#ffffff' : '#ff7aa8', { side: THREE.DoubleSide })); sc.position.set(-2.2 + (k + 0.5) * 0.4, 2.2, 2.48); hut.add(sc); }
+      for (const sx of [-2.05, 2.05]) hut.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.1, 8).translate(sx, 0.16 + 1.05, 2.45), dark)); // awning posts, from the deck up to the awning's edge
+      // the rail of swimsuits along the back wall, caps on a shelf, goggles on hooks
+      hut.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 3.4, 8).rotateZ(Math.PI / 2).translate(0, 2.0, -1.15), toon('#c9ced6')));
+      const suit = new THREE.Shape(); suit.moveTo(-0.13, 0); suit.lineTo(-0.11, -0.1); suit.quadraticCurveTo(-0.2, -0.16, -0.19, -0.3); suit.quadraticCurveTo(-0.13, -0.42, -0.17, -0.58); suit.quadraticCurveTo(-0.08, -0.6, 0, -0.7); suit.quadraticCurveTo(0.08, -0.6, 0.17, -0.58); suit.quadraticCurveTo(0.13, -0.42, 0.19, -0.3); suit.quadraticCurveTo(0.2, -0.16, 0.11, -0.1); suit.lineTo(0.13, 0); suit.lineTo(0.09, 0); suit.quadraticCurveTo(0, -0.14, -0.09, 0); suit.lineTo(-0.13, 0);
+      const suitGeo = new THREE.ExtrudeGeometry(suit, { depth: 0.02, bevelEnabled: false });
+      ['#ff8fb1', '#3b6fd8', '#ffd447', '#5bd18b', '#ff8fb1', '#3b6fd8', '#ffd447', '#5bd18b'].forEach((col2, k) => {
+        const hg = new THREE.Group(); hg.position.set(-1.5 + k * 0.42, 2.0, -1.12); hut.add(hg);
+        hg.add(new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.007, 4, 10, Math.PI * 1.3), toon('#c9ced6')).translateY(0.03));
+        hg.add(new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.32, 5).rotateZ(Math.PI / 2), white).translateY(-0.07));
+        hg.add(new THREE.Mesh(suitGeo, toon(col2)).translateY(-0.06).translateZ(-0.01));
+      });
+      hut.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.05, 0.28).translate(0, 0.95, -1.2), toon('#c08d58')));
+      for (let k = 0; k < 7; k++) { const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(['#ff8fb1', '#3b6fd8', '#ffd447', '#5bd18b'][k % 4])); cap.position.set(-1.35 + k * 0.45, 0.975, -1.2); hut.add(outline(cap, 1.05)); }
+      // the sign on the front of the roof
+      const sign = label('海灘泳衣店 🩱', 2.6, 0.5, '#ffffff', '#ff7aa8', 52); sign.position.set(0, 2.98, 1.42); hut.add(sign);
+      // a changing booth to one side: a frame with a striped curtain drawn across
+      const booth = new THREE.Group(); booth.position.set(2.85, 0, 0.2); hut.add(booth);
+      for (const [x, z] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) booth.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 8).translate(x, 1.1, z), white));
+      booth.add(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 1.2).translate(0, 2.2, 0), white));
+      for (const [w2, x, z, r2] of [[1.1, 0, -0.55, 0], [1.1, -0.55, 0, Math.PI / 2], [1.1, 0.55, 0, Math.PI / 2]] as const) {
+        const cg = new THREE.PlaneGeometry(w2, 1.75, 10, 1), cp = cg.attributes.position; for (let k = 0; k < cp.count; k++) cp.setZ(k, Math.sin(cp.getX(k) * 18) * 0.03); cg.computeVertexNormals();
+        const cur = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ map: stripes, side: THREE.DoubleSide })); cur.position.set(x, 1.25, z); cur.rotation.y = r2; booth.add(cur);
+      }
+      const front = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.75, 10, 1), new THREE.MeshLambertMaterial({ map: stripes, side: THREE.DoubleSide })); { const cp = front.geometry.attributes.position; for (let k = 0; k < cp.count; k++) cp.setZ(k, Math.sin(cp.getX(k) * 18) * 0.03); } front.position.set(0, 1.25, 0.55); booth.add(front);
+      const bl = label('更衣室', 0.8, 0.24, '#ffffff', '#3b6fd8', 30); bl.position.set(0, 2.35, 0.62); booth.add(bl);
+      hut.updateMatrixWorld(true);
+      const W2 = (x: number, z: number) => hut.localToWorld(new THREE.Vector3(x, 0, z));
+      const a1 = W2(-2.1, 1.45), a2 = W2(2.1, 1.45), b1w = W2(-2.1, -1.5), b2w = W2(2.1, -1.5);
+      col.segs.push({ ax: a1.x, az: a1.z, bx: a2.x, bz: a2.z, r: 0.35 }, { ax: b1w.x, az: b1w.z, bx: b2w.x, bz: b2w.z, r: 0.3 }, { ax: a1.x, az: a1.z, bx: b1w.x, bz: b1w.z, r: 0.3 }, { ax: a2.x, az: a2.z, bx: b2w.x, bz: b2w.z, r: 0.3 });
+      const bw = W2(2.85, 0.2); col.circles.push({ x: bw.x, z: bw.z, r: 0.85 });
+      // the keeper, a penguin in swimwear, behind the counter
+      const kp = W2(0, 0.35);
+      this.swimKeeper = new Chick({ species: 'penguin', style: 'mochi', color: '#8fa3b8', acc: 'none', name: '企鵝店長', npc: true });
+      this.swimKeeper.setWear('ring-blue');
+      this.swimKeeper.root.position.set(kp.x, 0.16, kp.z); this.swimKeeper.root.rotation.y = ry + Math.PI; scene.add(this.swimKeeper.root);
+    }
     const b1 = label('香蕉船 🍌', 1.8, 0.5, '#ffffff', '#3b5bb5', 56); b1.position.set(BANANA_BOARD.x - WATERFUN.out.x * 0.8, 1.7, BANANA_BOARD.z - WATERFUN.out.z * 0.8); b1.rotation.y = ry + Math.PI; scene.add(b1);
     const b2 = label('天鵝船 🦢', 1.8, 0.5, '#ffffff', '#ff7aa8', 56); b2.position.set(SWAN_BOARD.x - WATERFUN.out.x * 0.8, 1.7, SWAN_BOARD.z - WATERFUN.out.z * 0.8); b2.rotation.y = ry + Math.PI; scene.add(b2);
     for (const b of [b1, b2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), INK); p.position.set(b.position.x, 0.75, b.position.z); scene.add(p); }
@@ -269,7 +327,8 @@ export class WaterFun {
     col.circles.push({ x: tower.position.x, z: tower.position.z, r: 1.5 });
   }
 
-  update(t: number, dt: number, now: number, fx: FX, camDir: THREE.Vector3, near: boolean) {
+  update(t: number, dt: number, now: number, fx: FX, camDir: THREE.Vector3, near: boolean, me: { x: number; z: number } | null = null) {
+    if (near) { lookAtVisitor(this.swimKeeper, me, dt); this.swimKeeper.update(dt, t, fx, camDir); }
     const p = bananaPose(now);
     const bob = Math.sin(now * 3) * (p.moving ? 0.08 : 0.03);
     this.banana.position.set(p.x, SEA_Y + 0.22 + bob, p.z); this.banana.rotation.set(0, p.ry, p.moving ? Math.sin(now * 2.3) * 0.05 : 0);
