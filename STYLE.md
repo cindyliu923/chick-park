@@ -28,6 +28,13 @@ old street, beach, carousel and shrine. When changing or adding anything, follow
 The owner's main wish: *details that look like the real thing*, in a soft painted style.
 Before calling something done, check it against this list.
 
+- **Finely made, never a placeholder.** Nothing ships as a plain box, ball or cylinder standing
+  in for the real thing. A vending machine has its glass front with rows of drinks, buttons, a
+  coin slot and a pick-up flap; a climbing wall has lumpy resin holds with bolts, seams and a
+  padded lip; a tree trunk flares into roots, has ridged bark and splits into limbs; a pool is
+  sunk into the floor with tiled walls, coping, a gutter and ladders. When adding something,
+  build it to that level the first time; when passing something old that is still rough, bring it
+  up too.
 - **Built like the real object.** A stall has posts, a counter, a cloth roof that sags a
   little, a valance, bulbs and lanterns. A shophouse has a solid ground floor, a parapet,
   drainpipes, an air-con box with a fan grille, shutters. Copy how the real one is put together.
@@ -87,3 +94,17 @@ plain flat solid magenta #FF00FF background", then key out the background.
 Screenshot every change by day (`?hour=14`) and by night (`?hour=21`) from where a player
 would stand, and from the side, before calling it done. Look for floating parts, things
 sinking into the ground, poles through roofs, and props wedged against each other.
+
+Also check:
+- **Rough parts.** Does anything still look like a plain shape standing in for the real thing?
+- **Flicker.** Two flat faces in the same place fight and flicker. The game settles these when it
+  starts (`zfight.ts`). With `localStorage chick.debug` on, run `__chick.flicker()` in the console
+  to list any that are left. Build so they don't happen: put a decal a few millimetres off its
+  surface, and don't make a frame flush with the board it holds.
+- **Room for a chick.** Chicks are about 1 m round. Leave that room where one stands, sits or
+  climbs, so it doesn't sink into a wall or a seat.
+- **Solid things are solid.** Walls, counters, instruments, stairs' sides and decks have
+  colliders. `__chick.walk(x0, z0, x1, z1)` tells you whether you can walk from one point to
+  another.
+- **The camera makes sense.** On any action (climbing, sliding, sitting, leaving a building), the
+  view should be from where a person would watch, not behind a wall.

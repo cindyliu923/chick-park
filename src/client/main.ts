@@ -25,6 +25,7 @@ import { Sky } from './sky';
 import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvents } from './town';
 import { vehicleModel } from './vehicles';
 import { Baker } from './bake';
+import { findFights, settleFights } from './zfight';
 import { playGoldfish } from './goldfish-game';
 import { account, deleteAccount, signOut } from './account';
 import { BALLOON_PRIZES, balloonPrize, playBalloons } from './balloon-game';
@@ -75,6 +76,7 @@ const camera = new THREE.PerspectiveCamera(45, 1, 0.3, 1000);
 const baker = new Baker(scene as THREE.Scene);
 // debug only: keep meshes separate, so the walk-through audit can see each object
 const noBake = store.get('chick.debug', false) && new URLSearchParams(location.search).has('nobake');
+let settled = false;
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.enablePan = false;
@@ -1306,6 +1308,7 @@ function primaryAction() {
     me.chick.activity = me.activity;
     camTurn = s.id.startsWith('cine')
       ? { ry: s.ry + Math.PI, t: 1.6, dist: 6.5, h: 0.9 } // sit behind your chick, facing the screen
+      : s.id.startsWith('boulder') ? { ry: s.ry + Math.PI + 0.45, t: 1.6, dist: 7, h: 2.2 } // a climber faces the wall: watch from the mats behind, a little to the side
       : { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
     if (s.id.startsWith('cine')) { const ns = nowShowing(sharedNow()); toast(`🎬 正在播放《${ns.film.title}》，下一部《${ns.next.title}》`, 3500); }
     net?.send({ t: 'act', a: s.kind, spot: s.id });
@@ -1505,7 +1508,7 @@ function updateActionButton() {
   else if ((nearPortal = shopPortal(me.x, me.z))) { nearDoor = 'gym'; label = nearPortal.msg.startsWith('回') ? '離開商店' : `進入${SHOPS[nearPortal.shop].name}`; }
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
   else if (Math.hypot(DIVE_POINT.x - me.x, DIVE_POINT.z - me.z) < 1.9) { nearDive = 'dive'; label = '潛水 🤿'; }
-  else if (slideT < 0 && Math.hypot(SLIDE.ladder.x - me.x, SLIDE.ladder.z - me.z) < 1.8) { nearDive = 'slide'; label = '溜滑梯 💦'; }
+  else if (slideT < 0 && Math.hypot(SLIDE.launch.x - me.x, SLIDE.launch.z - me.z) < 0.9) { nearDive = 'slide'; label = '溜滑梯 💦'; } // up on the deck, at the chute's mouth
   else if (slideT < 0 && !wade && Math.hypot(SEA_SLIDE.launch.x - me.x, SEA_SLIDE.launch.z - me.z) < 1.0) { nearDive = 'seaslide'; label = '溜滑梯 💦'; } // up on the deck, at the chute's mouth
   else if (inReef(me.x, me.z) && Math.hypot(REEF_ROPE.x - me.x, REEF_ROPE.z - me.z) < 2.4) { nearDive = 'up'; label = '浮上水面'; }
   else if (inReef(me.x, me.z) && reef.chestNear(me.x, me.z)) { nearDive = reef.chestNear(me.x, me.z)!.id; label = '打開寶箱'; }
@@ -1568,9 +1571,12 @@ const clock = new THREE.Clock();
 let placeT = 0;
 /** something picked up in the convenience store that hasn't been paid for yet */
 let unpaid: string | null = null;
-/** remember where you are, to come back there (not in the water or under the sea, where you'd need swimwear) */
+/** remember where you are, to come back there. Only not while in the water (pool, sea, under the
+ *  sea, on a slide), where you'd need swimwear you won't have on when you come back: then the last
+ *  dry spot is kept. Wearing swimwear on land still counts, or a whole afternoon at the water park
+ *  would be forgotten and you'd come back to where you were before it. */
 function savePlace() {
-  if (!me || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.wear) return;
+  if (!me || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.swimming || me.chick.diving || slideT >= 0 || wade) return;
   store.set('chick.place', { x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(2), at: Date.now() });
 }
 // also the moment you leave, refresh or switch away from the page
@@ -1988,6 +1994,9 @@ function frame() {
   }
   me?.chick.setTagVisible(skyView < 0.5);
   renderer.render(scene, camera);
+  // once everything is built: lift every decal (window, light panel, sign, trim) off the surface
+  // it sits on, so the two don't flicker (debug ?nofix leaves them, to inspect)
+  if (!settled) { settled = true; if (!(store.get('chick.debug', false) && new URLSearchParams(location.search).has('nofix'))) settleFights(scene); }
   if (!noBake) baker.tick(performance.now() / 1000);
   camera.position.copy(saved); camera.lookAt(controls.target); // hand the orbit camera back untouched
   for (const o of cutAway) o.visible = true;
@@ -1998,9 +2007,14 @@ frame();
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
+  const chain = (o: THREE.Object3D) => { let s = '', q: THREE.Object3D | null = o; for (let i = 0; i < 6 && q && q !== scene; i++, q = q.parent) s += (q.name || q.type) + (q.visible ? '' : '(hidden)') + '<'; return s; };
   Object.assign(window, { __chick: { card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, slide: () => ({ slideT, slideSea, wade: wade && wade.t }),
     // debug: every solid-looking thing at body height you could walk into, and whether it keeps you out
     walk: (x0: number, z0: number, x1: number, z1: number) => { let x = x0, z = z0; for (let k = 0; k < 400; k++) { const dx = x1 - x, dz = z1 - z, d = Math.hypot(dx, dz); if (d < 0.05) break; const st = Math.min(0.1, d); const c = collide(x + (dx / d) * st, z + (dz / d) * st); if (Math.hypot(c.x - x, c.z - z) < 0.005) break; x = c.x; z = c.z; } return { x, z, reached: Math.hypot(x - x1, z - z1) < 0.3 }; },
+    // debug: pairs of flat faces lying in the same plane, facing the same way and overlapping, in
+    // different colours: the two fight for the same pixels and flicker as the camera moves
+    near: (x: number, z: number) => { const out: unknown[] = [], wp = new THREE.Vector3(); scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.getWorldPosition(wp); if (Math.hypot(wp.x - x, wp.z - z) < 0.8 && wp.y < 1) out.push({ y: +wp.y.toFixed(3), geo: m.geometry.type, p: JSON.stringify((m.geometry as THREE.BoxGeometry).parameters ?? {}).slice(0, 80), path: chain(m) }); }); return out; },
+    flicker: () => findFights(scene).map((f) => ({ at: f.at, a: `${f.a.geometry.type} ${f.colA}`, b: `${f.b.geometry.type} ${f.colB}`, area: f.area, n: [f.n.x, f.n.y, f.n.z].map((v) => +v.toFixed(2)).join(','), pa: chain(f.a), pb: chain(f.b) })),
     audit: (cx = 0, cz = 0, R = 400) => {
       const out: { at: string; size: string; path: string }[] = [], bb = new THREE.Box3(), seen = new Set<string>();
       scene.updateMatrixWorld(true);

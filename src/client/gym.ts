@@ -194,7 +194,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
     update(t, dt, roomId, fx, camDir, me, busy) {
       for (const [id, g] of floors) g.visible = id === roomId;
       // the pool's surface ripples
-      if (poolWater && roomId === 'gym4') { const p = poolWater.geometry.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) * 0.9 + t * 2) * 0.03 + Math.cos(p.getY(k) * 1.1 + t * 1.6) * 0.03); p.needsUpdate = true; }
+      if (poolWater && roomId === 'gym4') poolWater.userData.tick(t);
       // the desk keeper and the coaches say hello when you come up to them
       for (const s of staff) {
         // staff stand on floors far out over the sea: only show them on their own floor
@@ -219,8 +219,18 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   const woods = i === 4 ? ['#e8f6fb', '#d6eef7'] : i === 2 ? ['#c9d6e6', '#bfcde0'] : i === 0 ? ['#f2ede4', '#e9e2d6'] : ['#e6b77e', '#dcae74', '#e9bf88'];
   for (let k = 0; k < 16; k++) { x.fillStyle = woods[k % woods.length]; x.fillRect(0, k * 16, 256, 16); x.fillStyle = 'rgba(0,0,0,0.06)'; x.fillRect(((k * 97) % 200), k * 16, 2, 16); }
   const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(W / 6, D / 6); tex.colorSpace = THREE.SRGBColorSpace;
-  const floor = new THREE.Mesh(box(W + 1, 0.4, D + 1), [toon('#d9c3a0'), toon('#d9c3a0'), new THREE.MeshToonMaterial({ map: tex }), toon('#d9c3a0'), toon('#d9c3a0'), toon('#d9c3a0')]);
-  floor.position.y = -0.2; floor.receiveShadow = true; g.add(floor);
+  const floorMats = (rx: number, rz: number) => { const t = tex.clone(); t.repeat.set(rx / 6, rz / 6); t.needsUpdate = true; const side = toon(i === 4 ? '#e8f6fb' : '#d9c3a0'); return [side, side, new THREE.MeshToonMaterial({ map: t }), side, side, side]; };
+  if (i === 4) {
+    // the pool floor: the deck goes round a hole the pool is sunk into
+    const hx = POOL.x - room.x, hz = POOL.z - room.z, x0 = -W / 2 - 0.5, x1 = W / 2 + 0.5, z0 = -D / 2 - 0.5, z1 = D / 2 + 0.5;
+    const ax = hx - POOL.w / 2, bx = hx + POOL.w / 2, az = hz - POOL.d / 2, bz = hz + POOL.d / 2;
+    for (const [u0, u1, v0, v1] of [[x0, x1, z0, az], [x0, x1, bz, z1], [x0, ax, az, bz], [bx, x1, az, bz]]) {
+      if (u1 - u0 < 0.01 || v1 - v0 < 0.01) continue;
+      const f = new THREE.Mesh(box(u1 - u0, 0.4, v1 - v0), floorMats(u1 - u0, v1 - v0)); f.position.set((u0 + u1) / 2, -0.2, (v0 + v1) / 2); f.receiveShadow = true; g.add(f);
+    }
+  } else {
+    const floor = new THREE.Mesh(box(W + 1, 0.4, D + 1), floorMats(W, D)); floor.position.y = -0.2; floor.receiveShadow = true; g.add(floor);
+  }
   // walls with a coloured band, windows of sky and a ceiling with lights
   const wallM = toon('#f6f8fb'), band = toon(['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c', '#7ec8ff', '#d8262e'][i]);
   // walls (the camera bumps into them rather than slipping outside)
@@ -396,21 +406,9 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     }
   }
   if (i === 4) {
-    // the pool: blue tiles under rippling water (you sink into it in your swim ring), lane ropes,
-    // ladders, a lifeguard's tall chair, loungers, and the swim shop by the wall
+    // the pool (sunk into the floor, see buildPool), a lifeguard's tall chair, loungers, and the swim shop by the wall
     const px = POOL.x - room.x, pz = POOL.z - room.z;
-    const rim = new THREE.Mesh(box(POOL.w + 1.2, 0.12, POOL.d + 1.2), toon('#ffffff')); rim.position.set(px, 0.02, pz); g.add(rim);
-    const tiles = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; x.fillStyle = '#3fa9e0'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#7ec8ff'; x.lineWidth = 2; for (let k = 0; k <= 64; k += 16) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, 64); x.moveTo(0, k); x.lineTo(64, k); x.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(POOL.w / 2, POOL.d / 2); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-    const basin = new THREE.Mesh(new THREE.PlaneGeometry(POOL.w, POOL.d), new THREE.MeshBasicMaterial({ map: tiles })); basin.rotation.x = -Math.PI / 2; basin.position.set(px, 0.09, pz); g.add(basin);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(POOL.w, POOL.d, 24, 12), new THREE.MeshBasicMaterial({ color: 0x9fe3ff, transparent: true, opacity: 0.45, depthWrite: false }));
-    water.rotation.x = -Math.PI / 2; water.position.set(px, 0.16, pz); g.add(water); poolWater = water;
-    for (const lz of [-POOL.d / 6, POOL.d / 6]) for (let k = 0; k < 22; k++) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), toon(k % 2 ? '#ffffff' : '#e8473f')); f.scale.set(1.6, 0.8, 0.8); f.position.set(px - POOL.w / 2 + 0.5 + k * (POOL.w - 1) / 21, 0.2, pz + lz); g.add(f);
-    }
-    for (const s of [-1, 1]) {
-      const lx = px + s * (POOL.w / 2 - 1.5), lz = pz - POOL.d / 2 - 0.1;
-      for (const o of [-0.25, 0.25]) { const rail = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 12, Math.PI), toon('#d7dde6')); rail.position.set(lx + o, 0.3, lz); g.add(rail); }
-    }
+    poolWater = buildPool(g, px, pz);
     // the lifeguard's tall chair on the near side: white legs splayed and braced, a ladder up the
     // back, a red seat with a backrest and armrests, a footrest, and a parasol on a pole behind the
     // seat (not through whoever sits there), facing the water (+x)
@@ -430,7 +428,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     }
     // loungers along the far side
     for (let k = 0; k < 4; k++) {
-      const lx = px - 6 + k * 4, lz = pz + POOL.d / 2 + 2.2;
+      const lx = px - 10 + k * 4, lz = pz + POOL.d / 2 + 2.2; // clear of the slide's stairs at the deep end
       add(g, new THREE.Mesh(box(0.9, 0.18, 2.0), toon(k % 2 ? '#7ec8ff' : '#ffffff')), 1.04).position.set(lx, 0.32, lz);
       const back = add(g, new THREE.Mesh(box(0.9, 0.16, 0.8), toon(k % 2 ? '#7ec8ff' : '#ffffff')), 1.04); back.position.set(lx, 0.62, lz + 1.1); back.rotation.x = 0.9;
       col.circles.push({ x: room.x + lx, z: room.z + lz, r: 0.6 });
@@ -509,6 +507,115 @@ function benchModel(len: number, color: string, seed = 0) {
   if (seed % 2 === 0) { const towel = new THREE.Mesh(box(0.4, 0.04, 0.3), toon(['#ffffff', '#ffd447', '#7fc4e8'][seed % 3])); towel.position.set(len * 0.25, 0.51, 0); towel.rotation.y = 0.3; g.add(towel); }
   if (seed % 3 !== 1) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.22, 10), toon('#5bb8f0')); b.position.set(-len * 0.3, 0.6, 0.05); g.add(b); g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 8), toon('#ffffff')).translateX(-len * 0.3).translateY(0.73).translateZ(0.05)); }
   return g;
+}
+
+/** the pool's water line and floor: the deck is y 0, the water stands a little below the coping,
+ *  and the bottom slopes from the shallow end (-x, 1.2 m sign) to the deep end (+x, 1.6 m) */
+const POOL_Y = -0.07, POOL_SLOPE = Math.atan2(0.5, POOL.w);
+const poolBottom = (lx: number) => -1.15 - 0.5 * (lx / POOL.w + 0.5);
+
+/** the light patterns that ripple over a pool's floor: a tiling net of bright wavy lines (where
+ *  the nearest two of a scatter of points are about equally near), white on black, to add on */
+function causticTexture() {
+  const N = 128, G = 6, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d')!, img = x.createImageData(N, N);
+  const pts: number[][] = []; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) pts.push([(gx + 0.15 + rnd() * 0.7) / G, (gy + 0.15 + rnd() * 0.7) / G]);
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const u0 = px / N, v0 = py / N, u = u0 + 0.035 * Math.sin(2 * Math.PI * (2 * v0 + 0.3)), v = v0 + 0.035 * Math.sin(2 * Math.PI * (2 * u0)); let f1 = 9, f2 = 9; // bent, as light through a moving surface is
+    for (const [qx, qy] of pts) for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const d = Math.hypot(qx + ox - u, qy + oy - v); if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+    }
+    const k = Math.max(0, 1 - (f2 - f1) / 0.04) ** 2.6 * 255, o = (py * N + px) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = k; img.data[o + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/** a real sunken pool in the hole left in the floor: tiled walls going down, a sloping tiled
+ *  floor that gets darker toward the deep end with light rippling over it, clear blue water a
+ *  hand below the edge with glints moving on it, white rounded coping, an overflow grate round
+ *  the deck, lane ropes floating on the water and steel ladders curving over the edge down the
+ *  wall. Returns the water surface, whose `userData.tick(t)` makes it move. */
+function buildPool(g: THREE.Group, px: number, pz: number) {
+  const W = POOL.w, D = POOL.d;
+  const tileTex = (rx: number, ry: number) => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
+    x.fillStyle = '#41aee3'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#5cbdeb'; for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if ((a * 3 + b * 5) % 7 === 0) x.fillRect(a * 16 + 1, b * 16 + 1, 14, 14);
+    x.strokeStyle = '#a9defa'; x.lineWidth = 1.5; for (let k = 0; k <= 64; k += 16) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, 64); x.moveTo(0, k); x.lineTo(64, k); x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  // shade by depth: a pool looks darker and bluer the deeper you look
+  const shade = (geo: THREE.BufferGeometry, f: (p: THREE.Vector3) => number) => {
+    const pos = geo.attributes.position, col: number[] = [], v = new THREE.Vector3();
+    for (let k = 0; k < pos.count; k++) { v.fromBufferAttribute(pos, k); const s = f(v); col.push(s * 0.92, s * 0.97, s); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return geo;
+  };
+  const depth = poolBottom(W / 2) - 0.05, hD = -depth; // walls run down past the deepest point
+  const walls: [number, number, number, number, number][] = [[W, px, pz - D / 2, 0, 1], [W, px, pz + D / 2, Math.PI, 1], [D, px - W / 2, pz, Math.PI / 2, 0], [D, px + W / 2, pz, -Math.PI / 2, 0]];
+  for (const [len, x, z, ry] of walls) {
+    const geo = shade(new THREE.PlaneGeometry(len, hD, 1, 4).translate(0, -hD / 2, 0), (p) => 1 + Math.max(-0.4, p.y * 0.3));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tileTex(len / 2, hD / 2), vertexColors: true }));
+    m.position.set(x, 0, z); m.rotation.y = ry; g.add(m);
+  }
+  // the floor, sloping down to the deep end
+  const bottomGeo = shade(new THREE.PlaneGeometry(W, D, 8, 1), (p) => 0.95 - 0.22 * (p.x / W + 0.5));
+  const bottom = new THREE.Mesh(bottomGeo, new THREE.MeshBasicMaterial({ map: tileTex(W / 2, D / 2), vertexColors: true }));
+  bottom.rotation.x = -Math.PI / 2; bottom.rotation.y = POOL_SLOPE; bottom.position.set(px, poolBottom(0), pz); g.add(bottom);
+  // light rippling over the floor and the lower walls
+  const ct = causticTexture(); ct.repeat.set(W / 3.2, D / 3.2);
+  const caustM = new THREE.MeshBasicMaterial({ map: ct, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+  const caust = new THREE.Mesh(new THREE.PlaneGeometry(W, D), caustM); caust.rotation.copy(bottom.rotation); caust.position.set(px, poolBottom(0) + 0.006, pz); g.add(caust);
+  const ct2 = ct.clone(); ct2.repeat.set(W / 4.5, D / 4.5); ct2.needsUpdate = true;
+  const caust2 = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: ct2, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false })); caust2.rotation.copy(bottom.rotation); caust2.position.set(px, poolBottom(0) + 0.009, pz); g.add(caust2);
+  // the water: tinted, see-through, with glints sliding on the surface
+  const waterGeo = new THREE.PlaneGeometry(W, D, 32, 16);
+  const water = new THREE.Mesh(waterGeo, new THREE.MeshBasicMaterial({ color: 0x5cc9f0, transparent: true, opacity: 0.42, depthWrite: false }));
+  water.rotation.x = -Math.PI / 2; water.position.set(px, POOL_Y, pz); water.renderOrder = 2; g.add(water);
+  const gt = ct.clone(); gt.repeat.set(W / 6, D / 6); gt.needsUpdate = true;
+  const glint = new THREE.Mesh(waterGeo, new THREE.MeshBasicMaterial({ map: gt, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glint.position.z = 0.004; glint.renderOrder = 3; water.add(glint);
+  // white coping with a rounded nose overhanging the water, and the overflow grate behind it
+  const white = toon('#ffffff'), cope = 0.34, grate = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 16; const x = c.getContext('2d')!;
+    x.fillStyle = '#f4f7fa'; x.fillRect(0, 0, 64, 16); x.fillStyle = '#8aa0b2'; for (let k = 0; k < 16; k++) x.fillRect(k * 4 + 1, 3, 2, 10);
+    const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  for (const [len, x, z, ry] of walls) {
+    const side = new THREE.Group(); side.position.set(x, 0, z); side.rotation.y = ry; g.add(side); // local: +z is into the pool, -z out over the deck
+    const L = len + 2 * cope;
+    side.add(new THREE.Mesh(box(L, 0.1, cope), white).translateY(-0.01).translateZ(-cope / 2 + 0.03));
+    const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, len, 10).rotateZ(Math.PI / 2), white); nose.position.set(0, -0.01, 0.03); side.add(nose);
+    const gtex = grate.clone(); gtex.repeat.set(L / 0.5, 1); gtex.needsUpdate = true;
+    const gr = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.44, 0.22), new THREE.MeshBasicMaterial({ map: gtex })); gr.rotation.x = -Math.PI / 2; gr.position.set(0, 0.003, -cope - 0.11 + 0.03); side.add(gr);
+  }
+  // lane ropes: red and white floats bobbing on the water, hooked to the end walls
+  const floatGeo = new THREE.SphereGeometry(0.09, 10, 8), red = toon('#e8473f'), blue = toon('#2f6fd6');
+  for (const lz of [-D / 6, D / 6]) {
+    for (let k = 0; k < 24; k++) { const f = new THREE.Mesh(floatGeo, k < 3 || k > 20 ? red : k % 2 ? white : blue); f.scale.set(1.5, 0.8, 0.8); f.position.set(px - W / 2 + 0.35 + k * (W - 0.7) / 23, POOL_Y + 0.03, pz + lz); g.add(f); }
+    for (const s of [-1, 1]) { const hook = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 10), toon('#c9ced6')); hook.position.set(px + s * (W / 2 - 0.02), POOL_Y + 0.08, pz + lz); hook.rotation.y = Math.PI / 2; g.add(hook); }
+  }
+  // two steel ladders on the near side: grab rails from the deck, over the coping, down the wall, rungs under the water
+  const steel = new THREE.MeshToonMaterial({ color: '#d7dde6' });
+  for (const s of [-1, 1]) {
+    const lad = new THREE.Group(); lad.position.set(px + s * (W / 2 - 1.5), 0, pz - D / 2); g.add(lad);
+    for (const o of [-0.28, 0.28]) {
+      const path = new THREE.CatmullRomCurve3([[-0.5, 0.0], [-0.5, 0.55], [-0.42, 0.78], [-0.18, 0.86], [0.04, 0.74], [0.11, 0.45], [0.12, 0.0], [0.12, -1.0]].map(([z, y]) => new THREE.Vector3(o, y, z)));
+      lad.add(new THREE.Mesh(new THREE.TubeGeometry(path, 32, 0.03, 8), steel));
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 12), steel); foot.position.set(o, 0.01, -0.5); lad.add(foot); // its flange on the deck
+    }
+    for (const y of [-0.3, -0.6, -0.9]) { const r = new THREE.Mesh(box(0.56, 0.04, 0.1), steel); r.position.set(0, y, 0.1); lad.add(r); }
+  }
+  let last = -1;
+  water.userData.tick = (t: number) => {
+    if (t - last < 1 / 30) return; last = t; // ripples at most 30 times a second
+    const p = waterGeo.attributes.position as THREE.BufferAttribute;
+    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k); p.setZ(k, Math.sin(x * 0.9 + t * 1.8) * 0.012 + Math.cos(y * 1.3 - t * 1.4) * 0.01 + Math.sin((x + y) * 2.1 + t * 2.6) * 0.005); }
+    p.needsUpdate = true;
+    ct.offset.set(t * 0.012 + Math.sin(t * 0.5) * 0.03, t * 0.008); ct2.offset.set(-t * 0.009, t * 0.011 + Math.cos(t * 0.4) * 0.03);
+    gt.offset.set(t * 0.02, -t * 0.012);
+  };
+  return water;
 }
 
 /** what makes a floor look like a real sports hall: a steel truss and high-bay lamps under the
@@ -618,15 +725,15 @@ function hallDetail(g: THREE.Group, room: Room, i: number, col: Colliders) {
     const lineM = new THREE.MeshBasicMaterial({ color: '#1d3f8a' });
     const px = POOL.x - room.x, pz = POOL.z - room.z;
     for (const lz of [-POOL.d / 3, 0, POOL.d / 3]) {
-      const l = new THREE.Mesh(new THREE.PlaneGeometry(POOL.w - 3, 0.22), lineM); l.rotation.x = -Math.PI / 2; l.position.set(px, 0.095, pz + lz); g.add(l);
-      for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.9), lineM); t.rotation.x = -Math.PI / 2; t.position.set(px + s * (POOL.w / 2 - 1.5), 0.095, pz + lz); g.add(t); }
+      const l = new THREE.Mesh(new THREE.PlaneGeometry(POOL.w - 3, 0.22), lineM); l.rotation.x = -Math.PI / 2; l.rotation.y = POOL_SLOPE; l.position.set(px, poolBottom(0) + 0.012, pz + lz); g.add(l);
+      for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.9), lineM); t.rotation.x = -Math.PI / 2; t.rotation.y = POOL_SLOPE; t.position.set(px + s * (POOL.w / 2 - 1.5), poolBottom(s * (POOL.w / 2 - 1.5)) + 0.014, pz + lz); g.add(t); }
     }
     for (const [dx, txt] of [[-POOL.w / 2 + 1, '1.2m'], [POOL.w / 2 - 1, '1.6m']] as const) {
       const c = document.createElement('canvas'); c.width = 128; c.height = 48; const x2 = c.getContext('2d')!; x2.fillStyle = '#ffffff'; x2.fillRect(0, 0, 128, 48); x2.fillStyle = '#1d3f8a'; x2.font = '900 30px sans-serif'; x2.textAlign = 'center'; x2.fillText(txt, 64, 34);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.26), new THREE.MeshBasicMaterial({ map: t })); m.rotation.x = -Math.PI / 2; m.position.set(px + dx, 0.09, pz + POOL.d / 2 + 0.35); g.add(m);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), new THREE.MeshBasicMaterial({ map: t })); m.rotation.x = -Math.PI / 2; m.position.set(px + dx, 0.046, pz + POOL.d / 2 + 0.22); g.add(m);
     }
-    for (const lz of [-POOL.d / 2.4, -POOL.d / 6, POOL.d / 6, POOL.d / 2.4]) {
+    for (const lz of [-POOL.d / 2.4, -POOL.d / 6, POOL.d / 6]) { // (the fourth lane has the slide coming down into it)
       const blk = new THREE.Group(); blk.position.set(px + POOL.w / 2 + 0.5, 0, pz + lz); g.add(blk);
       const top = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 0.55), toon('#ffffff')); top.position.y = 0.72; top.rotation.z = 0.15; blk.add(top);
       const ped = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.7, 0.4), toon('#5b8def')); ped.position.y = 0.35; blk.add(ped);

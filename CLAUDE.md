@@ -1,7 +1,8 @@
 # Working on 小雞遊樂園
 
 - **Read `STYLE.md` before changing anything visual**, and check the result against its
-  "Details should look real" list. The owner cares most about small realistic details:
+  "Details should look real" list. Everything must be finely made the first time, with no
+  plain-shape placeholders, and older rough things get brought up to that level when you pass them. The owner cares most about small realistic details:
   things built like the real object, attached and grounded (nothing floating, sinking,
   poking through or wedged together), no sharp points, real worn materials, shops showing
   their goods, and light that comes from a real source. Above all, it has to make sense: ask "is this how it

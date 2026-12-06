@@ -105,7 +105,7 @@ export function buildBouldering(g: THREE.Group, room: Room, col: Colliders) {
     for (const y of [len / 3, (len * 2) / 3]) { const sm = new THREE.Mesh(new THREE.BoxGeometry(BOULDER.width, 0.012, 0.004), toon('#b89c6f')); sm.position.set(0, y, 0.002); panel.add(sm); }
     { const sm = new THREE.Mesh(new THREE.BoxGeometry(0.012, len, 0.004), toon('#b89c6f')); sm.position.set(0, len / 2, 0.002); panel.add(sm); }
     // the side frame: a timber edge down each side
-    for (const sd of [-1, 1]) { const fr = new THREE.Mesh(new THREE.BoxGeometry(0.1, len, 0.18), toon('#c08d58')); fr.position.set(sd * (BOULDER.width / 2 - 0.05), len / 2, -0.03); panel.add(fr); }
+    for (const sd of [-1, 1]) { const fr = new THREE.Mesh(new THREE.BoxGeometry(0.1, len, 0.18), toon('#c08d58')); fr.position.set(sd * (BOULDER.width / 2 - 0.06), len / 2, -0.03); panel.add(fr); } // a centimetre in from the board's edge, not flush with it
     // scattered extra holds of every colour (gyms are full of them)
     for (let k = 0; k < 10; k++) { const h = hold(Math.floor(rnd() * 4), routes[Math.floor(rnd() * routes.length)][0], rnd); h.scale.multiplyScalar(0.8); h.position.set((rnd() - 0.5) * (BOULDER.width - 0.4), 0.4 + rnd() * (len - 0.7), 0.004); panel.add(h); }
     // the lip at the top of the panel

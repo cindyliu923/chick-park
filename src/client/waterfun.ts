@@ -36,7 +36,7 @@ export const slideCurve = (() => {
     pts.push(V(cx + Math.sin(a) * 1.8, SLIDE.top - (k / 12) * 2.2, cz + Math.cos(a) * 1.8));
   }
   const last = pts[pts.length - 1];
-  pts.push(V(last.x - 2.2, 0.9, last.z - 1.0), V(last.x - 4.6, 0.2, last.z - 2.2));
+  pts.push(V(last.x - 2.2, 0.75, last.z - 1.0), V(last.x - 4.6, -0.05, last.z - 2.2)); // into the water, a hand below the pool's edge
   return new THREE.CatmullRomCurve3(pts);
 })();
 
@@ -249,7 +249,7 @@ export class WaterFun {
       // the counter across the front, with towels folded on it
       hut.add(outline(new THREE.Mesh(new THREE.BoxGeometry(3.9, 1.0, 0.5).translate(0, 0.66, 1.2), toon('#5bb8f0')), 1.03));
       hut.add(new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.06, 0.62).translate(0, 1.19, 1.2), white));
-      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) hut.add(new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.07, 0.32).translate(1.2, 1.26 + j * 0.075, 1.15), toon(['#ff7aa8', '#ffd447', '#5bb8f0'][(k + j) % 3])));
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) hut.add(new THREE.Mesh(new THREE.BoxGeometry(0.45 - j * 0.02, 0.07, 0.32).translate(0.62 + k * 0.56 + (j % 2) * 0.015, 1.255 + j * 0.07, 1.15), toon(['#ff7aa8', '#ffd447', '#5bb8f0'][(k + j) % 3])));
       // the roof: a flat top with a striped awning sloping out over the counter, scalloped edge
       hut.add(new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 3.2).translate(0, 2.72, -0.1), dark));
       const stripes = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 8; const x = c.getContext('2d')!; for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffffff' : '#ff7aa8'; x.fillRect(k * 16, 0, 16, 8); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
@@ -307,14 +307,46 @@ export class WaterFun {
     // swan pedal boats
     for (let k = 0; k < SWAN.boats; k++) { const g = mergeGroup(swanBoat(k === 0)); scene.add(g); this.swans.push(g); }
 
-    // the water slide in the 5F pool: a tower with a ladder and a blue chute
+    // the water slide in the 5F pool: a tower you walk up the stairs to, and a blue chute
     scene.add(this.slide); this.slide.visible = false;
-    const tower = new THREE.Group(); tower.position.set(SLIDE.x - 1.2, 0, SLIDE.z); this.slide.add(tower);
-    for (const [ox, oz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, SLIDE.top, 8), toon('#ffffff')); p.position.set(ox, SLIDE.top / 2, oz); tower.add(p); }
-    const top = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.15, 2.0), toon('#ffd447')); top.position.y = SLIDE.top - 0.1; tower.add(outline(top, 1.04));
-    const lad = new THREE.Group(); lad.position.set(0, 0, 0.95); tower.add(lad);
-    for (const s of [-1, 1]) { const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, SLIDE.top + 0.6, 6), toon('#d7dde6')); rl.position.set(s * 0.35, (SLIDE.top + 0.6) / 2, 0); lad.add(rl); }
-    for (let k = 1; k < 9; k++) { const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 6), toon('#d7dde6')); rung.rotation.z = Math.PI / 2; rung.position.y = k * (SLIDE.top / 8.5); lad.add(rung); }
+    {
+      // the tower: a deck on white legs with braces, stairs up along the back of the pool to it
+      // (tread per step, stringers, handrails), railings round the deck open only at the stairs'
+      // top and at the chute's mouth
+      const S = SLIDE, H = S.top, sl = this.slide, white = toon('#ffffff'), steel = toon('#c9ced6'), rail = toon('#ffd447'), deckM = toon('#3fb6c9');
+      const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => sl.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, r, 6), m));
+      const cxD = (S.x0 + S.x1) / 2, czD = (S.z0 + S.z1) / 2, P = 0.12;
+      sl.add(outline(new THREE.Mesh(new THREE.BoxGeometry(S.x1 - S.x0, 0.16, S.z1 - S.z0).translate(cxD, H, czD), deckM), 1.03));
+      const legs: [number, number][] = [];
+      for (const x of [S.x0 + P, S.x1 - P]) for (const z of [S.z0 + P, (S.z0 + S.z1) / 2, S.z1 - P]) legs.push([x, z]);
+      for (const [x, z] of legs) {
+        sl.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, H, 10).translate(x, H / 2, z), white), 1.04));
+        sl.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.06, 12).translate(x, 0.03, z), steel)); // base plate
+      }
+      for (const x of [S.x0 + P, S.x1 - P]) { tube(V(x, 0.3, S.z0 + P), V(x, H - 0.3, czD), 0.035, steel); tube(V(x, 0.3, S.z1 - P), V(x, H - 0.3, czD), 0.035, steel); } // cross braces
+      // railings: [from, to] along each edge, leaving the gaps
+      const railRun = (ax: number, az: number, bx: number, bz: number) => {
+        for (const y of [H + 0.55, H + 1.0]) tube(V(ax, y, az), V(bx, y, bz), 0.035, rail);
+        for (const [x, z] of [[ax, az], [bx, bz]]) sl.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6).translate(x, H + 0.5, z), rail));
+      };
+      const mouth0 = S.launch.z - 0.6, mouth1 = S.launch.z + 0.6;
+      railRun(S.x0, S.z0, S.x1, S.z0); railRun(S.x0, S.z1, S.x1, S.z1); railRun(S.x0, S.z0, S.x0, S.stairZ0);
+      railRun(S.x1, S.z0, S.x1, mouth0); railRun(S.x1, mouth1, S.x1, S.z1);
+      // the stairs: from the foot on the pool deck up eastward to the deck's west edge
+      const steps = 16, SW = (S.stairZ1 - S.stairZ0) / 2, zc = (S.stairZ0 + S.stairZ1) / 2;
+      for (const sz of [S.stairZ0 + 0.05, S.stairZ1 - 0.05]) {
+        tube(V(S.footX, 0, sz), V(S.x0, H, sz), 0.06, steel);
+        tube(V(S.footX, 0.95, sz), V(S.x0, H + 0.95, sz), 0.03, rail);
+        for (const f of [0.08, 0.36, 0.64, 0.95]) sl.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 6).translate(S.footX + S.run * f, H * f + 0.47, sz), rail));
+      }
+      for (let k = 0; k < steps; k++) { const f = (k + 0.5) / steps; sl.add(new THREE.Mesh(new THREE.BoxGeometry(S.run / steps + 0.02, 0.06, SW * 2 - 0.1).translate(S.footX + S.run * f, H * f, zc), deckM)); }
+      for (const f of [0.5]) for (const sz of [S.stairZ0 + 0.05, S.stairZ1 - 0.05]) { const y = H * f; sl.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, y, 8).translate(S.footX + S.run * f, y / 2, sz), white)); } // a leg under the middle of the flight
+      // walls you can't walk through: the deck's edges (gaps at the stairs' top and the chute's mouth,
+      // though the mouth has the slide in it) and the stairs' sides; under the stairs is solid too
+      const seg = (ax: number, az: number, bx: number, bz: number) => col.segs.push({ ax, az, bx, bz, r: 0.05 });
+      seg(S.x0, S.z0, S.x1, S.z0); seg(S.x0, S.z1, S.x1, S.z1); seg(S.x0, S.z0, S.x0, S.stairZ0); seg(S.x1, S.z0, S.x1, S.z1);
+      seg(S.footX, S.stairZ0, S.x0, S.stairZ0); seg(S.footX, S.stairZ1, S.x0, S.stairZ1);
+    }
     // an open chute: a U-shaped trough (so you see who's coming down), its edges rolled into a
     // thick round lip, water running along the bottom, on posts down to the floor
     const chute = new THREE.Mesh(troughGeo(slideCurve, 120, 0.62, 1.25), toon('#5b8def', { side: THREE.DoubleSide }));
@@ -327,8 +359,8 @@ export class WaterFun {
       if (h < 0.3) continue;
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, h, 8), toon('#ffffff')); post.position.set(p.x, h / 2, p.z); this.slide.add(post);
     }
-    const slideSign = label('溜滑梯 💦', 1.6, 0.45, '#ffffff', '#3b5bb5', 54); slideSign.position.set(SLIDE.ladder.x, 2.4, SLIDE.ladder.z + 0.3); this.slide.add(slideSign);
-    col.circles.push({ x: tower.position.x, z: tower.position.z, r: 1.5 });
+    const slideSign = label('溜滑梯 💦 請穿泳衣', 2.2, 0.45, '#ffffff', '#3b5bb5', 54); slideSign.position.set(SLIDE.footX - 0.6, 1.6, SLIDE.stairZ0 - 0.25); slideSign.rotation.y = Math.PI; this.slide.add(slideSign); col.circles.push({ x: SLIDE.footX - 0.6, z: SLIDE.stairZ0 - 0.25, r: 0.15 });
+    { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 8), toon('#c9ced6')); p.position.set(SLIDE.footX - 0.6, 0.7, SLIDE.stairZ0 - 0.25 + 0.03); this.slide.add(p); }
   }
 
   update(t: number, dt: number, now: number, fx: FX, camDir: THREE.Vector3, near: boolean, me: { x: number; z: number } | null = null) {

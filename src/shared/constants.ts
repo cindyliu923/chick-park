@@ -401,29 +401,52 @@ export const SEA_SLIDE = (() => {
 /** a point in the slide tower's frame: lx along the shore (stairs at +lx), lz out to sea */
 export const slideLocal = (x: number, z: number) => ({ lx: x * wfSide.x + z * wfSide.z - SEA_SLIDE.l, lz: x * wfOut.x + z * wfOut.z - SEA_SLIDE.r });
 /** the banana boat waits at its jetty, then loops out to sea and back */
-export const BANANA = { jetty: wfAt(105, -6), dwell: 9, loop: 34, r1: 16, r2: 10, seats: 5 };
+export const BANANA = { jetty: wfAt(107, -8.1), dwell: 9, loop: 34, seats: 5 };
 export const BANANA_BOARD = wfAt(99.5, -6);
 /** three swan boats paddle round a small loop off the second jetty */
 export const SWAN = { center: wfAt(113, 7), r: 6.5, period: 75, boats: 3, jetty: wfAt(105.5, 7) };
 export const SWAN_BOARD = wfAt(99.5, 7);
+/** the banana boat's run, in (out to sea, along the shore): it waits moored alongside its jetty,
+ *  nose out to sea, heads out, loops round on the side away from the swans, comes back in, turns
+ *  close to the beach and noses back up into its berth */
+const BANANA_PATH = (() => {
+  const pts: [number, number][] = [[107, -8.1], [113, -8.4], [119.5, -9.6], [124, -13], [123, -17.5], [117, -19], [111, -17.5], [106, -14.8], [103.8, -11.8], [104.2, -9.2], [105.6, -8.1], [107, -8.1]];
+  const cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  const N = 40, dense: [number, number][] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < N; k++) { const t = k / N; dense.push([cr(p0[0], p1[0], p2[0], p3[0], t), cr(p0[1], p1[1], p2[1], p3[1], t)]); }
+  }
+  dense.push(pts[pts.length - 1]);
+  const len = [0]; for (let i = 1; i < dense.length; i++) len.push(len[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  return { dense, len, total: len[len.length - 1] };
+})();
 const ease = (s: number) => s - Math.sin(2 * Math.PI * s) / (2 * Math.PI) * 0.85;
 /** the banana boat's nose and heading at time t */
 export function bananaPose(t: number) {
   const P = BANANA.dwell + BANANA.loop, u = ((t % P) + P) % P;
   const s = u < BANANA.dwell ? 0 : ease((u - BANANA.dwell) / BANANA.loop);
-  const a = s * Math.PI * 2, j = BANANA.jetty;
-  // an ellipse that starts and ends at the jetty, reaching out to sea
-  const x = j.x + wfOut.x * (1 - Math.cos(a)) * BANANA.r1 + wfSide.x * Math.sin(a) * BANANA.r2;
-  const z = j.z + wfOut.z * (1 - Math.cos(a)) * BANANA.r1 + wfSide.z * Math.sin(a) * BANANA.r2;
-  const dx = wfOut.x * Math.sin(a) * BANANA.r1 + wfSide.x * Math.cos(a) * BANANA.r2, dz = wfOut.z * Math.sin(a) * BANANA.r1 + wfSide.z * Math.cos(a) * BANANA.r2;
-  return { x, z, ry: Math.atan2(dx, dz), moving: u >= BANANA.dwell };
+  const { dense, len, total } = BANANA_PATH, want = s * total;
+  let lo = 0, hi = len.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] <= want) lo = m; else hi = m; }
+  const f = len[hi] > len[lo] ? (want - len[lo]) / (len[hi] - len[lo]) : 0;
+  const r = dense[lo][0] + (dense[hi][0] - dense[lo][0]) * f, l = dense[lo][1] + (dense[hi][1] - dense[lo][1]) * f;
+  const a = dense[Math.max(0, Math.min(lo, dense.length - 2))], b = dense[Math.max(1, Math.min(lo + 1, dense.length - 1))];
+  const dr = b[0] - a[0], dl = b[1] - a[1], p = wfAt(r, l);
+  const dx = wfOut.x * dr + wfSide.x * dl, dz = wfOut.z * dr + wfSide.z * dl;
+  return { x: p.x, z: p.z, ry: Math.atan2(dx, dz), moving: u >= BANANA.dwell };
 }
 export function swanPose(boat: number, t: number) {
   const a = (boat / SWAN.boats) * Math.PI * 2 + (t / SWAN.period) * Math.PI * 2;
   return { x: SWAN.center.x + Math.sin(a) * SWAN.r, z: SWAN.center.z + Math.cos(a) * SWAN.r, ry: a + Math.PI / 2 };
 }
-/** the water slide in the 5F pool: up the ladder, round one turn, and splash into the water */
-export const SLIDE = { x: 224, z: 181.5, top: 3.8, ladder: { x: 222.8, z: 183.6 } };
+/** the water slide in the 5F pool: walk up the stairs along the back of the pool onto the tower's
+ *  deck, sit in the chute's mouth, round one turn and splash into the water. The deck is
+ *  x0..x1 × z0..z1 at `top`; the stairs rise eastward from `foot` to the deck's west edge between
+ *  stairZ0..stairZ1 */
+export const SLIDE = (() => {
+  const top = 3.8, x0 = 221.8, x1 = 223.8, z0 = 180.5, z1 = 184.9, stairZ0 = 183.3, stairZ1 = 184.9, run = 5.4;
+  return { x: 224, z: 181.5, top, x0, x1, z0, z1, stairZ0, stairZ1, run, footX: x0 - run, launch: { x: 223.35, z: 181.5 } };
+})();
 
 /** 珊瑚礁海底: an underwater area you dive into from the end of the pier (wearing swimwear) */
 export const REEF: Room = { id: 'reef', name: '珊瑚礁海底', x: 0, z: 400, w: 60, d: 44 };
@@ -798,6 +821,10 @@ export function groundHeight(x: number, z: number): number {
   { const S = SEA_SLIDE, { lx, lz } = slideLocal(x, z);
     if (Math.abs(lx) < S.deck && Math.abs(lz) < S.deck) return S.top + 0.08;
     if (lx >= S.deck && lx < S.deck + S.run && Math.abs(lz) < S.stairW) return S.top * (1 - (lx - S.deck) / S.run); }
+  // the pool slide's stairs and deck (5F, a room far out over the sea)
+  { const S = SLIDE;
+    if (x > S.x0 && x < S.x1 && z > S.z0 && z < S.z1) return S.top + 0.08;
+    if (x > S.footX && x <= S.x0 && z > S.stairZ0 && z < S.stairZ1) return S.top * (x - S.footX) / S.run; }
   return Math.hypot(x - STAGE.x, z - STAGE.z) < STAGE.r ? STAGE.h : 0;
 }
 

@@ -21,13 +21,49 @@ function paint(g: THREE.BufferGeometry, base: THREE.Color, lo: number, hi: numbe
   return g;
 }
 
-function trunk(h: number, r: number, bend: number, col: THREE.Color) {
-  const g = new THREE.CylinderGeometry(r * 0.6, r, h, 9, 6);
+/**
+ * A trunk built like a real one: it flares at the foot into a few roots that spread over the
+ * ground, its bark is ridged up and down with darker grooves between (a broadleaf), or ringed
+ * with the scars old fronds leave (a palm), and it leans and bends a little as it rises.
+ */
+function trunk(h: number, r: number, bend: number, col: THREE.Color, kind: 'bark' | 'palm' = 'bark', seed = 0) {
+  const g = new THREE.CylinderGeometry(r * (kind === 'palm' ? 0.75 : 0.6), r, h, kind === 'palm' ? 14 : 18, kind === 'palm' ? 28 : 14);
   g.translate(0, h / 2, 0);
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + Math.sin((y / h) * 2.2) * bend); }
+  const p = g.attributes.position as THREE.BufferAttribute, shadeK = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rad = Math.hypot(x, z);
+    if (rad < 1e-4) { shadeK[i] = 1; p.setX(i, x + Math.sin((y / h) * 2.2) * bend); continue; } // a cap's centre
+    const th = Math.atan2(z, x);
+    let k = 1, sh = 1;
+    if (kind === 'bark') {
+      const foot = Math.exp(-y / 0.28), roots = Math.max(0, Math.cos(5 * th + seed)) ** 1.6; // five roots
+      k += foot * (0.18 + 0.7 * roots);
+      const ridge = Math.sin(th * 9 + Math.sin(y * 2.3 + seed) * 1.2) * 0.5 + Math.sin(th * 17 + y * 0.9) * 0.25; // ridges wander as they rise
+      k += ridge * 0.085; sh = 0.84 + ridge * 0.3 - foot * 0.06;
+    } else {
+      const ring = Math.max(0, Math.sin((y / 0.22) * Math.PI * 2)) ** 6; // a scar every 22 cm
+      k += ring * 0.07 + Math.exp(-y / 0.35) * 0.35; sh = 0.95 - ring * 0.2;
+    }
+    p.setX(i, x * k + Math.sin((y / h) * 2.2) * bend); p.setZ(i, z * k); shadeK[i] = sh;
+  }
   g.computeVertexNormals();
-  return paint(g, col, 0, h, 3, 0.2);
+  paint(g, col, 0, h, 3 + seed, 0.2);
+  const c = g.attributes.color as THREE.BufferAttribute; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * shadeK[i], c.getY(i) * shadeK[i], c.getZ(i) * shadeK[i]);
+  return g;
+}
+
+/** a limb: tapering, slightly crooked, from inside the trunk out into the crown */
+function limb(from: THREE.Vector3, dir: THREE.Vector3, len: number, r0: number, r1: number, col: THREE.Color, seed: number) {
+  const pts = [0, 0.35, 0.7, 1].map((t, k) => from.clone().addScaledVector(dir, len * t).add(new THREE.Vector3(hash(k, seed, 1) - 0.5, 0, hash(k, seed, 2) - 0.5).multiplyScalar(k ? 0.12 : 0)));
+  const curve = new THREE.CatmullRomCurve3(pts), segs = 6, rad = 7, g = new THREE.TubeGeometry(curve, segs, 1, rad, false);
+  // taper the tube: TubeGeometry has one radius, so pull each ring in toward the curve
+  const p = g.attributes.position as THREE.BufferAttribute, c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const ring = Math.floor(i / (rad + 1)), t = ring / segs, rr = r0 + (r1 - r0) * t;
+    curve.getPointAt(t, c); p.setXYZ(i, c.x + (p.getX(i) - c.x) * rr, c.y + (p.getY(i) - c.y) * rr, c.z + (p.getZ(i) - c.z) * rr);
+  }
+  g.computeVertexNormals();
+  return paint(g, col, 1, 2.6, seed, 0.2);
 }
 
 /** merge a tree's parts into one shape (same attributes on every part) */
@@ -88,13 +124,16 @@ function canopy(seed: number, cells: number[], center: THREE.Vector3, radii: THR
 interface Kind { wood: THREE.BufferGeometry; leaves?: THREE.BufferGeometry }
 
 function leafy(seed: number, cells: number[], tall = 1, tint?: THREE.Color): Kind {
-  const parts: THREE.BufferGeometry[] = [trunk(1.55 * tall, 0.17, 0.07, BARK)];
-  // a few branches reaching up into the crown
-  for (let k = 0; k < 4; k++) {
-    const br = new THREE.CylinderGeometry(0.035, 0.07, 0.9, 6); br.translate(0, 0.45, 0);
-    br.rotateZ(0.75 + hash(k, seed, 1) * 0.3); br.rotateY((k / 4) * Math.PI * 2 + seed);
-    br.translate(0, 1.15 * tall, 0);
-    parts.push(paint(br, BARK, 1, 2, k, 0.2));
+  const parts: THREE.BufferGeometry[] = [trunk(1.55 * tall, 0.17, 0.07, BARK, 'bark', seed)];
+  // the trunk splits into three main limbs that run up into the crown, each with a side branch
+  const top = new THREE.Vector3(0.05, 1.32 * tall, 0);
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + seed * 0.7, lean = 0.55 + hash(k, seed, 3) * 0.3;
+    const dir = new THREE.Vector3(Math.cos(a) * Math.sin(lean), Math.cos(lean), Math.sin(a) * Math.sin(lean));
+    const len = (0.9 + hash(k, seed, 4) * 0.25) * Math.sqrt(tall);
+    parts.push(limb(top, dir, len, 0.085, 0.035, BARK, seed * 10 + k));
+    const mid = top.clone().addScaledVector(dir, len * 0.55), a2 = a + (hash(k, seed, 5) > 0.5 ? 0.9 : -0.9);
+    parts.push(limb(mid, new THREE.Vector3(Math.cos(a2) * 0.8, 0.6, Math.sin(a2) * 0.8).normalize(), 0.5, 0.035, 0.015, BARK, seed * 10 + k + 5));
   }
   const center = new THREE.Vector3(0, 1.55 * tall + 0.55, 0), radii = new THREE.Vector3(1.25, 1.05 * tall, 1.25);
   return { wood: join(parts), leaves: canopy(seed, cells, center, radii, 120, 0.68, tint) };
@@ -113,7 +152,7 @@ function flipped(g: THREE.BufferGeometry) {
 }
 
 function palm(seed: number): Kind {
-  const parts: THREE.BufferGeometry[] = [trunk(2.8, 0.15, 0.35, new THREE.Color('#b08a5a'))];
+  const parts: THREE.BufferGeometry[] = [trunk(2.8, 0.15, 0.35, new THREE.Color('#b08a5a'), 'palm', seed)];
   const leaf = new THREE.Color('#5fae55');
   for (let k = 0; k < 10; k++) {
     // a drooping frond: a strip bent down along its length and folded up along its midrib
