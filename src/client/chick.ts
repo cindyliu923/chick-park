@@ -1167,6 +1167,7 @@ export class Chick {
  *  post when they leave; `home` is its usual facing, remembered the first time */
 export function lookAtVisitor(c: Chick, who: { x: number; z: number } | null, dt: number, near = 7) {
   const r = c.root;
+  if (r.userData.fixedFacing) return; // a lifeguard keeps watching the water
   if (r.userData.homeRy === undefined) r.userData.homeRy = r.rotation.y;
   const p = r.position, close = who && Math.hypot(who.x - p.x, who.z - p.z) < near;
   const want = close ? Math.atan2(who!.x - p.x, who!.z - p.z) : (r.userData.homeRy as number);

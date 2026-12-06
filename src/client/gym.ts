@@ -169,7 +169,8 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   ];
   for (const p of poolStaff) {
     const c = new Chick({ species: p.species, style: 'mochi', color: p.color, acc: 'none', name: p.name, npc: true });
-    c.root.position.set(p.x, p === poolStaff[0] ? 1.6 : 0, p.z); c.root.rotation.y = p === poolStaff[0] ? Math.PI / 2 : 0; scene.add(c.root);
+    c.root.position.set(p.x, p === poolStaff[0] ? 1.65 : 0, p.z); c.root.rotation.y = p === poolStaff[0] ? Math.PI / 2 : 0; scene.add(c.root);
+    if (p === poolStaff[0]) { c.activity = 'sit'; c.root.userData.fixedFacing = true; } // up in the chair, watching the water
     col.circles.push({ x: p.x, z: p.z, r: 0.7 });
     staff.push({ floor: pf.id, chick: c, lines: p.lines, greeted: -1e9 });
   }
@@ -409,12 +410,23 @@ function buildFloor(room: Room, i: number, col: Colliders) {
       const lx = px + s * (POOL.w / 2 - 1.5), lz = pz - POOL.d / 2 - 0.1;
       for (const o of [-0.25, 0.25]) { const rail = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 12, Math.PI), toon('#d7dde6')); rail.position.set(lx + o, 0.3, lz); g.add(rail); }
     }
-    // the lifeguard's chair on the near side
-    const cx = px - POOL.w / 2 - 1.6, cz = pz - 1;
-    for (const [ox, oz] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), toon('#ffffff')); leg.position.set(cx + ox, 0.8, cz + oz); g.add(leg); }
-    add(g, new THREE.Mesh(box(1.1, 0.1, 1.1), toon('#e8473f')), 1.04).position.set(cx, 1.6, cz);
-    const umb = add(g, new THREE.Mesh(softCone(1.0, 0.4, 12, 1, true), toon('#ffd447', { side: THREE.DoubleSide })), 1.03); umb.position.set(cx, 3.6, cz);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 6), INK); pole.position.set(cx, 2.7, cz); g.add(pole);
+    // the lifeguard's tall chair on the near side: white legs splayed and braced, a ladder up the
+    // back, a red seat with a backrest and armrests, a footrest, and a parasol on a pole behind the
+    // seat (not through whoever sits there), facing the water (+x)
+    {
+      const cx = px - POOL.w / 2 - 1.6, cz = pz - 1, SY = 1.6, white = toon('#ffffff'), red = toon('#e8473f');
+      const rod2 = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => { const d = b.clone().sub(a), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), m); o.position.copy(a).add(b).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(o); };
+      const P = (x: number, y: number, z: number) => new THREE.Vector3(cx + x, y, cz + z);
+      for (const [ox, oz] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) rod2(P(ox * 1.25, 0, oz * 1.25), P(ox, SY, oz), 0.05, white);
+      for (const oz of [-0.45, 0.45]) for (let k = 1; k <= 4; k++) rod2(P(-0.45 * (1.25 - k * 0.05), k * 0.32, oz * (1.25 - k * 0.05)), P(-0.45 * (1.25 - k * 0.05), k * 0.32, -oz * (1.25 - k * 0.05)), 0.03, white); // ladder rungs at the back
+      add(g, new THREE.Mesh(box(1.0, 0.1, 1.0), red), 1.04).position.set(cx, SY, cz);
+      add(g, new THREE.Mesh(box(0.1, 0.9, 1.0), red), 1.04).position.set(cx - 0.5, SY + 0.5, cz); // backrest
+      for (const oz of [-0.5, 0.5]) { rod2(P(-0.5, SY + 0.45, oz), P(0.35, SY + 0.45, oz), 0.035, white); rod2(P(0.35, SY, oz), P(0.35, SY + 0.45, oz), 0.03, white); } // armrests
+      add(g, new THREE.Mesh(box(0.4, 0.06, 0.9), white), 1.04).position.set(cx + 0.75, SY - 0.75, cz); // footrest
+      for (const oz of [-0.42, 0.42]) rod2(P(0.45, SY - 0.1, oz), P(0.75, SY - 0.75, oz), 0.03, white);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 6), INK); pole.position.set(cx - 0.62, SY + 1.15, cz); g.add(pole);
+      const umb = add(g, new THREE.Mesh(softCone(1.0, 0.4, 12, 1, true), toon('#ffd447', { side: THREE.DoubleSide })), 1.03); umb.position.set(cx - 0.62, SY + 2.3, cz);
+    }
     // loungers along the far side
     for (let k = 0; k < 4; k++) {
       const lx = px - 6 + k * 4, lz = pz + POOL.d / 2 + 2.2;
