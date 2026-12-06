@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { softCone } from './soft';
 import { GYM, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, SWIMWEAR, gymFloor, liftOf, type Room } from '../shared/constants';
 import { buildBouldering } from './bouldering';
-import { Chick, INK, outline, toon } from './chick';
+import { Chick, INK, outline, toon, lookAtVisitor } from './chick';
 import { FONT, type FX } from './fx';
 import type { Colliders } from './world';
 import { cutaway, decor } from './town';
@@ -201,6 +201,7 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
         if (me && Math.hypot(me.x - s.chick.root.position.x, me.z - s.chick.root.position.z) < 4 && t - s.greeted > 40) {
           s.greeted = t; s.chick.say(s.lines[Math.floor(Math.random() * s.lines.length)]); s.chick.playEmote('wave');
         }
+        lookAtVisitor(s.chick, me, dt);
         s.chick.update(dt, t, fx, camDir);
       }
     },

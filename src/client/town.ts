@@ -3,7 +3,7 @@ import { markDynamic } from './bake';
 import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
-import { Chick, INK, live, outline, toon } from './chick';
+import { Chick, INK, live, lookAtVisitor, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { buildItem, goldfishModel, placeOn } from './items';
 import { vehicleModel } from './vehicles';
@@ -597,7 +597,9 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       add(g, new THREE.Mesh(box(2.0, 0.06, 0.06), railM)).position.set(-1.25, by + 0.75, 0.68);
       for (let k = 0; k <= 8; k++) add(g, new THREE.Mesh(box(0.03, 0.75, 0.03), railM)).position.set(-2.2 + k * 0.237, by + 0.38, 0.68);
     }
-    add(g, new THREE.Mesh(box(W, 0.25, D + 0.1), pillarM)).position.set(0, H1 + 0.12, -D / 2 + 0.05);
+    // the floor-slab edge between the shop and the floors above: a ledge standing a little proud of
+    // every wall (flush with them, its faces fought the walls' and flickered)
+    add(g, new THREE.Mesh(box(W + 0.08, 0.25, D + 0.18), pillarM)).position.set(0, H1 + 0.12, -D / 2 + 0.05);
     // shop front at the back of the arcade
     if (shopId) {
       // glass windows either side of an open doorway, and a room behind it
@@ -796,7 +798,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
           k.chick.say(lines[Math.floor(Math.random() * lines.length)]);
           k.chick.playEmote('wave');
         }
-        if (inside === k.id) k.chick.update(dt, t, fx, camDir);
+        if (inside === k.id) { lookAtVisitor(k.chick, me, dt, 9); k.chick.update(dt, t, fx, camDir); }
       }
       for (const o of spin) {
         if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.map) o.material.map.offset.y = (t * 0.4) % 1;

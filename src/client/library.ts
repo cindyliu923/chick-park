@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LIB, LIB_BEANBAGS, LIB_DESK, LIB_HALL, LIB_RY, LIB_TABLES } from '../shared/constants';
 import { BOOKS } from './books';
-import { Chick, INK, outline, toon } from './chick';
+import { Chick, INK, outline, toon, lookAtVisitor } from './chick';
 import { FONT, type FX } from './fx';
 import { cutaway, decor } from './town';
 import type { Colliders } from './world';
@@ -484,6 +484,7 @@ export class Library {
     const inside = roomId === LIB_HALL.id;
     this.hall.visible = inside; this.librarian.root.visible = inside;
     if (!inside) return;
+    lookAtVisitor(this.librarian, me, dt);
     this.librarian.update(dt, t, fx, camDir);
     // now and then a page turns: lifted at the gutter, over, and laid down on the left
     for (const [i, p] of this.pages.entries()) {

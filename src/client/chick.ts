@@ -1162,3 +1162,14 @@ export class Chick {
     if (this.bubble) { this.bubble.material.map?.dispose(); this.bubble.material.dispose(); }
   }
 }
+
+/** a standing helper (coach, keeper) turns to look at a player who comes near, and back to its
+ *  post when they leave; `home` is its usual facing, remembered the first time */
+export function lookAtVisitor(c: Chick, who: { x: number; z: number } | null, dt: number, near = 7) {
+  const r = c.root;
+  if (r.userData.homeRy === undefined) r.userData.homeRy = r.rotation.y;
+  const p = r.position, close = who && Math.hypot(who.x - p.x, who.z - p.z) < near;
+  const want = close ? Math.atan2(who!.x - p.x, who!.z - p.z) : (r.userData.homeRy as number);
+  let d = want - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+  r.rotation.y += d * (1 - Math.exp(-5 * dt));
+}

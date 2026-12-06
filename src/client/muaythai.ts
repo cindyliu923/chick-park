@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MUAY, MUAY_HALL, MUAY_RING, MUAY_RY, type Species } from '../shared/constants';
-import { Chick, INK, toon } from './chick';
+import { Chick, INK, lookAtVisitor, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { cutaway, decor } from './town';
 import type { Colliders } from './world';
@@ -385,6 +385,7 @@ export class MuayThai {
     this.hall.visible = inside; this.coach.root.visible = inside; for (const c of this.crowd) c.root.visible = inside;
     if (this.opp) this.opp.root.visible = inside;
     if (!inside) return;
+    if (!this.ceremony) lookAtVisitor(this.coach, me, dt);
     this.coach.update(dt, t, fx, camDir);
     this.updateCeremony(dt, t, fx);
     for (const c of this.crowd) { c.update(dt, t, fx, camDir); if (this.fight && Math.random() < dt * 0.4) c.playEmote(Math.random() < 0.5 ? 'jump' : 'heart'); }
