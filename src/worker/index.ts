@@ -16,7 +16,10 @@ import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/proto
 import { Stats, twDay } from './stats';
 export { Stats };
 
-export interface Env {
+import { handleAuth, type AuthEnv } from './auth';
+export { Accounts } from './auth';
+
+export interface Env extends AuthEnv {
   ISLAND: DurableObjectNamespace<Island>;
   LOBBY: DurableObjectNamespace<Lobby>;
   STATS: DurableObjectNamespace<Stats>;
@@ -79,6 +82,8 @@ export default {
     }
     if (url.pathname === '/api/islands') return lobby().fetch('https://lobby/list');
     if (url.pathname.startsWith('/api/admin/')) return admin(req, env, url);
+    const auth = await handleAuth(req, env, url);
+    if (auth) return auth;
 
     const m = url.pathname.match(/^\/ws\/([a-z0-9-]{1,24})$/);
     if (m && !ISLAND_NAME.test(m[1])) return new Response('Unknown island', { status: 404 });

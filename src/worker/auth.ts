@@ -1,0 +1,191 @@
+import { DurableObject } from 'cloudflare:workers';
+
+// Sign-in with Google or LINE, and saving your game to your account.
+//
+// What we keep about a person is as little as works: an account id that is a keyed hash of the
+// provider's user number (so it can't be matched to anything outside this game), the time the
+// account was made, and the game save the player's own device sends (their chick, collections and
+// records: a few keys, capped in size). No email, no real name, no photo.
+//
+// Keys live only in Cloudflare secrets (`wrangler secret put ...`), never in the code:
+//   SESSION_KEY            at least 32 random characters; signs the sign-in cookie
+//   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET     from Google Cloud console (OAuth client, web)
+//   LINE_CHANNEL_ID / LINE_CHANNEL_SECRET       from the LINE Developers console (LINE Login)
+// A provider whose keys aren't set simply doesn't show up. Nothing works without SESSION_KEY.
+// DEV_LOGIN=1 (only ever in .dev.vars, which is never deployed) adds a test sign-in for local runs.
+
+export interface AuthEnv {
+  ACCOUNTS: DurableObjectNamespace<Accounts>;
+  SESSION_KEY?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  LINE_CHANNEL_ID?: string;
+  LINE_CHANNEL_SECRET?: string;
+  DEV_LOGIN?: string;
+}
+
+/** the game-save keys a device may store on its account, and the size cap for all of them together */
+export const SAVE_KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked'] as const;
+const SAVE_MAX = 16_000;
+const SAVE_EVERY_MS = 10_000;
+const SESSION_DAYS = 30;
+const LOGINS_PER_HOUR = 20;
+
+const enc = new TextEncoder();
+const b64url = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rand = (n = 24) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+async function hmac(key: string, msg: string) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64url(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
+}
+function same(a: string, b: string) {
+  const x = enc.encode(a), y = enc.encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return d === 0;
+}
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
+function cookies(req: Request) {
+  const out: Record<string, string> = {};
+  for (const part of (req.headers.get('Cookie') ?? '').split(';')) { const i = part.indexOf('='); if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim(); }
+  return out;
+}
+const cookie = (name: string, value: string, maxAge: number, secure: boolean) =>
+  `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+
+interface Provider { authorize: string; token: string; iss: string[]; id?: string; secret?: string; scope: string }
+function providers(env: AuthEnv): Record<string, Provider> {
+  const p: Record<string, Provider> = {};
+  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) p.google = { authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', iss: ['https://accounts.google.com', 'accounts.google.com'], id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET, scope: 'openid' };
+  if (env.LINE_CHANNEL_ID && env.LINE_CHANNEL_SECRET) p.line = { authorize: 'https://access.line.me/oauth2/v2.1/authorize', token: 'https://api.line.me/oauth2/v2.1/token', iss: ['https://access.line.me'], id: env.LINE_CHANNEL_ID, secret: env.LINE_CHANNEL_SECRET, scope: 'openid' };
+  return p;
+}
+const ready = (env: AuthEnv) => (env.SESSION_KEY ?? '').length >= 32;
+
+/** the signed-in account id from the request's cookie, or null */
+export async function sessionUid(req: Request, env: AuthEnv): Promise<string | null> {
+  if (!ready(env)) return null;
+  const v = cookies(req).cp_s; if (!v) return null;
+  const [uid, exp, sig] = v.split('.');
+  if (!uid || !exp || !sig || Number(exp) < Date.now() / 1000) return null;
+  return same(sig, await hmac(env.SESSION_KEY!, `s:${uid}.${exp}`)) ? uid : null;
+}
+
+/** handles /api/auth/* and /api/me; returns null for any other path */
+export async function handleAuth(req: Request, env: AuthEnv, url: URL): Promise<Response | null> {
+  const path = url.pathname;
+  if (!path.startsWith('/api/auth/') && path !== '/api/me') return null;
+  const secure = url.protocol === 'https:';
+  const prov = providers(env), dev = env.DEV_LOGIN === '1';
+  if (path === '/api/auth/config') return json({ google: ready(env) && !!prov.google, line: ready(env) && !!prov.line, dev: ready(env) && dev });
+  if (!ready(env)) return json({ error: 'off' }, 404);
+  const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
+  const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
+
+  // start: send the browser to the provider, with a one-time state and a PKCE verifier in a short cookie
+  const start = path.match(/^\/api\/auth\/(google|line|dev)\/start$/);
+  if (start && req.method === 'GET') {
+    const name = start[1];
+    if (!(await accounts.allowLogin(ip))) return new Response('太多次登入了，請一小時後再試', { status: 429 });
+    if (name === 'dev') {
+      if (!dev) return json({ error: 'off' }, 404);
+      return finish(env, accounts, `dev:${(url.searchParams.get('as') ?? 'tester').slice(0, 20)}`, url, secure);
+    }
+    const p = prov[name]; if (!p) return json({ error: 'off' }, 404);
+    const state = rand(), verifier = rand(32);
+    const challenge = b64url(await crypto.subtle.digest('SHA-256', enc.encode(verifier)));
+    const to = new URL(p.authorize);
+    for (const [k, v] of Object.entries({ response_type: 'code', client_id: p.id!, redirect_uri: `${url.origin}/api/auth/${name}/callback`, scope: p.scope, state, code_challenge: challenge, code_challenge_method: 'S256', prompt: name === 'google' ? 'select_account' : 'consent' })) to.searchParams.set(k, v);
+    return new Response(null, { status: 302, headers: { Location: to.toString(), 'Set-Cookie': cookie('cp_o', `${name}.${state}.${verifier}`, 600, secure), 'cache-control': 'no-store' } });
+  }
+  // callback: check the state, swap the code for an id token at the provider, sign in
+  const cb = path.match(/^\/api\/auth\/(google|line)\/callback$/);
+  if (cb && req.method === 'GET') {
+    const name = cb[1], p = prov[name];
+    const [oName, state, verifier] = (cookies(req).cp_o ?? '').split('.');
+    const back = (msg: string) => new Response(null, { status: 302, headers: { Location: `/?login=${msg}`, 'Set-Cookie': cookie('cp_o', '', 0, secure) } });
+    if (!p || oName !== name || !state || !same(state, url.searchParams.get('state') ?? '')) return back('fail');
+    const code = url.searchParams.get('code'); if (!code) return back('cancel');
+    const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: `${url.origin}/api/auth/${name}/callback`, client_id: p.id!, client_secret: p.secret!, code_verifier: verifier });
+    let claims: { sub?: string; aud?: string | string[]; iss?: string; exp?: number } = {};
+    try {
+      const r = await fetch(p.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
+      if (!r.ok) return back('fail');
+      const tok = (await r.json()) as { id_token?: string };
+      // the id token came straight from the provider over TLS, so its claims can be read as-is
+      const part = (tok.id_token ?? '').split('.')[1] ?? '';
+      claims = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+    } catch { return back('fail'); }
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!claims.sub || !aud.includes(p.id) || !p.iss.includes(claims.iss ?? '') || (claims.exp ?? 0) < Date.now() / 1000) return back('fail');
+    const res = await finish(env, accounts, `${name}:${claims.sub}`, url, secure);
+    res.headers.append('Set-Cookie', cookie('cp_o', '', 0, secure));
+    return res;
+  }
+  if (path === '/api/auth/logout' && req.method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': cookie('cp_s', '', 0, secure) });
+
+  // the account's game save
+  if (path === '/api/me') {
+    const uid = await sessionUid(req, env);
+    if (!uid) return json({ signedIn: false });
+    if (req.method === 'GET') return json({ signedIn: true, ...(await accounts.load(uid)) });
+    // writes only from our own pages (a form on another site can't save or delete)
+    const origin = req.headers.get('Origin');
+    if (origin !== url.origin) return json({ error: 'origin' }, 403);
+    if (req.method === 'PUT') {
+      const text = await req.text();
+      if (text.length > SAVE_MAX + 200) return json({ error: 'big' }, 413);
+      let data: Record<string, unknown>;
+      try { data = JSON.parse(text).data; } catch { return json({ error: 'bad' }, 400); }
+      const clean: Record<string, string> = {};
+      for (const k of SAVE_KEYS) { const v = data?.[k]; if (typeof v === 'string') clean[k] = v; }
+      if (JSON.stringify(clean).length > SAVE_MAX) return json({ error: 'big' }, 413);
+      return json(await accounts.save(uid, clean));
+    }
+    if (req.method === 'DELETE') { await accounts.remove(uid); return json({ ok: true }, 200, { 'Set-Cookie': cookie('cp_s', '', 0, secure) }); }
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+async function finish(env: AuthEnv, accounts: DurableObjectStub<Accounts>, who: string, url: URL, secure: boolean) {
+  // the account id: a keyed hash of provider + user number, not reversible without SESSION_KEY
+  const uid = (await hmac(env.SESSION_KEY!, `u:${who}`)).slice(0, 22);
+  await accounts.touch(uid);
+  const exp = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
+  const sig = await hmac(env.SESSION_KEY!, `s:${uid}.${exp}`);
+  return new Response(null, { status: 302, headers: { Location: `${url.origin}/?login=ok`, 'Set-Cookie': cookie('cp_s', `${uid}.${exp}.${sig}`, SESSION_DAYS * 86400, secure), 'cache-control': 'no-store' } });
+}
+
+/** One instance holding every account: when it was made and its game save. */
+export class Accounts extends DurableObject<AuthEnv> {
+  private logins = new Map<string, number[]>();
+  private lastSave = new Map<string, number>();
+
+  /** a rough cap on sign-ins per address, so nobody can make us call the providers endlessly */
+  allowLogin(ip: string) {
+    const now = Date.now(), list = (this.logins.get(ip) ?? []).filter((t) => now - t < 3600_000);
+    if (list.length >= LOGINS_PER_HOUR) return false;
+    list.push(now); this.logins.set(ip, list);
+    if (this.logins.size > 5000) this.logins.clear();
+    return true;
+  }
+  async touch(uid: string) {
+    if (!(await this.ctx.storage.get(`a:${uid}`))) await this.ctx.storage.put(`a:${uid}`, { created: Date.now() });
+  }
+  async load(uid: string) {
+    const a = (await this.ctx.storage.get<{ created: number }>(`a:${uid}`)) ?? null;
+    const save = (await this.ctx.storage.get<{ data: Record<string, string>; t: number }>(`s:${uid}`)) ?? null;
+    return { uid, created: a?.created ?? null, save };
+  }
+  async save(uid: string, data: Record<string, string>) {
+    const now = Date.now();
+    if (now - (this.lastSave.get(uid) ?? 0) < SAVE_EVERY_MS) return { ok: false, wait: true };
+    if (!(await this.ctx.storage.get(`a:${uid}`))) return { ok: false };
+    this.lastSave.set(uid, now);
+    if (this.lastSave.size > 5000) this.lastSave.clear();
+    await this.ctx.storage.put(`s:${uid}`, { data, t: now });
+    return { ok: true, t: now };
+  }
+  async remove(uid: string) { await this.ctx.storage.delete([`a:${uid}`, `s:${uid}`]); }
+}

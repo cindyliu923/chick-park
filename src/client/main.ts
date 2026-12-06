@@ -26,6 +26,7 @@ import { buildTown, cameraBlockers, moveParked, setParked, shopRoomAt, townEvent
 import { vehicleModel } from './vehicles';
 import { Baker } from './bake';
 import { playGoldfish } from './goldfish-game';
+import { account, deleteAccount, signOut } from './account';
 import { BALLOON_PRIZES, balloonPrize, playBalloons } from './balloon-game';
 import { FISH_NOTES, drawFish } from './fishart';
 import { BLESSINGS, buildShrine, shrineLantern, shrineWindow, todaysFortune } from './shrine';
@@ -186,6 +187,35 @@ const profile: Profile = {
 const guest = store.get<string>('chick.guest', '') || crypto.randomUUID();
 store.set('chick.guest', guest);
 const blocked = new Set<string>(store.get<string[]>('chick.blocked', []));
+
+// signing in keeps your chick and progress on your account (see account.ts); playing works without
+{
+  const box = $('account');
+  const render = () => {
+    box.innerHTML = '';
+    const p = account.providers;
+    if (account.signedIn) {
+      box.hidden = false;
+      const s = document.createElement('p'); s.className = 'acc-in'; s.textContent = '✅ 已登入，小雞和遊戲進度會存在你的帳號'; box.append(s);
+      const row = document.createElement('div'); row.className = 'acc-row'; box.append(row);
+      button(row, '登出', () => void signOut(), 'acc-btn');
+      button(row, '刪除帳號', () => { if (confirm('要刪除帳號和存在帳號裡的進度嗎？這支手機上的進度會保留。')) void deleteAccount(); }, 'acc-btn acc-del');
+      return;
+    }
+    if (!p.google && !p.line && !p.dev) { box.hidden = true; return; }
+    box.hidden = false;
+    const s = document.createElement('p'); s.className = 'acc-why'; s.textContent = '登入後換手機也能接著玩（不登入也可以玩）'; box.append(s);
+    const row = document.createElement('div'); row.className = 'acc-row'; box.append(row);
+    const go = (name: string) => { location.href = `/api/auth/${name}/start`; };
+    if (p.google) button(row, 'Google 登入', () => go('google'), 'acc-btn acc-google');
+    if (p.line) button(row, 'LINE 登入', () => go('line'), 'acc-btn acc-line');
+    if (p.dev) button(row, '測試登入', () => go('dev'), 'acc-btn');
+    const note = document.createElement('small'); note.textContent = '只保存小雞外觀和遊戲紀錄，不會讀取你的 email 或姓名'; box.append(note);
+  };
+  render();
+  const t = sessionStorage.getItem('chick.loginToast');
+  if (t) { sessionStorage.removeItem('chick.loginToast'); setTimeout(() => toast(t === '1' ? '登入成功！進度已經存到帳號 🐥' : t === 'cancel' ? '已取消登入' : '登入沒有成功，請再試一次', 3500), 400); }
+}
 
 let preview: Chick | null = null;
 let previewRy: number | null = null; // debug: hold the preview at one angle

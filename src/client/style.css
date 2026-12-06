@@ -287,3 +287,12 @@ body.fighting #hud .actions { display: none; }
 .balloon-game .bg-result em { font-style: normal; font-weight: 900; color: #e8473f; font-size: 22px; }
 .balloon-game .bg-result button { justify-self: center; font: inherit; font-weight: 900; padding: 10px 26px; border-radius: 999px; border: 3px solid #4a3426; background: #ffd447; box-shadow: 0 4px 0 #4a3426; color: #4a3426; }
 .fight-word.long { font-size: min(9vw, 46px); white-space: nowrap; max-width: 94vw; }
+/* signing in, on the start card */
+.account { display: grid; gap: 6px; text-align: center; margin-top: 4px; }
+.account .acc-why, .account .acc-in { margin: 0; font-size: 14px; font-weight: 700; color: #4a3426; }
+.account small { font-size: 12px; opacity: 0.7; }
+.account .acc-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.account .acc-btn { font: inherit; font-weight: 800; font-size: 14px; padding: 8px 16px; border-radius: 999px; border: 2px solid #4a3426; background: #fff; color: #4a3426; box-shadow: 0 3px 0 #4a3426; }
+.account .acc-google { background: #ffffff; }
+.account .acc-line { background: #06c755; color: #fff; }
+.account .acc-del { background: #fff0ef; color: #c0392b; }

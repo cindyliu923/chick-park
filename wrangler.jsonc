@@ -11,12 +11,14 @@
     "bindings": [
       { "name": "ISLAND", "class_name": "Island" },
       { "name": "LOBBY", "class_name": "Lobby" },
-      { "name": "STATS", "class_name": "Stats" }
+      { "name": "STATS", "class_name": "Stats" },
+      { "name": "ACCOUNTS", "class_name": "Accounts" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Island", "Lobby"] },
-    { "tag": "v2", "new_sqlite_classes": ["Stats"] }
+    { "tag": "v2", "new_sqlite_classes": ["Stats"] },
+    { "tag": "v3", "new_sqlite_classes": ["Accounts"] }
   ],
   "observability": { "enabled": true }
 }
