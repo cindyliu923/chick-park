@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { INK, toon } from './chick';
 import { FONT } from './fx';
 
@@ -195,10 +196,18 @@ function common(r: Room) {
 function counter(r: Room, front: string, top: string) {
   const { g, cz } = r;
   const c = new THREE.Group(); c.position.set(0, 0, cz); g.add(c);
-  mesh(c, box(4.2, 1.0, 0.8), toon(front), 0, 0.5, 0);
-  for (let k = 0; k < 4; k++) mesh(c, box(0.9, 0.6, 0.02), toon('#' + new THREE.Color(front).multiplyScalar(0.9).getHexString()), -1.5 + k * 1.0, 0.5, 0.41);
-  mesh(c, box(4.2, 0.08, 0.04), toon('#2b2d33'), 0, 0.04, 0.4);                // kick plate
-  mesh(c, box(4.4, 0.06, 0.95), toon(top), 0, 1.03, 0);
+  // the body with rounded corners, raised panels on its front with a frame round each, a kick plate
+  // set back at the foot, and a top that overhangs with a rounded edge and a darker edge band
+  const shade = (hex: string, k: number) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
+  mesh(c, new RoundedBoxGeometry(4.2, 0.92, 0.8, 2, 0.03), toon(front), 0, 0.54, 0);
+  mesh(c, box(4.1, 0.08, 0.72), toon('#2b2d33'), 0, 0.04, -0.03);                // kick plate, set back
+  for (let k = 0; k < 4; k++) {
+    mesh(c, new RoundedBoxGeometry(0.9, 0.62, 0.03, 2, 0.012), toon(shade(front, 0.88)), -1.5 + k * 1.0, 0.55, 0.405);
+    mesh(c, new RoundedBoxGeometry(0.74, 0.46, 0.03, 2, 0.012), toon(shade(front, 0.95)), -1.5 + k * 1.0, 0.55, 0.42);
+  }
+  for (const sx of [-2.1, 2.1]) mesh(c, new RoundedBoxGeometry(0.08, 0.92, 0.82, 2, 0.03), toon(shade(front, 0.85)), sx, 0.54, 0); // end posts
+  mesh(c, new RoundedBoxGeometry(4.4, 0.06, 0.95, 2, 0.025), toon(top), 0, 1.03, 0.02);
+  mesh(c, new RoundedBoxGeometry(4.42, 0.05, 0.05, 2, 0.02), toon(shade(top, 0.8)), 0, 1.025, 0.475); // edge band
   const reg = register(); reg.position.set(1.3, 1.06, 0); c.add(reg);
   const cr = cardReader(); cr.position.set(0.85, 1.06, 0.25); c.add(cr);
   return c;
@@ -339,9 +348,11 @@ function breakfast(r: Room) {
   // square tables with stools, each set with a napkin box, chilli sauce and soy paste
   for (const [tx, tz] of [[-4, 1.2], [4, 1.2], [-4, -1.6], [4, -1.6]]) {
     const t = new THREE.Group(); t.position.set(tx, 0, tz); g.add(t);
-    mesh(t, box(1.1, 0.05, 1.1), toon('#f4efe6'), 0, 0.76, 0);
-    mesh(t, box(1.12, 0.04, 1.12), toon('#c08d58'), 0, 0.72, 0);
-    for (const [lx, lz] of [[-0.48, -0.48], [0.48, -0.48], [-0.48, 0.48], [0.48, 0.48]]) mesh(t, new THREE.CylinderGeometry(0.025, 0.025, 0.72, 8), toon('#9aa3ad'), lx, 0.36, lz);
+    // a laminate top with a rounded wooden edge on a steel frame with a footrest rail and floor glides
+    mesh(t, new RoundedBoxGeometry(1.1, 0.05, 1.1, 2, 0.02), toon('#f4efe6'), 0, 0.765, 0);
+    mesh(t, new RoundedBoxGeometry(1.14, 0.045, 1.14, 2, 0.02), toon('#c08d58'), 0, 0.725, 0);
+    for (const [lx, lz] of [[-0.48, -0.48], [0.48, -0.48], [-0.48, 0.48], [0.48, 0.48]]) { mesh(t, new THREE.CylinderGeometry(0.025, 0.025, 0.7, 8), toon('#9aa3ad'), lx, 0.36, lz); mesh(t, new THREE.CylinderGeometry(0.035, 0.035, 0.02, 10), toon('#2b2d33'), lx, 0.01, lz); }
+    for (const [a, b2] of [[[-0.48, -0.48], [0.48, -0.48]], [[-0.48, 0.48], [0.48, 0.48]], [[-0.48, -0.48], [-0.48, 0.48]], [[0.48, -0.48], [0.48, 0.48]]] as const) { const d = Math.hypot(b2[0] - a[0], b2[1] - a[1]), r2 = mesh(t, new THREE.CylinderGeometry(0.015, 0.015, d, 6).rotateZ(Math.PI / 2), toon('#9aa3ad'), (a[0] + b2[0]) / 2, 0.18, (a[1] + b2[1]) / 2); r2.rotation.y = Math.atan2(-(b2[1] - a[1]), b2[0] - a[0]); }
     mesh(t, box(0.18, 0.1, 0.12), toon('#ffffff'), 0.25, 0.83, -0.3);
     mesh(t, box(0.1, 0.05, 0.02), toon('#ffffff'), 0.25, 0.9, -0.3);
     mesh(t, new THREE.CylinderGeometry(0.03, 0.035, 0.16, 10), toon('#d8262e'), -0.2, 0.86, -0.32);
