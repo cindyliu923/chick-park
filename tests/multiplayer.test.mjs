@@ -1,5 +1,5 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { reefEntry, HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
 
@@ -14,8 +14,14 @@ if (BASE) {
   w.close();
 }
 
+// every connection a test opens, closed at the end even when a test fails part-way (an open
+// socket would keep the test run from ever finishing)
+const opened = [];
+after(() => { for (const ws of opened) try { ws.close(); } catch { /* already gone */ } });
+
 function client(name) {
   const ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/${ISLAND}`);
+  opened.push(ws);
   const msgs = [];
   const waiters = [];
   ws.onmessage = (e) => {
@@ -272,7 +278,9 @@ test('beach volleyball: join a side, the penguins serve, hit it back, leave', { 
     const last = s.next ?? s.cur;
     const ours = last && last.to === 0 && !(s.next && s.cur.to === 0) && !s.pointAt;
     if (ours) {
-      await sleep(Math.max(0, (last.t1 - 0.6) * 1000 - Date.now()));
+      // a ball can only be played as it comes down within reach (see canReach): a volleyball's
+      // arc is still overhead (above 2.6 m) until about 0.15 s before it lands, so go for it then
+      await sleep(Math.max(0, (last.t1 - 0.05) * 1000 - Date.now()));
       a.send({ t: 'move', x: last.x1, z: last.z1, ry: 0 });
       a.send({ t: 'vb', k: 'hit', c: 'volley' });
       hit = await b.wait((m) => m.t === 'vb' && m.s.cur && m.s.cur.by === wa.id, 2500).catch(() => null);
