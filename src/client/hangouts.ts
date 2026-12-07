@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { BEER, BEER_TABLES, GOSSIP, GOSSIP_R, beerAt, gossipAt } from '../shared/constants';
+import { BEER, BEER_TABLES, GOSSIP, GOSSIP_BENCH, GOSSIP_PLAT, GOSSIP_R, GOSSIP_SIDES, GOSSIP_STEP, GOSSIP_STOOL, beerAt, gossipAt } from '../shared/constants';
 import { Chick, INK, lookAtVisitor, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { softCone } from './soft';
@@ -178,12 +178,20 @@ export class Hangouts {
       for (let k = 0; k < 9; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), toon(['#ff7aa8', '#ffd447', '#ffffff', '#ff8a3c'][k % 4])); f.position.set(-0.38 + (k % 5) * 0.19, 0.62 + (k % 2) * 0.06, (k % 3 - 1) * 0.12); pl.add(f); const lf = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), toon('#4f9a50')); lf.scale.set(0.6, 1.4, 0.4); lf.position.set(-0.4 + (k % 5) * 0.2, 0.56, (k % 3 - 1) * 0.12 + 0.05); pl.add(lf); }
       circle(x, z, 0.55);
     }
-    { const sx = -4.9, sz = -3.9, sg = new THREE.Group(); sg.position.set(sx, 0, sz); sg.rotation.y = -Math.PI * 0.75; g.add(sg); // facing the path coming in
-      for (const s of [-1, 1]) add(sg, new RoundedBoxGeometry(0.1, 1.7, 0.1, 2, 0.02).translate(s * 0.65, 0.85, 0), darkWood, 1.04);
-      const t = canvasTex(256, 96, (x) => { x.fillStyle = '#c49568'; x.fillRect(0, 0, 256, 96); x.strokeStyle = '#6b4a30'; x.lineWidth = 6; x.strokeRect(4, 4, 248, 88); x.fillStyle = '#4a3426'; x.font = `900 34px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('海景啤酒花園', 128, 36); x.font = `700 22px ${FONT}`; x.fillText('🍺 → 看海乾杯', 128, 72); });
-      add(sg, new RoundedBoxGeometry(1.5, 0.6, 0.06, 2, 0.02).translate(0, 1.35, 0), darkWood, 1.03);
-      const f = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.52), new THREE.MeshBasicMaterial({ map: t })); f.position.set(0, 1.35, 0.032); sg.add(f);
-      circle(sx, sz, 0.5); }
+    // a wooden archway where the path comes in, its sign up high where you see it over everyone's heads
+    { const sx = -5.4, sz = -4.6, sg = new THREE.Group(); sg.position.set(sx, 0, sz); sg.rotation.y = -Math.PI * 0.75; g.add(sg); // facing those coming up the path
+      for (const s of [-1, 1]) {
+        add(sg, new RoundedBoxGeometry(0.16, 2.9, 0.16, 2, 0.03).translate(s * 1.25, 1.45, 0), darkWood, 1.04);
+        add(sg, box(0.36, 0.06, 0.36).translate(s * 1.25, 0.03, 0), toon('#8a8f98'));
+        rod(sg, V(s * 1.25, 2.2, 0), V(s * 0.85, 2.62, 0), 0.035, darkWood); // knee braces
+      }
+      add(sg, new RoundedBoxGeometry(2.9, 0.14, 0.18, 2, 0.04).translate(0, 2.95, 0), darkWood, 1.03); // the lintel
+      const t = canvasTex(384, 96, (x) => { x.fillStyle = '#c49568'; x.fillRect(0, 0, 384, 96); x.strokeStyle = '#6b4a30'; x.lineWidth = 6; x.strokeRect(4, 4, 376, 88); x.fillStyle = '#4a3426'; x.font = `900 44px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🍺 海景啤酒花園', 192, 40); x.font = `700 22px ${FONT}`; x.fillText('看海・乾杯・吹海風', 192, 76); });
+      add(sg, new RoundedBoxGeometry(2.3, 0.62, 0.07, 2, 0.02).translate(0, 2.5, 0), darkWood, 1.03);
+      for (const face of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2.18, 0.55), new THREE.MeshBasicMaterial({ map: t })); f.position.set(0, 2.5, face * 0.037); if (face < 0) f.rotation.y = Math.PI; sg.add(f); } // painted on both sides
+      for (const s of [-1, 1]) { rod(sg, V(s * 0.9, 2.88, 0), V(s * 0.9, 2.81, 0), 0.01, INK); }
+      const cs = Math.cos(-Math.PI * 0.75), sn = Math.sin(-Math.PI * 0.75);
+      for (const s of [-1, 1]) circle(sx + s * 1.25 * cs, sz - s * 1.25 * sn, 0.2); }
     // the bear behind the bar
     const bk = new Chick({ species: 'bear', style: 'mochi', color: '#c98e5a', acc: 'none', name: '熊熊老闆', npc: true });
     const bp = W(0.9, BZ + 0.25); bk.root.position.set(bp.x, 0, bp.z); bk.root.rotation.y = BEER.ry; scene.add(bk.root);
@@ -200,8 +208,8 @@ export class Hangouts {
     const red = toon('#b8322b'), darkRed = toon('#8f2620'), wood = new THREE.MeshLambertMaterial({ map: paintTex('tex-wood', 1, 1), color: '#a8784a' });
     const P = 0.18, R = GOSSIP_R, H = 2.75;
     // the round stone platform, a step ring round it
-    add(g, new THREE.CylinderGeometry(4.05, 4.1, 0.09, 40).translate(0, 0.045, 0), stone);
-    add(g, new THREE.CylinderGeometry(3.6, 3.62, P, 40).translate(0, P / 2, 0), stone, 1.01);
+    add(g, new THREE.CylinderGeometry(GOSSIP_STEP, GOSSIP_STEP + 0.05, 0.09, 48).translate(0, 0.045, 0), stone);
+    add(g, new THREE.CylinderGeometry(GOSSIP_PLAT, GOSSIP_PLAT + 0.02, P, 48).translate(0, P / 2, 0), stone, 1.01);
     // six columns at the corners (one edge left open toward -z for the way in)
     const corner = (k: number) => { const a = Math.PI / 6 + (k * Math.PI) / 3; return V(Math.sin(a) * R, 0, Math.cos(a) * R); };
     for (let k = 0; k < 6; k++) {
@@ -221,31 +229,30 @@ export class Hangouts {
       for (let j = 0; j < 7; j++) { const x0 = -(len - 0.3) / 2 + (j + 0.5) * ((len - 0.3) / 7); fret.add(new THREE.Mesh(box(0.025, 0.22, 0.03).translate(x0, 0.01, 0), red)); fret.add(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 4, 10).translate(x0 + (len - 0.3) / 14, 0.02, 0), red)); }
     }
     // the roof: six glazed-tile faces rising to a gourd finial, the corners curling up at the eaves
-    { const roof = softCone(4.25, 1.75, 6); const p = roof.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (r < 1e-4) continue; const a = Math.atan2(x, z) - Math.PI / 6, edge = Math.abs(Math.cos(3 * a)); const out = Math.max(0, (r / 4.25 - 0.55) / 0.45); p.setY(i, y + out * out * edge ** 6 * 0.45 - out * 0.12); } // eaves curl up at the corners, sag a little between
-      roof.rotateY(Math.PI / 6); roof.translate(0, 1.75 / 2, 0); roof.computeVertexNormals(); // (the cone is built round its middle: sit its rim on the beams)
+    { const RR = R * 1.33, roof = softCone(RR, 1.95, 6); const p = roof.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (r < 1e-4) continue; const a = Math.atan2(x, z) - Math.PI / 6, edge = Math.abs(Math.cos(3 * a)); const out = Math.max(0, (r / RR - 0.55) / 0.45); p.setY(i, y + out * out * edge ** 6 * 0.45 - out * 0.12); } // eaves curl up at the corners, sag a little between
+      roof.rotateY(Math.PI / 6); roof.translate(0, 1.95 / 2, 0); roof.computeVertexNormals(); // (the cone is built round its middle: sit its rim on the beams)
       const tileT = canvasTex(64, 64, (x) => { x.fillStyle = '#4f9a6a'; x.fillRect(0, 0, 64, 64); for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#5fae7a' : '#3f8a5a'; x.fillRect(k * 8, 0, 4, 64); } x.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 0; k < 4; k++) x.fillRect(0, k * 16, 64, 2); }); tileT.wrapS = tileT.wrapT = THREE.RepeatWrapping; tileT.repeat.set(10, 4);
       const rf = add(g, roof, new THREE.MeshLambertMaterial({ map: tileT, side: THREE.DoubleSide }), 1.02); rf.position.y = P + H + 0.18;
-      const under = new THREE.Mesh(new THREE.CircleGeometry(4.0, 6, Math.PI / 6 + Math.PI / 2), toon('#8a5a3b', { side: THREE.DoubleSide })); under.rotation.x = Math.PI / 2; under.position.y = P + H + 0.17; g.add(under); // the boarded ceiling
-      for (const [y, r] of [[1.85, 0.2], [2.12, 0.14], [2.32, 0.05]] as const) add(g, new THREE.SphereGeometry(r, 14, 10).translate(0, P + H + y, 0), toon('#e2b23c'), 1.05); }
+      const under = new THREE.Mesh(new THREE.CircleGeometry(R * 1.25, 6, Math.PI / 6 + Math.PI / 2), toon('#8a5a3b', { side: THREE.DoubleSide })); under.rotation.x = Math.PI / 2; under.position.y = P + H + 0.17; g.add(under); // the boarded ceiling
+      for (const [y, r] of [[2.05, 0.22], [2.34, 0.15], [2.56, 0.05]] as const) add(g, new THREE.SphereGeometry(r, 14, 10).translate(0, P + H + y, 0), toon('#e2b23c'), 1.05); }
     // benches between the columns (not across the way in), their backs leaning out over the rail
-    for (let k = 0; k < 6; k++) {
-      if (k === 2) continue; // corners 2 and 3 flank the way in at -z
-      const a = corner(k), b = corner((k + 1) % 6), mid = a.clone().add(b).multiplyScalar(0.5), len = a.distanceTo(b) - 0.35, inward = mid.clone().normalize().multiplyScalar(-1);
-      const th = Math.atan2(mid.x, mid.z), bg = new THREE.Group(); bg.position.copy(mid).add(inward.clone().multiplyScalar(0.25)); bg.rotation.y = th; g.add(bg); // its +z points out of the pavilion
-      add(bg, new RoundedBoxGeometry(len, 0.06, 0.36, 2, 0.02).translate(0, P + 0.45, 0), wood, 1.04);
-      for (const s of [-1, 1]) add(bg, box(0.06, 0.45, 0.32).translate(s * (len / 2 - 0.1), P + 0.225, 0), darkRed);
-      for (let j = 0; j < 9; j++) { const x0 = -len / 2 + 0.1 + j * ((len - 0.2) / 8); const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 6), red); sp.position.set(x0, P + 0.75, 0.24); sp.rotation.x = 0.45; bg.add(sp); }
-      add(bg, new RoundedBoxGeometry(len, 0.07, 0.1, 2, 0.03).translate(0, P + 1.02, 0.37), red);
+    for (const k of GOSSIP_SIDES) { // (no bench across the way in at -z)
+      const a = corner(k), b = corner((k + 1) % 6), mid = a.clone().add(b).multiplyScalar(0.5), len = a.distanceTo(b) - 0.35;
+      const th = Math.atan2(mid.x, mid.z), bg = new THREE.Group(); bg.position.copy(mid).setLength(GOSSIP_BENCH); bg.rotation.y = th; g.add(bg); // its +z points out of the pavilion
+      add(bg, new RoundedBoxGeometry(len, 0.06, 0.5, 2, 0.02).translate(0, P + 0.45, 0.02), wood, 1.04); // deep enough for a round chick
+      for (const s of [-1, 1]) add(bg, box(0.06, 0.45, 0.46).translate(s * (len / 2 - 0.1), P + 0.225, 0.02), darkRed);
+      for (let j = 0; j < 9; j++) { const x0 = -len / 2 + 0.1 + j * ((len - 0.2) / 8); const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 6), red); sp.position.set(x0, P + 0.75, 0.36); sp.rotation.x = 0.5; bg.add(sp); }
+      add(bg, new RoundedBoxGeometry(len, 0.07, 0.1, 2, 0.03).translate(0, P + 1.02, 0.52), red);
       const tx = Math.cos(th), tz = -Math.sin(th), c0 = bg.position; // along the bench, in the pavilion's frame
       seg(c0.x - tx * len / 2, c0.z - tz * len / 2, c0.x + tx * len / 2, c0.z + tz * len / 2, 0.3);
     }
     // the round stone table, drum stools, a tea set and seeds on the table
-    add(g, new THREE.CylinderGeometry(0.78, 0.74, 0.09, 32).translate(0, P + 0.72, 0), stone, 1.03);
+    add(g, new THREE.CylinderGeometry(0.92, 0.88, 0.09, 32).translate(0, P + 0.72, 0), stone, 1.03);
     add(g, new THREE.CylinderGeometry(0.22, 0.32, 0.66, 20).translate(0, P + 0.34, 0), stone);
-    circle(0, 0, 0.8);
+    circle(0, 0, 0.95);
     for (let k = 0; k < 4; k++) {
-      const a = Math.PI / 4 + (k * Math.PI) / 2, x = Math.sin(a) * 1.25, z = Math.cos(a) * 1.25, st = new THREE.Group(); st.position.set(x, P, z); g.add(st);
+      const a = Math.PI / 4 + (k * Math.PI) / 2, x = Math.sin(a) * GOSSIP_STOOL, z = Math.cos(a) * GOSSIP_STOOL, st = new THREE.Group(); st.position.set(x, P, z); g.add(st);
       const drum = new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.25, 0.12], [0.26, 0.26], [0.24, 0.42], [0.2, 0.48], [0, 0.48]].map(([r, y]) => new THREE.Vector2(r, y)), 20);
       add(st, drum, stone, 1.04);
       st.add(new THREE.Mesh(new THREE.TorusGeometry(0.262, 0.012, 4, 24).rotateX(Math.PI / 2).translate(0, 0.26, 0), toon('#b9ae9c'))); // a carved band
@@ -259,13 +266,13 @@ export class Hangouts {
     tea.add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.02, 20).translate(-0.3, 0.01, -0.25), toon('#ffffff')));
     for (let k = 0; k < 16; k++) { const sd = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), toon('#2b2b30')); sd.scale.set(1, 0.35, 0.6); sd.position.set(-0.3 + Math.cos(k * 2.4) * (0.02 + (k % 5) * 0.02), 0.026, -0.25 + Math.sin(k * 2.4) * (0.02 + (k % 5) * 0.02)); tea.add(sd); }
     // the aunties' things on their bench: a thermos, a tray of cups, a paper fan and an old radio
-    { const bz = 2.45;
+    { const bz = GOSSIP_BENCH;
       const th = new THREE.Group(); th.position.set(0.05, P + 0.48, bz); g.add(th);
       add(th, new THREE.CylinderGeometry(0.08, 0.08, 0.36, 16).translate(0, 0.18, 0), toon('#e8473f'), 1.05);
       th.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.06, 16).translate(0, 0.39, 0), toon('#f4f1ea')));
       th.add(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.01, 4, 10, Math.PI).translate(0, 0.42, 0), toon('#3a3d44')));
-      const fan = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16, 0, Math.PI), toon('#ffd1dc', { side: THREE.DoubleSide })); fan.rotation.x = -Math.PI / 2 + 0.05; fan.position.set(-0.45, P + 0.49, bz); g.add(fan);
-      const radio = new THREE.Group(); radio.position.set(0.4, P + 0.48, bz); g.add(radio);
+      const fan = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16, 0, Math.PI), toon('#ffd1dc', { side: THREE.DoubleSide })); fan.rotation.x = -Math.PI / 2 + 0.05; fan.position.set(-1.55, P + 0.49, bz); g.add(fan);
+      const radio = new THREE.Group(); radio.position.set(1.55, P + 0.48, bz); g.add(radio);
       add(radio, new RoundedBoxGeometry(0.34, 0.2, 0.12, 2, 0.03).translate(0, 0.1, 0), toon('#c49568'), 1.05);
       const grille = new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), toon('#5a4030')); grille.position.set(-0.07, 0.1, 0.061); radio.add(grille);
       radio.add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.3, 6).rotateZ(-0.5).translate(0.14, 0.33, 0), toon('#c9ced6'))); }
@@ -279,7 +286,7 @@ export class Hangouts {
       g.updateMatrixWorld(true); glow.push(lt.getWorldPosition(new THREE.Vector3()));
     }
     // today's gossip, pinned on a board outside by the way in
-    { const bx = 2.9, bz = -4.9, bd = new THREE.Group(); bd.position.set(bx, 0, bz); bd.rotation.y = Math.PI + 0.35; g.add(bd); // facing those coming up the path
+    { const bx = 3.6, bz = -6.0, bd = new THREE.Group(); bd.position.set(bx, 0, bz); bd.rotation.y = Math.PI + 0.35; g.add(bd); // facing those coming up the path
       for (const s of [-1, 1]) add(bd, new RoundedBoxGeometry(0.1, 2.0, 0.1, 2, 0.02).translate(s * 0.85, 1.0, 0), toon('#6b4a30'), 1.04);
       add(bd, softCone(1.25, 0.35, 4).rotateY(Math.PI / 4).scale(1, 1, 0.3).translate(0, 2.2, 0), toon('#b8322b'), 1.03); // a little roof
       const t = canvasTex(320, 256, (x) => {
@@ -293,16 +300,16 @@ export class Hangouts {
       seg(bx - 0.9, bz, bx + 0.9, bz, 0.2); }
     // potted plants either side of the way in
     for (const s of [-1, 1]) {
-      const pot = new THREE.Group(); pot.position.set(s * 1.9, 0.09, -3.75); g.add(pot);
+      const pot = new THREE.Group(); pot.position.set(s * 2.5, 0, -5.0); g.add(pot);
       add(pot, new THREE.CylinderGeometry(0.3, 0.22, 0.5, 16).translate(0, 0.25, 0), toon('#b86b3f'), 1.05);
       pot.add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.02, 16).translate(0, 0.49, 0), toon('#5a3d28')));
       for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2, lf = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), toon(k % 2 ? '#4f9a50' : '#5fae5e')); lf.scale.set(0.45, 1.3, 0.25); lf.position.set(Math.sin(a) * 0.15, 0.85 + (k % 3) * 0.1, Math.cos(a) * 0.15); lf.rotation.set(Math.cos(a) * 0.5, a, -Math.sin(a) * 0.5); pot.add(lf); }
-      circle(s * 1.9, -3.75, 0.35);
+      circle(s * 2.5, -5.0, 0.35);
     }
     // the aunties, side by side on the back bench, chatting
     for (const [k, sp, colr, acc, name] of [[0, 'cat', '#e9b98a', 'glasses', '貓咪阿姨'], [1, 'rabbit', '#f4f0ea', 'bow', '兔兔阿姨']] as const) {
       const c = new Chick({ species: sp, style: 'mochi', color: colr, acc, name, npc: true });
-      const p = W(k ? 0.85 : -0.85, 2.4); c.root.position.set(p.x, P, p.z); c.root.rotation.y = GOSSIP.ry + Math.PI + (k ? -0.35 : 0.35); // facing the table, turned a little toward each other
+      const p = W(k ? 0.95 : -0.95, GOSSIP_BENCH - 0.12); c.root.position.set(p.x, P, p.z); c.root.rotation.y = GOSSIP.ry + Math.PI + (k ? -0.35 : 0.35); // facing the table, turned a little toward each other
       c.activity = 'sit'; c.root.userData.fixedFacing = true; scene.add(c.root); this.aunties.push(c);
     }
   }

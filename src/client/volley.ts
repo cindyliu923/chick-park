@@ -3,7 +3,7 @@ import { softCone } from './soft';
 import {
   HIT_EARLY, HIT_LATE, HIT_REACH, TEAM_COLORS, hitRules, needsPartner, partnerHome, TEAM_NAMES, ballAt, emptyVb, npcHome, sideSign,
   type CourtDef, type Side, type Traj, type VbState,
-  canReach,
+  canReach, volleyMove,
 } from '../shared/volley';
 import { Chick, INK, outline, toon } from './chick';
 import type { FX } from './fx';
@@ -282,7 +282,7 @@ export class Volley {
       if (key !== this.lastKey && now >= tr.t0) {
         this.lastKey = key;
         this.onHitSound();
-        const move = this.def.needs ? 'swing' : 'bump'; // a racket swing, or a volleyball bump
+        const move = this.def.needs ? 'swing' : volleyMove(tr.y0); // a racket swing, or a volleyball pass: overhead with a jump, or a dig
         if (tr.by === 'npc') this.nearestNpc(tr.x0, tr.z0)?.playEmote(move);
         else if (tr.by !== myId) chickOf(tr.by)?.playEmote(move);
         fx.spawn('✦', '#ffd447', V(tr.x0, tr.y0 + 0.4, tr.z0), V(0, 1, 0), 0.6, 0.6);

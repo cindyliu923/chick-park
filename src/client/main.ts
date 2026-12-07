@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import {
   CONF_DOOR, confEntry, confExit, SHOP_ROOMS, TOWN_SHOPS, shopDoor, shopEntry, shopExit, shopStreet,
-  BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, HOOPS, liftArrive, liftOf, roomAt,
+  BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
@@ -51,7 +51,7 @@ import { confInside, confStrip } from './conf';
 import { Scenery } from './scenery';
 import { Fireflies } from './fireflies';
 import { BOOKS } from './books';
-import { COURTS, TEAM_NAMES, courtAt, courtSide, emptyVb } from '../shared/volley';
+import { COURTS, TEAM_NAMES, ballAt, courtAt, courtSide, emptyVb, volleyMove } from '../shared/volley';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -1258,7 +1258,8 @@ function primaryAction() {
       // tell the server exactly where we are first, so a last-second dash still counts
       net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
       net?.send({ t: 'vb', k: 'hit', c: mc.def.id });
-      me.chick.playEmote(mc.def.needs ? 'swing' : 'bump');
+      const tr = mc.active(now);
+      me.chick.playEmote(mc.def.needs ? 'swing' : volleyMove(tr ? ballAt(mc.def, tr, now).y : 1));
     } else {
       const tr = mc.active(now);
       if (tr && tr.to === mc.sideOf(me.id) && now > tr.t0) toast(Math.hypot(me.x - tr.x1, me.z - tr.z1) > 2.5 ? '再靠近圈圈一點！' : '球還在天上，等它快掉下來再打！', 1600);
@@ -1395,6 +1396,10 @@ minimap.onTravel = (zn) => {
     plaza: { x: 0, z: 7, ry: Math.PI }, gate: { x: 0, z: 31, ry: Math.PI }, castle: { x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 2.5, ry: Math.PI },
     town: { x: -42, z: 0, ry: -Math.PI / 2 }, nightmarket: { x: 43, z: 0, ry: Math.PI / 2 },
     gym: { x: GYM_DOOR.x + Math.sin(GYM_RY) * 1.5, z: GYM_DOOR.z + Math.cos(GYM_RY) * 1.5, ry: GYM_RY + Math.PI },
+    // in front of the beer garden's sign on the path in, facing it (the garden behind it); on the path
+    // up to the pavilion, facing its way in
+    beer: { ...beerAt(-7.0, -6.0), ry: BEER.ry + Math.PI / 4 },
+    gossip: { ...gossipAt(0, -8.6), ry: GOSSIP.ry },
   };
   let to = fixed[zn.id];
   if (!to) {

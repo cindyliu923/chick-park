@@ -590,7 +590,14 @@ export const BEER_TABLES = [{ x: -3.1, z: 0.6 }, { x: 3.1, z: 0.6 }, { x: 0, z: 
  *  faces the path up from the market (-z in its frame, which is the market's way) */
 export const GOSSIP = { x: 43, z: 29, ry: 0 };
 export const gossipAt = (lx: number, lz: number) => ({ x: GOSSIP.x + lx * Math.cos(GOSSIP.ry) + lz * Math.sin(GOSSIP.ry), z: GOSSIP.z - lx * Math.sin(GOSSIP.ry) + lz * Math.cos(GOSSIP.ry) });
-export const GOSSIP_R = 3.2; // the pavilion's columns stand on this circle
+export const GOSSIP_R = 3.8; // the pavilion's columns stand on this circle
+export const GOSSIP_PLAT = GOSSIP_R + 0.45, GOSSIP_STEP = GOSSIP_PLAT + 0.45; // its round stone platform, and the step round that
+export const GOSSIP_STOOL = 1.5; // the drum stools round the stone table
+/** how far the benches along the rails stand in from the middle (their seat's centre line) */
+export const GOSSIP_BENCH = GOSSIP_R * Math.cos(Math.PI / 6) - 0.3;
+/** the benches, one per side between the columns: side k faces (k + 1) × 60° round from +z; side 2
+ *  is the way in (no bench) and side 5 at the back is the aunties' */
+export const GOSSIP_SIDES = [0, 1, 3, 4, 5];
 
 export interface Zone { id: string; name: string; x: number; z: number; r: number; floor: string }
 export const ZONES: Zone[] = [
@@ -617,7 +624,7 @@ export const ZONES: Zone[] = [
   { id: 'cinema', name: '露天電影院', x: CINEMA.x, z: CINEMA.z + 2, r: 11, floor: '#d7ecc6' },
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
   { id: 'beer', name: '海景啤酒花園', x: BEER.x, z: BEER.z, r: 7.5, floor: '#e6c9a0' },
-  { id: 'gossip', name: '八卦涼亭', x: GOSSIP.x, z: GOSSIP.z, r: 6.5, floor: '#f1e8da' },
+  { id: 'gossip', name: '八卦涼亭', x: GOSSIP.x, z: GOSSIP.z, r: 7.2, floor: '#f1e8da' },
 ];
 
 /** Walkways drawn on the ground: [ax, az, bx, bz, width]. */
@@ -701,8 +708,13 @@ export const SPOTS: Spot[] = [
   { id: 'beer', kind: 'shop' as const, ...beerAt(0, -3.5), ry: BEER.ry + Math.PI },
   ...BEER_TABLES.flatMap((t, i) => [-1, 1].flatMap((side) => [-0.6, 0.6].map((dx, k) => ({ id: `beer${i}${side < 0 ? 'a' : 'b'}${k}`, kind: 'sit' as const, ...beerAt(t.x + dx, t.z + side * 1.05), ry: BEER.ry + (side < 0 ? 0 : Math.PI) })))),
   // the gossip pavilion: the aunties' tea and seeds by their bench, four stone stools round the table
-  { id: 'gossip', kind: 'shop' as const, ...gossipAt(0, 1.75), ry: GOSSIP.ry },
-  ...[0, 1, 2, 3].map((k) => { const a = Math.PI / 4 + (k * Math.PI) / 2, lx = Math.sin(a) * 1.25, lz = Math.cos(a) * 1.25; return { id: `gos${k}`, kind: 'sit' as const, ...gossipAt(lx, lz), ry: GOSSIP.ry + Math.atan2(-lx, -lz) }; }),
+  { id: 'gossip', kind: 'shop' as const, ...gossipAt(0, GOSSIP_BENCH - 1.15), ry: GOSSIP.ry },
+  ...[0, 1, 2, 3].map((k) => { const a = Math.PI / 4 + (k * Math.PI) / 2, lx = Math.sin(a) * GOSSIP_STOOL, lz = Math.cos(a) * GOSSIP_STOOL; return { id: `gos${k}`, kind: 'sit' as const, ...gossipAt(lx, lz), ry: GOSSIP.ry + Math.atan2(-lx, -lz) }; }),
+  // two seats on each side bench (the back one is the aunties'), facing into the pavilion
+  ...[0, 1, 3, 4].flatMap((k) => [-0.85, 0.85].map((u, j) => {
+    const m = ((k + 1) * Math.PI) / 3, d = GOSSIP_BENCH - 0.12, lx = Math.sin(m) * d + Math.cos(m) * u, lz = Math.cos(m) * d - Math.sin(m) * u;
+    return { id: `gosb${k}${j}`, kind: 'sit' as const, ...gossipAt(lx, lz), ry: GOSSIP.ry + Math.atan2(-lx, -lz) };
+  })),
   { id: 'confcafe', kind: 'shop' as const, x: CONF_HALL.x + CONF_HALL.w / 2 - 3, z: CONF_HALL.z + CONF_HALL.d / 2 - 4.6, ry: Math.PI / 2 },
   // the drinks machine in the sports centre lobby (it stands in the back-right corner, facing the room)
   { id: 'gymvend', kind: 'shop' as const, x: gymFloor('gym0').x + gymFloor('gym0').w / 2 - 1.2, z: gymFloor('gym0').z - gymFloor('gym0').d / 2 + 2.4, ry: Math.PI },
@@ -864,7 +876,7 @@ export function groundHeight(x: number, z: number): number {
     if (Math.abs(lx) < S.deck && Math.abs(lz) < S.deck) return S.top + 0.08;
     if (lx >= S.deck && lx < S.deck + S.run && Math.abs(lz) < S.stairW) return S.top * (1 - (lx - S.deck) / S.run); }
   // the gossip pavilion's round stone platform and the step ring round it
-  { const d = Math.hypot(x - GOSSIP.x, z - GOSSIP.z); if (d < 3.6) return 0.18; if (d < 4.05) return 0.09; }
+  { const d = Math.hypot(x - GOSSIP.x, z - GOSSIP.z); if (d < GOSSIP_PLAT) return 0.18; if (d < GOSSIP_STEP) return 0.09; }
   // the throne's dais and the step in front of it
   { const T = THRONE_DAIS;
     if (x > T.x0 && x < T.x1 && z > T.z0 && z < T.z1) return T.h;

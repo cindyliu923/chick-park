@@ -151,8 +151,9 @@ export function ballAt(c: CourtDef, tr: Traj, t: number) {
   return { x: tr.x0 + (tr.x1 - tr.x0) * h, y, z: tr.z0 + (tr.z1 - tr.z0) * h };
 }
 
-/** the heights you can reach the ball at: a racket overhead, a dig near the sand, a bat over the table */
-const HIT_Y: Record<CourtDef['ball'], [number, number]> = { shuttle: [0.35, 3.5], volley: [0.3, 2.6], pingpong: [0.75, 1.7] };
+/** the heights you can reach the ball at: a racket overhead, a dig near the sand or a jumping
+ *  overhead pass, a bat over the table */
+const HIT_Y: Record<CourtDef['ball'], [number, number]> = { shuttle: [0.35, 3.5], volley: [0.3, 3.0], pingpong: [0.75, 1.7] }; // (a volleyball up to 3 m: a chick jumps for it)
 /**
  * Can someone standing at (x, z) hit this flight at time `now`? Only while it is coming down to
  * them, within reach of where it actually is, and at a height they can get a racket (or arms) to:
@@ -178,3 +179,6 @@ export const needsPartner = (c: CourtDef, humans: number) => humans > 0 && human
 /** how often the partner misses (a little less than the other team, they're on your side!) */
 export const PARTNER_MISS = 0.12;
 export const serveFrom = (c: CourtDef, side: Side) => ({ x: c.x + sideSign(side) * (c.aimMax - 0.3), y: c.ball === 'pingpong' ? 1.4 : 2.2, z: c.z });
+
+/** how a volleyball is played at this height: an overhead pass with a jump, or a dig */
+export const volleyMove = (y: number) => (y > 2.0 ? 'set' : 'bump');
