@@ -124,8 +124,19 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   b.send({ t: 'act', a: 'play', spot: 'guitar' });
   const played = await a.wait((m) => m.t === 'a' && m.id === wb.id && (m.spot === 'guitar' || m.a === 'drum'));
   assert.equal(played.a, 'play'); assert.equal(played.spot, 'guitar');
+  // the rhythm game: a bar of hits is passed on from the stage, once a bar at most, and only from the stage
+  b.send({ t: 'rh', bar: 1000, m: 0b10101 });
+  const rh = await a.wait((m) => m.t === 'rh' && m.id === wb.id);
+  assert.equal(rh.m, 0b10101); assert.equal(rh.bar, 1000);
+  b.send({ t: 'rh', bar: 1001, m: 1 }); // too soon: dropped
+  b.send({ t: 'rh', bar: 1002, m: 999 }); // nonsense: dropped
   b.send({ t: 'act', a: 'idle' });
   await a.wait((m) => m.t === 'a' && m.id === wb.id && m.a === 'idle');
+  await sleep(1600);
+  b.send({ t: 'rh', bar: 1003, m: 3 }); // off the stage: dropped
+  a.send({ t: 'rh', bar: 1003, m: 7 }); // the drummer: passed on
+  const rh2 = await b.wait((m) => m.t === 'rh' && m.bar === 1003);
+  assert.equal(rh2.id, wa.id); assert.equal(rh2.m, 7);
 
   // vending machines sell snacks and drinks
   const vend = SPOT_BY_ID.vend0;

@@ -1,4 +1,5 @@
 import { sharedNow } from './clock';
+import { MELODY, CHORDS, STEP, SAX, hz, noteAt, PARTS, type Part } from './song';
 // Tiny synthesized drum kit. Audio only starts after the player taps something.
 export class Drums {
   ctx: AudioContext | null = null;
@@ -17,11 +18,21 @@ export class Drums {
     const s = a.createBufferSource(); s.buffer = b; return s;
   }
 
-  hit(type: 'kick' | 'snare' | 'hat' | 'ride', vol = 1, at?: number, dest?: AudioNode) {
+  hit(type: 'kick' | 'snare' | 'hat' | 'ride' | 'rim', vol = 1, at?: number, dest?: AudioNode) {
     if (!this.enabled || !this.ctx || vol <= 0.01) return;
     const a = this.ctx, t = at ?? a.currentTime, g = a.createGain();
     g.connect(dest ?? a.destination);
-    if (type === 'kick') {
+    if (type === 'rim') {
+      // the stick across the rim: a dry wooden knock (two short tones) with a tick of noise
+      for (const [f, v, d] of [[1750, 0.32, 0.05], [820, 0.22, 0.07]] as const) {
+        const o = a.createOscillator(), og = a.createGain(); o.type = 'triangle'; o.frequency.value = f;
+        og.gain.setValueAtTime(v * vol, t); og.gain.exponentialRampToValueAtTime(0.001, t + d);
+        o.connect(og); og.connect(g); o.start(t); o.stop(t + d + 0.01);
+      }
+      const n = this.noise(0.03), f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3800; f.Q.value = 1.5;
+      const ng = a.createGain(); ng.gain.setValueAtTime(0.25 * vol, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+      n.connect(f); f.connect(ng); ng.connect(g); n.start(t);
+    } else if (type === 'kick') {
       const o = a.createOscillator();
       o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.15);
       g.gain.setValueAtTime(0.9 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
@@ -69,20 +80,6 @@ export class Drums {
 // Background music: an original music-box tune over soft chords, synthesized
 // live (no audio files). C – Am – F – G, about 100 bpm, loops every ~19 s.
 // ---------------------------------------------------------------------------
-const _ = null;
-const MELODY: (number | null)[][] = [
-  [76, 79, 84, 79, 81, 79, 76, _],
-  [72, 76, 81, _, 79, 76, 74, _],
-  [77, 81, 84, 81, 79, 77, 76, _],
-  [74, 79, 83, _, 86, 83, 79, _],
-  [84, _, 83, 84, 88, 86, 84, _],
-  [81, _, 79, 81, 84, 81, 76, _],
-  [77, 81, 84, 86, 84, 81, 79, 77],
-  [79, _, 74, 76, 72, _, _, _],
-];
-const CHORDS = [[48, 60, 64, 67], [45, 57, 60, 64], [41, 53, 57, 60], [43, 55, 59, 62]];
-const STEP = 0.3; // seconds per eighth note
-const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
 export class Music {
   private ctx: AudioContext | null = null;
@@ -163,16 +160,6 @@ export class Music {
 // someone is playing it, and gets louder the closer you stand.
 // Same tune and chords as the music box: C - Am - F - G at 100 bpm.
 // ---------------------------------------------------------------------------
-const SAX: (number | null)[][] = [
-  [_, 67, 69, 72, _, 69, 67, 64],
-  [69, _, 72, 76, _, 74, 72, _],
-  [_, 72, 69, 65, 69, _, 72, 74],
-  [74, _, 71, 67, _, 71, 74, _],
-  [_, 76, 74, 72, 74, _, 79, _],
-  [76, 74, 72, _, 69, 72, _, _],
-  [_, 69, 72, 77, _, 76, 74, 72],
-  [71, _, 74, 79, 77, 74, 71, _],
-];
 export type BandVolumes = Partial<Record<'drum' | 'keys' | 'bass' | 'guitar' | 'sax' | 'mic', number>>;
 
 export class Band {
@@ -331,47 +318,91 @@ export class Band {
     }
   }
 
+  /** the part whose notes this player plays live (their own hits, not the clock) */
+  mine: Part | null = null;
+  /** which notes each other player actually hit, bar by bar (a bit per eighth note) */
+  private heard = new Map<Part, Map<number, number>>();
+  /** a remote player's note is about to sound: in how many seconds, and on which button */
+  onNote: (part: Part, inSec: number, lane: 0 | 1) => void = () => {};
+
+  /** another player's hits for one bar; played back two bars later, on the beat */
+  feed(part: Part, bar: number, mask: number) {
+    let m = this.heard.get(part); if (!m) this.heard.set(part, (m = new Map()));
+    m.set(bar, mask & 255);
+    for (const k of m.keys()) if (k < bar - 4) m.delete(k);
+  }
+  forget(part: Part) { this.heard.delete(part); }
+
+  /** your own hit, sounded right now: the note your part has on step s */
+  strike(part: Part, s: number) {
+    const a = this.drums.ctx;
+    if (!a || a.state !== 'running' || !this.out || !this.drums.enabled) return;
+    this.voice(part, s, a.currentTime, 1);
+  }
+  /** a hit that matched no note: a soft knock so the button still answers */
+  ghost(part: Part, lane: 0 | 1) {
+    const a = this.drums.ctx;
+    if (!a || a.state !== 'running' || !this.out) return;
+    if (part === 'drum') this.drums.hit(lane ? 'rim' : 'snare', 0.3, a.currentTime, this.out);
+  }
+
+  /** the sound of part's note on step s, at audio time t */
+  private voice(part: Part, s: number, t: number, v: number) {
+    const lane = noteAt(part, s);
+    if (lane === null) return;
+    const bar = Math.floor(s / 8) % MELODY.length, i = s % 8, chord = CHORDS[bar % 4];
+    switch (part) {
+      case 'drum':
+        if (lane) this.drums.hit('rim', v, t, this.out!);
+        else { this.drums.hit(i % 4 === 0 ? 'kick' : 'snare', v, t, this.out!); if (i === 0) this.drums.hit('ride', v * 0.6, t, this.out!); }
+        return;
+      case 'bass': {
+        // a walking bass line, plucked: low enough to feel like a bass, high enough (with its
+        // buzzy overtones) that a phone speaker can actually play it
+        const walk = [0, 7, 12, 9][(i / 2) | 0];
+        this.pluck(hz(chord[0] + walk), t, STEP * 1.7, 0.34 * v);
+        return;
+      }
+      case 'guitar': {
+        // strummed: down strokes low string to high, the quick up stroke high to low and lighter
+        const strings = [chord[0] + 12, ...chord.slice(1).map((m) => m + 12), chord[1] + 24];
+        const up = i % 2 === 1, order = up ? [...strings].reverse().slice(0, 4) : strings;
+        order.forEach((m, k) => this.play(this.guitarBuf(m), t + k * (up ? 0.012 : 0.018), up ? STEP * 0.9 : STEP * 1.8, (up ? 0.1 : 0.15) * v * (1 - k * 0.06), this.guitarOut(), 0.08));
+        return;
+      }
+      case 'keys': {
+        // the right hand plays the chord's notes in turn; at the start of each bar the left hand
+        // adds the chord underneath, softly
+        const m = chord[[1, 2, 3, 2][i % 4]] + 12;
+        this.play(this.pianoBuf(m), t, STEP * 1.5, 0.2 * v, this.out!, 0.25);
+        if (i === 0) chord.slice(1).forEach((c, k) => this.play(this.pianoBuf(c), t + k * 0.006, STEP * 3.6, 0.09 * v, this.out!, 0.3));
+        return;
+      }
+      case 'sax': { const m = SAX[bar][i]; if (m !== null) this.blow(hz(m), t, STEP * 1.5, 0.15 * v); return; }
+      case 'mic': { const m = MELODY[bar][i]; if (m !== null) this.sing(hz(m - 12), t, STEP * 1.3, 0.25 * v); return; }
+    }
+  }
+
   private schedule() {
     const a = this.drums.ctx;
     if (!a || a.state !== 'running' || !this.drums.enabled) { this.last = -1; return; }
     const now = sharedNow(), until = Math.floor((now + 0.25) / STEP);
     if (this.last < 0 || until - this.last > 8) this.last = Math.floor(now / STEP);
     if (!this.playing) { this.last = until; return; }
-    const v = this.vol;
     for (let s = this.last + 1; s <= until; s++) {
-      const t = a.currentTime + Math.max(0, s * STEP - now);
-      const bar = Math.floor(s / 8) % MELODY.length, i = s % 8, chord = CHORDS[bar % 4];
-      const dv = v.drum ?? 0;
-      if (dv > 0.02) {
-        this.drums.hit(i % 4 === 0 ? 'kick' : i % 4 === 2 ? 'snare' : 'hat', dv, t, this.out!);
-        if (i === 0 || i === 3 || i === 6) this.drums.hit('ride', dv * 0.7, t, this.out!);
+      const t = a.currentTime + Math.max(0, s * STEP - now), i = s % 8, bar = Math.floor(s / 8);
+      // with a drummer on stage the hi-hat keeps time underneath everyone
+      const dv = this.vol.drum ?? 0;
+      if (dv > 0.02) this.drums.hit('hat', dv * (i % 2 ? 0.45 : 0.75), t, this.out!);
+      // everyone else's part: only the notes they really hit, two bars on
+      for (const part of PARTS) {
+        const v = this.vol[part] ?? 0;
+        if (v <= 0.02 || part === this.mine) continue;
+        const mask = this.heard.get(part)?.get(bar - 2) ?? 0, lane = noteAt(part, s);
+        if (lane === null || !(mask & (1 << i))) continue;
+        this.voice(part, s, t, v);
+        this.onNote(part, Math.max(0, s * STEP - now), lane);
       }
-      const bv = v.bass ?? 0;
-      if (bv > 0.02 && i % 2 === 0) {
-        // a walking bass line, plucked: low enough to feel like a bass, high enough (with its
-        // buzzy overtones) that a phone speaker can actually play it
-        const walk = [0, 7, 12, 9][i / 2], f = hz(chord[0] + walk);
-        this.pluck(f, t, STEP * 1.7, 0.34 * bv);
-      }
-      const gv = v.guitar ?? 0;
-      if (gv > 0.02 && (i === 2 || i === 6 || i === 7)) {
-        // strummed: down strokes low string to high, the quick up stroke high to low and lighter
-        const strings = [chord[0] + 12, ...chord.slice(1).map((m) => m + 12), chord[1] + 24];
-        const up = i === 7, order = up ? [...strings].reverse().slice(0, 4) : strings;
-        order.forEach((m, k) => this.play(this.guitarBuf(m), t + k * (up ? 0.012 : 0.018), up ? STEP * 0.9 : STEP * 1.8, (up ? 0.1 : 0.15) * gv * (1 - k * 0.06), this.guitarOut(), 0.08));
-      }
-      const kv = v.keys ?? 0;
-      if (kv > 0.02) {
-        // the right hand plays the chord's notes in turn; at the start of each bar the left hand
-        // adds the chord underneath, softly
-        const m = chord[[1, 2, 3, 2][i % 4]] + 12;
-        this.play(this.pianoBuf(m), t, STEP * 1.5, 0.2 * kv, this.out!, 0.25);
-        if (i === 0) chord.slice(1).forEach((c, k) => this.play(this.pianoBuf(c), t + k * 0.006, STEP * 3.6, 0.09 * kv, this.out!, 0.3));
-      }
-      const sv = v.sax ?? 0, sm = SAX[bar][i];
-      if (sv > 0.02 && sm !== null) this.blow(hz(sm), t, STEP * 1.5, 0.15 * sv);
-      const mv = v.mic ?? 0, mm = MELODY[bar][i];
-      if (mv > 0.02 && mm !== null) this.sing(hz(mm - 12), t, STEP * 1.3, 0.25 * mv);
     }
     this.last = until;
   }

@@ -15,6 +15,8 @@ import {
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Band, Drums, Music, type BandVolumes, SeaSound } from './audio';
+import { Rhythm } from './rhythm';
+import { isPart } from './song';
 import { Chick, labelCam, setFestiveWear } from './chick';
 import { FX } from './fx';
 import { Input } from './input';
@@ -166,6 +168,16 @@ const drums = new Drums();
 const sea = new SeaSound(drums);
 const music = new Music();
 const band = new Band(drums);
+// the band rhythm game: your hits sound at once; once a bar the others are told which notes you hit
+const rhythm = new Rhythm();
+rhythm.onStrike = (part, s, lane) => { band.strike(part, s); me?.chick.strike(lane); };
+rhythm.onGhost = (part, lane) => { band.ghost(part, lane); me?.chick.strike(lane); };
+rhythm.onBar = (bar, m) => net?.send({ t: 'rh', bar, m });
+rhythm.onEnd = (score, combo, best) => toast(`🎵 演奏結束：${score} 分・最高 ${combo} 連擊${best ? '・新紀錄！' : ''}`, 3500);
+// another player's note sounding: their chick plays it at that moment
+band.onNote = (part, inSec, lane) => {
+  for (const r of remotes.values()) if (r.p.spot === part) setTimeout(() => r.chick.strike(lane), inSec * 1000);
+};
 const input = new Input($('joy'), $('knob'));
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'));
 
@@ -433,6 +445,11 @@ function onMessage(m: ServerMsg) {
       if (me && m.id === me.id) break;
       const r = remotes.get(m.id);
       if (r) { r.p.item = m.item; r.chick.setItem(m.item); }
+      break;
+    }
+    case 'rh': {
+      const r = remotes.get(m.id);
+      if (r && isPart(r.p.spot)) band.feed(r.p.spot, m.bar, m.m);
       break;
     }
     case 'e': {
@@ -1859,10 +1876,16 @@ function frame() {
       c.running = c.moving && gap > 0.6;
     }
     c.setInstrument(c.activity === 'play' ? r.p.spot : c.activity === 'fish' ? 'rod' : null);
+    c.rhythm = !!partOf(c.activity, r.p.spot);
     c.update(dt, t, fx, camDir);
     if (c.root.visible) playing(partOf(c.activity, r.p.spot), pos.x, pos.z);
   }
   if (me) { me.chick.setInstrument(me.activity === 'play' ? me.spot : me.activity === 'fish' ? 'rod' : null); playing(partOf(me.activity, me.spot), me.x, me.z); }
+  {
+    const mine = me ? partOf(me.activity, me.spot) : null, part = isPart(mine) ? mine : null;
+    rhythm.set(part); band.mine = part; if (me) me.chick.rhythm = !!part;
+    rhythm.update();
+  }
   // the live band: every part on the shared clock, louder the closer you are
   const vols: BandVolumes = {};
   for (const [p, d] of Object.entries(partDist)) vols[p as keyof BandVolumes] = Math.max(0, 1 - d / 22) ** 1.5;

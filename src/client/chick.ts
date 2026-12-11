@@ -302,6 +302,13 @@ export class Chick {
   item: string | null = null;
   /** seconds of a rosy, swaying glow left after a drink with alcohol in it */
   tipsy = 0;
+  /** in the band rhythm game: the instrument moves on each note really played, not on its own */
+  rhythm = false;
+  private strikeAge = 9;
+  private strikeLane = 0;
+  private strikeNew = false;
+  /** a note played (lane 0 the left button, 1 the right) */
+  strike(lane: number) { this.strikeAge = 0; this.strikeLane = lane; this.strikeNew = true; }
   private flush: THREE.MeshBasicMaterial | null = null;
 
   constructor(readonly opts: ChickOpts) {
@@ -862,7 +869,7 @@ export class Chick {
 
   update(dt: number, t: number, fx: FX, camDir: THREE.Vector3) {
     const act = this.activity;
-    this.spawnT += dt;
+    this.spawnT += dt; this.strikeAge += dt;
     let tz = 0; // forward, toward what the chick faces (climbing a leaning wall)
     let ty = 0, tsx = 1, tsy = 1, tlean = 0, eyeY = 1, combRot = 0, legSwing = 0, legSit = 0, bob = 0;
     let wingL = 0.06, wingR = 0.06, wingFwd = 0, spin = 0, tilt = 0, punchL = 0, punchR = 0;
@@ -879,20 +886,22 @@ export class Chick {
         tsy = 1 + Math.sin(t * 4.4) * 0.02; tsx = 1 - Math.sin(t * 4.4) * 0.01; wingL = wingR = 0.1 + Math.sin(t * 2.2) * 0.06;
       }
     } else if (act === 'drum') {
-      const ph = (t * 4) % 1, beat = Math.floor(t * 4);
+      // on the clock (an NPC or someone idle) or, in the rhythm game, only when a note is hit:
+      // 咚 the right stick on the drum's face with the kick pedal, 咔 the left stick across the rim
+      const live = this.rhythm, ph = live ? Math.min(1, this.strikeAge / 0.25) : (t * 4) % 1, beat = live ? this.strikeLane : Math.floor(t * 4);
       this.sticks.forEach((p, i) => { const sw = (beat + i) % 2 === 0 ? Math.sin(ph * Math.PI) : 0; p.rotation.x = -0.9 + sw * 1.1; });
       wingFwd = -0.7 - Math.sin(ph * Math.PI) * 0.25; wingL = wingR = 0.35;
       // sitting on the throne, feet forward on the pedals (the right one pumping the kick drum)
       ty = this.egg ? 0 : -0.22; legSit = -1.15 + (beat % 2 === 0 ? Math.sin(ph * Math.PI) * 0.15 : 0);
       bob = Math.pow(1 - ph, 3) * 0.08; tsy = 1 - Math.pow(1 - ph, 4) * 0.05; tsx = 1 + Math.pow(1 - ph, 4) * 0.03;
       combRot = Math.sin(t * Math.PI * 2) * 0.2; eyeY = 0.6;
-      if (this.spawnT > 0.5) {
-        this.spawnT = 0;
-        const s = Math.random() < 0.5 ? -1 : 1;
+      if (live ? this.strikeNew : this.spawnT > 0.5) {
+        this.spawnT = 0; this.strikeNew = false;
+        const s = live ? (this.strikeLane ? -1 : 1) : Math.random() < 0.5 ? -1 : 1;
         fx.spawn('♪', ['#5b8def', '#ff5a4f', '#4a3426'][(Math.random() * 3) | 0], this.worldPoint(s * 0.6, 0.6, 0.3), V(s * 0.25, 0.9, 0.2), 1.4, 0.9);
       }
     } else if (act === 'play') {
-      const ins = this.instrument, ph = (t / 0.3) % 1, beat = Math.floor(t / 0.3), hit = Math.pow(1 - ph, 3);
+      const ins = this.instrument, live = this.rhythm, ph = live ? Math.min(1, this.strikeAge / 0.3) : (t / 0.3) % 1, beat = live ? this.strikeLane : Math.floor(t / 0.3), hit = Math.pow(1 - ph, 3);
       eyeY = 0.55; combRot = Math.sin(t * Math.PI / 0.6) * 0.2;
       if (ins === 'podium') {
         // giving a talk: gesturing with a wing, nodding, beak moving as it speaks
@@ -938,8 +947,8 @@ export class Chick {
         spin = Math.sin(t * Math.PI / 1.2) * 0.2; wingR = 1.25 + Math.sin(t * 2) * 0.2; wingL = 0.3 + Math.sin(t * 3) * 0.1;
         tlean = -0.06; eyeY = 0.35; if (this.beak) this.beak.scale.y = 0.75 * (1 + hit * 0.5);
       }
-      if (this.spawnT > 0.7 && !ins?.startsWith('hoop') && !ins?.startsWith('bag') && !ins?.startsWith('ring') && ins !== 'podium') {
-        this.spawnT = 0;
+      if ((live ? this.strikeNew && this.spawnT > 0.25 : this.spawnT > 0.7) && !ins?.startsWith('hoop') && !ins?.startsWith('bag') && !ins?.startsWith('ring') && ins !== 'podium') {
+        this.spawnT = 0; this.strikeNew = false;
         const col = ({ guitar: '#ff5a4f', bass: '#5b8def', sax: '#f2b632', keys: '#9b6bff', mic: '#ff6fae' } as Record<string, string>)[ins ?? ''] ?? '#5b8def';
         const s = Math.random() < 0.5 ? -1 : 1;
         fx.spawn(Math.random() < 0.7 ? '♪' : '♫', col, this.worldPoint(s * 0.5, 0.9, 0.4), V(s * 0.3, 0.9, 0.2), 1.5, 0.9);

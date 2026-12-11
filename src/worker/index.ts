@@ -5,7 +5,7 @@ import {
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
-  MUAY_RING,
+  MUAY_RING, BAND,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import {
@@ -174,6 +174,7 @@ interface Att {
   item: string | null;
   lastChat: number;
   lastEmote: number;
+  lastRh?: number;
   lastGive?: number;
   // 泰拳 against another player: who you're fighting, your health, when you put your guard up, when you can strike again
   mtVs?: string;
@@ -506,6 +507,18 @@ export class Island extends DurableObject<Env> {
         if (ko) { a.mtKo = now; o.mtKo = now; this.bump('muay:ko'); }
         ws.serializeAttachment(a); ows.serializeAttachment(o);
         this.broadcast({ t: 'mt', id: a.id, to: o.id, m, dmg, blocked, hp: [a.mtHp ?? 100, o.mtHp], ko });
+        return;
+      }
+      case 'rh': {
+        // the band rhythm game: one small message a bar (2.4 s) from someone on the stage, passed on
+        // so the others hear the notes really hit. Nothing is kept or scored here.
+        const bar = Number(msg.bar), m = Number(msg.m);
+        if (!Number.isInteger(bar) || !Number.isInteger(m) || m < 0 || m > 255) return;
+        if (!a.spot || !BAND.some((b) => b.id === a.spot) || (a.a !== 'play' && a.a !== 'drum')) return;
+        if (now - (a.lastRh ?? 0) < 1500) return;
+        a.lastRh = now;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'rh', id: a.id, bar, m });
         return;
       }
       case 'emote': {

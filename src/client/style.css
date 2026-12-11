@@ -296,3 +296,31 @@ body.fighting #hud .actions { display: none; }
 .account .acc-google { background: #ffffff; }
 .account .acc-line { background: #06c755; color: #fff; }
 .account .acc-del { background: #fff0ef; color: #c0392b; }
+
+/* the band rhythm game: a note lane along the top, two big buttons at the bottom */
+#rhythm {
+  position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); top: calc(var(--safe-t, 0px) + 64px);
+  width: min(640px, calc(100% - 24px)); pointer-events: none;
+}
+.rh-head { display: flex; align-items: baseline; gap: 10px; padding: 0 10px 2px; font-weight: 900; color: #fff; text-shadow: 0 1px 0 #4a3426, 0 0 4px #4a3426; }
+#rhPart { font-size: 13px; background: var(--ink); border-radius: 999px; padding: 2px 9px; text-shadow: none; }
+#rhScore { font-size: 22px; }
+#rhCombo { font-size: 15px; color: #ffd447; }
+#rhBest { margin-left: auto; font-size: 13px; opacity: .9; }
+#rhLane { display: block; width: 100%; height: 84px; }
+#rhPads { position: fixed; z-index: 3; left: 0; right: 0; bottom: calc(var(--safe-b) + 22px); pointer-events: none; }
+.pad {
+  position: absolute; bottom: 0; width: 118px; height: 118px; border-radius: 50%; border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink); color: #fff; font-size: 34px; font-weight: 900; pointer-events: auto; touch-action: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; user-select: none; -webkit-user-select: none;
+}
+.pad small { font-size: 12px; opacity: .8; margin-top: 4px; }
+.pad.a { left: max(20px, calc(var(--safe-l) + 12px)); background: radial-gradient(circle at 35% 30%, #ff8a7f, #e8473d 70%); }
+.pad.b { right: max(20px, calc(var(--safe-r) + 12px)); background: radial-gradient(circle at 35% 30%, #7cc6f5, #2f8fd6 70%); }
+.pad.hit { animation: padhit .16s ease-out; }
+@keyframes padhit { from { transform: translate(3px, 3px) scale(.93); box-shadow: 1px 1px 0 var(--ink); } to { transform: none; } }
+@media (pointer: fine) { .pad { width: 92px; height: 92px; font-size: 28px; } }
+@media (pointer: coarse) { .pad small { display: none; } }
+/* while playing, the joystick and the side buttons make room for the pads */
+body.rhythm #joy, body.rhythm #minimap, body.rhythm #btnLie, body.rhythm #btnMat, body.rhythm #btnEmote, body.rhythm #btnChat { display: none !important; }
+body.rhythm .actions { bottom: calc(var(--safe-b) + 160px); }
