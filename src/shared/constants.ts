@@ -419,9 +419,44 @@ export const slideLocal = (x: number, z: number) => ({ lx: x * wfSide.x + z * wf
 /** the banana boat waits at its jetty, then loops out to sea and back */
 export const BANANA = { jetty: wfAt(107, -8.1), dwell: 9, loop: 34, seats: 5 };
 export const BANANA_BOARD = wfAt(99.5, -6);
-/** three swan boats paddle round a small loop off the second jetty */
-export const SWAN = { center: wfAt(113, 7), r: 6.5, period: 75, boats: 3, jetty: wfAt(105.5, 7) };
+/** Swan pedal boats you steer yourself, tied up along the second jetty. You pedal about inside a
+ *  roped-off stretch of sea (buoys on three sides, the beach on the fourth) and bring the boat
+ *  back to the jetty to get off; then it's tied up at its berth again. Two to a boat. */
 export const SWAN_BOARD = wfAt(99.5, 7);
+/** the swan jetty, in the shore frame: r out from the island centre, l along the shore */
+export const SWAN_JETTY = { l: 7, r0: 99, r1: 114, hw: 1.2 };
+/** the stretch of sea the swans may go: r0..r1 out, l0..l1 along the shore */
+export const SWAN_LAKE = { r0: 104.6, r1: 126, l0: -0.5, l1: 19 };
+/** the swans are built roomy enough for two chicks side by side on the bench */
+export const SWAN_SCALE = 1.55;
+/** how wide a swan is, for bumping (the boat seen from above, as a circle) */
+export const SWAN_R = 1.15 * SWAN_SCALE;
+const swanBerth = (r: number, l: number) => ({ ...wfAt(r, l), ry: WF_A });
+/** where each swan is tied up: two along one side of the jetty, one along the other, bows out */
+export const SWAN_BERTHS = [swanBerth(106.7, 9.85), swanBerth(106.7, 4.15), swanBerth(111.6, 9.85)];
+export const SWAN = { boats: SWAN_BERTHS.length };
+/** the shore frame: r out from the island centre, l along the shore */
+export const shoreLocal = (x: number, z: number) => ({ r: x * wfOut.x + z * wfOut.z, l: x * wfSide.x + z * wfSide.z });
+/** out on the swans' stretch of sea (pad > 0 lets you a little past the ropes) */
+export function inSwanLake(x: number, z: number, pad = 0) {
+  const { r, l } = shoreLocal(x, z), L = SWAN_LAKE;
+  return r >= L.r0 - pad && r <= L.r1 + pad && l >= L.l0 - pad && l <= L.l1 + pad;
+}
+/** on the swan jetty's planks */
+export function onSwanJetty(x: number, z: number, pad = 0) {
+  const { r, l } = shoreLocal(x, z), J = SWAN_JETTY;
+  return Math.abs(l - J.l) <= J.hw + pad && r >= J.r0 - pad && r <= J.r1 - 0.5 + pad;
+}
+/** the boat spots: steer (`swan0`), or sit beside whoever steers (`swan0p`) */
+export const swanSpot = (id: string | null | undefined) => {
+  const m = /^swan(\d)(p?)$/.exec(id ?? '');
+  return m && Number(m[1]) < SWAN_BERTHS.length ? { k: Number(m[1]), passenger: m[2] === 'p' } : null;
+};
+/** a seat in a swan, from the boat's pose: the bench is a little behind the middle, two side by side */
+export function swanSeat(p: { x: number; z: number; ry: number }, passenger: boolean) {
+  const s = (passenger ? 0.4 : -0.4) * SWAN_SCALE, b = 0.4 * SWAN_SCALE;
+  return { x: p.x + Math.cos(p.ry) * s - Math.sin(p.ry) * b, z: p.z - Math.sin(p.ry) * s - Math.cos(p.ry) * b };
+}
 /** the banana boat's run, in (out to sea, along the shore): it waits moored alongside its jetty,
  *  nose out to sea, heads out, loops round on the side away from the swans, comes back in, turns
  *  close to the beach and noses back up into its berth */
@@ -450,10 +485,6 @@ export function bananaPose(t: number) {
   const dr = b[0] - a[0], dl = b[1] - a[1], p = wfAt(r, l);
   const dx = wfOut.x * dr + wfSide.x * dl, dz = wfOut.z * dr + wfSide.z * dl;
   return { x: p.x, z: p.z, ry: Math.atan2(dx, dz), moving: u >= BANANA.dwell };
-}
-export function swanPose(boat: number, t: number) {
-  const a = (boat / SWAN.boats) * Math.PI * 2 + (t / SWAN.period) * Math.PI * 2;
-  return { x: SWAN.center.x + Math.sin(a) * SWAN.r, z: SWAN.center.z + Math.cos(a) * SWAN.r, ry: a + Math.PI / 2 };
 }
 /** the water slide in the 5F pool: walk up the stairs along the back of the pool onto the tower's
  *  deck, sit in the chute's mouth, round one turn and splash into the water. The deck is
@@ -663,7 +694,10 @@ export const SPOTS: Spot[] = [
   { id: 'storeshelf', kind: 'shop' as const, x: -60 + 3.8, z: -240 + 1.5, ry: Math.PI / 2 },
   { id: 'wheel', kind: 'ride', x: wheelFront.x, z: wheelFront.z, ry: wheelFace, seats: 8 },
   { id: 'banana', kind: 'ride', x: BANANA_BOARD.x, z: BANANA_BOARD.z, ry: WF_A, seats: BANANA.seats, near: 9, wait: '香蕉船還沒回來喔，等它靠岸' },
-  { id: 'swan', kind: 'ride', x: SWAN_BOARD.x, z: SWAN_BOARD.z, ry: WF_A, seats: SWAN.boats * 2, near: 9, wait: '天鵝船還沒划過來喔，等一下' },
+  ...SWAN_BERTHS.flatMap((b, k) => [
+    { id: `swan${k}`, kind: 'drive' as const, x: b.x, z: b.z, ry: b.ry },
+    { id: `swan${k}p`, kind: 'sit' as const, ...swanSeat(b, true), ry: b.ry },
+  ]),
   { id: 'carousel', kind: 'ride', x: carouselEdge.x, z: carouselEdge.z, ry: face(carouselEdge.x, carouselEdge.z, CAROUSEL.x, CAROUSEL.z), seats: 8 },
   ...NESTS.map((n, i) => ({ id: `nest${i}`, kind: 'sleep' as const, x: n.x, z: n.z, ry: face(n.x, n.z, 0, 0) })),
   ...CUSHIONS.map((c, i) => ({ id: `spa${i}`, kind: 'massage' as const, x: c.x, z: c.z, ry: face(c.x, c.z, 0, 0) })),
@@ -755,12 +789,6 @@ export function ridePose(seat: string, t: number): { x: number; y: number; z: nu
     // five riders astride the banana, nose first
     const p = bananaPose(t), fx = Math.sin(p.ry), fz = Math.cos(p.ry), back = 1.0 + i * 0.85;
     return { x: p.x - fx * back, z: p.z - fz * back, y: -0.12 + Math.sin(t * 3 + i) * (p.moving ? 0.08 : 0.03), ry: p.ry }; // astride the tube
-  }
-  if (ride === 'swan') {
-    // two to a swan, side by side
-    const p = swanPose(Math.floor(i / 2), t), s = i % 2 ? 0.45 : -0.45;
-    // down on the bench, which is a little behind the middle of the boat
-    return { x: p.x + Math.cos(p.ry) * s - Math.sin(p.ry) * 0.4, z: p.z - Math.sin(p.ry) * s - Math.cos(p.ry) * 0.4, y: -0.38 + Math.sin(t * 1.4 + Math.floor(i / 2)) * 0.04, ry: p.ry };
   }
   if (ride === 'carousel') {
     const a = (i / 8) * Math.PI * 2 + (t / CAROUSEL.period) * Math.PI * 2;
@@ -867,7 +895,7 @@ export function groundHeight(x: number, z: number): number {
   const r = MUAY_RING; if (Math.abs(x - r.x) < r.size / 2 + 0.4 && Math.abs(z - r.z) < r.size / 2 + 0.4) return r.h + 0.005;
   const m = BOULDER.mats; if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1) return m.h; // on the crash mats
   // the boarding jetties' plank decks (7 m out from the shore, 2.4 m wide)
-  for (const b of [BANANA_BOARD, SWAN_BOARD]) { const dx = x - b.x, dz = z - b.z, along = dx * wfOut.x + dz * wfOut.z, side = dx * wfSide.x + dz * wfSide.z; if (Math.abs(side) < 1.2 && along > -0.5 && along < 6.5) return 0.345; }
+  for (const [b, len] of [[BANANA_BOARD, 7], [SWAN_BOARD, SWAN_JETTY.r1 - SWAN_JETTY.r0]] as const) { const dx = x - b.x, dz = z - b.z, along = dx * wfOut.x + dz * wfOut.z, side = dx * wfSide.x + dz * wfSide.z; if (Math.abs(side) < 1.2 && along > -0.5 && along < len - 0.5) return 0.345; }
   // the Ferris wheel's stone plinth (8.2 × 3.2 m, 0.4 m high, turned to face the boarding spot)
   { const a = SPOT_BY_ID.wheel?.ry ?? 0, dx = x - WHEEL.x, dz = z - WHEEL.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
     if (Math.abs(lx) < 4.1 && Math.abs(lz) < 1.6) return 0.4; }

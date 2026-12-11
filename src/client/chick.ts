@@ -304,6 +304,10 @@ export class Chick {
   tipsy = 0;
   /** in the band rhythm game: the instrument moves on each note really played, not on its own */
   rhythm = false;
+  /** sitting in a swan boat: where on the bench (local x across, z along), and how hard you pedal (0..1) */
+  boat: { x: number; z: number } | null = null;
+  pedal = 0;
+  private pedalPh = 0;
   private strikeAge = 9;
   private strikeLane = 0;
   private strikeNew = false;
@@ -868,7 +872,8 @@ export class Chick {
   }
 
   update(dt: number, t: number, fx: FX, camDir: THREE.Vector3) {
-    const act = this.activity;
+    // in a swan boat you sit on the bench and pedal, whether at the stick or beside the friend who is
+    const act = this.boat ? 'sit' : this.activity;
     this.spawnT += dt; this.strikeAge += dt;
     let tz = 0; // forward, toward what the chick faces (climbing a leaning wall)
     let ty = 0, tsx = 1, tsy = 1, tlean = 0, eyeY = 1, combRot = 0, legSwing = 0, legSit = 0, bob = 0;
@@ -1107,7 +1112,8 @@ export class Chick {
 
     // apply
     this.rig.position.y = damp(this.rig.position.y - (this.rig.userData.bob ?? 0), ty, 6, dt) + bob;
-    this.rig.position.z = damp(this.rig.position.z, tz, 6, dt);
+    this.rig.position.z = damp(this.rig.position.z, tz + (this.boat?.z ?? 0), 6, dt);
+    this.rig.position.x = this.boat?.x ?? 0;
     this.rig.userData.bob = bob;
     this.rig.rotation.y = damp(this.rig.rotation.y, spin, 10, dt);
     this.rig.rotation.x = damp(this.rig.rotation.x, tilt, 6, dt);
@@ -1123,7 +1129,10 @@ export class Chick {
       const st = damp(w.scale.y, i ? reachR : reachL, 10, dt); w.scale.set(1, st, 1);
       if (this.gloves[i]) this.gloves[i].scale.y = 1 / st; // the glove keeps its shape on a stretched arm
     });
-    this.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, i === 1 && kickLeg ? -kickLeg : legSit || legSwing * (i ? 1 : -1), 22, dt); });
+    // pedalling: the feet go round, one up as the other goes down
+    const pedalK = this.boat && this.pedal > 0.02 ? this.pedal : 0;
+    if (pedalK) this.pedalPh += dt * (5 + pedalK * 6);
+    this.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, i === 1 && kickLeg ? -kickLeg : pedalK ? legSit + Math.sin(this.pedalPh + i * Math.PI) * 0.35 * pedalK : legSit || legSwing * (i ? 1 : -1), 22, dt); });
     const show = (o: THREE.Object3D, on: boolean, s = 1) => {
       const v = damp(o.scale.x / s, on ? 1 : 0.001, 10, dt);
       o.scale.setScalar(v * s); o.visible = v > 0.01;

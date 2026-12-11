@@ -10,12 +10,14 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
+  swanSpot, swanSeat, onSwanJetty, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
   STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Band, Drums, Music, type BandVolumes, SeaSound } from './audio';
 import { Rhythm } from './rhythm';
+import { SwanFleet } from './swans';
 import { isPart } from './song';
 import { Chick, labelCam, setFestiveWear } from './chick';
 import { FX } from './fx';
@@ -168,6 +170,22 @@ const drums = new Drums();
 const sea = new SeaSound(drums);
 const music = new Music();
 const band = new Band(drums);
+// the swan pedal boats: steer your own; a knock against a boat or the jetty goes 咚 on the hull
+const swans = new SwanFleet();
+swans.onBump = (k, hit) => {
+  const v = swans.pose(k);
+  if (me && Math.hypot(v.x - me.x, v.z - me.z) < 18) drums.hit('kick', 0.15 + hit * 0.35);
+  if (me && swanSpot(me.spot)?.k === k) navigator.vibrate?.(40);
+};
+/** whose boat is whose this frame: you or another player at the stick, or nobody */
+function swanPilots() {
+  return Array.from({ length: SWAN.boats }, (_, k) => {
+    const id = `swan${k}`;
+    if (me && me.activity === 'drive' && me.spot === id) return { x: me.x, z: me.z, ry: me.ry };
+    for (const r of remotes.values()) if (r.p.a === 'drive' && r.p.spot === id && r.chick.root.visible) return { x: r.chick.root.position.x, z: r.chick.root.position.z, ry: r.chick.root.rotation.y };
+    return null;
+  });
+}
 // the band rhythm game: your hits sound at once; once a bar the others are told which notes you hit
 const rhythm = new Rhythm();
 rhythm.onStrike = (part, s, lane) => { band.strike(part, s); me?.chick.strike(lane); };
@@ -1123,7 +1141,7 @@ canvas.addEventListener('pointerup', (e) => {
 // ---------------------------------------------------------------------------
 const BAND_LABEL: Record<string, string> = Object.fromEntries(BAND.map((b) => [b.id, b.label]));
 const ACTION_LABEL: Record<Spot['kind'], string> = { fish: '坐下釣魚', play: '演奏', drum: '打鼓', sleep: '睡覺', massage: '按摩', sit: '坐下', shop: '點餐', ride: '搭乘', drive: '騎機車' };
-const RIDE_LABEL: Record<string, string> = { banana: '坐香蕉船 🍌', swan: '坐天鵝船 🦢', wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
+const RIDE_LABEL: Record<string, string> = { ...Object.fromEntries(Array.from({ length: SWAN.boats }, (_, k) => [[`swan${k}`, '划天鵝船 🦢'], [`swan${k}p`, '坐上天鵝船 🦢']]).flat()), banana: '坐香蕉船 🍌', wheel: '坐摩天輪', carousel: '坐旋轉木馬', tramN: '搭小電車', tramE: '搭小電車', tramS: '搭小電車', tramW: '搭小電車' };
 /** is the train at this station right now? (its middle car lines up with the platform) */
 const tramHere = (s: Spot) => { const p = tramPoint(sharedNow(), 1); return Math.hypot(p.x - s.x, p.z - s.z) < 6; };
 let nearSpot: Spot | null = null;
@@ -1160,7 +1178,14 @@ function occupied(spot: Spot) {
 function standUp() {
   if (!me || me.activity === 'idle') return;
   let stepOff = false;
-  if (me.activity === 'drive' && me.spot) {
+  const boat = swanSpot(me.spot);
+  if (boat) {
+    // off a swan: only from beside the jetty, up onto its planks (the boat is then tied up again)
+    if (swans.fromJetty(boat.k) > 2.3) { toast('划回碼頭旁邊才能下船喔 🦢'); return; }
+    const st = swans.stepOff(boat.k);
+    me.x = st.x; me.z = st.z; me.chick.blend = 0.9; stepOff = true; me.chick.boat = null; me.chick.pedal = 0;
+    me.chick.root.rotation.set(0, me.chick.root.rotation.y, 0);
+  } else if (me.activity === 'drive' && me.spot) {
     parkScooter(me.spot, { x: me.x, z: me.z, ry: me.ry }); // park right here
     // and step off beside it, not stand inside it: to the left (the side the stand is on)
     // unless something is parked or standing there, then to the right
@@ -1179,7 +1204,7 @@ function standUp() {
   }
   me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle';
   net?.send({ t: 'act', a: 'idle' });
-  if (stepOff) net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
+  if (stepOff) { net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry }); lastSent = { x: me.x, z: me.z, ry: me.ry }; }
 }
 
 /** dive off the pier, come back up the anchor rope, or open a treasure chest on the sea floor */
@@ -1326,7 +1351,14 @@ function primaryAction() {
     const s = nearSpot;
     me.activity = s.kind as Activity; me.spot = s.seats ? null : s.id; me.x = s.x; me.z = s.z; me.ry = s.ry;
     me.chick.activity = me.activity;
-    camTurn = s.id.startsWith('cine')
+    const boat = swanSpot(s.id);
+    if (boat) {
+      const v = swans.pose(boat.k);
+      if (boat.passenger) { me.x = v.x; me.z = v.z; me.ry = v.ry; } // you're carried with the boat: your place is the boat's
+      else { me.x = v.x; me.z = v.z; me.ry = v.ry; swans.board(); toast('推搖桿往想去的方向，就會踩踏板划過去 🦢 划回碼頭旁邊再下船', 4200); }
+      me.chick.blend = 0.9;
+    }
+    camTurn = boat ? { ry: s.ry + Math.PI + 0.35, t: 1.6, dist: 9, h: 2.4 } : s.id.startsWith('cine')
       ? { ry: s.ry + Math.PI, t: 1.6, dist: 6.5, h: 0.9 } // sit behind your chick, facing the screen
       : s.id.startsWith('boulder') ? { ry: s.ry + Math.PI + 0.45, t: 1.6, dist: 7, h: 2.2 } // a climber faces the wall: watch from the mats behind, a little to the side
       : { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
@@ -1517,7 +1549,7 @@ function updateActionButton() {
   else if (atFishPool()) label = '放生金魚 🐟';
   else if (atHoop()) label = '投籃！';
   else if (atPodium()) label = '畫投影片';
-  else if (me.activity !== 'idle') label = me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
+  else if (me.activity !== 'idle') label = swanSpot(me.spot) ? (swans.fromJetty(swanSpot(me.spot)!.k) > 2.3 ? '划回碼頭下船' : '下船') : me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
   else if (dBoard < 2.8 && !SPOTS.some((sp) => sp.kind === 'sit' && Math.hypot(sp.x - me!.x, sp.z - me!.z) < dBoard)) { nearBoard = true; label = '畫白板'; } // a closer seat wins
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
@@ -1601,7 +1633,7 @@ let unpaid: string | null = null;
  *  dry spot is kept. Wearing swimwear on land still counts, or a whole afternoon at the water park
  *  would be forgotten and you'd come back to where you were before it. */
 function savePlace() {
-  if (!me || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.swimming || me.chick.diving || slideT >= 0 || wade) return;
+  if (!me || swanSpot(me.spot) || inSwanLake(me.x, me.z) || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.swimming || me.chick.diving || slideT >= 0 || wade) return;
   store.set('chick.place', { x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(2), at: Date.now() });
 }
 // also the moment you leave, refresh or switch away from the page
@@ -1662,6 +1694,33 @@ function place(c: Chick, x: number, y: number, z: number, ry: number, dt: number
   }
 }
 
+/** The swans this frame: where each boat is, and everyone in them sat on its bench (rocking with it). */
+function seatSwans(dt: number) {
+  swans.update(dt, t, swanPilots());
+  const views = swans.views;
+  waterfun.setSwans(views);
+  // where you walk up to board: the boat itself (it may be on its way back to the berth). The seat
+  // beside the stick is only offered once someone has taken the stick, so the first aboard steers.
+  const pilots = swanPilots();
+  views.forEach((v, k) => {
+    const d = SPOT_BY_ID[`swan${k}`], ps = SPOT_BY_ID[`swan${k}p`];
+    if (d) { d.x = v.x; d.z = v.z; d.ry = v.ry; }
+    if (ps) { ps.x = pilots[k] ? v.x : 1e5; ps.z = v.z; ps.ry = v.ry; }
+  });
+  const seat = (c: Chick, a: string, spot: string | null | undefined) => {
+    const b = swanSpot(spot), on = !!b && (b.passenger ? a === 'sit' : a === 'drive');
+    if (!on) { if (c.boat) { c.boat = null; c.pedal = 0; c.root.rotation.set(0, c.root.rotation.y, 0); } return; }
+    const v = views[b!.k];
+    c.boat = { x: (b!.passenger ? 0.4 : -0.4) * SWAN_SCALE, z: -0.4 * SWAN_SCALE };
+    if (b!.passenger) c.pedal = Math.min(1, v.speed / 1.6) * 0.8; // both pedal
+    else if (me?.chick !== c) c.pedal = Math.min(1, v.speed / 1.4);
+    if (c.blend > 0) return; // still climbing in
+    c.root.position.set(v.x, v.y + 0.28 * SWAN_SCALE - 0.33, v.z); // the bench top is 0.28 up the (scaled) boat c.root.rotation.set(v.pitch, v.ry, v.roll, 'YXZ');
+  };
+  if (me) seat(me.chick, me.activity, me.spot);
+  for (const r of remotes.values()) seat(r.chick, r.p.a, r.p.spot);
+}
+
 /** Put a scooter under a chick when it is driving one, take it away otherwise. */
 function syncVehicle(c: Chick, activity: Activity, spot: string | null) {
   const sc = activity === 'drive' ? SCOOTERS.find((s) => s.id === spot) : undefined;
@@ -1705,7 +1764,13 @@ function collide(x: number, z: number) {
     }
   }
   const d = Math.hypot(x, z);
-  if (!roomAt(x, z, 0.5) && !onDock(x, z, 0.3) && d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+  if (!roomAt(x, z, 0.5) && !onDock(x, z, 0.3) && !onSwanJetty(x, z, 0.3) && d > WALK_RADIUS) {
+    if (me && onSwanJetty(me.x, me.z, 0.3)) {
+      // out along the swan jetty: its edges stop you (no stepping off into the sea)
+      const J = SWAN_JETTY, q = shoreLocal(x, z), w = wfAt(Math.min(J.r1 - 0.5 + 0.3, q.r), Math.max(J.l - J.hw - 0.3, Math.min(J.l + J.hw + 0.3, q.l)));
+      x = w.x; z = w.z;
+    } else { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+  }
   return { x, z };
 }
 
@@ -1722,7 +1787,8 @@ function frame() {
   if (me) {
     // movement relative to the camera
     const mv = input.move();
-    const moving = slideT < 0 && !wade && Math.hypot(mv.x, mv.y) > 0.1;
+    const myBoat = swanSpot(me.spot) && (me.activity === 'drive' || me.activity === 'sit') ? swanSpot(me.spot) : null;
+    const moving = slideT < 0 && !wade && !myBoat && Math.hypot(mv.x, mv.y) > 0.1;
     const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : mv.run ? 13 : 10) : mv.run ? RUN : WALK;
     if (moving && performance.now() < tripUntil) { /* on the ground for a moment */ }
     else if (moving && fighting()) {
@@ -1756,10 +1822,22 @@ function frame() {
         } else if (pressT > 1.2) { squeezeUntil = performance.now() + 1500; pressT = 0; } // let them squeeze past
       } else pressT = Math.max(0, pressT - dt);
     }
+    if (myBoat && !myBoat.passenger) {
+      // at the stick of a swan: the stick says where to go, the boat gets there at a boat's pace
+      const fwd = camDir.clone().negate(), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const dir = fwd.multiplyScalar(mv.y).add(right.multiplyScalar(mv.x));
+      const p = swans.steer(myBoat.k, dt, { x: dir.x, z: dir.z }, t);
+      me.x = p.x; me.z = p.z; me.ry = p.ry; me.chick.pedal = p.pedal;
+    } else if (myBoat) {
+      // beside a friend who steers: wherever their boat goes
+      const v = swans.pose(myBoat.k);
+      me.x = v.x; me.z = v.z; me.ry = v.ry;
+    }
     me.chick.moving = moving;
     syncVehicle(me.chick, me.activity, me.spot);
     me.chick.running = moving && mv.run;
     let my = groundHeight(me.x, me.z);
+    if (myBoat) my = SEA_Y + 0.07; // down on the bench, on the water
     if (me.activity === 'ride' && me.spot) {
       const p = seatPose(me.spot, rideNow());
       if (p) { me.x = p.x; me.z = p.z; me.ry = p.ry; my = p.y; }
@@ -1881,6 +1959,7 @@ function frame() {
     if (c.root.visible) playing(partOf(c.activity, r.p.spot), pos.x, pos.z);
   }
   if (me) { me.chick.setInstrument(me.activity === 'play' ? me.spot : me.activity === 'fish' ? 'rod' : null); playing(partOf(me.activity, me.spot), me.x, me.z); }
+  seatSwans(dt);
   {
     const mine = me ? partOf(me.activity, me.spot) : null, part = isPart(mine) ? mine : null;
     rhythm.set(part); band.mine = part; if (me) me.chick.rhythm = !!part;

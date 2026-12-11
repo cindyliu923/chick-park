@@ -5,7 +5,7 @@ import {
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
-  MUAY_RING, BAND,
+  MUAY_RING, BAND, inSwanLake, onSwanJetty, swanSpot, swanSeat, SWAN_BERTHS,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import {
@@ -338,7 +338,7 @@ export class Island extends DurableObject<Env> {
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
       // coming back after a dropped connection: carry on where you were, if that's somewhere you can be
       const bx = num(msg.x, -600, 600), bz = num(msg.z, -600, 600), bry = num(msg.ry, -100, 100);
-      if (bx !== null && bz !== null && (roomAt(bx, bz) || onDock(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
+      if (bx !== null && bz !== null && (roomAt(bx, bz) || onDock(bx, bz) || onSwanJetty(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
       else Object.assign(a, randomSpawn());
       a.joined = true; a.joinedAt = now;
       ws.serializeAttachment(a);
@@ -360,7 +360,11 @@ export class Island extends DurableObject<Env> {
         const ry = num(msg.ry, -100, 100);
         if (x === null || z === null || ry === null) return;
         const d = Math.hypot(x, z);
-        if (roomAt(x, z) || onDock(x, z, 0.5)) { /* indoors, or out on the pier */ } else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+        const steering = a.a === 'drive' && !!swanSpot(a.spot) && !swanSpot(a.spot)!.passenger;
+        if (roomAt(x, z) || onDock(x, z, 0.5) || onSwanJetty(x, z, 0.5)) { /* indoors, or out on the pier or a jetty */ }
+        else if (steering && inSwanLake(x, z, 1)) { /* pedalling a swan boat about its stretch of sea */ }
+        else if (steering) return; // a swan can't leave the ropes
+        else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
         // which area you're in, counted each time you arrive somewhere new
         const zone = roomAt(a.x, a.z)?.id ?? ZONES.find((zn) => Math.hypot(a.x - zn.x, a.z - zn.z) < zn.r)?.id ?? null;
@@ -378,7 +382,7 @@ export class Island extends DurableObject<Env> {
         const act = String(msg.a) as Activity;
         if (!(ACTIVITIES as readonly string[]).includes(act)) return;
         if (act === 'idle') {
-          if (a.a === 'drive' && a.spot) {
+          if (a.a === 'drive' && a.spot && !swanSpot(a.spot)) {
             // leave the scooter where you got off
             const p = await this.scooters();
             p[a.spot] = { x: a.x, z: a.z, ry: a.ry };
@@ -397,6 +401,16 @@ export class Island extends DurableObject<Env> {
           if (Math.hypot(a.x - seat.x, a.z - seat.z) > SPOT_REACH + 1) return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
           if (this.joined(ws).some(([, p]) => p.spot === id)) return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞坐了，換個位子吧' });
           a.a = 'sit'; a.spot = id; a.x = r2(seat.x); a.z = r2(seat.z); a.ry = r2(seat.ry);
+        } else if (act === 'sit' && swanSpot(msg.spot)?.passenger) {
+          // the seat beside whoever is steering a swan: wherever that boat is now (at its berth if
+          // nobody's steering it), and you must be standing right beside it
+          const { k } = swanSpot(msg.spot)!, id = `swan${k}p`;
+          const pilot = this.joined(ws).find(([, p]) => p.spot === `swan${k}` && p.a === 'drive')?.[1];
+          const boat = pilot ? { x: pilot.x, z: pilot.z, ry: pilot.ry } : SWAN_BERTHS[k];
+          const seat = swanSeat(boat, true);
+          if (Math.hypot(a.x - seat.x, a.z - seat.z) > SPOT_REACH + 1.5) return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
+          if (this.joined(ws).some(([, p]) => p.spot === id)) return this.send(ws, { t: 'deny', what: 'act', msg: '船上已經坐滿了' });
+          a.a = 'sit'; a.spot = id; a.x = r2(seat.x); a.z = r2(seat.z); a.ry = r2(boat.ry);
         } else {
           const base = SPOT_BY_ID[String(msg.spot ?? '')];
           if (!base || base.kind !== act) return;

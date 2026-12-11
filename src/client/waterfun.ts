@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { markDynamic, mergeGroup } from './bake';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { softCone } from './soft';
-import { SEA_SLIDE, SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, WATERFUN, bananaPose, shelfY, swanPose, wfAt } from '../shared/constants';
+import { SEA_SLIDE, SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, SWAN_BERTHS, SWAN_JETTY, SWAN_LAKE, SWAN_SCALE, WATERFUN, bananaPose, shelfY, wfAt } from '../shared/constants';
+import type { SwanView } from './swans';
 import { Chick, INK, lookAtVisitor, outline, toon } from './chick';
 import { bananaBoat, speedboat, swanBoat } from './boats';
 import { FONT, type FX } from './fx';
@@ -89,6 +91,9 @@ export class WaterFun {
   private speedboat = new THREE.Group();
   private rope: THREE.Mesh;
   private swans: THREE.Group[] = [];
+  private moor: THREE.Mesh[] = [];
+  private floats = new THREE.Group();
+  private swanViews: SwanView[] = [];
   private wakeT = 0;
   private prop: THREE.Group | null = null;
   driver: Chick;
@@ -100,7 +105,7 @@ export class WaterFun {
     const ry = WATERFUN.a; // facing out to sea
     // two little jetties
     const post = toon('#8a6a4a');
-    for (const [b, len] of [[BANANA_BOARD, 7], [SWAN_BOARD, 7]] as const) {
+    for (const [b, len] of [[BANANA_BOARD, 7], [SWAN_BOARD, SWAN_JETTY.r1 - SWAN_JETTY.r0]] as const) {
       const j = new THREE.Group(); j.position.set(b.x, 0, b.z); j.rotation.y = ry; scene.add(j);
       // planks laid across two stringers, each a slightly different shade, with gaps between
       for (const sx of [-0.85, 0.85]) j.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, len).translate(sx, 0.1, len / 2 - 0.5), post));
@@ -108,7 +113,7 @@ export class WaterFun {
         const pl = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.07, 0.26), toon(['#c79a6a', '#b98a5a', '#d1a676'][k % 3]));
         pl.position.set(0, 0.31, -0.5 + 0.15 + k * 0.3); pl.rotation.y = ((k * 7) % 5 - 2) * 0.004; j.add(pl);
       }
-      for (const s of [-1, 1]) for (const k of [1, 3.5, 6]) {
+      for (const s of [-1, 1]) for (let k = 1; k < len - 0.6; k += 2.5) {
         const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 1.6, 10), post); p.position.set(s * 1.1, -0.15, k); j.add(p);
         j.updateMatrixWorld(true); const pw = j.localToWorld(new THREE.Vector3(s * 1.1, 0, k)); col.circles.push({ x: pw.x, z: pw.z, r: 0.2 });
         // old tyres hung on the posts as fenders, and a cleat on the deck
@@ -306,7 +311,15 @@ export class WaterFun {
     this.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 5), toon('#fff6df')); scene.add(this.rope); markDynamic(this.rope);
 
     // swan pedal boats
-    for (let k = 0; k < SWAN.boats; k++) { const g = mergeGroup(swanBoat(k === 0)); scene.add(g); this.swans.push(g); }
+    for (let k = 0; k < SWAN.boats; k++) {
+      const g = mergeGroup(swanBoat(k === 0)); g.scale.setScalar(SWAN_SCALE); scene.add(g); this.swans.push(g);
+      g.position.set(SWAN_BERTHS[k].x, SEA_Y + 0.12, SWAN_BERTHS[k].z); g.rotation.y = SWAN_BERTHS[k].ry;
+      // the mooring line from the boat's rail to a cleat on the jetty, slack, hidden once it's out
+      const line = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(0, 0, 0), V(0.5, -0.12, 0), V(1, 0, 0)), 8, 0.018, 5), toon('#e9dcc0'));
+      scene.add(line); this.moor.push(line);
+    }
+    this.buildRopes(scene);
+    this.swanSign(scene, col);
 
     // the water slide in the 5F pool: a tower you walk up the stairs to, and a blue chute
     scene.add(this.slide); this.slide.visible = false;
@@ -364,6 +377,63 @@ export class WaterFun {
     { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 8), toon('#c9ced6')); p.position.set(SLIDE.footX - 0.6, 0.7, SLIDE.stairZ0 - 0.25 + 0.03); this.slide.add(p); }
   }
 
+  /** where each swan is this frame (from swans.ts) */
+  setSwans(v: SwanView[]) { this.swanViews = v; }
+
+  /** the float line round the swans' stretch of sea: a rope strung through floats, red and white
+   *  in turn, a yellow marker buoy at each corner, and the two ends tied to stakes in the sand */
+  private buildRopes(scene: THREE.Scene) {
+    const L = SWAN_LAKE, y = SEA_Y + 0.04;
+    const pts = [[L.r0 - 0.9, L.l0], [L.r1, L.l0], [L.r1, L.l1], [L.r0 - 0.9, L.l1]].map(([r, l]) => wfAt(r, l));
+    const reds: THREE.BufferGeometry[] = [], whites: THREE.BufferGeometry[] = [], ropes: THREE.BufferGeometry[] = [];
+    const ball = new THREE.SphereGeometry(0.17, 12, 8).scale(1, 0.72, 1);
+    let n = 0;
+    for (let i = 0; i < 3; i++) {
+      const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z);
+      const from = i === 0 ? 1.2 : 0, to = i === 2 ? len - 1.2 : len; // the shore ends rise out of the water to their stakes
+      ropes.push(new THREE.TubeGeometry(new THREE.LineCurve3(V(a.x, y, a.z), V(b.x, y, b.z)), 1, 0.022, 5));
+      for (let d = from + 0.6; d < to - 0.3; d += 1.25) {
+        const f = d / len; (n++ % 2 ? whites : reds).push(ball.clone().translate(a.x + (b.x - a.x) * f, y, a.z + (b.z - a.z) * f));
+      }
+    }
+    const m = (gs: THREE.BufferGeometry[], c: string) => { const g = mergeGeometries(gs); const mesh = new THREE.Mesh(g, toon(c)); this.floats.add(mesh); };
+    m(reds, '#e8473d'); m(whites, '#fbfbf6'); m(ropes, '#e9dcc0');
+    // corner buoys: a yellow can with a little mast
+    for (const c of [pts[1], pts[2]]) {
+      const b = new THREE.Group(); b.position.set(c.x, y, c.z); this.floats.add(b);
+      b.add(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.55, 16), toon('#ffd447')));
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.345, 0.1, 16), toon('#4a3426')); band.position.y = 0.12; b.add(band);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 6), toon('#c9ced6')); mast.position.y = 0.55; b.add(mast);
+      const top = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.18, 10), toon('#ffd447')); top.position.y = 0.92; b.add(top);
+    }
+    scene.add(this.floats); markDynamic(this.floats);
+    // the shore ends: a stake driven into the sand, the rope tied round it and running down to the water
+    for (const c of [pts[0], pts[3]]) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.9, 8), toon('#8a6a4a')); st.position.set(c.x, 0.3 + shelfY(c.x, c.z), c.z); scene.add(st);
+      const toward = c === pts[0] ? pts[1] : pts[2], dx = toward.x - c.x, dz = toward.z - c.z, dl = Math.hypot(dx, dz);
+      const w = V(c.x + (dx / dl) * 1.2, y, c.z + (dz / dl) * 1.2);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(c.x, 0.55 + shelfY(c.x, c.z), c.z), V((c.x + w.x) / 2, 0.05, (c.z + w.z) / 2), w), 8, 0.022, 5), toon('#e9dcc0')));
+    }
+  }
+
+  /** a board at the foot of the swan jetty saying how it works */
+  private swanSign(scene: THREE.Scene, col: Colliders) {
+    const c = document.createElement('canvas'); c.width = 384; c.height = 256;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#fff8ec'; x.fillRect(0, 0, 384, 256); x.strokeStyle = '#4a3426'; x.lineWidth = 10; x.strokeRect(5, 5, 374, 246);
+    x.fillStyle = '#e8789e'; x.fillRect(10, 10, 364, 62);
+    x.fillStyle = '#ffffff'; x.font = `900 40px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('自己划天鵝船', 192, 43);
+    x.fillStyle = '#4a3426'; x.font = `700 26px ${FONT}`;
+    ['一船兩人，朋友坐旁邊', '只能在浮球繩裡面划', '划回碼頭旁邊才能下船'].forEach((t, i) => x.fillText(t, 192, 112 + i * 46));
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const at = wfAt(SWAN_JETTY.r0 + 0.3, SWAN_JETTY.l - SWAN_JETTY.hw - 0.55);
+    const g = new THREE.Group(); g.position.set(at.x, 0, at.z); g.rotation.y = WATERFUN.a + Math.PI; scene.add(g);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), new THREE.MeshBasicMaterial({ map: tex })); board.position.set(0, 1.35, 0.035); g.add(board);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 0.06), parkWood); back.position.set(0, 1.35, 0); g.add(back);
+    for (const sx of [-0.55, 0.55]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 1.8, 8), parkWood); leg.position.set(sx, 0.9, -0.08); g.add(leg); }
+    g.updateMatrixWorld(true); const lw = g.localToWorld(V(0, 0, -0.08)); col.circles.push({ x: lw.x, z: lw.z, r: 0.7 });
+  }
+
   update(t: number, dt: number, now: number, fx: FX, camDir: THREE.Vector3, near: boolean, me: { x: number; z: number } | null = null) {
     if (near) { lookAtVisitor(this.swimKeeper, me, dt); this.swimKeeper.update(dt, t, fx, camDir); }
     const p = bananaPose(now);
@@ -377,9 +447,26 @@ export class WaterFun {
     const a = V(p.x + fx_ * 0.86, SEA_Y + 0.84, p.z + fz * 0.86), b = V(sb.x - fx_ * 1.8, SEA_Y + 0.55, sb.z - fz * 1.8), mid = a.clone().add(b).multiplyScalar(0.5);
     this.rope.position.copy(mid); this.rope.scale.y = a.distanceTo(b); this.rope.lookAt(b); this.rope.rotateX(Math.PI / 2);
     for (const [k, g] of this.swans.entries()) {
-      const s = swanPose(k, now);
-      g.position.set(s.x, SEA_Y + 0.12 + Math.sin(now * 1.4 + k) * 0.04, s.z); g.rotation.y = s.ry;
+      const s = this.swanViews[k]; if (!s) continue;
+      g.position.set(s.x, s.y, s.z); g.rotation.set(s.pitch, s.ry, s.roll, 'YXZ');
+      // tied up at its berth: the line runs from the rail to the jetty's cleat
+      const b = SWAN_BERTHS[k], line = this.moor[k], home = Math.hypot(s.x - b.x, s.z - b.z) < 0.35;
+      line.visible = home;
+      if (home) {
+        g.updateMatrixWorld();
+        const side = WATERFUN.side, out = WATERFUN.out, bl = b.x * side.x + b.z * side.z, sg = Math.sign(bl - SWAN_JETTY.l);
+        const rail = g.localToWorld(V(-0.92 * sg, 0.42, 0.75)), l = SWAN_JETTY.l + 1.0 * sg;
+        const r = (b.x * out.x + b.z * out.z) + 0.75 * SWAN_SCALE, cleat = V(out.x * r + side.x * l, 0.38, out.z * r + side.z * l);
+        line.position.copy(rail); const d = cleat.clone().sub(rail);
+        line.scale.set(d.length(), 1, 1); line.rotation.set(0, Math.atan2(-d.z, d.x), Math.atan2(d.y, Math.hypot(d.x, d.z)), 'YZX');
+      }
+      // a ripple off the bow and a little wake while it's pedalled along
+      if (near && s.speed > 0.35 && Math.random() < dt * 6) {
+        const f = V(Math.sin(s.ry), 0, Math.cos(s.ry));
+        fx.spawn('∘', '#ffffff', V(s.x - f.x * 1.6 + (Math.random() - 0.5) * 0.8, SEA_Y + 0.1, s.z - f.z * 1.6 + (Math.random() - 0.5) * 0.8), V(-f.x * 0.3, 0.25, -f.z * 0.3), 0.7, 0.5);
+      }
     }
+    this.floats.position.y = Math.sin(now * 1.3) * 0.03;
     if (!near) return;
     this.driver.update(dt, t, fx, camDir);
     // spray behind the boats while they're out

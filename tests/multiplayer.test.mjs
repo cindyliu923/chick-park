@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reefEntry, HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats } from '../src/shared/constants.ts';
+import { reefEntry, HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats, SWAN_BERTHS, SWAN_JETTY, wfAt } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -478,13 +478,6 @@ test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, 
   a.send({ t: 'move', x: reefEntry.x, z: reefEntry.z, ry: 0 });
   const under = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.z > 300);
   assert.equal(under.z, reefEntry.z);
-  // the swan boats: you board one that is paddling past the jetty, or are told to wait for it
-  const sw = SPOT_BY_ID.swan;
-  a.send({ t: 'move', x: sw.x, z: sw.z, ry: 0 });
-  await b.wait((m) => m.t === 'm' && m.id === wa.id && Math.abs(m.x - sw.x) < 0.01);
-  a.send({ t: 'act', a: 'ride', spot: 'swan' });
-  const got = await a.wait((m) => (m.t === 'a' && m.id === wa.id) || m.t === 'deny');
-  if (got.t === 'a') assert.match(got.spot, /^swan-[0-5]$/); else assert.match(got.msg, /天鵝船/);
   // the library lends picture books at its desk (and only there)
   a.send({ t: 'item', item: 'book' });
   assert.match((await a.wait((m) => m.t === 'deny' && m.what === 'item')).msg, /店裡/);
@@ -494,6 +487,50 @@ test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, 
   a.send({ t: 'item', item: 'book' });
   await b.wait((m) => m.t === 'i' && m.id === wa.id && m.item === 'book');
   a.ws.close(); b.ws.close();
+});
+
+test('swan boats: steer one round its stretch of sea, a friend sits beside, back to the jetty', { skip }, async () => {
+  const a = client('sa'), b = client('sb');
+  await Promise.all([a.open, b.open]);
+  a.send({ t: 'hello', name: '船長雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'sa' });
+  const wa = await a.wait((m) => m.t === 'welcome');
+  b.send({ t: 'hello', name: '乘客雞', species: 'panda', style: 'mochi', color: '#ffffff', acc: 'none', guest: 'sb' });
+  const wb = await b.wait((m) => m.t === 'welcome');
+  // walk out along the jetty (past the usual edge of the island)
+  const jet = wfAt(106.7, SWAN_JETTY.l + 0.8);
+  a.send({ t: 'move', x: jet.x, z: jet.z, ry: 0 });
+  const onJetty = await b.wait((m) => m.t === 'm' && m.id === wa.id);
+  assert.ok(Math.abs(onJetty.x - jet.x) < 0.05, 'the jetty is walkable');
+  // the passenger seat waits for someone at the stick
+  b.send({ t: 'move', x: jet.x, z: jet.z, ry: 0 });
+  await sleep(80);
+  a.send({ t: 'act', a: 'drive', spot: 'swan0' });
+  await b.wait((m) => m.t === 'a' && m.id === wa.id && m.spot === 'swan0');
+  b.send({ t: 'act', a: 'sit', spot: 'swan0p' });
+  const sat = await a.wait((m) => m.t === 'a' && m.id === wb.id && m.spot === 'swan0p');
+  assert.equal(sat.a, 'sit');
+  const c = client('sc'); await c.open;
+  c.send({ t: 'hello', name: '第三雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'sc' });
+  await c.wait((m) => m.t === 'welcome');
+  c.send({ t: 'move', x: jet.x, z: jet.z, ry: 0 }); await sleep(80);
+  c.send({ t: 'act', a: 'sit', spot: 'swan0p' });
+  assert.match((await c.wait((m) => m.t === 'deny')).msg, /坐滿/);
+  // out on the water: inside the ropes is fine, past them is not
+  const lake = wfAt(118, 10);
+  a.send({ t: 'move', x: lake.x, z: lake.z, ry: 1 });
+  const m1 = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.ry === 1);
+  assert.ok(Math.abs(m1.x - lake.x) < 0.05);
+  const past = wfAt(140, 10);
+  a.send({ t: 'move', x: past.x, z: past.z, ry: 2 });
+  await sleep(200);
+  assert.ok(!b.msgs.some((m) => m.t === 'm' && m.id === wa.id && m.ry === 2), 'no swan past the ropes');
+  // back at the jetty: off, and nothing is left parked anywhere
+  a.send({ t: 'move', x: SWAN_BERTHS[0].x, z: SWAN_BERTHS[0].z, ry: 0 });
+  a.send({ t: 'act', a: 'idle' });
+  await b.wait((m) => m.t === 'a' && m.id === wa.id && m.a === 'idle');
+  await sleep(150);
+  assert.ok(!b.msgs.some((m) => m.t === 'park'), 'swans are tied up again, not parked');
+  a.ws.close(); b.ws.close(); c.ws.close();
 });
 
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {
