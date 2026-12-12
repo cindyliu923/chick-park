@@ -154,3 +154,18 @@ export class Sea {
     u.lightDir.value.copy(lightDir); u.lightCol.value.copy(lightCol);
   }
 }
+
+/** The sea's surface height above SEA_Y at (x, z) at time t: the same swells and chop the sea's
+ *  shader draws (keep the two alike), so a swimmer rides the very waves you see. */
+export function waveHeight(x: number, z: number, t: number, bedAbove: number) {
+  const r = Math.hypot(x, z), a = Math.atan2(x, z);
+  const rr = r + Math.sin(a * 6 + 1) * 1.6 + Math.sin(a * 15 + 2) * 0.6 + Math.sin(a * 2 + t * 0.03) * 2;
+  const ph = rr * 0.7 + t * 1.25;
+  const ss = (v: number, e0: number, e1: number) => { const k = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+  const sh = 1 - ss(-bedAbove, 0.15, 1.8);
+  const sv = 0.5 + 0.5 * Math.sin(ph), sw = Math.pow(sv, 1 + (3.2 - 1) * sh);
+  const h = (0.1 + 0.05 * sh) * (sw * 2 - (1 + (0.55 - 1) * sh));
+  const chop = Math.sin((x * 0.83 + z * 0.55) * 0.95 + t * 1.6) * 0.05 + Math.sin((-x * 0.4 + z * 0.92) * 1.6 - t * 2.0) * 0.03;
+  return { h: h + chop * (1 - 0.6 * sh), crest: sv, shoal: sh };
+}
+

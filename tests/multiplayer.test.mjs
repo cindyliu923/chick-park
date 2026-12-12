@@ -475,6 +475,14 @@ test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, 
   await sleep(900);
   a.send({ t: 'wear', wear: 'ring-blue' });
   assert.equal((await b.wait((m) => m.t === 'w' && m.id === wa.id && m.wear)).wear, 'ring-blue');
+  // in swimwear you can walk on into the sea and swim; a friend without it stops at the beach
+  const sea = { x: Math.sin(-0.6) * 112, z: Math.cos(-0.6) * 112 };
+  a.send({ t: 'move', x: sea.x, z: sea.z, ry: 0.5 });
+  const swum = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.ry === 0.5);
+  assert.ok(Math.abs(swum.x - sea.x) < 0.05, 'swimming in the sea');
+  b.send({ t: 'move', x: sea.x, z: sea.z, ry: 0.5 });
+  const dry = await a.wait((m) => m.t === 'm' && m.id !== wa.id && m.ry === 0.5);
+  assert.ok(Math.hypot(dry.x, dry.z) <= 101.01, 'no swimwear: kept on the beach');
   a.send({ t: 'move', x: reefEntry.x, z: reefEntry.z, ry: 0 });
   const under = await b.wait((m) => m.t === 'm' && m.id === wa.id && m.z > 300);
   assert.equal(under.z, reefEntry.z);

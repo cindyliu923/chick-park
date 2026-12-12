@@ -5,7 +5,7 @@ import {
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
-  MUAY_RING, BAND, inSwanLake, onSwanJetty, swanSpot, swanSeat, SWAN_BERTHS,
+  MUAY_RING, BAND, swimmable, inSwanLake, onSwanJetty, swanSpot, swanSeat, SWAN_BERTHS,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import {
@@ -364,6 +364,7 @@ export class Island extends DurableObject<Env> {
         if (roomAt(x, z) || onDock(x, z, 0.5) || onSwanJetty(x, z, 0.5)) { /* indoors, or out on the pier or a jetty */ }
         else if (steering && inSwanLake(x, z, 1)) { /* pedalling a swan boat about its stretch of sea */ }
         else if (steering) return; // a swan can't leave the ropes
+        else if (a.wear && a.a === 'idle' && swimmable(x, z)) { /* in swimwear, out swimming in the sea */ }
         else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
         // which area you're in, counted each time you arrive somewhere new

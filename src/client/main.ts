@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  swanSpot, swanSeat, onSwanJetty, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
+  SWIM_R, swimmable, swanSpot, swanSeat, onSwanJetty, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
   STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -18,6 +18,7 @@ import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Band, Drums, Music, type BandVolumes, SeaSound } from './audio';
 import { Rhythm } from './rhythm';
 import { SwanFleet } from './swans';
+import { waveHeight } from './sea';
 import { isPart } from './song';
 import { Chick, labelCam, setFestiveWear } from './chick';
 import { FX } from './fx';
@@ -122,6 +123,19 @@ let slideT = -1;
 let slideSea = false; // the beach slide (else the pool's)
 let wade: { t: number; from: THREE.Vector3 } | null = null;
 let wadeSwim = false; // walking back out of the sea after the beach slide
+/** In the sea: how deep the water is where you stand (with the wave passing), whether that is
+ *  deep enough to swim, and the height to put a chick at: on the sand while wading, at the
+ *  surface (riding the waves) while swimming. Null on land, on the pier and jetties, indoors. */
+function seaStand(x: number, z: number, swimmingNow = false) {
+  if (Math.hypot(x, z) <= ISLAND_RADIUS - 0.5 || roomAt(x, z) || groundHeight(x, z) > 0.05) return null;
+  const bed = shelfY(x, z), w = waveHeight(x, z, t, bed - SEA_Y), surface = SEA_Y + w.h, depth = surface - bed;
+  if (depth < 0.05) return { depth: 0, swim: false, surface, crest: w.crest, shoal: w.shoal, y: bed }; // wet sand a wave has just left: stand on it
+  const swim = depth > (swimmingNow ? 0.65 : 0.85); // a little give, so you don't flip between the two
+  return { depth, swim, surface, crest: w.crest, shoal: w.shoal, y: swim ? surface + 0.07 : bed }; // as in the pool: the swimming pose sinks you to the neck below this
+}
+/** where to stand a chick: in the sea by the water, otherwise on the ground */
+const standY = (x: number, z: number, swimmingNow = false) => seaStand(x, z, swimmingNow)?.y ?? groundHeight(x, z);
+let inSea: ReturnType<typeof seaStand> = null, seaToast = 0;
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -984,7 +998,7 @@ $('boardClear').onclick = () => net?.send({ t: 'clearboard', b: boardId });
 const unwear = button($('emotePanel'), '👙 脫下泳衣', () => {
   openSheet(null);
   if (!me?.chick.wear) return;
-  if (inPool(me.x, me.z) || inReef(me.x, me.z)) return toast('先上岸再換衣服喔');
+  if (inPool(me.x, me.z) || inReef(me.x, me.z) || inSea || Math.hypot(me.x, me.z) > WALK_RADIUS + 0.5) return toast('先上岸再換衣服喔');
   net?.send({ t: 'wear', wear: null });
 });
 unwear.classList.add('unwear');
@@ -1633,7 +1647,7 @@ let unpaid: string | null = null;
  *  dry spot is kept. Wearing swimwear on land still counts, or a whole afternoon at the water park
  *  would be forgotten and you'd come back to where you were before it. */
 function savePlace() {
-  if (!me || swanSpot(me.spot) || inSwanLake(me.x, me.z) || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.swimming || me.chick.diving || slideT >= 0 || wade) return;
+  if (!me || swanSpot(me.spot) || inSwanLake(me.x, me.z) || inSea || Math.hypot(me.x, me.z) > WALK_RADIUS + 0.5 && !onDock(me.x, me.z) && !onSwanJetty(me.x, me.z) || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.swimming || me.chick.diving || slideT >= 0 || wade) return;
   store.set('chick.place', { x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(2), at: Date.now() });
 }
 // also the moment you leave, refresh or switch away from the page
@@ -1765,11 +1779,23 @@ function collide(x: number, z: number) {
   }
   const d = Math.hypot(x, z);
   if (!roomAt(x, z, 0.5) && !onDock(x, z, 0.3) && !onSwanJetty(x, z, 0.3) && d > WALK_RADIUS) {
-    if (me && onSwanJetty(me.x, me.z, 0.3)) {
+    const wet = me?.chick.wear && me.activity === 'idle';
+    if (wet && swimmable(x, z)) { /* in swimwear, into the sea */ }
+    else if (wet && d <= SWIM_R) {
+      // the float line round the swan boats: you swim along it, not under it
+      if (performance.now() - poolToast > 4000) { poolToast = performance.now(); toast('浮球繩裡面是天鵝船的地方，不能游進去喔 🦢'); }
+      return { x: me!.x, z: me!.z };
+    } else if (wet) {
+      if (performance.now() - poolToast > 4000) { poolToast = performance.now(); toast('再遠就太危險了，往回游吧 🏊'); }
+      x = (x / d) * SWIM_R; z = (z / d) * SWIM_R;
+    } else if (me && onSwanJetty(me.x, me.z, 0.3)) {
       // out along the swan jetty: its edges stop you (no stepping off into the sea)
       const J = SWAN_JETTY, q = shoreLocal(x, z), w = wfAt(Math.min(J.r1 - 0.5 + 0.3, q.r), Math.max(J.l - J.hw - 0.3, Math.min(J.l + J.hw + 0.3, q.l)));
       x = w.x; z = w.z;
-    } else { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+    } else {
+      x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS;
+      if (me && me.activity === 'idle' && !me.chick.wear && performance.now() - poolToast > 9000) { poolToast = performance.now(); toast('要先換上泳衣才能下海喔（碼頭旁的潛水店、海灘泳衣店都有）'); }
+    }
   }
   return { x, z };
 }
@@ -1789,7 +1815,7 @@ function frame() {
     const mv = input.move();
     const myBoat = swanSpot(me.spot) && (me.activity === 'drive' || me.activity === 'sit') ? swanSpot(me.spot) : null;
     const moving = slideT < 0 && !wade && !myBoat && Math.hypot(mv.x, mv.y) > 0.1;
-    const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : mv.run ? 13 : 10) : mv.run ? RUN : WALK;
+    const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : mv.run ? 13 : 10) : inSea?.swim ? (mv.run ? 3.2 : 2.3) : inSea && inSea.depth > 0.3 ? 2.8 : mv.run ? RUN : WALK; // water slows you: wading, then swimming
     if (moving && performance.now() < tripUntil) { /* on the ground for a moment */ }
     else if (moving && fighting()) {
       // in a bout the joystick is your footwork: move about inside the ropes (認輸 to leave)
@@ -1838,6 +1864,20 @@ function frame() {
     me.chick.running = moving && mv.run;
     let my = groundHeight(me.x, me.z);
     if (myBoat) my = SEA_Y + 0.07; // down on the bench, on the water
+    {
+      const was = inSea;
+      inSea = !myBoat && slideT < 0 && !wade && me.activity === 'idle' ? seaStand(me.x, me.z, !!was?.swim) : null;
+      if (inSea) {
+        my = inSea.y;
+        // the swells roll in toward the beach: as a crest passes it gives you a gentle push shoreward
+        const push = Math.max(0, inSea.crest - 0.6) / 0.4 * (0.35 + 0.65 * inSea.shoal) * (inSea.swim ? 1.1 : 0.6);
+        if (push > 0.01) { const d = Math.hypot(me.x, me.z), p = collide(me.x - (me.x / d) * push * dt, me.z - (me.z / d) * push * dt); me.x = p.x; me.z = p.z; }
+        if (inSea.swim && !was?.swim) { // in you go
+          for (let k = 0; k < 8; k++) fx.spawn(k % 2 ? '∘' : '💦', '#e6f7ff', new THREE.Vector3(me.x, inSea.surface + 0.3, me.z), new THREE.Vector3(Math.cos(k) * 0.9, 1.1 + (k % 3) * 0.3, Math.sin(k) * 0.9), 0.9, 0.6);
+          if (performance.now() - seaToast > 20000) { seaToast = performance.now(); toast('游起來了 🏊 浪來的時候會把你往岸邊推一點'); }
+        }
+      }
+    }
     if (me.activity === 'ride' && me.spot) {
       const p = seatPose(me.spot, rideNow());
       if (p) { me.x = p.x; me.z = p.z; me.ry = p.ry; my = p.y; }
@@ -1851,8 +1891,8 @@ function frame() {
       if (u >= 1) {
         slideT = -1; me.chick.activity = 'idle';
         for (let k = 0; k < 12; k++) fx.spawn(k % 2 ? '∘' : '💦', '#bff0ff', new THREE.Vector3(p.x, slideSea ? SEA_Y + 0.4 : 0.4, p.z), new THREE.Vector3(Math.cos(k) * 1.6, 2 + (k % 3) * 0.5, Math.sin(k) * 1.6), 1.0, 0.8);
-        toast(slideSea ? '噗通！💦 游回岸邊囉' : '噗通！💦');
-        if (slideSea) wade = { t: 0, from: new THREE.Vector3(p.x, SEA_Y - 0.6, p.z) };
+        toast(slideSea ? '噗通！💦 自己游回岸邊吧（也可以在海裡多游一下）' : '噗通！💦');
+        if (slideSea) { me.chick.blend = 0; net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry }); lastSent = { x: me.x, z: me.z, ry: me.ry }; }
       }
     }
     if (wade) {
@@ -1870,7 +1910,7 @@ function frame() {
       if (u >= 1) { wade = null; wadeSwim = false; my = groundHeight(me.x, me.z); }
     }
     place(me.chick, me.x, my, me.z, me.ry, dt);
-    me.chick.swimming = (slideT < 0 && !!me.chick.wear && inPool(me.x, me.z)) || (!!wade && wadeSwim);
+    me.chick.swimming = (slideT < 0 && !!me.chick.wear && inPool(me.x, me.z)) || (!!wade && wadeSwim) || !!inSea?.swim;
     me.chick.diving = inReef(me.x, me.z);
     me.chick.update(dt, t, fx, camDir);
 
@@ -1936,18 +1976,18 @@ function frame() {
   const partOf = (a: string, spot: string | null | undefined) => (a === 'drum' ? 'drum' : a === 'play' && BAND_LABEL[spot ?? ''] ? spot : null);
   for (const r of remotes.values()) {
     const c = r.chick, pos = c.root.position;
-    c.swimming = !!c.wear && inPool(pos.x, pos.z);
+    c.swimming = !!c.wear && (inPool(pos.x, pos.z) || (c.activity === 'idle' && !!seaStand(pos.x, pos.z, c.swimming)?.swim));
     c.diving = inReef(pos.x, pos.z);
     const k = 1 - Math.exp(-10 * dt);
     const pose = c.activity === 'ride' && r.p.spot ? seatPose(r.p.spot, rideNow()) : null;
     if (pose) {
       place(c, pose.x, pose.y, pose.z, pose.ry, dt); c.moving = false;
     } else if (c.blend > 0) {
-      place(c, r.tx, groundHeight(r.tx, r.tz), r.tz, r.try, dt);
+      place(c, r.tx, c.activity === 'idle' ? standY(r.tx, r.tz, c.swimming) : groundHeight(r.tx, r.tz), r.tz, r.try, dt);
     } else {
       const gap = Math.hypot(r.tx - pos.x, r.tz - pos.z);
       pos.x += (r.tx - pos.x) * k; pos.z += (r.tz - pos.z) * k;
-      pos.y = groundHeight(pos.x, pos.z);
+      pos.y = c.activity === 'idle' ? standY(pos.x, pos.z, c.swimming) : groundHeight(pos.x, pos.z); // wading or swimming in the sea, or on the ground
       c.root.rotation.y = angleLerp(c.root.rotation.y, r.try, k);
       c.moving = (c.activity === 'idle' || c.activity === 'drive') && (gap > 0.05 || now - r.lastMove < 180);
       syncVehicle(c, c.activity, r.p.spot);

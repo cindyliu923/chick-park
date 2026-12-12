@@ -406,6 +406,13 @@ export function shelfY(x: number, z: number) {
 }
 /** the sea's resting level (the waves rise and fall around it) */
 export const SEA_Y = -0.45;
+/** in swimwear you may walk on into the sea and swim, out to this far from the island's centre */
+export const SWIM_R = 126;
+/** somewhere in the open sea you can swim (not the swans' roped-off water, not past SWIM_R) */
+export function swimmable(x: number, z: number) {
+  const r = Math.hypot(x, z);
+  return r > ISLAND_RADIUS - 6 && r <= SWIM_R && !inSwanLake(x, z, 0.5);
+}
 export const WATERFUN = { a: WF_A, out: wfOut, side: wfSide, center: wfAt(94) };
 /** the beach slide on the water-fun shore: a tower at (r, l) whose deck (half-width `deck`) you
  *  reach by stairs running `run` along the shore toward +l; you slide from the deck's sea edge and
