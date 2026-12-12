@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { markDynamic, mergeGroup } from './bake';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { softCone } from './soft';
-import { SEA_SLIDE, SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, SWAN_BERTHS, SWAN_JETTY, SWAN_LAKE, SWAN_SCALE, WATERFUN, bananaPose, shelfY, wfAt } from '../shared/constants';
+import { SEA_SLIDE, SEA_Y, BANANA, BANANA_BOARD, SLIDE, SWAN, SWAN_BOARD, SWAN_BERTHS, SWAN_JETTY, BANANA_JETTY, SWAN_LAKE, SWAN_SCALE, WATERFUN, bananaPose, shelfY, wfAt } from '../shared/constants';
 import type { SwanView } from './swans';
 import { Chick, INK, lookAtVisitor, outline, toon } from './chick';
 import { bananaBoat, speedboat, swanBoat } from './boats';
@@ -105,7 +105,7 @@ export class WaterFun {
     const ry = WATERFUN.a; // facing out to sea
     // two little jetties
     const post = toon('#8a6a4a');
-    for (const [b, len] of [[BANANA_BOARD, 7], [SWAN_BOARD, SWAN_JETTY.r1 - SWAN_JETTY.r0]] as const) {
+    for (const [b, len] of [[BANANA_BOARD, BANANA_JETTY.r1 - BANANA_JETTY.r0], [SWAN_BOARD, SWAN_JETTY.r1 - SWAN_JETTY.r0]] as const) {
       const j = new THREE.Group(); j.position.set(b.x, 0, b.z); j.rotation.y = ry; scene.add(j);
       // planks laid across two stringers, each a slightly different shade, with gaps between
       for (const sx of [-0.85, 0.85]) j.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, len).translate(sx, 0.1, len / 2 - 0.5), post));

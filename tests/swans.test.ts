@@ -66,3 +66,23 @@ test('a boat nobody steers glides back to its berth', () => {
   let tt = t; for (let i = 0; i < 60 * 8; i++) { tt += 1 / 60; f.update(1 / 60, tt, [null, null, null]); }
   assert.ok(Math.hypot(f.pose(1).x - SWAN_BERTHS[1].x, f.pose(1).z - SWAN_BERTHS[1].z) < 0.1);
 });
+
+test('a swan pedals itself home: from far out, and from the other side of the jetty', () => {
+  for (const [k, away] of [[0, { x: side.x, z: side.z }], [1, { x: out.x - side.x * 0.4, z: out.z - side.z * 0.4 }], [2, { x: out.x, z: out.z }]] as const) {
+    const f = new SwanFleet(); f.board();
+    let { t } = run(f, k, 25, away); // wander off
+    const b = SWAN_BERTHS[k], p0 = f.pose(k);
+    assert.ok(Math.hypot(p0.x - b.x, p0.z - b.z) > 6, `boat ${k} got away from its berth`);
+    let home = false;
+    for (let i = 0; i < 60 * 120 && !home; i++) {
+      t += 1 / 60;
+      const d = f.homeDir(k);
+      if (!d) { home = true; break; }
+      const p = f.steer(k, 1 / 60, d, t);
+      f.update(1 / 60, t, SWAN_BERTHS.map((_, j) => (j === k ? p : null)));
+    }
+    const p = f.pose(k);
+    assert.ok(home, `boat ${k} made it home (stopped ${Math.hypot(p.x - b.x, p.z - b.z).toFixed(1)} m off)`);
+    assert.ok(f.fromJetty(k) < 2.3, `boat ${k} beside the jetty, where you can get off (${f.fromJetty(k).toFixed(2)})`);
+  }
+});

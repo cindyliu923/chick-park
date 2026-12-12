@@ -104,6 +104,23 @@ export class SwanFleet {
     return { ...p, pedal: Math.max(pedal * 0.7, Math.min(1, Math.abs(this.v) / MAX)) };
   }
 
+  /** Pedalling home by itself: where the stick would point to bring boat k back alongside its
+   *  berth (going round the end of the jetty first if it's on the other side), or null once it's
+   *  there. */
+  homeDir(k: number): { x: number; z: number } | null {
+    const p = this.disp[k], b = SWAN_BERTHS[k], J = SWAN_JETTY;
+    const here = shoreLocal(p.x, p.z), home = shoreLocal(b.x, b.z);
+    if (Math.hypot(p.x - b.x, p.z - b.z) < 0.5) { this.v *= 0.5; return null; }
+    let to = { x: b.x, z: b.z };
+    // the other side of the jetty: out round its end first
+    if (Math.sign(here.l - J.l) !== Math.sign(home.l - J.l) && here.r < J.r1 + SWAN_R + 1.5) {
+      const w = wfAt(J.r1 + SWAN_R + 2.5, here.r < J.r1 + SWAN_R ? here.l : home.l); to = { x: w.x, z: w.z };
+    }
+    const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz);
+    const ease = Math.min(1, d / 4); // slow down coming in
+    return { x: (dx / d) * Math.max(0.35, ease), z: (dz / d) * Math.max(0.35, ease) };
+  }
+
   /** how far boat k is from the jetty's planks (you can get off within reach of them) */
   fromJetty(k: number) {
     const { r, l } = shoreLocal(this.disp[k].x, this.disp[k].z), J = SWAN_JETTY;

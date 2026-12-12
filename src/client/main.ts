@@ -10,7 +10,7 @@ import {
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
-  SWIM_R, swimmable, swanSpot, swanSeat, onSwanJetty, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
+  SWIM_R, swimmable, swanSpot, swanSeat, onJetty, jettyAt, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
   LIB, GYM, CONF, MUAY,
   STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
@@ -146,6 +146,8 @@ function seaStand(x: number, z: number, swimmingNow = false) {
 /** where to stand a chick: in the sea by the water, otherwise on the ground */
 const standY = (x: number, z: number, swimmingNow = false) => seaStand(x, z, swimmingNow)?.y ?? groundHeight(x, z);
 let inSea: ReturnType<typeof seaStand> = null, seaToast = 0;
+/** the swan you steer is pedalling itself back to the jetty */
+let swanHome = false;
 const sky = new Sky(scene, hemi, sun);
 sky.setGlowPoints(world.glowPoints);
 { // ?hour=19 shows the park at that time of day
@@ -871,6 +873,11 @@ $('btnMat').onclick = () => {
   if (!me) return;
   drums.unlock();
   if (onMat() || atHoop() || atPodium() || seatedWithFood() || me.activity === 'fish') return standUp();
+  if (me.activity === 'drive' && swanSpot(me.spot) && !swanSpot(me.spot)!.passenger) {
+    swanHome = !swanHome;
+    if (swanHome) toast('自動划回碼頭中 🦢 推搖桿就能自己划');
+    return;
+  }
   if (myCourt()) return net?.send({ t: 'vb', k: 'leave' });
   if (me.activity !== 'idle') return;
   if (mats.has(me.id)) net?.send({ t: 'mat', on: false });
@@ -1203,6 +1210,7 @@ function standUp() {
   if (!me || me.activity === 'idle') return;
   let stepOff = false;
   const boat = swanSpot(me.spot);
+  swanHome = false;
   if (boat) {
     // off a swan: only from beside the jetty, up onto its planks (the boat is then tied up again)
     if (swans.fromJetty(boat.k) > 2.3) { toast('划回碼頭旁邊才能下船喔 🦢'); return; }
@@ -1640,7 +1648,8 @@ function updateActionButton() {
   if ($('btnLie').textContent !== lieText) $('btnLie').textContent = lieText;
   // the mat button: spread / fold your mat, or stand up while sitting on one
   const mb = $('btnMat'), indoors = roomAt(me.x, me.z) !== null || shopRoomAt(me.x, me.z) !== null;
-  const ml = atPodium() ? '下台' : onMat() || atHoop() || seatedWithFood() || me.activity === 'fish' ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
+  const steeringSwan = me.activity === 'drive' && !!swanSpot(me.spot) && !swanSpot(me.spot)!.passenger;
+  const ml = steeringSwan ? (swanHome ? '停止自動划' : swans.fromJetty(swanSpot(me.spot)!.k) > 2.3 ? '自動划回碼頭 🦢' : '') : atPodium() ? '下台' : onMat() || atHoop() || seatedWithFood() || me.activity === 'fish' ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
   if (mb.textContent !== ml) mb.textContent = ml;
   mb.hidden = !ml;
 }
@@ -1657,7 +1666,7 @@ let unpaid: string | null = null;
  *  dry spot is kept. Wearing swimwear on land still counts, or a whole afternoon at the water park
  *  would be forgotten and you'd come back to where you were before it. */
 function savePlace() {
-  if (!me || swanSpot(me.spot) || inSwanLake(me.x, me.z) || inSea || Math.hypot(me.x, me.z) > WALK_RADIUS + 0.5 && !onDock(me.x, me.z) && !onSwanJetty(me.x, me.z) || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.swimming || me.chick.diving || slideT >= 0 || wade) return;
+  if (!me || swanSpot(me.spot) || inSwanLake(me.x, me.z) || inSea || Math.hypot(me.x, me.z) > WALK_RADIUS + 0.5 && !onDock(me.x, me.z) && !onJetty(me.x, me.z) || inPool(me.x, me.z, 0.5) || roomAt(me.x, me.z)?.id === 'reef' || me.chick.swimming || me.chick.diving || slideT >= 0 || wade) return;
   store.set('chick.place', { x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +me.ry.toFixed(2), at: Date.now() });
 }
 // also the moment you leave, refresh or switch away from the page
@@ -1791,7 +1800,7 @@ function collide(x: number, z: number) {
     }
   }
   const d = Math.hypot(x, z);
-  if (!roomAt(x, z, 0.5) && !onDock(x, z, 0.3) && !onSwanJetty(x, z, 0.3) && d > WALK_RADIUS) {
+  if (!roomAt(x, z, 0.5) && !onDock(x, z, 0.3) && !onJetty(x, z, 0.3) && d > WALK_RADIUS) {
     const wet = me?.chick.wear && me.activity === 'idle';
     if (wet && swimmable(x, z)) { /* in swimwear, into the sea */ }
     else if (wet && d <= SWIM_R) {
@@ -1801,9 +1810,10 @@ function collide(x: number, z: number) {
     } else if (wet) {
       if (performance.now() - poolToast > 4000) { poolToast = performance.now(); toast('再遠就太危險了，往回游吧 🏊'); }
       x = (x / d) * SWIM_R; z = (z / d) * SWIM_R;
-    } else if (me && onSwanJetty(me.x, me.z, 0.3)) {
-      // out along the swan jetty: its edges stop you (no stepping off into the sea)
-      const J = SWAN_JETTY, q = shoreLocal(x, z), w = wfAt(Math.min(J.r1 - 0.5 + 0.3, q.r), Math.max(J.l - J.hw - 0.3, Math.min(J.l + J.hw + 0.3, q.l)));
+    } else if (me && jettyAt(me.x, me.z, 0.4)) {
+      // out along a jetty: its edges stop you (no stepping off into the sea). (Checked with a little
+      // more room than the edge it holds you to, so standing right on that edge still counts.)
+      const J = jettyAt(me.x, me.z, 0.4)!, q = shoreLocal(x, z), w = wfAt(Math.min(J.r1 - 0.5 + 0.3, q.r), Math.max(J.l - J.hw - 0.3, Math.min(J.l + J.hw + 0.3, q.l)));
       x = w.x; z = w.z;
     } else {
       x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS;
@@ -1865,6 +1875,12 @@ function frame() {
       // at the stick of a swan: the stick says where to go, the boat gets there at a boat's pace
       const fwd = camDir.clone().negate(), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
       const dir = fwd.multiplyScalar(mv.y).add(right.multiplyScalar(mv.x));
+      // pedalling home by itself, until you take the stick again or it's there
+      if (Math.hypot(mv.x, mv.y) > 0.1) swanHome = false;
+      if (swanHome) {
+        const h = swans.homeDir(myBoat.k);
+        if (h) dir.set(h.x, 0, h.z); else { swanHome = false; toast('回到碼頭了，可以下船囉 🦢'); }
+      }
       const p = swans.steer(myBoat.k, dt, { x: dir.x, z: dir.z }, t);
       me.x = p.x; me.z = p.z; me.ry = p.ry; me.chick.pedal = p.pedal;
     } else if (myBoat) {
