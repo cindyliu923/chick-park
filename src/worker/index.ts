@@ -16,7 +16,7 @@ import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/proto
 import { Stats, twDay } from './stats';
 export { Stats };
 
-import { handleAuth, type AuthEnv } from './auth';
+import { handleAuth, sessionUid, type AuthEnv } from './auth';
 export { Accounts } from './auth';
 
 export interface Env extends AuthEnv {
@@ -68,6 +68,18 @@ async function admin(req: Request, env: Env, url: URL): Promise<Response> {
     const islands = (await (await lobby.fetch('https://lobby/list')).json()) as { island: string; players: number }[];
     return json({ ...(await stats.summary(30)), islands, now: Date.now() });
   }
+  if (url.pathname === '/api/admin/players' && req.method === 'GET') {
+    // who is on each island right now (only islands with someone on them, asked once each)
+    const lobby = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+    const islands = ((await (await lobby.fetch('https://lobby/list')).json()) as { island: string; players: number }[])
+      .filter((i) => i.players > 0 && ISLAND_NAME.test(i.island)).slice(0, 40);
+    const lists = await Promise.all(islands.map((i) => env.ISLAND.get(env.ISLAND.idFromName(i.island)).adminPlayers().catch(() => [])));
+    return json({ players: lists.flat(), now: Date.now() });
+  }
+  if (url.pathname === '/api/admin/accounts' && req.method === 'GET') {
+    const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
+    return json({ accounts: await accounts.adminList(), now: Date.now() });
+  }
   return new Response('Not found', { status: 404 });
 }
 
@@ -92,6 +104,9 @@ export default {
       const stub = env.ISLAND.get(env.ISLAND.idFromName(m[1]));
       const fwd = new Request(req);
       fwd.headers.set('x-island', m[1]);
+      fwd.headers.delete('x-uid');
+      const uid = await sessionUid(req, env).catch(() => null);
+      if (uid) fwd.headers.set('x-uid', uid);
       return stub.fetch(fwd);
     }
     return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
@@ -174,6 +189,8 @@ interface Att {
   item: string | null;
   lastChat: number;
   lastEmote: number;
+  /** the signed-in account (a keyed hash), if any: for the owner's per-player page */
+  uid?: string;
   lastRh?: number;
   lastGive?: number;
   // 泰拳 against another player: who you're fighting, your health, when you put your guard up, when you can strike again
@@ -267,9 +284,23 @@ export class Island extends DurableObject<Env> {
       chats: [], reportedBy: [], mutedUntil: 0, strokeWin: 0, strokeN: 0, ip, lastReport: 0, lastBoard: 0,
       dev: /Mobi|Android|iPhone|iPad/i.test(req.headers.get('User-Agent') ?? '') ? 'm' : 'd',
       cc: (req.headers.get('CF-IPCountry') ?? 'XX').slice(0, 2).toUpperCase(),
+      uid: /^[A-Za-z0-9_-]{10,40}$/.test(req.headers.get('x-uid') ?? '') ? req.headers.get('x-uid')! : undefined,
     };
     server.serializeAttachment(att);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** for the owner's dashboard: everyone on this island now. No addresses, no account details:
+   *  only what other players can see anyway, plus how long they've been on and whether they're
+   *  signed in, reported or muted. */
+  adminPlayers() {
+    const now = Date.now();
+    return this.joined().map(([, a]) => ({
+      island: a.island, name: a.name, species: a.species, style: a.style, color: a.color, wear: a.wear ?? null,
+      act: a.a, spot: a.spot, item: a.item, zone: a.zone ?? null, since: a.joinedAt ?? now,
+      member: !!a.uid, acct: a.uid ? a.uid.slice(0, 8) : null, dev: a.dev ?? 'd', cc: a.cc ?? 'XX',
+      reports: a.reportedBy.length, muted: a.mutedUntil > now, chats: a.chats.length,
+    }));
   }
 
   private att(ws: WebSocket): Att {
@@ -862,6 +893,11 @@ export class Island extends DurableObject<Env> {
   private async gone(ws: WebSocket) {
     const a = this.att(ws);
     if (a.joined && a.joinedAt) this.bump('playsec', Math.min(12 * 3600, Math.round((Date.now() - a.joinedAt) / 1000)));
+    // a signed-in player's visit, for the owner's per-player page: one small write when they leave
+    if (a.joined && a.joinedAt && a.uid) {
+      const secs = Math.min(12 * 3600, Math.round((Date.now() - a.joinedAt) / 1000));
+      await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).visited(a.uid, { secs, name: a.name, island: a.island, species: a.species }).catch(() => {});
+    }
     if (a.joined) {
       if (a.mat) this.foldMat(a.id, ws);
       if (a.vb != null) this.vbLeave(ws, a, Date.now() / 1000, ws);

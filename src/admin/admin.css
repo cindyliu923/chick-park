@@ -78,3 +78,16 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 th, td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--grid); }
 th:first-child, td:first-child { text-align: left; }
 [hidden] { display: none !important; }
+
+/* players */
+.people-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 8px; }
+.people-head input { font: inherit; padding: 8px 12px; border: 1px solid var(--grid); border-radius: 10px; background: var(--surface-0); color: var(--text-primary); min-width: 200px; }
+.people-head .muted { font-size: 12px; flex: 1 1 260px; }
+.tablewrap { overflow-x: auto; margin-bottom: 14px; }
+table.people { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.people th { text-align: left !important; font-weight: 700; color: var(--text-secondary); padding: 6px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+table.people td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; white-space: nowrap; }
+table.people tr:last-child td { border-bottom: 0; }
+table.people .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; border: 1px solid var(--grid); vertical-align: -1px; }
+table.people .status { font-size: 12px; font-weight: 700; margin-top: 0; }
+.people-head + h3, .card .note { margin-top: 4px; } .card .note { font-size: 12px; margin-bottom: 6px; }

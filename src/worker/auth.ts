@@ -157,6 +157,8 @@ async function finish(env: AuthEnv, accounts: DurableObjectStub<Accounts>, who: 
   return new Response(null, { status: 302, headers: { Location: `${url.origin}/?login=ok`, 'Set-Cookie': cookie('cp_s', `${uid}.${exp}.${sig}`, SESSION_DAYS * 86400, secure), 'cache-control': 'no-store' } });
 }
 
+interface Visits { last: number; visits: number; secs: number; name: string; island: string; species: string; days: string[] }
+
 /** One instance holding every account: when it was made and its game save. */
 export class Accounts extends DurableObject<AuthEnv> {
   private logins = new Map<string, number[]>();
@@ -187,5 +189,35 @@ export class Accounts extends DurableObject<AuthEnv> {
     await this.ctx.storage.put(`s:${uid}`, { data, t: now });
     return { ok: true, t: now };
   }
-  async remove(uid: string) { await this.ctx.storage.delete([`a:${uid}`, `s:${uid}`]); }
+  async remove(uid: string) { await this.ctx.storage.delete([`a:${uid}`, `s:${uid}`, `p:${uid}`]); }
+
+  /** a signed-in player left an island: when, for how long, and as whom (the chick's name) */
+  async visited(uid: string, v: { secs: number; name: string; island: string; species: string }) {
+    if (!(await this.ctx.storage.get(`a:${uid}`))) return;
+    const p = (await this.ctx.storage.get<Visits>(`p:${uid}`)) ?? { last: 0, visits: 0, secs: 0, name: '', island: '', species: '', days: [] };
+    const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+    const days = p.days.includes(day) ? p.days : [...p.days, day].slice(-30);
+    await this.ctx.storage.put(`p:${uid}`, { last: Date.now(), visits: p.visits + 1, secs: p.secs + Math.max(0, Math.min(43200, v.secs | 0)), name: String(v.name).slice(0, 12), island: String(v.island).slice(0, 12), species: String(v.species).slice(0, 12), days });
+  }
+
+  /** for the owner's dashboard: every account (up to 500), newest visit first. Only game data:
+   *  the chick's name and look, when it was made, its visits and play time, its collections. */
+  async adminList() {
+    const [as, ps, ss] = await Promise.all(['a:', 'p:', 's:'].map((prefix) => this.ctx.storage.list<Record<string, unknown>>({ prefix, limit: 500 })));
+    const out = [];
+    for (const [k, a] of as) {
+      const uid = k.slice(2), p = ps.get(`p:${uid}`) as Visits | undefined, sv = ss.get(`s:${uid}`) as { data: Record<string, string>; t: number } | undefined;
+      const parse = (key: string) => { try { return JSON.parse(sv?.data?.[key] ?? 'null'); } catch { return null; } };
+      const prof = parse('chick.profile') as { name?: string; species?: string; style?: string; color?: string } | null;
+      const fish = parse('chick.fishdex'), treasure = parse('chick.treasures');
+      const count = (v: unknown) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0);
+      out.push({
+        acct: uid.slice(0, 8), created: (a as { created?: number }).created ?? null,
+        name: p?.name || prof?.name || '', species: prof?.species ?? p?.species ?? '', style: prof?.style ?? '', color: prof?.color ?? '',
+        last: p?.last ?? null, visits: p?.visits ?? 0, secs: p?.secs ?? 0, days: p?.days.length ?? 0, island: p?.island ?? '',
+        saved: sv?.t ?? null, fish: count(fish), treasure: count(treasure),
+      });
+    }
+    return out.sort((x, y) => (y.last ?? y.created ?? 0) - (x.last ?? x.created ?? 0));
+  }
 }

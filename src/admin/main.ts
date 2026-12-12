@@ -1,4 +1,4 @@
-import { ITEMS, ROOMS, SHOPS, ZONES } from '../shared/constants';
+import { ITEMS, ROOMS, SHOPS, SPECIES_LABEL, STYLE_LABEL, ZONES, type Species, type Style } from '../shared/constants';
 import { COURTS } from '../shared/volley';
 
 // The owner's dashboard: daily totals collected by the islands, shown as tiles,
@@ -10,6 +10,12 @@ interface Summary {
   islands: { island: string; players: number }[];
   now: number;
 }
+
+/** someone on an island right now (only what other players can see, plus time on and flags) */
+interface LivePlayer { island: string; name: string; species: string; style: string; color: string; wear: string | null; act: string; spot: string | null; item: string | null; zone: string | null; since: number; member: boolean; acct: string | null; dev: string; cc: string; reports: number; muted: boolean; chats: number }
+/** a signed-in account: its chick, visits and collections */
+interface Account { acct: string; created: number | null; name: string; species: string; style: string; color: string; last: number | null; visits: number; secs: number; days: number; island: string; saved: number | null; fish: number; treasure: number }
+interface People { players: LivePlayer[]; accounts: Account[] }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const KEY = 'chick.adminKey';
@@ -88,7 +94,7 @@ function meter(label: string, used: number, limit: number, note: string) {
   return `<div class="tile"><div class="k">${esc(label)}</div><div class="v">${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%</div><div class="s">${fmt(used)} / ${fmt(limit)} · ${esc(note)}</div><div class="meter ${cls}"><div style="width:${p * 100}%"></div></div><div class="status ${st[0]}">${st[1]}</div></div>`;
 }
 
-function render(s: Summary) {
+function render(s: Summary, people: People | null) {
   const dash = $('dash'); dash.innerHTML = ''; dash.hidden = false;
   const today = twDay(s.now), T = s.days[today] ?? {};
   const dayList = Array.from({ length: 30 }, (_, i) => twDay(s.now - (29 - i) * 86400_000));
@@ -106,6 +112,9 @@ function render(s: Summary) {
     ${tile('平均遊玩時間', `${avgMin.toFixed(1)} 分`, '每次進場')}
     ${tile('今天聊天', fmt((T.chat ?? 0) + (T.quick ?? 0)), `快速短語 ${fmt(T.quick ?? 0)}`)}
   </div>`);
+
+  // ---- each player ----
+  if (people) players(section('玩家'), people, s.now);
 
   // ---- trends ----
   const trend = section('最近 30 天');
@@ -168,6 +177,45 @@ function render(s: Summary) {
   $('updated').textContent = `更新於 ${new Date(s.now).toLocaleTimeString('zh-TW', { hour12: false })}`;
 }
 
+const SAFE_COLOR = /^#[0-9a-f]{6}$/i;
+const dur = (sec: number) => (sec < 3600 ? `${Math.max(1, Math.round(sec / 60))} 分` : `${(sec / 3600).toFixed(1)} 小時`);
+const when = (t: number | null, now: number) => {
+  if (!t) return '—';
+  const d = (now - t) / 1000;
+  return d < 3600 ? `${Math.max(1, Math.round(d / 60))} 分鐘前` : d < 86400 ? `${Math.round(d / 3600)} 小時前` : d < 86400 * 7 ? `${Math.round(d / 86400)} 天前` : new Date(t).toLocaleDateString('zh-TW');
+};
+const looks = (species: string, style: string, color: string) =>
+  `<span class="dot" style="background:${SAFE_COLOR.test(color) ? color : '#cccccc'}"></span>${esc(SPECIES_LABEL[species as Species] ?? species)}${style ? `<span class="muted">・${esc(STYLE_LABEL[style as Style] ?? style)}</span>` : ''}`;
+const doing = (p: LivePlayer) => {
+  const what = p.act === 'idle' ? (p.wear ? '游泳 / 閒逛' : '閒逛') : ACT_NAME[p.act] ?? p.act;
+  return `${esc(what)}${p.zone ? `<span class="muted"> @ ${esc(ZONE_NAME[p.zone] ?? p.zone)}</span>` : ''}${p.item ? `<span class="muted">・拿著${esc(ITEMS[p.item]?.label ?? p.item)}</span>` : ''}`;
+};
+
+/** everyone online now, and every signed-in account, each a row; one search box filters both */
+function players(host: HTMLElement, people: People, now: number) {
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = `<div class="people-head"><input id="who" type="search" placeholder="搜尋名字…" aria-label="搜尋玩家名字"><span class="muted">只看得到遊戲裡的名字和造型；看不到 email、真實姓名或 IP。訪客沒有登入，離開後就不會留下個人紀錄。</span></div>
+    <h3>現在在線（${people.players.length} 位）</h3><div class="tablewrap"><table class="people" id="liveT"></table></div>
+    <h3>註冊帳號（${people.accounts.length} 個）</h3><div class="muted note">登入過 Google / LINE 的玩家；遊玩紀錄從這個版本開始記錄</div><div class="tablewrap"><table class="people" id="acctT"></table></div>`;
+  host.append(card);
+  const draw = (q: string) => {
+    const hit = (name: string) => !q || name.toLowerCase().includes(q);
+    const live = people.players.filter((p) => hit(p.name)).sort((a, b) => b.reports - a.reports || a.since - b.since);
+    card.querySelector('#liveT')!.innerHTML = '<tr><th>名字</th><th>造型</th><th>在做什麼</th><th>島</th><th>上線</th><th>身分</th><th>狀態</th></tr>' + (live.length
+      ? live.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td>${looks(p.species, p.style, p.color)}</td><td>${doing(p)}</td><td>${esc(p.island.replace('island-', '第 ') + ' 島')}</td><td>${dur((now - p.since) / 1000)}</td><td>${p.member ? `會員 <span class="muted">#${esc(p.acct ?? '')}</span>` : '訪客'}<span class="muted">・${p.dev === 'm' ? '手機' : '電腦'}・${esc(COUNTRY[p.cc] ?? p.cc)}</span></td><td>${p.muted ? '<span class="status crit">禁言中</span>' : p.reports ? `<span class="status warn">被檢舉 ${p.reports}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')
+      : `<tr><td colspan="7" class="muted">${q ? '找不到' : '現在沒有人在線'}</td></tr>`);
+    const acc = people.accounts.filter((a) => hit(a.name));
+    card.querySelector('#acctT')!.innerHTML = '<tr><th>名字</th><th>造型</th><th>最近來玩</th><th>來玩次數</th><th>總遊玩時間</th><th>來過幾天</th><th>收集</th><th>註冊</th></tr>' + (acc.length
+      ? acc.slice(0, 300).map((a) => `<tr><td><b>${esc(a.name || '（還沒取名）')}</b> <span class="muted">#${esc(a.acct)}</span></td><td>${a.species ? looks(a.species, a.style, a.color) : '—'}</td><td>${when(a.last, now)}${a.island ? `<span class="muted">・${esc(a.island.replace('island-', '第 ') + ' 島')}</span>` : ''}</td><td>${fmt(a.visits)}</td><td>${a.secs ? dur(a.secs) : '—'}</td><td>${a.days ? `${a.days} 天` : '—'}</td><td>🐟 ${a.fish}・💎 ${a.treasure}</td><td>${a.created ? new Date(a.created).toLocaleDateString('zh-TW') : '—'}</td></tr>`).join('')
+      : `<tr><td colspan="8" class="muted">${q ? '找不到' : '還沒有人註冊'}</td></tr>`);
+  };
+  draw('');
+  const box = card.querySelector('#who') as HTMLInputElement;
+  box.value = whoQuery; if (whoQuery) draw(whoQuery.toLowerCase());
+  box.addEventListener('input', () => { whoQuery = box.value; draw(box.value.trim().toLowerCase()); });
+}
+let whoQuery = '';
+
 async function load() {
   const key = getKey();
   if (!key) { $('login').hidden = false; $('dash').hidden = true; $('refresh').hidden = $('logout').hidden = true; return; }
@@ -179,11 +227,14 @@ async function load() {
     return;
   }
   $('login').hidden = true; $('refresh').hidden = $('logout').hidden = false; $('loginErr').textContent = '';
-  render(await res.json());
+  // the per-player lists (if the server is older and has no such page yet, the rest still shows)
+  const get = (path: string) => fetch(path, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [pl, ac] = await Promise.all([get('/api/admin/players'), get('/api/admin/accounts')]);
+  render(await res.json(), pl || ac ? { players: pl?.players ?? [], accounts: ac?.accounts ?? [] } : null);
 }
 
 $('login').addEventListener('submit', (e) => { e.preventDefault(); setKey($<HTMLInputElement>('key').value.trim()); $<HTMLInputElement>('key').value = ''; void load(); });
 $('refresh').onclick = () => void load();
 $('logout').onclick = () => { setKey(null); location.reload(); };
-setInterval(() => { if (getKey() && document.visibilityState === 'visible') void load(); }, 60_000);
+setInterval(() => { if (getKey() && document.visibilityState === 'visible' && document.activeElement?.id !== 'who') void load(); }, 60_000);
 void load();
