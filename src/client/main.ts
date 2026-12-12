@@ -11,6 +11,7 @@ import {
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   SWIM_R, swimmable, swanSpot, swanSeat, onSwanJetty, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
+  LIB, GYM, CONF, MUAY,
   STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -112,6 +113,15 @@ const gym = buildGym(scene, world.colliders, world.glowPoints);
 const fishing = new Fishing(scene, world.colliders, world.glowPoints);
 const reef = new Reef(scene, world.colliders);
 const waterfun = new WaterFun(scene, world.colliders);
+// The island's big buildings are shells seen from outside (their insides are rooms elsewhere): the
+// camera must never swing into one, where you'd see the walls' backs and trim hanging in the air.
+// Each gets an invisible box of its footprint that the camera stops in front of (not in the scene:
+// nothing draws it, nothing else sees it).
+for (const [b, ry] of [[LIB, LIB_RY], [GYM, GYM_RY], [CONF, 0], [MUAY, MUAY_RY]] as const) {
+  const box = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h + 2, b.d), new THREE.MeshBasicMaterial());
+  box.position.set(b.x, (b.h + 2) / 2, b.z); box.rotation.y = ry; box.updateMatrixWorld(true);
+  cameraBlockers.push(box);
+}
 const hangouts = new Hangouts(scene, world.colliders, world.glowPoints);
 const library = new Library(scene, world.colliders, world.glowPoints);
 buildMuayThai(scene, world.colliders, world.glowPoints);
@@ -1716,10 +1726,13 @@ function seatSwans(dt: number) {
   // where you walk up to board: the boat itself (it may be on its way back to the berth). The seat
   // beside the stick is only offered once someone has taken the stick, so the first aboard steers.
   const pilots = swanPilots();
+  // Beside the jetty you board from the planks next to the boat (you walk up the middle of the
+  // jetty, a couple of metres from a boat tied alongside); out on the water, from the boat itself.
   views.forEach((v, k) => {
     const d = SPOT_BY_ID[`swan${k}`], ps = SPOT_BY_ID[`swan${k}p`];
-    if (d) { d.x = v.x; d.z = v.z; d.ry = v.ry; }
-    if (ps) { ps.x = pilots[k] ? v.x : 1e5; ps.z = v.z; ps.ry = v.ry; }
+    const at = swans.fromJetty(k) < 2.3 ? swans.stepOff(k) : v;
+    if (d) { d.x = at.x; d.z = at.z; d.ry = v.ry; }
+    if (ps) { ps.x = pilots[k] ? at.x : 1e5; ps.z = at.z; ps.ry = v.ry; }
   });
   const seat = (c: Chick, a: string, spot: string | null | undefined) => {
     const b = swanSpot(spot), on = !!b && (b.passenger ? a === 'sit' : a === 'drive');
