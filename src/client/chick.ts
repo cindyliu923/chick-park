@@ -304,6 +304,8 @@ export class Chick {
   tipsy = 0;
   /** in the band rhythm game: the instrument moves on each note really played, not on its own */
   rhythm = false;
+  /** fluffy fur grows only between these heights of the body (a swimsuit below, a cap above) */
+  private furCut = { value: new THREE.Vector2(-9, 9) };
   /** sitting in a swan boat: where on the bench (local x across, z along), and how hard you pedal (0..1) */
   boat: { x: number; z: number } | null = null;
   pedal = 0;
@@ -348,7 +350,17 @@ export class Chick {
       const tip = base.clone().lerp(new THREE.Color('#ffffff'), 0.45);
       for (let i = 1; i <= N; i++) {
         const f = i / N;
-        const m = new THREE.Mesh(bodyGeo, toon(darker.clone().lerp(tip, f), { alphaMap: furTex, alphaTest: 0.18 + 0.75 * f }));
+        const mat = live(toon(darker.clone().lerp(tip, f), { alphaMap: furTex, alphaTest: 0.18 + 0.75 * f }));
+        // under a swimsuit or a swim cap the fur lies flat: no fur grows where they cover
+        const cut = this.furCut;
+        mat.onBeforeCompile = (sh) => {
+          sh.uniforms.furCut = cut;
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFurY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFurY = position.y;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 furCut; varying float vFurY;')
+            .replace('void main() {', 'void main() {\n  if (vFurY < furCut.x || vFurY > furCut.y) discard;');
+        };
+        mat.customProgramCacheKey = () => 'fur-cut';
+        const m = new THREE.Mesh(bodyGeo, mat);
         m.scale.setScalar(1 + 0.12 * f);
         m.position.y = -0.02 * f;
         this.bodyG.add(m);
@@ -802,6 +814,10 @@ export class Chick {
     const w = SWIMWEAR.find((s) => s.id === id);
     for (const h of this.headwear) h.visible = !w;
     this.combG.visible = !w;
+    // (on an egg baby the suit is inside the shell: only the cap and goggles show above its rim,
+    // and there's no room for more without covering the eyes)
+    const top = Math.PI * 0.56, capEdge = Math.PI * 0.3;
+    this.furCut.value.set(w ? Math.cos(top) * 0.86 - 0.01 : -9, w ? Math.cos(capEdge) * 0.86 : 9);
     if (!w) return;
     // the suit: a skin a little outside the body, below the middle; its pattern painted around it
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -829,9 +845,11 @@ export class Chick {
       g.computeVertexNormals();
       return g;
     };
-    const suit = new THREE.Mesh(shell(Math.PI * 0.56, Math.PI, 1.03), toon('#ffffff', { map: tex }));
+    const suit = new THREE.Mesh(shell(top, Math.PI, 1.03), toon('#ffffff', { map: tex }));
     this.wearG.add(suit);
-    const hem = new THREE.Mesh(new THREE.TorusGeometry(0.985, 0.025, 6, 48), toon(w.stripe)); hem.rotation.x = Math.PI / 2; hem.position.y = -0.16; hem.scale.set(1, 0.94, 1); this.wearG.add(hem);
+    // its top edge: a rolled band round the body right where the suit ends
+    const hy = Math.cos(top), hr = Math.sin(top) * (1 - 0.07 * hy) * 1.03 - 0.03;
+    const hem = new THREE.Mesh(new THREE.TorusGeometry(hr, 0.025, 6, 48), toon(w.stripe)); hem.rotation.x = Math.PI / 2; hem.position.y = hy * 0.86 * 1.03; hem.scale.set(1, 0.94, 1); this.wearG.add(hem);
     // the cap: a smooth dome over the crown of the head, its rim a darker band
     const cap = new THREE.Mesh(shell(0, Math.PI * 0.3, 1.035), toon(w.color)); this.wearG.add(cap);
     const capRim = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.03, 6, 40), toon(new THREE.Color(w.color).multiplyScalar(0.8).getStyle())); capRim.rotation.x = Math.PI / 2; capRim.position.y = 0.53; capRim.scale.set(1.02, 0.96, 1); this.wearG.add(capRim);
