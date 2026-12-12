@@ -11,7 +11,7 @@ import {
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   SWIM_R, swimmable, swanSpot, swanSeat, onJetty, jettyAt, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
-  LIB, GYM, CONF, MUAY,
+  LIB, GYM, CONF, MUAY, STAGE,
   STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -20,7 +20,7 @@ import { Band, Drums, Music, type BandVolumes, SeaSound } from './audio';
 import { Rhythm } from './rhythm';
 import { SwanFleet } from './swans';
 import { waveHeight } from './sea';
-import { isPart } from './song';
+import { isPart, SONG_BY_ID } from '../shared/songs';
 import { Chick, labelCam, setFestiveWear } from './chick';
 import { FX } from './fx';
 import { Input } from './input';
@@ -214,10 +214,24 @@ function swanPilots() {
 }
 // the band rhythm game: your hits sound at once; once a bar the others are told which notes you hit
 const rhythm = new Rhythm();
-rhythm.onStrike = (part, s, lane) => { band.strike(part, s); me?.chick.strike(lane); };
+rhythm.onStrike = (part, s, lane) => { band.strike(part, s, lane); me?.chick.strike(lane === 1 ? 1 : 0); };
 rhythm.onGhost = (part, lane) => { band.ghost(part, lane); me?.chick.strike(lane); };
 rhythm.onBar = (bar, m) => net?.send({ t: 'rh', bar, m });
-rhythm.onEnd = (score, combo, best) => toast(`🎵 演奏結束：${score} 分・最高 ${combo} 連擊${best ? '・新紀錄！' : ''}`, 3500);
+rhythm.onPick = (song) => { drums.unlock(); net?.send({ t: 'rhs', song }); };
+rhythm.onResult = (r) => net?.send({ t: 'rhr', ...r });
+rhythm.onTick = () => drums.hit('rim', 0.7);
+rhythm.onCheer = (combo) => {
+  // the crowd goes wild: confetti over the stage
+  for (let k = 0; k < (combo >= 30 ? 14 : 8); k++) fx.spawn(['🎉', '✨', '♪', '★'][k % 4], ['#ffd447', '#ff6fae', '#5b8def', '#ff8a3c'][k % 4], new THREE.Vector3(STAGE.x + (Math.random() - 0.5) * 6, 3.2 + Math.random(), STAGE.z + (Math.random() - 0.5) * 6), new THREE.Vector3((Math.random() - 0.5) * 2, 1.5 + Math.random(), (Math.random() - 0.5) * 2), 1.6, 1.1);
+  drums.chime();
+};
+/** a song begins on the band stage (someone picked it): everyone's band and lane follow it */
+function bandSong(song: string, startMs: number, by?: string) {
+  const s = SONG_BY_ID[song]; if (!s) return;
+  band.startSong(s, startMs / 1000); rhythm.startSong(s, startMs / 1000);
+  const who = by && by !== me?.id ? remotes.get(by)?.p.name : null;
+  if (who && me && rhythm.active) toast(`${who} 選了《${s.name}》，跟著一起演奏吧 🎵`, 3000);
+}
 // another player's note sounding: their chick plays it at that moment
 band.onNote = (part, inSec, lane) => {
   for (const r of remotes.values()) if (r.p.spot === part) setTimeout(() => r.chick.strike(lane), inSec * 1000);
@@ -405,6 +419,7 @@ function onMessage(m: ServerMsg) {
   switch (m.t) {
     case 'welcome': {
       if (m.now) syncClock(m.now);
+      if (m.band) setTimeout(() => bandSong(m.band!.song, m.band!.start), 0); // a song already on stage
       for (const r of remotes.values()) r.chick.dispose();
       remotes.clear();
       const self = m.players.find((p) => p.id === m.id)!;
@@ -489,6 +504,13 @@ function onMessage(m: ServerMsg) {
       if (me && m.id === me.id) break;
       const r = remotes.get(m.id);
       if (r) { r.p.item = m.item; r.chick.setItem(m.item); }
+      break;
+    }
+    case 'rhs': bandSong(m.song, m.start, m.by); break;
+    case 'rhr': {
+      if (me && m.id === me.id) break;
+      const r = remotes.get(m.id);
+      if (r) rhythm.addResult({ name: r.p.name, part: m.part ?? '', score: m.score, rank: m.rank, combo: m.combo });
       break;
     }
     case 'rh': {
@@ -2038,6 +2060,8 @@ function frame() {
   const vols: BandVolumes = {};
   for (const [p, d] of Object.entries(partDist)) vols[p as keyof BandVolumes] = Math.max(0, 1 - d / 22) ** 1.5;
   band.vol = vols;
+  // the backing band: heard while someone is on stage, louder the nearer you are
+  band.stageVol = me && Object.keys(partDist).length ? Math.max(0, 1 - Math.hypot(me.x - STAGE.x, me.z - STAGE.z) / 26) ** 1.5 : 0;
   music.duck(band.playing && drums.enabled);
   for (const [id, prop] of standProps) prop.visible = !(id in partDist) && ![...remotes.values()].some((r) => r.p.spot === id);
   if (me && me.spot && standProps.has(me.spot)) standProps.get(me.spot)!.visible = false;
@@ -2217,5 +2241,5 @@ if (store.get('chick.debug', false)) {
         out.push({ at: key, size: `${w.toFixed(1)}x${d.toFixed(1)}x${h.toFixed(1)}@${bb.min.y.toFixed(1)}`, path: `${m.geometry.type} ${JSON.stringify((m.geometry as THREE.BoxGeometry).parameters ?? {}).slice(0, 60)} ${(mat as THREE.MeshBasicMaterial).color?.getHexString?.() ?? ''}` });
       });
       return out;
-    }, now: () => sharedNow(), rig: () => me && ({ root: me.chick.root.position.y, rig: (me.chick as unknown as { rig: THREE.Object3D }).rig.position.y, ins: (me.chick as unknown as { instrument: string }).instrument, act: me.chick.activity }), face: (ry: number) => (camTurn = { ry, t: 3 }), look: (v: number[] | null) => { debugLook = v; }, cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, colAt: (x: number, z: number, r = 2) => ({ circles: [...OBSTACLES, ...world.colliders.circles].filter((o) => Math.hypot(o.x - x, o.z - z) < r + o.r), segs: world.colliders.segs.filter((sg) => { const vx = sg.bx - sg.ax, vz = sg.bz - sg.az, l2 = vx * vx + vz * vz, k = l2 ? Math.max(0, Math.min(1, ((x - sg.ax) * vx + (z - sg.az) * vz) / l2)) : 0; return Math.hypot(sg.ax + vx * k - x, sg.az + vz * k - z) < r + sg.r; }) }), lineup: (wear: string | null, cols = 9) => { scene.getObjectByName('lineup')?.removeFromParent(); const g = new THREE.Group(); g.name = 'lineup'; const list: Chick[] = []; let i = 0; for (const style of STYLES) for (const sp of SPECIES) { const c = new Chick({ species: sp, style, color: SPECIES_COLORS[sp]?.[0]?.[0] ?? "#ffe066", acc: 'none', name: `${sp}/${style}` }); c.setWear(wear); c.root.position.set((i % cols) * 2.4, 0, Math.floor(i / cols) * 7); g.add(c.root); list.push(c); i++; } if (me) g.position.set(me.x - 9.6, 0, me.z + 3); scene.add(g); for (const c of list) c.update(0.016, 0, fx, new THREE.Vector3(0, 0, 1)); return g.position.toArray(); }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
+    }, now: () => sharedNow(), rig: () => me && ({ root: me.chick.root.position.y, rig: (me.chick as unknown as { rig: THREE.Object3D }).rig.position.y, ins: (me.chick as unknown as { instrument: string }).instrument, act: me.chick.activity }), face: (ry: number) => (camTurn = { ry, t: 3 }), look: (v: number[] | null) => { debugLook = v; }, cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, rh: () => ({ start: rhythm.start, song: rhythm.song?.id ?? null, score: rhythm.score, combo: rhythm.combo, maxCombo: rhythm.maxCombo, missed: rhythm.missed() }), colAt: (x: number, z: number, r = 2) => ({ circles: [...OBSTACLES, ...world.colliders.circles].filter((o) => Math.hypot(o.x - x, o.z - z) < r + o.r), segs: world.colliders.segs.filter((sg) => { const vx = sg.bx - sg.ax, vz = sg.bz - sg.az, l2 = vx * vx + vz * vz, k = l2 ? Math.max(0, Math.min(1, ((x - sg.ax) * vx + (z - sg.az) * vz) / l2)) : 0; return Math.hypot(sg.ax + vx * k - x, sg.az + vz * k - z) < r + sg.r; }) }), lineup: (wear: string | null, cols = 9) => { scene.getObjectByName('lineup')?.removeFromParent(); const g = new THREE.Group(); g.name = 'lineup'; const list: Chick[] = []; let i = 0; for (const style of STYLES) for (const sp of SPECIES) { const c = new Chick({ species: sp, style, color: SPECIES_COLORS[sp]?.[0]?.[0] ?? "#ffe066", acc: 'none', name: `${sp}/${style}` }); c.setWear(wear); c.root.position.set((i % cols) * 2.4, 0, Math.floor(i / cols) * 7); g.add(c.root); list.push(c); i++; } if (me) g.position.set(me.x - 9.6, 0, me.z + 3); scene.add(g); for (const c of list) c.update(0.016, 0, fx, new THREE.Vector3(0, 0, 1)); return g.position.toArray(); }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
 }

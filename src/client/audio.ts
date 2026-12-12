@@ -1,5 +1,6 @@
 import { sharedNow } from './clock';
-import { MELODY, CHORDS, STEP, SAX, hz, noteAt, PARTS, type Part } from './song';
+import { MELODY, CHORDS, STEP, hz } from './song';
+import { PARTS, bars, chart, chordNotes, songSteps, stepOf, type Part, type Song } from '../shared/songs';
 // Tiny synthesized drum kit. Audio only starts after the player taps something.
 export class Drums {
   ctx: AudioContext | null = null;
@@ -181,7 +182,7 @@ export class Band {
     this.timer = window.setInterval(() => this.schedule(), 50);
   }
 
-  get playing() { return Object.values(this.vol).some((v) => (v ?? 0) > 0.03); }
+  get playing() { return !!this.session && (Object.values(this.vol).some((v) => (v ?? 0) > 0.03) || this.stageVol > 0.03); }
 
   // Notes for the piano and guitar are rendered once into buffers (and kept), so each can be built
   // the way the real instrument sounds without costing anything per note.
@@ -320,7 +321,11 @@ export class Band {
 
   /** the part whose notes this player plays live (their own hits, not the clock) */
   mine: Part | null = null;
-  /** which notes each other player actually hit, bar by bar (a bit per eighth note) */
+  /** the song on stage now: which, and when it starts (shared clock, seconds) */
+  session: { song: Song; start: number } | null = null;
+  /** how loud the backing band is where you are (0 far off, 1 on stage) */
+  stageVol = 0;
+  /** which notes each other player actually hit, bar by bar of the song (a bit per eighth note) */
   private heard = new Map<Part, Map<number, number>>();
   /** a remote player's note is about to sound: in how many seconds, and on which button */
   onNote: (part: Part, inSec: number, lane: 0 | 1) => void = () => {};
@@ -332,12 +337,28 @@ export class Band {
     for (const k of m.keys()) if (k < bar - 4) m.delete(k);
   }
   forget(part: Part) { this.heard.delete(part); }
+  /** a new song: nobody has hit anything in it yet */
+  startSong(song: Song, start: number) { this.session = { song, start }; this.heard.clear(); this.last = -1; this.prewarm(song); }
 
-  /** your own hit, sounded right now: the note your part has on step s */
-  strike(part: Part, s: number) {
+  /** Render the song's piano and guitar notes during the count-in, a few at a time, so making them
+   *  the first time they're played doesn't stall the game just as the song starts. */
+  private prewarm(song: Song) {
+    if (!this.drums.ctx) return;
+    const todo: (() => void)[] = [];
+    for (const name of new Set(bars(song).map((b) => b.chord))) {
+      const c = chordNotes(name);
+      for (const m of [...c.slice(1), ...c.slice(1).map((x) => x + 12)]) todo.push(() => this.pianoBuf(m));
+      for (const m of [c[0] + 12, ...c.slice(1).map((x) => x + 12), c[1] + 24]) todo.push(() => this.guitarBuf(m));
+    }
+    const next = () => { const f = todo.shift(); if (!f) return; f(); setTimeout(next, 16); };
+    next();
+  }
+
+  /** your own hit, sounded right now: the note your part has on step s of the song */
+  strike(part: Part, s: number, lane: number) {
     const a = this.drums.ctx;
-    if (!a || a.state !== 'running' || !this.out || !this.drums.enabled) return;
-    this.voice(part, s, a.currentTime, 1);
+    if (!a || a.state !== 'running' || !this.out || !this.drums.enabled || !this.session) return;
+    this.voice(part, this.session.song, s, a.currentTime, 1, lane);
   }
   /** a hit that matched no note: a soft knock so the button still answers */
   ghost(part: Part, lane: 0 | 1) {
@@ -346,62 +367,85 @@ export class Band {
     if (part === 'drum') this.drums.hit(lane ? 'rim' : 'snare', 0.3, a.currentTime, this.out);
   }
 
-  /** the sound of part's note on step s, at audio time t */
-  private voice(part: Part, s: number, t: number, v: number) {
-    const lane = noteAt(part, s);
-    if (lane === null) return;
-    const bar = Math.floor(s / 8) % MELODY.length, i = s % 8, chord = CHORDS[bar % 4];
+  /** the sound of a part on step s of a song, at audio time t (lane 2 a big note, 3 one hit of a roll) */
+  private voice(part: Part, song: Song, s: number, t: number, v: number, lane: number) {
+    const B = bars(song), bar = B[Math.floor(s / 8)];
+    if (!bar) return;
+    const i = s % 8, chord = chordNotes(bar.chord), step = stepOf(song), big = lane === 2, roll = lane === 3;
     switch (part) {
       case 'drum':
-        if (lane) this.drums.hit('rim', v, t, this.out!);
-        else { this.drums.hit(i % 4 === 0 ? 'kick' : 'snare', v, t, this.out!); if (i === 0) this.drums.hit('ride', v * 0.6, t, this.out!); }
+        if (roll) { this.drums.hit('snare', v * 0.7, t, this.out!); return; }
+        if (lane === 1) { this.drums.hit('rim', v, t, this.out!); return; }
+        this.drums.hit(i % 4 === 0 || big ? 'kick' : 'snare', v, t, this.out!);
+        if (big || i === 0) this.drums.hit('ride', v * (big ? 1 : 0.6), t, this.out!);
+        if (big) this.drums.hit('snare', v * 0.8, t, this.out!);
         return;
       case 'bass': {
-        // a walking bass line, plucked: low enough to feel like a bass, high enough (with its
-        // buzzy overtones) that a phone speaker can actually play it
-        const walk = [0, 7, 12, 9][(i / 2) | 0];
-        this.pluck(hz(chord[0] + walk), t, STEP * 1.7, 0.34 * v);
+        const walk = i % 2 ? 12 : [0, 7, 12, 9][(i / 2) | 0];
+        this.pluck(hz(chord[0] + walk), t, step * 1.7, 0.34 * v * (big ? 1.3 : 1));
+        if (big) this.pluck(hz(chord[0] + 12), t, step * 2, 0.2 * v);
         return;
       }
       case 'guitar': {
-        // strummed: down strokes low string to high, the quick up stroke high to low and lighter
+        // strummed: down strokes low string to high, quick up strokes high to low and lighter
         const strings = [chord[0] + 12, ...chord.slice(1).map((m) => m + 12), chord[1] + 24];
-        const up = i % 2 === 1, order = up ? [...strings].reverse().slice(0, 4) : strings;
-        order.forEach((m, k) => this.play(this.guitarBuf(m), t + k * (up ? 0.012 : 0.018), up ? STEP * 0.9 : STEP * 1.8, (up ? 0.1 : 0.15) * v * (1 - k * 0.06), this.guitarOut(), 0.08));
+        const up = roll || i % 2 === 1, order = up ? [...strings].reverse().slice(0, 4) : strings;
+        order.forEach((m, k) => this.play(this.guitarBuf(m), t + k * (up ? 0.012 : big ? 0.01 : 0.018), up ? step * 0.9 : step * 1.8, (up ? 0.1 : 0.15) * v * (big ? 1.3 : 1) * (1 - k * 0.06), this.guitarOut(), 0.08));
         return;
       }
       case 'keys': {
-        // the right hand plays the chord's notes in turn; at the start of each bar the left hand
-        // adds the chord underneath, softly
+        // the right hand plays the chord's notes in turn; on a bar's first beat (or a big note)
+        // the left hand adds the chord underneath
         const m = chord[[1, 2, 3, 2][i % 4]] + 12;
-        this.play(this.pianoBuf(m), t, STEP * 1.5, 0.2 * v, this.out!, 0.25);
-        if (i === 0) chord.slice(1).forEach((c, k) => this.play(this.pianoBuf(c), t + k * 0.006, STEP * 3.6, 0.09 * v, this.out!, 0.3));
+        this.play(this.pianoBuf(m), t, step * 1.5, 0.2 * v, this.out!, 0.25);
+        if (i === 0 || big) chord.slice(1).forEach((c, k) => this.play(this.pianoBuf(c), t + k * 0.006, step * 3.6, (big ? 0.14 : 0.09) * v, this.out!, 0.3));
         return;
       }
-      case 'sax': { const m = SAX[bar][i]; if (m !== null) this.blow(hz(m), t, STEP * 1.5, 0.15 * v); return; }
-      case 'mic': { const m = MELODY[bar][i]; if (m !== null) this.sing(hz(m - 12), t, STEP * 1.3, 0.25 * v); return; }
+      case 'sax': case 'mic': {
+        // the singer sings the tune (or holds the last note of it); the sax harmonises a chord tone
+        // below it, or plays its own riff where the tune rests
+        let tune = bar.mel[i];
+        if (typeof tune !== 'number') { for (let k = s - 1; k >= Math.max(0, s - 8); k--) { const p = B[(k / 8) | 0].mel[k % 8]; if (typeof p === 'number') { tune = p; break; } } }
+        const top = typeof tune === 'number' ? tune : chord[3] + 12;
+        const note = part === 'mic' ? top : (() => { const tones = chord.slice(1).map((c) => c + 12); return [...tones, ...tones.map((c) => c - 12)].filter((c) => c < top - 2).sort((a, b) => b - a)[0] ?? tones[0]; })();
+        const held = bar.mel[i + 1] === '-' ? (bar.mel[i + 2] === '-' ? 3 : 2) : 1;
+        const dur = step * (roll ? 0.6 : held * 1.3);
+        if (part === 'mic') this.sing(hz(note - 12), t, dur, 0.25 * v * (big ? 1.2 : 1));
+        else this.blow(hz(note), t, dur, 0.15 * v * (big ? 1.2 : 1));
+        return;
+      }
     }
   }
 
   private schedule() {
-    const a = this.drums.ctx;
-    if (!a || a.state !== 'running' || !this.drums.enabled) { this.last = -1; return; }
-    const now = sharedNow(), until = Math.floor((now + 0.25) / STEP);
-    if (this.last < 0 || until - this.last > 8) this.last = Math.floor(now / STEP);
-    if (!this.playing) { this.last = until; return; }
+    const a = this.drums.ctx, ss = this.session;
+    if (!a || a.state !== 'running' || !this.drums.enabled || !ss) { this.last = -1; return; }
+    const step = stepOf(ss.song), total = songSteps(ss.song), now = sharedNow();
+    const until = Math.min(total - 1, Math.floor((now + 0.25 - ss.start) / step));
+    if (until < 0) return; // still counting in
+    if (this.last < 0 || until - this.last > 8) this.last = Math.max(-1, Math.floor((now - ss.start) / step) - 1);
+    if (!this.playing && this.stageVol < 0.02) { this.last = until; return; }
     for (let s = this.last + 1; s <= until; s++) {
-      const t = a.currentTime + Math.max(0, s * STEP - now), i = s % 8, bar = Math.floor(s / 8);
-      // with a drummer on stage the hi-hat keeps time underneath everyone
-      const dv = this.vol.drum ?? 0;
-      if (dv > 0.02) this.drums.hit('hat', dv * (i % 2 ? 0.45 : 0.75), t, this.out!);
-      // everyone else's part: only the notes they really hit, two bars on
+      const t = a.currentTime + Math.max(0, ss.start + s * step - now), bar = Math.floor(s / 8), i = s % 8;
+      // with someone on stage the hi-hat keeps time underneath everyone
+      const hv = Math.max(this.vol.drum ?? 0, this.stageVol * 0.6);
+      if (hv > 0.02 && s < total - 8) this.drums.hit('hat', hv * (i % 2 ? 0.4 : 0.7), t, this.out!);
       for (const part of PARTS) {
-        const v = this.vol[part] ?? 0;
-        if (v <= 0.02 || part === this.mine) continue;
-        const mask = this.heard.get(part)?.get(bar - 2) ?? 0, lane = noteAt(part, s);
-        if (lane === null || !(mask & (1 << i))) continue;
-        this.voice(part, s, t, v);
-        this.onNote(part, Math.max(0, s * STEP - now), lane);
+        if (part === this.mine) continue;
+        const pv = this.vol[part] ?? 0;
+        if (pv > 0.02) {
+          // someone plays this part: only the notes they really hit, two bars on
+          const mask = this.heard.get(part)?.get(bar - 2) ?? 0;
+          if (!(mask & (1 << i))) continue;
+          const n = chart(ss.song, part, 'normal').find((x) => x.s === s || (x.lane === 3 && x.s <= s && s < (x.end ?? 0)));
+          const lane = n ? (n.lane === 3 ? 3 : n.lane) : 0;
+          this.voice(part, ss.song, s, t, pv, lane);
+          this.onNote(part, Math.max(0, ss.start + s * step - now), lane === 1 ? 1 : 0);
+        } else if (this.stageVol > 0.02 && part !== 'sax') {
+          // nobody on it: the band plays it softly underneath, so the song is always there
+          const n = chart(ss.song, part, 'normal').find((x) => x.s === s);
+          if (n) this.voice(part, ss.song, s, t, this.stageVol * (part === 'mic' ? 0.22 : 0.3), n.lane === 3 ? 0 : n.lane);
+        }
       }
     }
     this.last = until;

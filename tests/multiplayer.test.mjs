@@ -137,6 +137,19 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   a.send({ t: 'rh', bar: 1003, m: 7 }); // the drummer: passed on
   const rh2 = await b.wait((m) => m.t === 'rh' && m.bar === 1003);
   assert.equal(rh2.id, wa.id); assert.equal(rh2.m, 7);
+  // songs: the drummer picks one; it starts after a count-in for everyone; one at a time
+  a.send({ t: 'rhs', song: 'no-such-song' });
+  a.send({ t: 'rhs', song: 'walk' });
+  const song = await b.wait((m) => m.t === 'rhs');
+  assert.equal(song.song, 'walk'); assert.equal(song.by, wa.id);
+  assert.ok(song.start - Date.now() > 2000 && song.start - Date.now() < 5000, 'a count-in of a few seconds');
+  a.send({ t: 'rhs', song: 'market' }); // a song is already on: you're told which
+  const same = await a.wait((m) => m.t === 'rhs' && m.song === 'walk' && !m.by);
+  assert.equal(same.start, song.start);
+  a.send({ t: 'rhr', score: 99999999, combo: 5, rank: 'S' }); // made-up: dropped
+  a.send({ t: 'rhr', score: 12345, combo: 40, rank: 'A' });
+  const res = await b.wait((m) => m.t === 'rhr');
+  assert.equal(res.score, 12345); assert.equal(res.rank, 'A'); assert.equal(res.part, 'drum');
 
   // vending machines sell snacks and drinks
   const vend = SPOT_BY_ID.vend0;

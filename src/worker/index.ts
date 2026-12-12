@@ -8,6 +8,7 @@ import {
   MUAY_RING, BAND, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
+import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
 import {
   HIT_EARLY, HIT_HEIGHT, HIT_LATE, HIT_REACH, NPC_MISS, SERVE_DELAY, TEAM_MAX, TEAM_NAMES, WIN_PAUSE,
   COURTS, PARTNER_MISS, aimAt, ballAt, canReach, emptyVb, hitRules, needsPartner, partnerHome, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
@@ -192,6 +193,10 @@ interface Att {
   /** the signed-in account (a keyed hash), if any: for the owner's per-player page */
   uid?: string;
   lastRh?: number;
+  /** a band song this player started: which, and when it starts and ends (ms) */
+  band?: { song: string; start: number; end: number };
+  lastRhs?: number;
+  lastRhr?: number;
   lastGive?: number;
   // 泰拳 against another player: who you're fighting, your health, when you put your guard up, when you can strike again
   mtVs?: string;
@@ -290,6 +295,12 @@ export class Island extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** the band song playing (or counting in) on this island, if any */
+  private bandSong(now: number) {
+    for (const [, p] of this.joined()) if (p.band && p.band.end > now) return { song: p.band.song, start: p.band.start };
+    return null;
+  }
+
   /** for the owner's dashboard: everyone on this island now. No addresses, no account details:
    *  only what other players can see anyway, plus how long they've been on and whether they're
    *  signed in, reported or muted. */
@@ -375,7 +386,7 @@ export class Island extends DurableObject<Env> {
       ws.serializeAttachment(a);
       this.bump('join'); this.bump(`dev:${a.dev ?? 'd'}`); this.bump(`cc:${a.cc ?? 'XX'}`);
       this.visitors.add(await hashId(a.guest));
-      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now() });
+      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now(), band: this.bandSong(now) ?? undefined });
       for (const [id, v] of Object.entries(this.courts)) if (v.cur) this.send(ws, { t: 'vb', c: id, s: v });
       this.broadcast({ t: 'join', p: pub(a) }, ws);
       await this.reportCount(a.island);
@@ -473,6 +484,9 @@ export class Island extends DurableObject<Env> {
             return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞在用了，等一下喔' });
           }
           a.a = act; a.spot = seat; a.x = spot.x; a.z = spot.z; a.ry = spot.ry;
+          // sitting down at an instrument while a song plays: join in
+          const song = BAND.some((b) => b.id === seat) ? this.bandSong(now) : null;
+          if (song) this.send(ws, { t: 'rhs', ...song });
         }
         a.mtVs = undefined; // stepping into (or out of) the ring starts a fresh bout
         ws.serializeAttachment(a);
@@ -565,6 +579,30 @@ export class Island extends DurableObject<Env> {
         a.lastRh = now;
         ws.serializeAttachment(a);
         this.broadcast({ t: 'rh', id: a.id, bar, m });
+        return;
+      }
+      case 'rhs': {
+        // someone on stage picks a song: it starts for everyone after a count-in. Kept only in the
+        // starter's own connection (no database); one song at a time per island.
+        const song = SONG_BY_ID[String(msg.song)];
+        if (!song || !a.spot || !BAND.some((b) => b.id === a.spot) || (a.a !== 'play' && a.a !== 'drum')) return;
+        const running = this.bandSong(now);
+        if (running) return this.send(ws, { t: 'rhs', ...running });
+        if (now - (a.lastRhs ?? 0) < 5000) return;
+        const start = now + COUNT_IN * 1000;
+        a.lastRhs = now; a.band = { song: song.id, start, end: start + songLength(song) * 1000 };
+        ws.serializeAttachment(a);
+        this.bump(`song:${song.id}`);
+        this.broadcast({ t: 'rhs', song: song.id, start, by: a.id });
+        return;
+      }
+      case 'rhr': {
+        // the end of a song: your score, rank and best combo, shown to the others on stage
+        const score = Number(msg.score), combo = Number(msg.combo), rank = String(msg.rank);
+        if (!Number.isInteger(score) || score < 0 || score > 5_000_000 || !Number.isInteger(combo) || combo < 0 || combo > 2000 || !/^[SABCD]$/.test(rank)) return;
+        if (!a.spot || !BAND.some((b) => b.id === a.spot) || now - (a.lastRhr ?? 0) < 15000) return;
+        a.lastRhr = now; ws.serializeAttachment(a);
+        this.broadcast({ t: 'rhr', id: a.id, part: a.spot, score, combo, rank });
         return;
       }
       case 'emote': {

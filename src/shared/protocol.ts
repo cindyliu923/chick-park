@@ -33,6 +33,9 @@ export type ClientMsg =
   | { t: 'emote'; e: string }
   /** the band rhythm game: which notes of one bar you hit (a bit per eighth note), sent once a bar */
   | { t: 'rh'; bar: number; m: number }
+  /** start a song on the band stage (for everyone there), and your result at its end */
+  | { t: 'rhs'; song: string }
+  | { t: 'rhr'; score: number; combo: number; rank: string }
   | { t: 'chat'; text: string }
   | { t: 'quick'; q: number }
   | { t: 'report'; id: string; reason: number }
@@ -46,7 +49,7 @@ export type ClientMsg =
   | { t: 'vb'; k: 'join'; c: string; side: number } | { t: 'vb'; k: 'leave' | 'hit' | 'land'; c?: string };
 
 export type ServerMsg =
-  | { t: 'welcome'; id: string; island: string; players: PublicPlayer[]; parked: Record<string, Parked>; now?: number }
+  | { t: 'welcome'; id: string; island: string; players: PublicPlayer[]; parked: Record<string, Parked>; now?: number; band?: { song: string; start: number } }
   | { t: 'park'; id: string; x: number; z: number; ry: number }
   | { t: 'join'; p: PublicPlayer }
   | { t: 'leave'; id: string }
@@ -58,6 +61,8 @@ export type ServerMsg =
   | { t: 'mt'; id: string; to: string; m: string; dmg?: number; blocked?: boolean; miss?: boolean; hp?: [number, number]; ko?: boolean }
   | { t: 'e'; id: string; e: string }
   | { t: 'rh'; id: string; bar: number; m: number }
+  | { t: 'rhs'; song: string; start: number; by?: string }
+  | { t: 'rhr'; id: string; part: string | null; score: number; combo: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
   | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give'; msg: string }
