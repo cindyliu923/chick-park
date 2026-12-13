@@ -266,6 +266,7 @@ export function buildTram(scene: THREE.Scene, col: Colliders): Tram {
     const at = (lx: number, lz: number) => ({ x: st.x + lx * c + lz * s, z: st.z - lx * s + lz * c });
     for (const lx of [-3.2, 3.2]) for (const lz of [-0.9, 0.35]) { const p = at(lx, lz); col.circles.push({ x: p.x, z: p.z, r: 0.15 }); }
     for (const bx of [1.5, 2.5]) { const b = at(bx, -0.6); col.circles.push({ x: b.x, z: b.z, r: 0.4 }); }
+    { const a = at(-0.55, -0.58), b = at(1.15, -0.58); col.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 0.12 }); } // the timetable board
     for (const [lx, lz] of [[3.4, -1.05], [-3.4, -0.95]]) { const p = at(lx, lz); col.circles.push({ x: p.x, z: p.z, r: 0.25 }); }
   }
 

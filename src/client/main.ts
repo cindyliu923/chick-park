@@ -1880,7 +1880,8 @@ function parkScooter(id: string, p: Parked) {
   if (spot) { spot.x = p.x; spot.z = p.z; spot.ry = p.ry; }
 }
 
-const BODY_R = 0.55; // how wide a chick is
+const BODY_R = 0.55; // how wide a chick is (against walls and things)
+const PEER_GAP = 1.55; // how close two animals stand, centre to centre
 let poolToast = 0;
 function collide(x: number, z: number) {
   if (me && !me.chick.wear && inPool(x, z, 0.2) && !inPool(me.x, me.z, 0.2)) {
@@ -1897,7 +1898,12 @@ function collide(x: number, z: number) {
     for (const o of world.colliders.circles) push(o.x, o.z, o.r);
     for (const o of npcs.circles()) push(o.x, o.z, o.r, true);
     // other players are solid too (unless you've been pressing against one for a while: then you squeeze past)
-    if (performance.now() > squeezeUntil) for (const r of remotes.values()) if (r.chick.root.visible && (!r.p.spot || r.p.a === 'drive')) push(r.chick.root.position.x, r.chick.root.position.z, BODY_R * 0.85, true);
+    // (round bodies about 0.8 m across the middle: two standing side by side are ~1.55 m apart. A step can't
+    // bring you closer than you already are, so if you did end up too close it never snaps you away.)
+    if (performance.now() > squeezeUntil && me) for (const r of remotes.values()) if (r.chick.root.visible && (!r.p.spot || r.p.a === 'drive')) {
+      const rp = r.chick.root.position, now0 = Math.hypot(me.x - rp.x, me.z - rp.z), lim = Math.min(PEER_GAP, now0);
+      if (lim > 0.05) push(rp.x, rp.z, lim - BODY_R, true);
+    }
     for (const c of courts.values()) if (nearCourtOf(c)) for (const o of c.circles()) push(o.x, o.z, o.r);
     for (const sg of world.colliders.segs) {
       // push away from the closest point on the wall
@@ -1928,6 +1934,24 @@ function collide(x: number, z: number) {
     }
   }
   return { x, z };
+}
+
+/** standing inside someone (arrived at the same spot, or after squeezing past): step apart, gently */
+function separate(dt: number) {
+  if (!me) return;
+  let nx = 0, nz = 0;
+  for (const r of remotes.values()) {
+    if (!r.chick.root.visible || (r.p.spot && r.p.a !== 'drive')) continue;
+    const rp = r.chick.root.position, dx = me.x - rp.x, dz = me.z - rp.z, d = Math.hypot(dx, dz);
+    if (d >= PEER_GAP) continue;
+    // exactly on top of each other: each goes its own way (by who's who, so the two don't pick the same way)
+    const a = d > 1e-3 ? Math.atan2(dx, dz) : (me.id < r.p.id ? 0 : Math.PI) + 0.7;
+    const k = Math.min(PEER_GAP - d, 1.2 * dt);
+    nx += Math.sin(a) * k; nz += Math.cos(a) * k;
+  }
+  if (!nx && !nz) return;
+  const p = collide(me.x + nx, me.z + nz);
+  me.x = p.x; me.z = p.z;
 }
 
 function frame() {
@@ -2045,6 +2069,7 @@ function frame() {
       me.chick.moving = !wadeSwim;
       if (u >= 1) { wade = null; wadeSwim = false; my = groundHeight(me.x, me.z); }
     }
+    if (me.activity === 'idle' && !me.spot && slideT < 0 && !wade && !fighting() && performance.now() > squeezeUntil) separate(dt);
     place(me.chick, me.x, my, me.z, me.ry, dt);
     me.chick.swimming = (slideT < 0 && !!me.chick.wear && inPool(me.x, me.z)) || (!!wade && wadeSwim) || !!inSea?.swim;
     me.chick.diving = inReef(me.x, me.z);
@@ -2324,12 +2349,22 @@ if (store.get('chick.debug', false)) {
         if (bb.min.y > 1.3 || bb.max.y < 0.3 || h < 0.25 || Math.max(w, d) < 0.15 || Math.max(w, d) > 14) return;
         const x = (bb.min.x + bb.max.x) / 2, z = (bb.min.z + bb.max.z) / 2;
         if (Math.hypot(x - cx, z - cz) > R) return;
-        const pts = [[x, z], [bb.min.x + w * 0.25, z], [bb.max.x - w * 0.25, z], [x, bb.min.z + d * 0.25], [x, bb.max.z - d * 0.25]];
-        if (pts.some(([px, pz]) => { const c = collide(px, pz); return Math.hypot(c.x - px, c.z - pz) > 0.01; })) return;
+        // walk in from each side, a short step at a time, as a player would: flagged if you get inside it
+        // (inside its own box, in its own frame: a turned board's world box is mostly empty air)
+        m.geometry.computeBoundingBox(); const lb = m.geometry.boundingBox!, inv = m.matrixWorld.clone().invert(), lp = new THREE.Vector3(), cy = (bb.min.y + bb.max.y) / 2;
+        const sc = new THREE.Vector3(); m.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), sc);
+        const inside = (px: number, pz: number) => { lp.set(px, cy, pz).applyMatrix4(inv); return [0, 1, 2].every((ax) => { const lo = lb.min.getComponent(ax), hi = lb.max.getComponent(ax), sz = (hi - lo) * Math.abs(sc.getComponent(ax)), cut = sz < 0.6 ? 0 : Math.min(0.3, sz * 0.3) / Math.abs(sc.getComponent(ax)), v = lp.getComponent(ax); return v > lo + cut && v < hi - cut; }); };
+        const sides = [[bb.min.x - 1.2, z], [bb.max.x + 1.2, z], [x, bb.min.z - 1.2], [x, bb.max.z + 1.2]];
+        const getsIn = sides.some(([sx, sz]) => {
+          let px = sx, pz = sz; const c0 = collide(px, pz); if (Math.hypot(c0.x - px, c0.z - pz) > 0.01) return false; // that side is up against something else
+          for (let k = 0; k < 500; k++) { const dx = x - px, dz = z - pz, l = Math.hypot(dx, dz); if (l < 0.1) break; const c = collide(px + (dx / l) * 0.04, pz + (dz / l) * 0.04); if (Math.hypot(c.x - px, c.z - pz) < 0.01) break; px = c.x; pz = c.z; if (inside(px, pz)) return true; }
+          return false;
+        });
+        if (!getsIn) return;
         const key = `${Math.round(x)},${Math.round(z)}`; if (seen.has(key)) return; seen.add(key);
         let path = ''; for (let q: THREE.Object3D | null = m, k = 0; q && k < 4; q = q.parent, k++) path += (q.name || q.type) + '<';
         out.push({ at: key, size: `${w.toFixed(1)}x${d.toFixed(1)}x${h.toFixed(1)}@${bb.min.y.toFixed(1)}`, path: `${m.geometry.type} ${JSON.stringify((m.geometry as THREE.BoxGeometry).parameters ?? {}).slice(0, 60)} ${(mat as THREE.MeshBasicMaterial).color?.getHexString?.() ?? ''}` });
       });
       return out;
-    }, now: () => sharedNow(), rig: () => me && ({ root: me.chick.root.position.y, rig: (me.chick as unknown as { rig: THREE.Object3D }).rig.position.y, ins: (me.chick as unknown as { instrument: string }).instrument, act: me.chick.activity }), face: (ry: number) => (camTurn = { ry, t: 3 }), look: (v: number[] | null) => { debugLook = v; }, cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, rh: () => ({ start: rhythm.start, song: rhythm.song?.id ?? null, score: rhythm.score, combo: rhythm.combo, maxCombo: rhythm.maxCombo, missed: rhythm.missed() }), colAt: (x: number, z: number, r = 2) => ({ circles: [...OBSTACLES, ...world.colliders.circles].filter((o) => Math.hypot(o.x - x, o.z - z) < r + o.r), segs: world.colliders.segs.filter((sg) => { const vx = sg.bx - sg.ax, vz = sg.bz - sg.az, l2 = vx * vx + vz * vz, k = l2 ? Math.max(0, Math.min(1, ((x - sg.ax) * vx + (z - sg.az) * vz) / l2)) : 0; return Math.hypot(sg.ax + vx * k - x, sg.az + vz * k - z) < r + sg.r; }) }), lineup: (wear: string | null, cols = 9) => { scene.getObjectByName('lineup')?.removeFromParent(); const g = new THREE.Group(); g.name = 'lineup'; const list: Chick[] = []; let i = 0; for (const style of STYLES) for (const sp of SPECIES) { const c = new Chick({ species: sp, style, color: SPECIES_COLORS[sp]?.[0]?.[0] ?? "#ffe066", acc: 'none', name: `${sp}/${style}` }); c.setWear(wear); c.root.position.set((i % cols) * 2.4, 0, Math.floor(i / cols) * 7); g.add(c.root); list.push(c); i++; } if (me) g.position.set(me.x - 9.6, 0, me.z + 3); scene.add(g); for (const c of list) c.update(0.016, 0, fx, new THREE.Vector3(0, 0, 1)); return g.position.toArray(); }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
+    }, now: () => sharedNow(), rig: () => me && ({ root: me.chick.root.position.y, rig: (me.chick as unknown as { rig: THREE.Object3D }).rig.position.y, ins: (me.chick as unknown as { instrument: string }).instrument, act: me.chick.activity }), face: (ry: number) => (camTurn = { ry, t: 3 }), look: (v: number[] | null) => { debugLook = v; }, cam: (dx: number, dy: number, dz: number) => { camTurn = null; camera.position.copy(controls.target).add(new THREE.Vector3(dx, dy, dz)); }, pos: () => me && { x: me.x, z: me.z, y: me.chick.root.position.y, spot: me.spot }, previewItem: (id: string) => preview?.setItem(id), previewSip: () => preview?.playEmote('sip'), previewEmote: (e: string) => preview?.playEmote(e), previewRot: (ry: number) => { previewRy = ry; }, vb: (id = 'volley') => courts.get(id)?.state, pickAt: (px: number, py: number) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px * 2 - 1, -(py * 2 - 1)), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const m = h.object as THREE.Mesh; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial; let o: THREE.Object3D | null = m, path = ''; for (let i = 0; i < 4 && o; i++, o = o.parent) path += (o.name || o.type) + '<'; return { d: +h.distance.toFixed(2), type: m.type, geo: (m.geometry as THREE.BufferGeometry)?.type, params: JSON.stringify((m.geometry as THREE.BoxGeometry)?.parameters ?? {}).slice(0, 120), color: mat?.color?.getHexString?.(), side: mat?.side, visible: m.visible, pos: m.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), path }; }); }, camDbg: () => { const dir = camera.position.clone().sub(controls.target), dist = dir.length(); dir.normalize(); camRay.set(controls.target, dir); camRay.far = dist; const h = camRay.intersectObjects(cameraBlockers, false)[0]; const wp = h ? h.object.getWorldPosition(new THREE.Vector3()) : null; return { t: controls.target.toArray(), c: camera.position.toArray(), dist, hit: h && { d: h.distance, p: h.point.toArray(), obj: wp?.toArray(), geo: (h.object as THREE.Mesh).geometry.type, params: ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters } }; }, rh: () => ({ start: rhythm.start, song: rhythm.song?.id ?? null, score: rhythm.score, combo: rhythm.combo, maxCombo: rhythm.maxCombo, missed: rhythm.missed() }), colAt: (x: number, z: number, r = 2) => ({ circles: [...OBSTACLES, ...world.colliders.circles].filter((o) => Math.hypot(o.x - x, o.z - z) < r + o.r), segs: world.colliders.segs.filter((sg) => { const vx = sg.bx - sg.ax, vz = sg.bz - sg.az, l2 = vx * vx + vz * vz, k = l2 ? Math.max(0, Math.min(1, ((x - sg.ax) * vx + (z - sg.az) * vz) / l2)) : 0; return Math.hypot(sg.ax + vx * k - x, sg.az + vz * k - z) < r + sg.r; }) }), lineup: (wear: string | null, cols = 9) => { scene.getObjectByName('lineup')?.removeFromParent(); const g = new THREE.Group(); g.name = 'lineup'; const list: Chick[] = []; let i = 0; for (const style of STYLES) for (const sp of SPECIES) { const c = new Chick({ species: sp, style, color: SPECIES_COLORS[sp]?.[0]?.[0] ?? "#ffe066", acc: 'none', name: `${sp}/${style}` }); c.setWear(wear); c.root.position.set((i % cols) * 2.4, 0, Math.floor(i / cols) * 7); g.add(c.root); list.push(c); i++; } if (me) g.position.set(me.x - 9.6, 0, me.z + 3); scene.add(g); for (const c of list) c.update(0.016, 0, fx, new THREE.Vector3(0, 0, 1)); g.updateMatrixWorld(true); return { at: g.position.toArray(), sizes: list.map((c) => { const bx = new THREE.Box3(); c.root.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry) { (o as THREE.Mesh).geometry.computeBoundingBox(); bx.union((o as THREE.Mesh).geometry.boundingBox!.clone().applyMatrix4(o.matrixWorld)); } }); const w = c.root.getWorldPosition(new THREE.Vector3()); return [(c as unknown as { opts?: { name: string } }).opts?.name ?? '', +(Math.max(w.x - bx.min.x, bx.max.x - w.x)).toFixed(2), +(Math.max(w.z - bx.min.z, bx.max.z - w.z)).toFixed(2), +(bx.max.y - bx.min.y).toFixed(2)]; }) }; }, bigItem: (id: string, ry = 0, rx = 0) => { scene.getObjectByName('bigItem')?.removeFromParent(); const it = buildItem(id); it.name = 'bigItem'; it.scale.setScalar(3); it.rotation.set(rx, ry, 0); it.position.set(PREVIEW_POS.x + 2.2, 1.4, PREVIEW_POS.z + 0.5); scene.add(it); } } });
 }

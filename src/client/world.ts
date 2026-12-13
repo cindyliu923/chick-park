@@ -785,11 +785,13 @@ export function buildWorld(scene: THREE.Scene): World {
   // direction signs at the plaza
   {
     const g = new THREE.Group();
-    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.4, 8), postM)).position.y = 1.7;
+    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.1, 8), postM)).position.y = 2.05;
+    add(g, new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), postM)).position.y = 4.15; // a round cap on top
+    // the arms sit above head height, so you walk under them as at a real signpost
     const arrows: [string, number][] = [['音樂區・旋轉木馬', -Math.PI / 2], ['美食街・摩天輪', Math.PI / 2], ['蛋殼城堡', Math.PI], ['午睡草地・SPA・海灘', 0]];
     arrows.forEach(([t, ry], i) => {
       const b = boardMesh(2.4, 0.48, 0.06, textTexture([{ text: t, size: 58, y: 64 }], 640, 128, '#fff6df'));
-      b.position.y = 3.0 - i * 0.55; b.rotation.y = ry; b.castShadow = true; g.add(b);
+      b.position.y = 3.8 - i * 0.52; b.rotation.y = ry; b.castShadow = true; g.add(b);
     });
     g.position.set(-3.2, 0, 11.5);
     solid(-3.2, 11.5, 0.35);
@@ -1057,6 +1059,7 @@ export function buildWorld(scene: THREE.Scene): World {
         add(g, new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.6, 0.07), iron)).position.set(s * 0.82, 0.75, -0.36);
         const arm = add(g, new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 6, 12, Math.PI), iron)); arm.rotation.y = Math.PI / 2; arm.position.set(s * 0.82, 0.55, 0.12);
       }
+      wall(b.x, b.z, b.ry, 0.9, 0.28, -0.1); // a bench you walk round, not through (you sit on it with the button)
     }
   }
   // (only where nothing else is built to sit on: the conference chairs, library chairs and beanbags,

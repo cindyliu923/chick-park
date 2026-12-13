@@ -780,7 +780,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     const tex = new THREE.CanvasTexture(c); tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.2, 20), new THREE.MeshBasicMaterial({ map: tex }));
     pole.position.set(TOWN_ROW[2] + 2.1, 1.5, TOWN.front - 0.55);
-    scene.add(pole); spin.push(pole);
+    scene.add(pole); spin.push(pole); solid(pole.position.x, pole.position.z, 0.2);
   }
 
   for (const r of SHOP_ROOMS) shopRoom(scene, r, col);
