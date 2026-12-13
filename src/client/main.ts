@@ -19,6 +19,8 @@ import { Band, Drums, Music, type BandVolumes, SeaSound } from './audio';
 import { Rhythm } from './rhythm';
 import { SwanFleet } from './swans';
 import { SkatePark } from './skatepark';
+import { Minigame } from './minigame';
+import { HoopGame } from './hoopgame';
 import { waveHeight } from './sea';
 import { isPart, SONG_BY_ID } from '../shared/songs';
 import { Chick, labelCam, setFestiveWear } from './chick';
@@ -516,6 +518,12 @@ function onMessage(m: ServerMsg) {
       break;
     }
     case 'rhs': bandSong(m.song, m.start, m.by); break;
+    case 'mgr': {
+      // someone finished a mini-game: if it's the one you've just played, near you, they join your results
+      const r = remotes.get(m.id);
+      if (r && me && Math.hypot(r.chick.root.position.x - me.x, r.chick.root.position.z - me.z) < 25) mg.addNearby(m.game, { name: r.p.name, score: m.score, rank: m.rank });
+      break;
+    }
     case 'rhr': {
       if (me && m.id === me.id) break;
       const r = remotes.get(m.id);
@@ -531,7 +539,7 @@ function onMessage(m: ServerMsg) {
       if (me && m.id === me.id) break;
       const r = remotes.get(m.id);
       if (r && !blocked.has(r.p.name)) {
-        if (m.e === 'shoot' && r.p.spot?.startsWith('hoop')) throwBall(r.chick, r.p.spot, Math.random() < 0.55);
+        if ((m.e === 'shoot' || m.e === 'swish') && r.p.spot?.startsWith('hoop')) throwBall(r.chick, r.p.spot, m.e === 'swish');
         else if (m.e === 'catch') { r.chick.playEmote('catch'); const p = r.chick.root.position; fx.spawn('🐟', '#5b8def', new THREE.Vector3(p.x, 2.6, p.z), new THREE.Vector3(0, 1.2, 0), 1.4, 1.2); }
         else r.chick.playEmote(m.e);
       }
@@ -1252,6 +1260,7 @@ function standUp() {
   let stepOff = false;
   const boat = swanSpot(me.spot);
   swanHome = false;
+  if (hoop.active || mg.open) { hoop.stop(); mg.close(); }
   if (boat) {
     // off a swan: only from beside the jetty, up onto its planks (the boat is then tied up again)
     if (swans.fromJetty(boat.k) > 2.3) { toast('划回碼頭旁邊才能下船喔 🦢'); return; }
@@ -1571,21 +1580,32 @@ function throwBall(c: Chick, hoopId: string, made: boolean) {
   flying.push({ ball: b, from: new THREE.Vector3(p.x, 2.2, p.z), hoop: h, t: 0, made });
   c.playEmote('shoot');
 }
-function shoot() {
-  if (!me || !me.spot || Date.now() - lastShot < 1100) return;
-  lastShot = Date.now();
-  // the more you score in a row, the steadier your hands... up to a point
-  const made = Math.random() < Math.min(0.75, 0.5 + streak * 0.03);
+// 投籃挑戰: a round against the clock (hoopgame.ts); everyone sees your shots go in or not
+const mg = new Minigame();
+mg.onTick = (n) => drums.hit(n > 0 ? 'rim' : 'kick', 0.6);
+const hoop = new HoopGame(mg);
+hoop.onShot = (made, swish) => {
+  if (!me || !me.spot) return;
   throwBall(me.chick, me.spot, made);
-  net?.send({ t: 'emote', e: 'shoot' });
-  setTimeout(() => {
-    if (made) {
-      streak++;
-      if (streak > hoopBest) { hoopBest = streak; store.set('chick.hoopBest', hoopBest); }
-      toast(streak >= 3 ? `🔥 連進 ${streak} 球！最佳紀錄 ${hoopBest}` : `進了！🏀 連進 ${streak} 球`);
-      drums.hit('snare', 0.4);
-    } else { toast(streak ? `沒進……剛剛連進 ${streak} 球，再來！` : '沒進……再試一次！'); streak = 0; }
-  }, 950);
+  net?.send({ t: 'emote', e: made ? 'swish' : 'shoot' });
+  setTimeout(() => { if (made) { drums.hit('snare', 0.4); if (swish) drums.chime(); } }, 900);
+};
+hoop.onEnd = (score, rank) => net?.send({ t: 'mgr', game: 'hoop', score, rank });
+hoop.again = () => startHoop();
+hoop.leave = () => standUp();
+function shoot() {
+  if (!me || !me.spot || hoop.active || mg.open) return;
+  drums.unlock();
+  mg.pick('hoop', '投籃挑戰 🏀', '按住「投籃」（或空白鍵），力道條會上下跑，在<b>綠色區</b>放開；左右擺動的瞄準也要在中間。進球 2 分、空心 3 分，連進有加分，最後 10 秒分數加倍！', (d) => startHoop(d), () => standUp());
+}
+let hoopDiff: 'easy' | 'normal' | 'hard' = 'normal';
+function startHoop(d?: 'easy' | 'normal' | 'hard') {
+  if (!me || !me.spot) return;
+  if (d) hoopDiff = d;
+  const rim = HOOPS.find((x) => x.id === me!.spot)?.rim, dist = rim ? Math.hypot(rim.x - me.x, rim.z - me.z) : 5;
+  // stand the camera behind the shooter, a little to one side, so the hoop is in view the whole round
+  if (rim) camTurn = { ry: Math.atan2(me.x - rim.x, me.z - rim.z) + 0.32, t: 2.4, dist: 7.5, h: 3.2 };
+  mg.countdown(() => { if (atHoop()) hoop.start(hoopDiff, dist); });
 }
 function updateFlying(dt: number) {
   for (let i = flying.length - 1; i >= 0; i--) {
@@ -1631,7 +1651,7 @@ function updateActionButton() {
   else if (seatedWithFood()) label = useLabel(me.item);
   else if (me.activity === 'fish') label = fishing.label();
   else if (atFishPool()) label = '放生金魚 🐟';
-  else if (atHoop()) label = '投籃！';
+  else if (atHoop()) label = hoop.active || mg.open ? '' : '投籃挑戰 🏀';
   else if (atPodium()) label = '畫投影片';
   else if (me.activity !== 'idle') label = swanSpot(me.spot) ? (swans.fromJetty(swanSpot(me.spot)!.k) > 2.3 ? '划回碼頭下船' : '下船') : me.activity === 'drive' ? (me.spot?.startsWith('skate') ? '下滑板' : '下車') : me.activity === 'ride' ? '下來' : '起來';
   else if (dBoard < 2.8 && !SPOTS.some((sp) => sp.kind === 'sit' && Math.hypot(sp.x - me!.x, sp.z - me!.z) < dBoard)) { nearBoard = true; label = '畫白板'; } // a closer seat wins
@@ -2123,6 +2143,7 @@ function frame() {
     const mine = me ? partOf(me.activity, me.spot) : null, part = isPart(mine) ? mine : null;
     rhythm.set(part); band.mine = part; if (me) me.chick.rhythm = !!part;
     rhythm.update();
+    hoop.update();
   }
   // the live band: every part on the shared clock, louder the closer you are
   const vols: BandVolumes = {};

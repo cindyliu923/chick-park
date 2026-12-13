@@ -150,6 +150,15 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   a.send({ t: 'rhr', score: 12345, combo: 40, rank: 'A' });
   const res = await b.wait((m) => m.t === 'rhr');
   assert.equal(res.score, 12345); assert.equal(res.rank, 'A'); assert.equal(res.part, 'drum');
+  // mini-game scores: checked, one per player every few seconds, passed on to the others
+  a.send({ t: 'mgr', game: 'no-such-game', score: 10, rank: 'A' });
+  a.send({ t: 'mgr', game: 'hoop', score: 5000000, rank: 'S' });
+  a.send({ t: 'mgr', game: 'hoop', score: 48, rank: 'A' });
+  a.send({ t: 'mgr', game: 'hoop', score: 60, rank: 'S' }); // too soon: dropped
+  const mgr = await b.wait((m) => m.t === 'mgr');
+  assert.equal(mgr.game, 'hoop'); assert.equal(mgr.score, 48); assert.equal(mgr.id, wa.id);
+  await sleep(400);
+  assert.ok(!b.msgs.some((m) => m.t === 'mgr' && m.score !== 48), 'only the one real score');
 
   // vending machines sell snacks and drinks
   const vend = SPOT_BY_ID.vend0;

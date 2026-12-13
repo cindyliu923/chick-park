@@ -36,6 +36,8 @@ export type ClientMsg =
   /** start a song on the band stage (for everyone there), and your result at its end */
   | { t: 'rhs'; song: string }
   | { t: 'rhr'; score: number; combo: number; rank: string }
+  /** a mini-game's round is over: your score and rank, for the players near you */
+  | { t: 'mgr'; game: string; score: number; rank: string }
   | { t: 'chat'; text: string }
   | { t: 'quick'; q: number }
   | { t: 'report'; id: string; reason: number }
@@ -63,6 +65,7 @@ export type ServerMsg =
   | { t: 'rh'; id: string; bar: number; m: number }
   | { t: 'rhs'; song: string; start: number; by?: string }
   | { t: 'rhr'; id: string; part: string | null; score: number; combo: number; rank: string }
+  | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
   | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give'; msg: string }

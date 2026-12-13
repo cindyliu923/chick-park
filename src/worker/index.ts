@@ -5,7 +5,7 @@ import {
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat,
   type Accessory, type Activity, type Species, type Style,
-  MUAY_RING, BAND, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
+  MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
@@ -201,6 +201,7 @@ interface Att {
   band?: { song: string; start: number; end: number };
   lastRhs?: number;
   lastRhr?: number;
+  lastMgr?: number;
   lastGive?: number;
   // 泰拳 against another player: who you're fighting, your health, when you put your guard up, when you can strike again
   mtVs?: string;
@@ -625,11 +626,21 @@ export class Island extends DurableObject<Env> {
         this.broadcast({ t: 'rhr', id: a.id, part: a.spot, score, combo, rank });
         return;
       }
+      case 'mgr': {
+        // a mini-game round's score, shown to the players near you; nothing is kept
+        const game = String(msg.game), score = Number(msg.score), rank = String(msg.rank);
+        if (!(MINIGAMES as readonly string[]).includes(game) || !Number.isInteger(score) || score < 0 || score > 100_000 || !/^[SABCD]$/.test(rank)) return;
+        if (now - (a.lastMgr ?? 0) < 8000) return;
+        a.lastMgr = now; ws.serializeAttachment(a);
+        this.bump(`mg:${game}`);
+        this.broadcast({ t: 'mgr', id: a.id, game, score, rank }, ws);
+        return;
+      }
       case 'emote': {
         const e = String(msg.e);
         if (!EMOTE_IDS.includes(e) || now - a.lastEmote < 700) return;
         if ((e === 'sip' || e === 'swing') && !a.item) return;
-        if (e === 'shoot' && !a.spot?.startsWith('hoop')) return;
+        if ((e === 'shoot' || e === 'swish') && !a.spot?.startsWith('hoop')) return;
         if (e === 'catch' && a.a !== 'fish') return;
         if (e === 'ollie' && !(a.a === 'drive' && a.spot?.startsWith('skate'))) return; // only on a skateboard
         a.lastEmote = now;
