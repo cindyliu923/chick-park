@@ -6,6 +6,7 @@ import { futonModel, stoolModel, vendingModel } from './props';
 import { softCone } from './soft';
 import {
   BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, SEA_Y, shelfY, MEETINGS, NESTS, PATHS, PLAZA,
+  ROADS, SKATE, skateLocal, WALK_RADIUS,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, SHOPS, TRAM, LIB_DOOR, CONF_DOOR, GYM_DOOR, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
@@ -64,6 +65,11 @@ function wall(cx: number, cz: number, ry: number, half: number, r: number, lz = 
 }
 
 const woodM = toon('#c08d58'), postM = toon('#a8784a');
+/** distance from a point to a line segment */
+function distSeg(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
+  const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz, k = l2 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0;
+  return Math.hypot(ax + vx * k - x, az + vz * k - z);
+}
 function boardMesh(w: number, h: number, depth: number, tex: THREE.Texture) {
   const face = new THREE.MeshBasicMaterial({ map: tex });
   return new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), [woodM, woodM, woodM, woodM, face, face]);
@@ -639,20 +645,47 @@ export function buildWorld(scene: THREE.Scene): World {
   frameI.castShadow = true; poolI.renderOrder = 1;
   scene.add(frameI, glassI, poolI);
 
-  // wooden edging along both sides of the paths
-  const edges: THREE.Matrix4[] = [];
-  for (const [ax, az, bx, bz, w] of PATHS) {
+  // wooden edging along both sides of the paths: laid in short steps, stopping where the side
+  // meets another path or road, an area's paving or the skate park's slab, so at a junction the
+  // edging opens neatly instead of running across; each run ends at a little stake
+  const edges: THREE.Matrix4[] = [], stakes: THREE.Matrix4[] = [];
+  const ROADSIDE = [...PATHS, ...ROADS];
+  const covered = (x: number, z: number, self: number) => {
+    if (ROADSIDE.some(([ax, az, bx, bz, w], k) => k !== self && distSeg(x, z, ax, az, bx, bz) < w / 2 + 0.08)) return true;
+    if (inZone(x, z, 0.1) && !ZONES.some((zn) => zn.id === 'skate' && Math.hypot(x - zn.x, z - zn.z) < zn.r)) return true;
+    const L = skateLocal(x, z); return Math.abs(L.lx) < SKATE.hw + 0.7 && Math.abs(L.lz) < SKATE.hd + 0.7;
+  };
+  const Y = new THREE.Vector3(0, 1, 0);
+  PATHS.forEach(([ax, az, bx, bz, w], self) => {
     const len = Math.hypot(bx - ax, bz - az);
-    if (len < 4 || w > 6) continue;
-    const ang = Math.atan2(bx - ax, bz - az), nx = Math.cos(ang), nz = -Math.sin(ang);
+    if (len < 4 || w > 6) return;
+    const ang = Math.atan2(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len, nx = Math.cos(ang), nz = -Math.sin(ang);
+    const q = new THREE.Quaternion().setFromAxisAngle(Y, ang), step = 0.25;
     for (const sd of [-1, 1]) {
-      const cx = (ax + bx) / 2 + nx * sd * (w / 2 + 0.06), cz = (az + bz) / 2 + nz * sd * (w / 2 + 0.06);
-      edges.push(new THREE.Matrix4().compose(new THREE.Vector3(cx, 0.06, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang), new THREE.Vector3(1, 1, len)));
+      const off = sd * (w / 2 + 0.06);
+      let from = -1;
+      const lay = (t0: number, t1: number) => {
+        if (t1 - t0 < 0.4) return;
+        const mid = (t0 + t1) / 2, cx = ax + dx * mid + nx * off, cz = az + dz * mid + nz * off;
+        edges.push(new THREE.Matrix4().compose(new THREE.Vector3(cx, 0.06, cz), q, new THREE.Vector3(1, 1, t1 - t0)));
+        for (const t of [t0, t1]) stakes.push(new THREE.Matrix4().compose(new THREE.Vector3(ax + dx * t + nx * off, 0.09, az + dz * t + nz * off), q, new THREE.Vector3(1, 1, 1)));
+      };
+      for (let t = 0; t <= len + 1e-6; t += step) {
+        const x = ax + dx * t + nx * off, z = az + dz * t + nz * off, ok = !covered(x, z, self) && Math.hypot(x, z) < WALK_RADIUS - 1;
+        if (ok && from < 0) from = t;
+        if (!ok && from >= 0) { lay(from, t - step); from = -1; }
+      }
+      if (from >= 0) lay(from, len);
     }
-  }
-  const edgeI = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.12, 1), new THREE.MeshLambertMaterial({ color: '#9a6a44' }), edges.length);
+  });
+  const edgeM = new THREE.MeshLambertMaterial({ color: '#9a6a44' });
+  const edgeI = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.12, 1), edgeM, edges.length);
   edges.forEach((e, i) => edgeI.setMatrixAt(i, e));
   edgeI.receiveShadow = true; scene.add(edgeI);
+  // the stakes: a squared post a touch proud of the board, its top rounded off
+  const stakeI = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.085, 0.095, 0.18, 8), new THREE.MeshLambertMaterial({ color: '#7d5436' }), stakes.length);
+  stakes.forEach((e, i) => stakeI.setMatrixAt(i, e));
+  scene.add(stakeI);
 
   // fountain: a wide stone basin on a step, a fluted column with a scalloped bowl whose water
   // spills over the rim, six jets arcing into the pool and the egg sculpture on top

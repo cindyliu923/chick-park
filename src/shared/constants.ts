@@ -735,7 +735,7 @@ export const PATHS: [number, number, number, number, number][] = [
   [-4, 39, -24, 42, 3], // to the cinema
   [NIGHT_MARKET.x0 - 4, 3, GOSSIP.x - 0.5, GOSSIP.z - 6.6, 2.6], // from the night market's gate up to the gossip pavilion
   [NIGHT_MARKET.x1 - 2, 4, beerAt(-4.6, -5.4).x, beerAt(-4.6, -5.4).z, 2.8],
-  [33, -33, skateAt(0, SKATE.hd + 1.5).x, skateAt(0, SKATE.hd + 1.5).z, 2.8], // from the sports-centre path at the Ferris wheel to the skate park's entrance // from the night market's far end out to the beer garden by the sea, arriving beside the bar
+  [33, -33, skateAt(0, SKATE.hd + 0.4).x, skateAt(0, SKATE.hd + 0.4).z, 2.8], // from the sports-centre path at the Ferris wheel up to the skate park's slab // from the night market's far end out to the beer garden by the sea, arriving beside the bar
 ];
 
 const wheelFace = face(WHEEL.x, WHEEL.z, 0, 0);
