@@ -15,10 +15,13 @@ export class Drums {
     if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
+  /** a burst of white noise: one half-second buffer made once and reused (making a fresh one for
+   *  every hi-hat and snare kept a phone busy) */
+  private noiseBuf: AudioBuffer | null = null;
   private noise(dur: number) {
-    const a = this.ctx!, b = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const s = a.createBufferSource(); s.buffer = b; return s;
+    const a = this.ctx!;
+    if (!this.noiseBuf) { const b = a.createBuffer(1, Math.floor(a.sampleRate * 0.5), a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.noiseBuf = b; }
+    const s = a.createBufferSource(); s.buffer = this.noiseBuf; s.loop = dur > 0.5; return s;
   }
 
   hit(type: 'kick' | 'snare' | 'hat' | 'ride' | 'rim', vol = 1, at?: number, dest?: AudioNode) {
@@ -215,6 +218,79 @@ export class Band {
     this.bufs.set(key, buf); return buf;
   }
 
+  /** Rendered once per note and kept, like the piano: the bass, the singer and the sax used to be
+   *  built from live oscillators and filters for every note (a dozen nodes each, many times a
+   *  second), which made phones hot. Each is the same sound, worked out sample by sample. */
+  private render(key: string, secs: number, fill: (d: Float32Array, sr: number) => void) {
+    const have = this.bufs.get(key); if (have) return have;
+    const a = this.drums.ctx!, sr = a.sampleRate, buf = a.createBuffer(1, Math.floor(sr * secs), sr), d = buf.getChannelData(0);
+    fill(d, sr);
+    let peak = 0; for (let k = 0; k < d.length; k++) peak = Math.max(peak, Math.abs(d[k]));
+    if (peak > 0) for (let k = 0; k < d.length; k++) d[k] /= peak;
+    this.bufs.set(key, buf); return buf;
+  }
+  /** one cycle of a waveform (2048 samples) with the given overtone strengths, made once and kept */
+  private tables = new Map<string, Float32Array>();
+  private table(key: string, amp: (h: number) => number, n = 24) {
+    const have = this.tables.get(key); if (have) return have;
+    const T = new Float32Array(2048);
+    for (let h = 1; h <= n; h++) { const w = amp(h); if (Math.abs(w) < 1e-4) continue; for (let i = 0; i < 2048; i++) T[i] += w * Math.sin((2 * Math.PI * h * i) / 2048); }
+    this.tables.set(key, T); return T;
+  }
+  /** read a waveform cycle at a phase (0..1), smoothly between its samples */
+  private static look(T: Float32Array, ph: number) { const x = (ph - Math.floor(ph)) * 2048, i = x | 0, f = x - i; return T[i] * (1 - f) + T[(i + 1) & 2047] * f; }
+
+  /** a plucked bass: a buzzy saw that mellows as it rings (a closing filter), with a round sine under it */
+  private bassBuf(m: number) {
+    return this.render(`b${m}`, 1.1, (d, sr) => {
+      const f = hz(m), cutAt = (c: number) => (h: number) => Math.min(1, c / (h * f)) / h;
+      const bright = this.table(`bb${m}`, cutAt(1900)), dull = this.table(`bd${m}`, cutAt(320));
+      for (let k = 0; k < d.length; k++) {
+        const t = k / sr, env = Math.min(1, t / 0.008) * (t < 0.18 ? 1 - 0.65 * (t / 0.18) : 0.35 * Math.exp(-(t - 0.18) * 2.2));
+        const ph = f * t, mix = Math.exp(-t * 3);
+        d[k] = env * ((Band.look(bright, ph) * mix + Band.look(dull, ph) * (1 - mix)) * 0.6 + Math.sin(2 * Math.PI * ph) * 0.9);
+      }
+    });
+  }
+  /** a sung "ooh": two slightly detuned voices whose overtones are shaped by the mouth (vowel
+   *  formants near 500 and 900 Hz), with a gentle vibrato coming in */
+  private voiceBuf(m: number) {
+    return this.render(`v${m}`, 1.6, (d, sr) => {
+      const f0 = hz(m), form = (x: number) => Math.exp(-(((x - 500) / 130) ** 2)) + 0.5 * Math.exp(-(((x - 900) / 150) ** 2)) + 0.04;
+      const T = this.table(`v${m}`, (h) => (h * f0 < 3000 ? form(h * f0) / h : 0), 16);
+      for (const det of [0.9965, 1.0035]) {
+        let ph = 0;
+        for (let k = 0; k < d.length; k++) {
+          const t = k / sr; ph += (f0 * det * (1 + 0.012 * Math.sin(2 * Math.PI * 5 * t) * Math.min(1, t / 0.4))) / sr;
+          d[k] += Band.look(T, ph) * Math.min(1, t / 0.06);
+        }
+      }
+    });
+  }
+  /** a saxophone: a reedy tone (odd and even overtones, the body's resonance near 1.1 kHz, the top
+   *  rolled off), a puff of breath at the start, and vibrato that grows as the note is held */
+  private saxBuf(m: number) {
+    return this.render(`s${m}`, 1.6, (d, sr) => {
+      const f0 = hz(m), body = (x: number) => 1 + 2.2 * Math.exp(-(((x - 1100) / 400) ** 2)), roll = (x: number) => 1 / (1 + (x / 2600) ** 4);
+      const T = this.table(`s${m}`, (h) => (h * f0 < 4500 ? ((h % 2 ? 1 : 0.55) / h) * body(h * f0) * roll(h * f0) : 0), 20);
+      let ph = 0, lp = 0;
+      for (let k = 0; k < d.length; k++) {
+        const t = k / sr; ph += (f0 * (1 + 0.014 * Math.sin(2 * Math.PI * 5.2 * t) * Math.min(1, t / 0.9))) / sr;
+        lp += ((Math.random() * 2 - 1) - lp) * 0.3;
+        d[k] = Band.look(T, ph) * Math.min(1, t / 0.06) + lp * 0.5 * Math.max(0, 1 - t / 0.08);
+      }
+    });
+  }
+  /** a whole strum (the strings one after another, each a little softer) as one sound */
+  private strumBuf(strings: number[], gap: number) {
+    const key = `st${strings.join(',')}/${gap}`, have = this.bufs.get(key); if (have) return have;
+    const a = this.drums.ctx!, sr = a.sampleRate, len = Math.floor(sr * 1.6), buf = a.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    strings.forEach((m, k) => { const src = this.guitarBuf(m).getChannelData(0), off = Math.floor(k * gap * sr), w = 1 - k * 0.06; for (let i = 0; i + off < len && i < src.length; i++) d[i + off] += src[i] * w; });
+    let peak = 0; for (let k = 0; k < len; k++) peak = Math.max(peak, Math.abs(d[k]));
+    for (let k = 0; k < len; k++) d[k] /= peak || 1;
+    this.bufs.set(key, buf); return buf;
+  }
+
   /** a guitar string: a plucked burst of noise travelling up and down the string (Karplus-Strong),
    *  softened at each reflection, so it rings bright and mellows as it fades */
   private guitarBuf(m: number) {
@@ -267,60 +343,6 @@ export class Band {
     o.start(t); o.stop(t + dur + 0.05);
   }
 
-  /** a plucked bass string: a sawtooth whose filter closes as the note dies, over a round sine */
-  private pluck(f: number, t: number, dur: number, vol: number) {
-    const a = this.drums.ctx!, g = a.createGain(), fl = a.createBiquadFilter();
-    fl.type = 'lowpass'; fl.Q.value = 4;
-    fl.frequency.setValueAtTime(1600, t); fl.frequency.exponentialRampToValueAtTime(300, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    fl.connect(g); g.connect(this.out!);
-    const saw = a.createOscillator(); saw.type = 'sawtooth'; saw.frequency.value = f; saw.connect(fl);
-    const sub = a.createOscillator(), sg = a.createGain(); sub.type = 'sine'; sub.frequency.value = f; sg.gain.value = 0.9; sub.connect(sg); sg.connect(g);
-    for (const o of [saw, sub]) { o.start(t); o.stop(t + dur + 0.05); }
-  }
-
-  /** a saxophone: a reedy square-and-saw tone through a body resonance, a breathy start,
-   *  and vibrato that comes in as the note is held */
-  private blow(f: number, t: number, dur: number, vol: number) {
-    const a = this.drums.ctx!, g = a.createGain(), body = a.createBiquadFilter(), bright = a.createBiquadFilter();
-    body.type = 'peaking'; body.frequency.value = 1100; body.Q.value = 1.2; body.gain.value = 8;
-    bright.type = 'lowpass'; bright.frequency.setValueAtTime(1400, t); bright.frequency.linearRampToValueAtTime(3200, t + 0.08); bright.frequency.linearRampToValueAtTime(2400, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.06); g.gain.setValueAtTime(vol * 0.9, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    body.connect(bright); bright.connect(g); g.connect(this.out!);
-    const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 5.2;
-    lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.014, t + dur * 0.6); lfo.connect(lg);
-    for (const [type, k, det] of [['sawtooth', 0.6, -4], ['square', 0.4, 4]] as const) {
-      const o = a.createOscillator(), og = a.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det; og.gain.value = k;
-      lg.connect(o.frequency); o.connect(og); og.connect(body); o.start(t); o.stop(t + dur + 0.05);
-    }
-    // a puff of breath at the start of the note
-    const n = a.createBufferSource(), buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.08), a.sampleRate), d = buf.getChannelData(0);
-    for (let k = 0; k < d.length; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / d.length);
-    n.buffer = buf; const ng = a.createGain(), nf = a.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2500; ng.gain.value = vol * 0.6;
-    n.connect(nf); nf.connect(ng); ng.connect(this.out!); n.start(t);
-    lfo.start(t); lfo.stop(t + dur + 0.05);
-  }
-
-  /** a sung "ooh": two buzzy voices through vowel formants */
-  private sing(f: number, t: number, dur: number, vol: number) {
-    const a = this.drums.ctx!, g = a.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.06);
-    g.gain.setValueAtTime(vol, t + dur * 0.6);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    g.connect(this.out!);
-    for (const [fc, q, v] of [[500, 6, 1], [900, 8, 0.5]] as const) {
-      const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fc; bp.Q.value = q;
-      const gv = a.createGain(); gv.gain.value = v; bp.connect(gv); gv.connect(g);
-      for (const det of [-6, 6]) {
-        const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
-        const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 5; lg.gain.value = f * 0.012;
-        lfo.connect(lg); lg.connect(o.frequency); o.connect(bp);
-        o.start(t); o.stop(t + dur + 0.05); lfo.start(t); lfo.stop(t + dur + 0.05);
-      }
-    }
-  }
-
   /** the part whose notes this player plays live (their own hits, not the clock) */
   mine: Part | null = null;
   /** the song on stage now: which, and when it starts (shared clock, seconds) */
@@ -351,7 +373,13 @@ export class Band {
       const c = chordNotes(name);
       for (const m of [...c.slice(1), ...c.slice(1).map((x) => x + 12)]) todo.push(() => this.pianoBuf(m));
       for (const m of [c[0] + 12, ...c.slice(1).map((x) => x + 12), c[1] + 24]) todo.push(() => this.guitarBuf(m));
+      for (const w of [0, 7, 12, 9]) todo.push(() => this.bassBuf(c[0] + w));
+      const strings = [c[0] + 12, ...c.slice(1).map((m) => m + 12), c[1] + 24];
+      todo.push(() => this.strumBuf(strings, 0.018), () => this.strumBuf([...strings].reverse().slice(0, 4), 0.012), () => this.strumBuf(strings, 0.01));
     }
+    // every note the tune sings, for the singer and for the sax around it
+    const tune = new Set<number>(); for (const b of bars(song)) for (const m of b.mel) if (typeof m === 'number') tune.add(m);
+    for (const m of tune) todo.push(() => this.voiceBuf(m - 12), () => this.saxBuf(m), () => this.saxBuf(m - 3), () => this.saxBuf(m - 4));
     const next = () => { const f = todo.shift(); if (!f) return; f(); setTimeout(next, 16); };
     next();
   }
@@ -384,15 +412,15 @@ export class Band {
         return;
       case 'bass': {
         const walk = i % 2 ? 12 : [0, 7, 12, 9][(i / 2) | 0];
-        this.pluck(hz(chord[0] + walk), t, step * 1.7, 0.34 * v * (big ? 1.3 : 1));
-        if (big) this.pluck(hz(chord[0] + 12), t, step * 2, 0.2 * v);
+        this.play(this.bassBuf(chord[0] + walk), t, step * 1.7, 0.34 * v * (big ? 1.3 : 1), this.out!, 0.1);
+        if (big) this.play(this.bassBuf(chord[0] + 12), t, step * 2, 0.2 * v, this.out!, 0.1);
         return;
       }
       case 'guitar': {
         // strummed: down strokes low string to high, quick up strokes high to low and lighter
         const strings = [chord[0] + 12, ...chord.slice(1).map((m) => m + 12), chord[1] + 24];
         const up = roll || i % 2 === 1, order = up ? [...strings].reverse().slice(0, 4) : strings;
-        order.forEach((m, k) => this.play(this.guitarBuf(m), t + k * (up ? 0.012 : big ? 0.01 : 0.018), up ? step * 0.9 : step * 1.8, (up ? 0.1 : 0.15) * v * (big ? 1.3 : 1) * (1 - k * 0.06), this.guitarOut(), 0.08));
+        this.play(this.strumBuf(order, up ? 0.012 : big ? 0.01 : 0.018), t, up ? step * 0.9 : step * 1.8, (up ? 0.1 : 0.15) * v * (big ? 1.3 : 1), this.guitarOut(), 0.08);
         return;
       }
       case 'keys': {
@@ -412,8 +440,8 @@ export class Band {
         const note = part === 'mic' ? top : (() => { const tones = chord.slice(1).map((c) => c + 12); return [...tones, ...tones.map((c) => c - 12)].filter((c) => c < top - 2).sort((a, b) => b - a)[0] ?? tones[0]; })();
         const held = bar.mel[i + 1] === '-' ? (bar.mel[i + 2] === '-' ? 3 : 2) : 1;
         const dur = step * (roll ? 0.6 : held * 1.3);
-        if (part === 'mic') this.sing(hz(note - 12), t, dur, 0.25 * v * (big ? 1.2 : 1));
-        else this.blow(hz(note), t, dur, 0.15 * v * (big ? 1.2 : 1));
+        if (part === 'mic') this.play(this.voiceBuf(note - 12), t, Math.min(dur, 1.4), 0.25 * v * (big ? 1.2 : 1), this.out!, 0.12);
+        else this.play(this.saxBuf(note), t, Math.min(dur, 1.4), 0.15 * v * (big ? 1.2 : 1), this.out!, 0.1);
         return;
       }
     }
