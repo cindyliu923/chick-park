@@ -98,14 +98,16 @@ function render(s: Summary, people: People | null) {
   const dash = $('dash'); dash.innerHTML = ''; dash.hidden = false;
   const today = twDay(s.now), T = s.days[today] ?? {};
   const dayList = Array.from({ length: 30 }, (_, i) => twDay(s.now - (29 - i) * 86400_000));
-  const online = s.islands.reduce((a, b) => a + b.players, 0);
+  // who is really connected right now (asked of each island), falling back to the lobby's rougher count
+  const online = people ? people.players.length : s.islands.reduce((a, b) => a + b.players, 0);
+  const busy = people ? new Set(people.players.map((p) => p.island)).size : s.islands.filter((i) => i.players > 0).length;
   const avgMin = T.join ? (T.playsec ?? 0) / Math.max(1, T.join) / 60 : 0;
   const section = (title: string) => { const el = document.createElement('section'); el.innerHTML = `<h2>${esc(title)}</h2>`; dash.append(el); return el; };
 
   // ---- right now and today ----
   const now = section('現在 & 今天');
   now.insertAdjacentHTML('beforeend', `<div class="tiles">
-    ${tile('現在線上', fmt(online), `${s.islands.filter((i) => i.players > 0).length} 座島有人`)}
+    ${tile('現在線上', fmt(online), `${busy} 座島有人`)}
     ${tile('今天訪客', fmt(T.visitors ?? 0), `新朋友 ${fmt(T.new ?? 0)} 位`)}
     ${tile('今天進場次數', fmt(T.join ?? 0))}
     ${tile('今天最多同時在線', fmt(T.peak ?? 0))}

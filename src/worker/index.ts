@@ -74,8 +74,12 @@ async function admin(req: Request, env: Env, url: URL): Promise<Response> {
     const lobby = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
     const islands = ((await (await lobby.fetch('https://lobby/list')).json()) as { island: string; players: number }[])
       .filter((i) => i.players > 0 && ISLAND_NAME.test(i.island)).slice(0, 40);
-    const lists = await Promise.all(islands.map((i) => env.ISLAND.get(env.ISLAND.idFromName(i.island)).adminPlayers().catch(() => [])));
-    return json({ players: lists.flat(), now: Date.now() });
+    const lists = await Promise.all(islands.map((i) => env.ISLAND.get(env.ISLAND.idFromName(i.island)).adminPlayers().catch(() => null)));
+    // islands whose count the lobby has wrong (left over from a restart that dropped everyone without a
+    // goodbye): put it right, so new players are spread over the islands by real numbers
+    await Promise.all(islands.map((i, k) => (lists[k] && lists[k]!.length !== i.players
+      ? lobby.fetch('https://lobby/report', { method: 'POST', body: JSON.stringify({ island: i.island, n: lists[k]!.length }) }).catch(() => null) : null)));
+    return json({ players: lists.flatMap((l) => l ?? []), now: Date.now() });
   }
   if (url.pathname === '/api/admin/accounts' && req.method === 'GET') {
     const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
@@ -249,7 +253,6 @@ export class Island extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
-  private lastCount = 0;
   private parked: Record<string, Parked> | null = null;
 
   // ---- stats: counted in memory, sent to the Stats object every few minutes ----
@@ -342,10 +345,8 @@ export class Island extends DurableObject<Env> {
 
   private async reportCount(island: string, except?: WebSocket) {
     const n = this.joined(except).length;
-    // the lobby only needs a rough count: skip updates that come in quick bursts
-    const now = Date.now();
-    if (n > 0 && n < ISLAND_CAPACITY - 6 && now - this.lastCount < 3000) return;
-    this.lastCount = now;
+    // every arrival and departure is sent (they're rare): skipping some to save requests left the
+    // dashboard's head count behind
     try {
       const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby'));
       await lobby.fetch('https://lobby/report', { method: 'POST', body: JSON.stringify({ island, n }) });
