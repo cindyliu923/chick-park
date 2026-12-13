@@ -135,6 +135,8 @@ export class Npcs {
         c.root.position.x += (w.x - c.root.position.x) * Math.min(1, dt * 4);
         c.root.position.z += (w.z - c.root.position.z) * Math.min(1, dt * 4);
       }
+      // walking on, it goes round you rather than through you
+      if (me) { const dx = c.root.position.x - me.x, dz = c.root.position.z - me.z, dd = Math.hypot(dx, dz); if (dd < 1.55 && dd > 1e-3) { c.root.position.x = me.x + (dx / dd) * 1.55; c.root.position.z = me.z + (dz / dd) * 1.55; } }
       c.moving = !facing && w.moving;
       const ry = facing ? Math.atan2(me!.x - c.root.position.x, me!.z - c.root.position.z) : w.ry;
       let d = ry - c.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -179,5 +181,5 @@ export class Npcs {
   }
 
   /** NPCs block the way like everything else. */
-  circles() { return this.list.map((n) => ({ x: n.chick.root.position.x, z: n.chick.root.position.z, r: 0.75 })); }
+  circles() { return this.list.map((n) => ({ x: n.chick.root.position.x, z: n.chick.root.position.z, r: 1.0 })); } // with your 0.55: two round bodies side by side, as between players
 }

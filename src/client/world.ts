@@ -571,11 +571,24 @@ export function buildWorld(scene: THREE.Scene): World {
       ring.rotation.x = -Math.PI / 2; ring.position.set(zn.x, 0.011, zn.z); ring.receiveShadow = true; scene.add(ring);
     }
   }
-  for (const [ax, az, bx, bz, w] of PATHS) {
-    const len = Math.hypot(bx - ax, bz - az);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, len + w * 0.6), new THREE.MeshLambertMaterial({ map: groundTex('path', w / 3, (len + w * 0.6) / 3), ...layer(1) }));
-    p.rotation.x = -Math.PI / 2; p.rotation.z = Math.atan2(bx - ax, bz - az);
-    p.position.set((ax + bx) / 2, 0.006, (az + bz) / 2); p.receiveShadow = true; scene.add(p);
+  // the paths: each one a strip with rounded ends, all in one surface whose gravel is laid by where
+  // it is on the ground (not along each strip), so where two paths meet or turn a corner it's one
+  // stretch of the same path, not two pieces lying on top of each other and flickering
+  {
+    const pieces = PATHS.map(([ax, az, bx, bz, w]) => {
+      const len = Math.hypot(bx - ax, bz - az), r = w / 2, ang = Math.atan2(bz - az, bx - ax);
+      const sh = new THREE.Shape();
+      // in the shape's own plane (x, -z), so it lies the right way up once turned flat
+      sh.absarc(len, 0, r, -Math.PI / 2, Math.PI / 2, false);
+      sh.absarc(0, 0, r, Math.PI / 2, Math.PI * 1.5, false);
+      const g = new THREE.ShapeGeometry(sh, 12);
+      g.rotateZ(-ang); g.rotateX(-Math.PI / 2); g.translate(ax, 0, az);
+      return g;
+    });
+    const all = mergeGeometries(pieces), pos = all.getAttribute('position'), uv = all.getAttribute('uv');
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 3, -pos.getZ(i) / 3);
+    const p = new THREE.Mesh(all, new THREE.MeshLambertMaterial({ map: groundTex('path', 1), ...layer(1) }));
+    p.position.y = 0.006; p.receiveShadow = true; scene.add(p);
   }
   // round the fountain: a band of darker granite setts laid flush in the cobbles, between two
   // lines of pale kerb stone (it's paving you walk across, not a painted stripe)
@@ -651,32 +664,55 @@ export function buildWorld(scene: THREE.Scene): World {
   const edges: THREE.Matrix4[] = [], stakes: THREE.Matrix4[] = [];
   const ROADSIDE = [...PATHS, ...ROADS];
   const covered = (x: number, z: number, self: number) => {
-    if (ROADSIDE.some(([ax, az, bx, bz, w], k) => k !== self && distSeg(x, z, ax, az, bx, bz) < w / 2 + 0.08)) return true;
+    if (ROADSIDE.some(([ax, az, bx, bz, w], k) => k !== self && distSeg(x, z, ax, az, bx, bz) < w / 2 + (k < PATHS.length ? 0.03 : 0.08))) return true;
     if (inZone(x, z, 0.1) && !ZONES.some((zn) => zn.id === 'skate' && Math.hypot(x - zn.x, z - zn.z) < zn.r)) return true;
     const L = skateLocal(x, z); return Math.abs(L.lx) < SKATE.hw + 0.7 && Math.abs(L.lz) < SKATE.hd + 0.7;
   };
-  const Y = new THREE.Vector3(0, 1, 0);
+  const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+  // each path's edge goes all the way round it (its sides and its rounded ends), and is laid only
+  // where nothing else is: so at a bend the boards follow the curve of the outer corner, at a
+  // junction they open, and where a path runs into a paved area they stop at its kerb
+  const board = (x0: number, z0: number, x1: number, z1: number) => {
+    const l = Math.hypot(x1 - x0, z1 - z0);
+    q.setFromAxisAngle(Y, Math.atan2(x1 - x0, z1 - z0));
+    edges.push(new THREE.Matrix4().compose(new THREE.Vector3((x0 + x1) / 2, 0.06, (z0 + z1) / 2), q, new THREE.Vector3(1, 1, l + 0.04)));
+  };
+  const stake = (x: number, z: number) => stakes.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0.09, z), q.identity(), new THREE.Vector3(1, 1, 1)));
   PATHS.forEach(([ax, az, bx, bz, w], self) => {
     const len = Math.hypot(bx - ax, bz - az);
     if (len < 4 || w > 6) return;
-    const ang = Math.atan2(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len, nx = Math.cos(ang), nz = -Math.sin(ang);
-    const q = new THREE.Quaternion().setFromAxisAngle(Y, ang), step = 0.25;
-    for (const sd of [-1, 1]) {
-      const off = sd * (w / 2 + 0.06);
-      let from = -1;
-      const lay = (t0: number, t1: number) => {
-        if (t1 - t0 < 0.4) return;
-        const mid = (t0 + t1) / 2, cx = ax + dx * mid + nx * off, cz = az + dz * mid + nz * off;
-        edges.push(new THREE.Matrix4().compose(new THREE.Vector3(cx, 0.06, cz), q, new THREE.Vector3(1, 1, t1 - t0)));
-        for (const t of [t0, t1]) stakes.push(new THREE.Matrix4().compose(new THREE.Vector3(ax + dx * t + nx * off, 0.09, az + dz * t + nz * off), q, new THREE.Vector3(1, 1, 1)));
-      };
-      for (let t = 0; t <= len + 1e-6; t += step) {
-        const x = ax + dx * t + nx * off, z = az + dz * t + nz * off, ok = !covered(x, z, self) && Math.hypot(x, z) < WALK_RADIUS - 1;
-        if (ok && from < 0) from = t;
-        if (!ok && from >= 0) { lay(from, t - step); from = -1; }
+    const dx = (bx - ax) / len, dz = (bz - az) / len, nx = dz, nz = -dx, r = w / 2 + 0.06;
+    // the loop round the path: one side, round the far end, back down the other side, round the near end
+    const loop: [number, number][] = [];
+    const side = (s: number, from: [number, number], to: [number, number]) => {
+      const n = Math.max(1, Math.ceil(len / 0.25));
+      for (let k = 0; k < n; k++) { const u = k / n; loop.push([from[0] + (to[0] - from[0]) * u + nx * s * r, from[1] + (to[1] - from[1]) * u + nz * s * r]); }
+    };
+    const arc = (cx: number, cz: number, s: number) => {
+      const n = Math.max(4, Math.ceil((Math.PI * r) / 0.2));
+      for (let k = 0; k < n; k++) { const t = (k / n) * Math.PI; loop.push([cx + r * (s * nx * Math.cos(t) + s * dx * Math.sin(t)), cz + r * (s * nz * Math.cos(t) + s * dz * Math.sin(t))]); }
+    };
+    side(1, [ax, az], [bx, bz]); arc(bx, bz, 1); side(-1, [bx, bz], [ax, az]); arc(ax, az, -1);
+    const ok = loop.map(([x, z]) => Math.hypot(x, z) < WALK_RADIUS - 1 && !covered(x, z, self));
+    const N = loop.length, first = ok.indexOf(false);
+    if (first < 0) { for (let k = 0; k < N; k++) board(...loop[k], ...loop[(k + 1) % N]); return; } // all the way round
+    // runs of edge, starting from a gap so none is cut in two
+    let run: number[] = [];
+    const finish = () => {
+      if (run.length >= 3) {
+        // straight stretches as one long board, curves as short ones
+        let s0 = run[0];
+        for (let i = 1; i < run.length; i++) {
+          const a = loop[s0], b = loop[run[i]], c = i + 1 < run.length ? loop[run[i + 1]] : null;
+          const bend = c ? Math.abs(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1])) : 1;
+          if (!c || (bend > 0.02 && bend < Math.PI * 2 - 0.02)) { board(...a, ...b); s0 = run[i]; }
+        }
+        stake(...loop[run[0]]); stake(...loop[run[run.length - 1]]);
       }
-      if (from >= 0) lay(from, len);
-    }
+      run = [];
+    };
+    for (let k = 1; k <= N; k++) { const i = (first + k) % N; if (ok[i]) run.push(i); else finish(); }
+    finish();
   });
   const edgeM = new THREE.MeshLambertMaterial({ color: '#9a6a44' });
   const edgeI = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.12, 1), edgeM, edges.length);

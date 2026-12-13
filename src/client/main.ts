@@ -1896,7 +1896,7 @@ function collide(x: number, z: number) {
   for (let pass = 0; pass < 2; pass++) {
     for (const o of OBSTACLES) push(o.x, o.z, o.r);
     for (const o of world.colliders.circles) push(o.x, o.z, o.r);
-    for (const o of npcs.circles()) push(o.x, o.z, o.r, true);
+    for (const o of npcs.circles()) { const now0 = me ? Math.hypot(me.x - o.x, me.z - o.z) : 9, lim = Math.min(o.r + BODY_R, now0); if (lim > 0.05) push(o.x, o.z, lim - BODY_R, true); }
     // other players are solid too (unless you've been pressing against one for a while: then you squeeze past)
     // (round bodies about 0.8 m across the middle: two standing side by side are ~1.55 m apart. A step can't
     // bring you closer than you already are, so if you did end up too close it never snaps you away.)
@@ -2335,6 +2335,7 @@ if (store.get('chick.debug', false)) {
     // different colours: the two fight for the same pixels and flicker as the camera moves
     near: (x: number, z: number) => { const out: unknown[] = [], wp = new THREE.Vector3(); scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.getWorldPosition(wp); if (Math.hypot(wp.x - x, wp.z - z) < 0.8 && wp.y < 1) out.push({ y: +wp.y.toFixed(3), geo: m.geometry.type, p: JSON.stringify((m.geometry as THREE.BoxGeometry).parameters ?? {}).slice(0, 80), path: chain(m) }); }); return out; },
     flicker: () => findFights(scene).map((f) => ({ at: f.at, a: `${f.a.geometry.type} ${f.colA}`, b: `${f.b.geometry.type} ${f.colB}`, area: f.area, n: [f.n.x, f.n.y, f.n.z].map((v) => +v.toFixed(2)).join(','), pa: chain(f.a), pb: chain(f.b) })),
+    npcAt: () => npcs.circles(),
     audit: (cx = 0, cz = 0, R = 400) => {
       const out: { at: string; size: string; path: string }[] = [], bb = new THREE.Box3(), seen = new Set<string>();
       scene.updateMatrixWorld(true);
