@@ -196,6 +196,13 @@ const drums = new Drums();
 const sea = new SeaSound(drums);
 const music = new Music();
 const band = new Band(drums);
+// Phones pause a page's sound when you switch away (another app, a locked screen, a call) and don't
+// start it again by themselves. Coming back, and on any touch or key after, the sound wakes up
+// again (browsers only allow that from a touch, so the first tap does it).
+const wakeAudio = () => { if (drums.ctx && drums.ctx.state !== 'running') drums.unlock(); };
+for (const ev of ['pointerdown', 'touchend', 'keydown'] as const) addEventListener(ev, wakeAudio, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
+addEventListener('pageshow', wakeAudio);
 // the swan pedal boats: steer your own; a knock against a boat or the jetty goes 咚 on the hull
 const swans = new SwanFleet();
 swans.onBump = (k, hit) => {

@@ -10,7 +10,9 @@ export class Drums {
     if (!this.ctx) {
       try { this.ctx = new AudioContext(); } catch { return; }
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // paused by the phone (another app, the screen locked, a call: 'suspended', or 'interrupted' on
+    // iPhone): start it again
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
   private noise(dur: number) {
