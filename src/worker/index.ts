@@ -490,7 +490,9 @@ export class Island extends DurableObject<Env> {
         }
         a.mtVs = undefined; // stepping into (or out of) the ring starts a fresh bout
         ws.serializeAttachment(a);
-        if (a.a !== 'idle') this.bump(a.a === 'ride' ? `ride:${(a.spot ?? '').split('-')[0]}` : `act:${a.a}`);
+        // (what you got on, for the stats: scooter, bicycle and swan boat each counted on their own)
+        const drove = a.a === 'drive' ? (a.spot?.startsWith('bike') ? 'bike' : a.spot?.startsWith('swan') ? 'swan' : 'scooter') : '';
+        if (a.a !== 'idle') this.bump(a.a === 'ride' ? `ride:${(a.spot ?? '').split('-')[0]}` : drove ? `act:drive:${drove}` : `act:${a.a}`);
         this.broadcast({ t: 'a', id: a.id, a: a.a, spot: a.spot, x: a.x, z: a.z, ry: a.ry });
         return;
       }
