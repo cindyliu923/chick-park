@@ -358,3 +358,8 @@ body.rhythm .actions { bottom: calc(var(--safe-b) + 160px); }
 .rh-brow em { font-style: normal; color: #8a7a6e; margin-left: 6px; font-size: 12px; }
 .rh-again { margin-top: 12px; font-weight: 900; border: 2.5px solid var(--ink); border-radius: 999px; padding: 10px 24px; background: var(--chick); box-shadow: 3px 3px 0 var(--ink); }
 .rh-brow.me { background: #fff4c2; border-radius: 8px; font-weight: 800; }
+
+/* this account went on playing on another device */
+.elsewhere { position: fixed; z-index: 20; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 32px)); padding: 20px; text-align: center; }
+.elsewhere h2 { margin: 0 0 8px; font-size: 18px; }
+.elsewhere p { margin: 0 0 14px; font-size: 14px; color: #6b5a4e; line-height: 1.5; }

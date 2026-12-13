@@ -34,7 +34,7 @@ export class Net {
       this.ping = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 20_000);
     };
     ws.onmessage = (ev) => {
-      if (ev.data === 'pong') return;
+      if (ev.data === 'pong' || this.ws !== ws) return; // (a connection this one has replaced: ignore it)
       try {
         const m = JSON.parse(ev.data) as ServerMsg;
         if (m.t === 'welcome') this.onStatus('online');

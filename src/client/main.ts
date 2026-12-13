@@ -565,6 +565,15 @@ function onMessage(m: ServerMsg) {
     }
     case 'err': {
       if (m.code === 'name') { net?.close(); net = null; showStart(m.msg); }
+      else if (m.code === 'elsewhere') {
+        // this account is now playing on another device: stop here (no reconnecting), and offer to
+        // play here instead (which takes it off the other one)
+        net?.close(); net = null;
+        const d = document.createElement('div'); d.className = 'card elsewhere';
+        d.innerHTML = '<h2>你已經在另一台裝置登入了</h2><p>同一個帳號一次只能在一個地方玩，所以這裡先離線囉。</p><button class="act main">在這裡玩</button>';
+        (d.querySelector('button') as HTMLButtonElement).onclick = () => location.reload();
+        document.body.append(d);
+      }
       else toast(m.msg);
       break;
     }

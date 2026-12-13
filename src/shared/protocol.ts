@@ -66,7 +66,7 @@ export type ServerMsg =
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
   | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give'; msg: string }
-  | { t: 'err'; code: 'name' | 'full' | 'bad'; msg: string }
+  | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
   | { t: 'mat'; id: string; mat: Mat | null }

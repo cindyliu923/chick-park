@@ -189,7 +189,21 @@ export class Accounts extends DurableObject<AuthEnv> {
     await this.ctx.storage.put(`s:${uid}`, { data, t: now });
     return { ok: true, t: now };
   }
-  async remove(uid: string) { await this.ctx.storage.delete([`a:${uid}`, `s:${uid}`, `p:${uid}`]); }
+  async remove(uid: string) { await this.ctx.storage.delete([`a:${uid}`, `s:${uid}`, `p:${uid}`, `on:${uid}`]); }
+
+  /** where each signed-in account is playing right now, so an account plays on one device at a
+   *  time (saved, not just in memory: this object is put to sleep when it's quiet). An account
+   *  comes onto an island: returns where it was playing until now, if somewhere else. */
+  async claim(uid: string, island: string, conn: string) {
+    const prev = (await this.ctx.storage.get<{ island: string; conn: string }>(`on:${uid}`)) ?? null;
+    await this.ctx.storage.put(`on:${uid}`, { island, conn });
+    return prev && prev.conn !== conn ? prev : null;
+  }
+  /** that connection has gone (only if it's still the one on record) */
+  async release(uid: string, conn: string) {
+    const cur = await this.ctx.storage.get<{ conn: string }>(`on:${uid}`);
+    if (cur?.conn === conn) await this.ctx.storage.delete(`on:${uid}`);
+  }
 
   /** a signed-in player left an island: when, for how long, and as whom (the chick's name) */
   async visited(uid: string, v: { secs: number; name: string; island: string; species: string }) {

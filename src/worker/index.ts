@@ -298,6 +298,15 @@ export class Island extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** an account signed in on another device: tell this connection why, and close it */
+  kick(conn: string) {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (this.att(ws).id !== conn) continue;
+      this.send(ws, { t: 'err', code: 'elsewhere', msg: '你已經在另一台裝置登入了' });
+      try { ws.close(4001, 'elsewhere'); } catch { /* already closing */ }
+    }
+  }
+
   /** the band song playing (or counting in) on this island, if any */
   private bandSong(now: number) {
     for (const [, p] of this.joined()) if (p.band && p.band.end > now) return { song: p.band.song, start: p.band.start };
@@ -384,6 +393,14 @@ export class Island extends DurableObject<Env> {
       if (bx !== null && bz !== null && (roomAt(bx, bz) || onDock(bx, bz) || onJetty(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
       else Object.assign(a, randomSpawn());
       a.joined = true; a.joinedAt = now;
+      // one account, one chick: signing in here takes the account off any other device
+      if (a.uid) {
+        const prev = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).claim(a.uid, a.island, a.id).catch(() => null);
+        if (prev) {
+          if (prev.island === a.island) this.kick(prev.conn);
+          else await this.env.ISLAND.get(this.env.ISLAND.idFromName(prev.island)).kick(prev.conn).catch(() => {});
+        }
+      }
       ws.serializeAttachment(a);
       this.bump('join'); this.bump(`dev:${a.dev ?? 'd'}`); this.bump(`cc:${a.cc ?? 'XX'}`);
       this.visitors.add(await hashId(a.guest));
@@ -936,6 +953,7 @@ export class Island extends DurableObject<Env> {
     const a = this.att(ws);
     if (a.joined && a.joinedAt) this.bump('playsec', Math.min(12 * 3600, Math.round((Date.now() - a.joinedAt) / 1000)));
     // a signed-in player's visit, for the owner's per-player page: one small write when they leave
+    if (a.uid) await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).release(a.uid, a.id).catch(() => {});
     if (a.joined && a.joinedAt && a.uid) {
       const secs = Math.min(12 * 3600, Math.round((Date.now() - a.joinedAt) / 1000));
       await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).visited(a.uid, { secs, name: a.name, island: a.island, species: a.species }).catch(() => {});
