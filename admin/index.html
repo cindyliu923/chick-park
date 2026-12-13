@@ -7,23 +7,28 @@
   <title>小雞遊樂園後台</title>
   <link rel="stylesheet" href="/src/admin/admin.css" />
 </head>
-<body>
-  <main class="viz-root">
-    <header class="top">
-      <h1>🐣 小雞遊樂園後台</h1>
-      <span class="muted" id="updated"></span>
-      <button id="refresh" hidden>重新整理</button>
-      <button id="logout" hidden>登出</button>
-    </header>
-    <form id="login" class="card login">
-      <h2>只有你能進來</h2>
-      <p class="muted">輸入你在 Cloudflare 設定的後台金鑰（ADMIN_KEY）。金鑰只會留在這個分頁，關掉就會忘記。</p>
-      <input id="key" type="password" autocomplete="current-password" placeholder="後台金鑰" required minlength="24" />
-      <button type="submit">進入後台</button>
-      <p class="error" id="loginErr" role="alert"></p>
-    </form>
-    <div id="dash" hidden></div>
-  </main>
+<body class="viz-root">
+  <div class="shell">
+    <aside class="side" id="side" hidden>
+      <div class="brand"><span class="logo">🐣</span><div><b>小雞遊樂園</b><small>後台</small></div></div>
+      <nav id="nav" aria-label="區塊"></nav>
+      <div class="side-foot">
+        <span class="muted" id="updated"></span>
+        <div class="side-btns"><button id="refresh" hidden>重新整理</button><button id="logout" class="ghost" hidden>登出</button></div>
+      </div>
+    </aside>
+    <main class="content">
+      <form id="login" class="card login">
+        <div class="brand big"><span class="logo">🐣</span><div><b>小雞遊樂園</b><small>後台</small></div></div>
+        <h2>只有你能進來</h2>
+        <p class="muted">輸入你在 Cloudflare 設定的後台金鑰（ADMIN_KEY）。金鑰只會留在這個分頁，關掉就會忘記。</p>
+        <input id="key" type="password" autocomplete="current-password" placeholder="後台金鑰" required minlength="24" />
+        <button type="submit" class="primary">進入後台</button>
+        <p class="error" id="loginErr" role="alert"></p>
+      </form>
+      <div id="dash" hidden></div>
+    </main>
+  </div>
   <script type="module" src="/src/admin/main.ts"></script>
 </body>
 </html>

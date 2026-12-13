@@ -1,4 +1,4 @@
-import { ITEMS, ROOMS, SHOPS, SPECIES_LABEL, STYLE_LABEL, ZONES, type Species, type Style } from '../shared/constants';
+import { ITEMS, REEF_CHESTS, ROOMS, SHOPS, SPECIES_LABEL, STYLE_LABEL, ZONES, type Species, type Style } from '../shared/constants';
 import { COURTS } from '../shared/volley';
 
 // The owner's dashboard: daily totals collected by the islands, shown as tiles,
@@ -65,8 +65,9 @@ function columns(host: HTMLElement, title: string, sub: string, pts: { label: st
     if (p.tick) svg += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(p.tick)}</text>`;
   });
   svg += '</svg>';
-  const rows = pts.map((p) => `<tr><td>${esc(p.label)}</td><td>${fmt(p.v)}${unit}</td></tr>`).join('');
-  wrap.innerHTML = `<h3>${esc(title)}</h3><div class="sub">${esc(sub)}</div>${svg}<details><summary>表格</summary><table><tr><th>日期</th><th>數值</th></tr>${rows}</table></details>`;
+  const rows = [...pts].reverse().map((p) => `<tr><td>${esc(p.label)}</td><td class="num">${fmt(p.v)}${unit}</td></tr>`).join('');
+  wrap.innerHTML = `<div class="head"><div><h3>${esc(title)}</h3><div class="sub">${esc(sub)}</div></div><div class="seg" role="group" aria-label="圖或表"><button class="on" data-v="chart">圖</button><button data-v="table">表</button></div></div>${svg}<div class="tbl"><table><thead><tr><th>${unit.includes('人') || unit.includes('小時') ? '日期' : '時間'}</th><th class="num">數值</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  wrap.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => b.onclick = () => { wrap.classList.toggle('as-table', b.dataset.v === 'table'); wrap.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b)); });
   wrap.querySelectorAll('.hit').forEach((el) => { const p = pts[Number((el as HTMLElement).dataset.i)]; hover(el, `${p.label}：${fmt(p.v)}${unit}`); });
   host.append(wrap);
 }
@@ -102,12 +103,17 @@ function render(s: Summary, people: People | null) {
   const online = people ? people.players.length : s.islands.reduce((a, b) => a + b.players, 0);
   const busy = people ? new Set(people.players.map((p) => p.island)).size : s.islands.filter((i) => i.players > 0).length;
   const avgMin = T.join ? (T.playsec ?? 0) / Math.max(1, T.join) / 60 : 0;
-  const section = (title: string) => { const el = document.createElement('section'); el.innerHTML = `<h2>${esc(title)}</h2>`; dash.append(el); return el; };
+  const nav = $('nav'); nav.innerHTML = '';
+  const section = (title: string, id: string, ico: string, short = title) => {
+    const el = document.createElement('section'); el.id = id; el.innerHTML = `<h2><span class="ico">${ico}</span>${esc(title)}</h2>`; dash.append(el);
+    const a = document.createElement('a'); a.href = `#${id}`; a.innerHTML = `<span class="ico">${ico}</span>${esc(short)}`; nav.append(a);
+    return el;
+  };
 
   // ---- right now and today ----
-  const now = section('現在 & 今天');
+  const now = section('現在 & 今天', 's-now', '🟢', '現在');
   now.insertAdjacentHTML('beforeend', `<div class="tiles">
-    ${tile('現在線上', fmt(online), `${busy} 座島有人`)}
+    ${tile('現在線上', fmt(online), `${busy} 座島有人`).replace('class="tile"', 'class="tile hero"')}
     ${tile('今天訪客', fmt(T.visitors ?? 0), `新朋友 ${fmt(T.new ?? 0)} 位`)}
     ${tile('今天進場次數', fmt(T.join ?? 0))}
     ${tile('今天最多同時在線', fmt(T.peak ?? 0))}
@@ -116,10 +122,10 @@ function render(s: Summary, people: People | null) {
   </div>`);
 
   // ---- each player ----
-  if (people) players(section('玩家'), people, s.now);
+  if (people) players(section('玩家', 's-people', '🐥'), people, s.now);
 
   // ---- trends ----
-  const trend = section('最近 30 天');
+  const trend = section('最近 30 天', 's-trend', '📈', '趨勢');
   const g = document.createElement('div'); g.className = 'grid2'; trend.append(g);
   const tickOf = (d: string, i: number) => (i % 5 === 0 || i === 29 ? d.slice(5).replace('-', '/') : '');
   columns(g, '每日訪客', '不重複的瀏覽器數（不含個人資料）', dayList.map((d, i) => ({ label: d, tick: tickOf(d, i), v: s.days[d]?.visitors ?? 0 })), ' 人');
@@ -128,7 +134,7 @@ function render(s: Summary, people: People | null) {
   columns(g, '今天每小時最多在線', '台灣時間', Array.from({ length: 24 }, (_, h) => ({ label: `${h} 點`, tick: h % 3 === 0 ? String(h) : '', v: T[`hour:${String(h).padStart(2, '0')}`] ?? 0 })), ' 人');
 
   // ---- what's popular ----
-  const pop = section('大家都在玩什麼（30 天合計）');
+  const pop = section('大家都在玩什麼（30 天合計）', 's-pop', '🎡', '熱門');
   const g2 = document.createElement('div'); g2.className = 'grid2'; pop.append(g2);
   ranking(g2, '熱門地點', '走進該區域的次數', sumKeys(s.days, (k) => (k.startsWith('zone:') ? ZONE_NAME[k.slice(5)] ?? k.slice(5) : null)));
   ranking(g2, '熱門活動', '遊樂設施、動作和裝置上的活動', sumKeys(s.days, (k) => {
@@ -147,7 +153,7 @@ function render(s: Summary, people: People | null) {
   void SHOPS;
 
   // ---- safety ----
-  const safe = section('安全（30 天合計）');
+  const safe = section('安全（30 天合計）', 's-safe', '🛡️', '安全');
   const sum = (k: string) => dayList.reduce((a, d) => a + (s.days[d]?.[k] ?? 0), 0);
   safe.insertAdjacentHTML('beforeend', `<div class="tiles">
     ${tile('檢舉', fmt(sum('report')), '今天 ' + fmt(T.report ?? 0))}
@@ -168,7 +174,7 @@ function render(s: Summary, people: People | null) {
   g3.append(rep);
 
   // ---- the free plan ----
-  const quota = section('免費額度（今天，估計）');
+  const quota = section('免費額度（今天，估計）', 's-quota', '💡', '額度');
   const doReq = (T.conn ?? 0) + (T.msgs ?? 0) / 20;
   quota.insertAdjacentHTML('beforeend', `<div class="tiles">
     ${meter('Durable Objects 請求', doReq, 100_000, '連線 + 訊息÷20')}
@@ -177,6 +183,7 @@ function render(s: Summary, people: People | null) {
   </div>
   <p class="muted">免費方案用完時只會暫停服務、不會收費。這裡是遊戲自己算的估計值，最準的數字在 Cloudflare 後台的 Workers &amp; Pages → chick-park → Metrics。</p>`);
   $('updated').textContent = `更新於 ${new Date(s.now).toLocaleTimeString('zh-TW', { hour12: false })}`;
+  watchNav();
 }
 
 const SAFE_COLOR = /^#[0-9a-f]{6}$/i;
@@ -193,42 +200,59 @@ const doing = (p: LivePlayer) => {
   return `${esc(what)}${p.zone ? `<span class="muted"> @ ${esc(ZONE_NAME[p.zone] ?? p.zone)}</span>` : ''}${p.item ? `<span class="muted">・拿著${esc(ITEMS[p.item]?.label ?? p.item)}</span>` : ''}`;
 };
 
-/** everyone online now, and every signed-in account, each a row; one search box filters both */
+/** everyone online now, and every signed-in account, each a row: two tabs, one search box */
 function players(host: HTMLElement, people: People, now: number) {
   const card = document.createElement('div'); card.className = 'card';
-  card.innerHTML = `<div class="people-head"><input id="who" type="search" placeholder="搜尋名字…" aria-label="搜尋玩家名字"><span class="muted">只看得到遊戲裡的名字和造型；看不到 email、真實姓名或 IP。訪客沒有登入，離開後就不會留下個人紀錄。</span></div>
-    <h3>現在在線（${people.players.length} 位）</h3><div class="tablewrap"><table class="people" id="liveT"></table></div>
-    <h3>註冊帳號（${people.accounts.length} 個）</h3><div class="muted note">登入過 Google / LINE 的玩家；遊玩紀錄從這個版本開始記錄</div><div class="tablewrap"><table class="people" id="acctT"></table></div>`;
+  card.innerHTML = `<div class="people-head"><div class="tabs" role="tablist"><button data-t="live" role="tab">現在在線<b>${people.players.length}</b></button><button data-t="acct" role="tab">註冊帳號<b>${people.accounts.length}</b></button></div>
+      <input id="who" type="search" placeholder="搜尋名字…" aria-label="搜尋玩家名字"><span class="note">只看得到遊戲裡的名字和造型；看不到 email、真實姓名或 IP。訪客離開後不留個人紀錄；會員的遊玩紀錄從這個版本開始記錄。</span></div>
+    <div class="tbl people-tbl"><table class="people" id="peopleT"></table></div>`;
   host.append(card);
-  const draw = (q: string) => {
-    const hit = (name: string) => !q || name.toLowerCase().includes(q);
-    const live = people.players.filter((p) => hit(p.name)).sort((a, b) => b.reports - a.reports || a.since - b.since);
-    card.querySelector('#liveT')!.innerHTML = '<tr><th>名字</th><th>造型</th><th>在做什麼</th><th>島</th><th>上線</th><th>身分</th><th>狀態</th></tr>' + (live.length
-      ? live.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td>${looks(p.species, p.style, p.color)}</td><td>${doing(p)}</td><td>${esc(p.island.replace('island-', '第 ') + ' 島')}</td><td>${dur((now - p.since) / 1000)}</td><td>${p.member ? `會員 <span class="muted">#${esc(p.acct ?? '')}</span>` : '訪客'}<span class="muted">・${p.dev === 'm' ? '手機' : '電腦'}・${esc(COUNTRY[p.cc] ?? p.cc)}</span></td><td>${p.muted ? '<span class="status crit">禁言中</span>' : p.reports ? `<span class="status warn">被檢舉 ${p.reports}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')
-      : `<tr><td colspan="7" class="muted">${q ? '找不到' : '現在沒有人在線'}</td></tr>`);
-    const acc = people.accounts.filter((a) => hit(a.name));
-    card.querySelector('#acctT')!.innerHTML = '<tr><th>名字</th><th>造型</th><th>最近來玩</th><th>來玩次數</th><th>總遊玩時間</th><th>來過幾天</th><th>收集</th><th>註冊</th></tr>' + (acc.length
-      ? acc.slice(0, 300).map((a) => `<tr><td><b>${esc(a.name || '（還沒取名）')}</b> <span class="muted">#${esc(a.acct)}</span></td><td>${a.species ? looks(a.species, a.style, a.color) : '—'}</td><td>${when(a.last, now)}${a.island ? `<span class="muted">・${esc(a.island.replace('island-', '第 ') + ' 島')}</span>` : ''}</td><td>${fmt(a.visits)}</td><td>${a.secs ? dur(a.secs) : '—'}</td><td>${a.days ? `${a.days} 天` : '—'}</td><td>🐟 ${a.fish}・💎 ${a.treasure}</td><td>${a.created ? new Date(a.created).toLocaleDateString('zh-TW') : '—'}</td></tr>`).join('')
-      : `<tr><td colspan="8" class="muted">${q ? '找不到' : '還沒有人註冊'}</td></tr>`);
+  const draw = () => {
+    const q = whoQuery.trim().toLowerCase(), hit = (name: string) => !q || name.toLowerCase().includes(q);
+    card.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === whoTab));
+    const T = card.querySelector('#peopleT')!;
+    if (whoTab === 'live') {
+      const live = people.players.filter((p) => hit(p.name)).sort((a, b) => b.reports - a.reports || a.since - b.since);
+      T.innerHTML = '<thead><tr><th>名字</th><th>造型</th><th>在做什麼</th><th>島</th><th class="num">上線</th><th>身分</th><th>狀態</th></tr></thead><tbody>' + (live.length
+        ? live.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td>${looks(p.species, p.style, p.color)}</td><td>${doing(p)}</td><td>${esc(p.island.replace('island-', '第 ') + ' 島')}</td><td class="num">${dur((now - p.since) / 1000)}</td><td>${p.member ? `<span class="pill member">會員</span> <span class="muted">#${esc(p.acct ?? '')}</span>` : '<span class="pill">訪客</span>'}<span class="muted">・${p.dev === 'm' ? '手機' : '電腦'}・${esc(COUNTRY[p.cc] ?? p.cc)}</span></td><td>${p.muted ? '<span class="status crit">禁言中</span>' : p.reports ? `<span class="status warn">被檢舉 ${p.reports}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')
+        : `<tr><td colspan="7" class="muted">${q ? '找不到' : '現在沒有人在線'}</td></tr>`) + '</tbody>';
+    } else {
+      const acc = people.accounts.filter((a) => hit(a.name));
+      T.innerHTML = '<thead><tr><th>名字</th><th>造型</th><th>最近來玩</th><th class="num">來玩次數</th><th class="num">總遊玩時間</th><th class="num">來過幾天</th><th>收集（魚圖鑑・海底寶箱）</th><th>註冊</th></tr></thead><tbody>' + (acc.length
+        ? acc.slice(0, 300).map((a) => `<tr><td><b>${esc(a.name || '（還沒取名）')}</b> <span class="muted">#${esc(a.acct)}</span></td><td>${a.species ? looks(a.species, a.style, a.color) : '—'}</td><td>${when(a.last, now)}${a.island ? `<span class="muted">・${esc(a.island.replace('island-', '第 ') + ' 島')}</span>` : ''}</td><td class="num">${fmt(a.visits)}</td><td class="num">${a.secs ? dur(a.secs) : '—'}</td><td class="num">${a.days ? `${a.days} 天` : '—'}</td><td>魚 ${a.fish} 種・寶箱 ${Math.min(a.treasure, REEF_CHESTS.length)}／${REEF_CHESTS.length}</td><td>${a.created ? new Date(a.created).toLocaleDateString('zh-TW') : '—'}</td></tr>`).join('')
+        : `<tr><td colspan="8" class="muted">${q ? '找不到' : '還沒有人註冊'}</td></tr>`) + '</tbody>';
+    }
   };
-  draw('');
+  draw();
+  card.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.onclick = () => { whoTab = b.dataset.t as 'live' | 'acct'; draw(); });
   const box = card.querySelector('#who') as HTMLInputElement;
-  box.value = whoQuery; if (whoQuery) draw(whoQuery.toLowerCase());
-  box.addEventListener('input', () => { whoQuery = box.value; draw(box.value.trim().toLowerCase()); });
+  box.value = whoQuery;
+  box.addEventListener('input', () => { whoQuery = box.value; draw(); });
 }
+let whoTab: 'live' | 'acct' = 'live';
 let whoQuery = '';
+/** the side menu follows the section you're looking at */
+let navWatch: IntersectionObserver | null = null;
+function watchNav() {
+  navWatch?.disconnect();
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('#nav a')];
+  navWatch = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) links.forEach((a) => a.classList.toggle('on', a.hash === `#${e.target.id}`));
+  }, { rootMargin: '-20% 0px -70% 0px' });
+  document.querySelectorAll('#dash section').forEach((el) => navWatch!.observe(el));
+}
 
 async function load() {
   const key = getKey();
-  if (!key) { $('login').hidden = false; $('dash').hidden = true; $('refresh').hidden = $('logout').hidden = true; return; }
+  if (!key) { $('login').hidden = false; $('dash').hidden = true; $('side').hidden = true; $('refresh').hidden = $('logout').hidden = true; return; }
   const res = await fetch('/api/admin/summary', { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' }).catch(() => null);
   if (!res || !res.ok) {
     setKey(null);
-    $('login').hidden = false; $('dash').hidden = true; $('refresh').hidden = $('logout').hidden = true;
+    $('login').hidden = false; $('dash').hidden = true; $('side').hidden = true; $('refresh').hidden = $('logout').hidden = true;
     $('loginErr').textContent = !res ? '連不上伺服器' : res.status === 429 ? '錯太多次了，請一小時後再試' : res.status === 404 ? '後台還沒開啟（請先設定 ADMIN_KEY）' : '金鑰不對';
     return;
   }
-  $('login').hidden = true; $('refresh').hidden = $('logout').hidden = false; $('loginErr').textContent = '';
+  $('login').hidden = true; $('side').hidden = false; $('refresh').hidden = $('logout').hidden = false; $('loginErr').textContent = '';
   // the per-player lists (if the server is older and has no such page yet, the rest still shows)
   const get = (path: string) => fetch(path, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const [pl, ac] = await Promise.all([get('/api/admin/players'), get('/api/admin/accounts')]);
