@@ -440,6 +440,7 @@ function onMessage(m: ServerMsg) {
         controls.target.set(self.x, 1.2, self.z);
         placeStartCamera(self.x, self.z, Math.atan2(self.x - GATE.x, self.z - GATE.z) + 0.15); // behind you, looking at the gate
         logChat(null, `歡迎來到小雞遊樂園！走近設施就能互動。`);
+        if (!store.get<boolean>('chick.tips', false)) setTimeout(showTips, 1200);
         if (festival) logChat(null, `${festival.greet} ${festival.name}限定佈置登場中！`);
       } else {
         // reconnected: keep our chick, take the new id and position
@@ -1732,6 +1733,27 @@ let skyView = 0; // 0 = normal camera, 1 = looking up at the sky while lying dow
 let wasLying = false;
 const camRay = new THREE.Raycaster();
 camRay.layers.enableAll(); // walls merged by the baker are still walls
+/** Three tips the first time you play: walking and looking round, playing with things, the map.
+ *  Each sits by what it's about; 下一步 moves on, 略過 ends them (they don't come back). */
+function showTips() {
+  const tips = [
+    { at: 'move', title: '走路和看四周', text: isTouch ? '左下的搖桿推哪裡就往哪裡走。一指拖曳畫面可以轉視角，兩指捏可以拉近拉遠。' : '用 WASD 或方向鍵走路，按住 Shift 跑步。拖曳畫面轉視角，滾輪拉近拉遠。' },
+    { at: 'act', title: '跟設施玩', text: '走到設施、商店或座位旁邊，右下會跳出大按鈕（像「坐下」「演奏」「搭乘」），按它就能玩。' },
+    { at: 'map', title: '看全島、快速移動', text: '點右上的小地圖會放大成全島地圖，點上面的地點就能直接過去。不知道去哪？試試摩天輪、樂團舞台和水上樂園！' },
+  ];
+  let k = 0;
+  const card = document.createElement('div'); card.className = 'card tips'; card.setAttribute('role', 'dialog'); document.body.append(card);
+  const done = () => { card.remove(); store.set('chick.tips', true); };
+  const draw = () => {
+    const t = tips[k];
+    card.dataset.at = t.at;
+    card.innerHTML = `<div class="tips-step">${k + 1} / ${tips.length}</div><h3>${t.title}</h3><p>${t.text}</p><div class="tips-btns"><button class="chip skip">略過</button><button class="act main next">${k < tips.length - 1 ? '下一步' : '開始玩！'}</button></div>`;
+    (card.querySelector('.skip') as HTMLButtonElement).onclick = done;
+    (card.querySelector('.next') as HTMLButtonElement).onclick = () => { if (++k >= tips.length) done(); else draw(); };
+  };
+  draw();
+}
+
 /**
  * Put the camera behind the chick when you arrive, turning round until nothing (a gate,
  * a sign, a building) stands between them; otherwise it can start inside a wall and
@@ -1741,9 +1763,12 @@ function placeStartCamera(x: number, z: number, prefer: number) {
   const from = new THREE.Vector3(x, 1.2, z), dir = new THREE.Vector3();
   const solidOnly = scene.children.filter((o) => o.visible && o !== me?.chick.root && !(o instanceof THREE.Points) && !(o instanceof THREE.Sprite));
   let best = prefer, bestClear = -1;
+  // up and back, looking down at about 37 degrees: you see round you, not just the ground ahead
+  // (a phone held upright shows less across, so it stands a little further back)
+  const R = isTouch ? 14 : 12.5, UP = 0.75;
   for (let k = 0; k < 16; k++) {
     const a = prefer + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
-    dir.set(Math.sin(a) * 12, 2.2, Math.cos(a) * 12);
+    dir.set(Math.sin(a) * R, R * UP, Math.cos(a) * R);
     const dist = dir.length(); dir.normalize();
     camRay.set(from, dir); camRay.far = dist + 0.6;
     let hit: THREE.Intersection | undefined;
@@ -1752,8 +1777,8 @@ function placeStartCamera(x: number, z: number, prefer: number) {
     if (clear > dist) { best = a; bestClear = clear; break; }
     if (clear > bestClear) { bestClear = clear; best = a; }
   }
-  const r = Math.min(12, Math.max(2.5, bestClear - 0.6));
-  camera.position.set(x + Math.sin(best) * r, 1.2 + 2.2 * (r / 12), z + Math.cos(best) * r);
+  const r = Math.min(R * 1.25, Math.max(4, (bestClear - 0.6) / 1.25)); // (the clear distance is along the slope)
+  camera.position.set(x + Math.sin(best) * r, 1.2 + r * UP, z + Math.cos(best) * r);
 }
 const cutAway: THREE.Object3D[] = [];
 const rideNow = () => sharedNow(); // shared clock so everyone sees rides in the same place
@@ -2037,9 +2062,10 @@ function frame() {
       camTurn.t -= dt;
       const off = camera.position.clone().sub(controls.target);
       let r = Math.hypot(off.x, off.z);
-      if (camTurn.dist) r += (camTurn.dist - r) * (1 - Math.exp(-3 * dt));
-      const a = angleLerp(Math.atan2(off.x, off.z), camTurn.ry, 1 - Math.exp(-5 * dt));
-      const oy = camTurn.h === undefined ? off.y : off.y + (camTurn.h - off.y) * (1 - Math.exp(-3 * dt));
+      // turning round gently: a quick swing of the whole view is what makes people dizzy on a phone
+      if (camTurn.dist) r += (camTurn.dist - r) * (1 - Math.exp(-1.8 * dt));
+      const a = angleLerp(Math.atan2(off.x, off.z), camTurn.ry, 1 - Math.exp(-2.2 * dt));
+      const oy = camTurn.h === undefined ? off.y : off.y + (camTurn.h - off.y) * (1 - Math.exp(-1.8 * dt));
       camera.position.set(controls.target.x + Math.sin(a) * r, controls.target.y + oy, controls.target.z + Math.cos(a) * r);
       if (camTurn.t <= 0) camTurn = null;
     }

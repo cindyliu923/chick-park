@@ -363,3 +363,15 @@ body.rhythm .actions { bottom: calc(var(--safe-b) + 160px); }
 .elsewhere { position: fixed; z-index: 20; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 32px)); padding: 20px; text-align: center; }
 .elsewhere h2 { margin: 0 0 8px; font-size: 18px; }
 .elsewhere p { margin: 0 0 14px; font-size: 14px; color: #6b5a4e; line-height: 1.5; }
+
+/* first-time tips: a card beside what it's about */
+.tips { position: fixed; z-index: 6; width: min(320px, calc(100% - 32px)); padding: 14px 16px; animation: pop .25s ease-out; }
+.tips h3 { margin: 2px 0 6px; font-size: 16px; font-weight: 900; }
+.tips p { margin: 0 0 12px; font-size: 14px; line-height: 1.55; color: #4a3426; }
+.tips-step { font-size: 12px; font-weight: 800; color: #b08a5a; }
+.tips-btns { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tips-btns .act.main { font-size: 15px; padding: 10px 20px; animation: none; }
+.tips[data-at="move"] { left: max(16px, calc(var(--safe-l) + 12px)); bottom: calc(var(--safe-b) + 160px); }
+.tips[data-at="act"] { right: max(16px, calc(var(--safe-r) + 12px)); bottom: calc(var(--safe-b) + 260px); }
+.tips[data-at="map"] { right: max(16px, calc(var(--safe-r) + 12px)); top: calc(var(--safe-t) + 210px); }
+@media (pointer: fine) { .tips[data-at="move"] { bottom: calc(var(--safe-b) + 40px); } }
