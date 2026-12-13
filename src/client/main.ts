@@ -5,7 +5,7 @@ import {
   CONF_DOOR, confEntry, confExit, SHOP_ROOMS, TOWN_SHOPS, shopDoor, shopEntry, shopExit, shopStreet,
   BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
-  isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES,
+  isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
@@ -52,6 +52,7 @@ import { buildFestival, currentFestival } from './festivals';
 import { basketball, buildGym, gymInside } from './gym';
 import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
+import { Clovers } from './clover';
 import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
 import { FIGHTERS, MuayThai, buildMuayThai, inRing, loadRecord } from './muaythai';
@@ -1231,6 +1232,12 @@ let nearShrine: 'pray' | 'omikuji' | null = null;
 let nearDoor: 'in' | 'out' | 'gym' | 'lift' | null = null;
 /** a shop door: into the shop from the street, or back out */
 let nearDive: 'dive' | 'up' | string | null = null;
+let nearClover: number | null = null;
+// four-leaf clovers in the grass: grown once the world is up, only where nothing stands
+let clovers: Clovers | null = null;
+const cloverOk = (x: number, z: number) => !inZone(x, z, 1.5) && !onPath(x, z, 1.2) && Math.abs(groundHeight(x, z)) < 0.02
+  && !TREES.some((tr) => Math.hypot(tr.x - x, tr.z - z) < 2.2) && !SPOTS.some((sp) => Math.hypot(sp.x - x, sp.z - z) < 3) && !BENCHES.some((b) => Math.hypot(b.x - x, b.z - z) < 2.5)
+  && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => { const c = collide(x + dx, z + dz); return Math.hypot(c.x - x - dx, c.z - z - dz) < 0.01; });
 let nearPortal: { shop: string; to: { x: number; z: number; ry: number; cam?: number }; msg: string } | null = null;
 let debugLook: number[] | null = null; // debug: a fixed camera aimed at a point, for close-up checks
 let camTurn: { ry: number; t: number; dist?: number; h?: number } | null = null; // swing the camera round to the chick's face
@@ -1395,6 +1402,15 @@ function primaryAction() {
     if (d.needs && me.item !== d.needs) return toast(d.needs === 'racket' ? '要先借羽毛球拍：1F 櫃台，或球場旁的狐狸教練 🦊' : '要先借桌球拍：1F 櫃台，或房間裡的貓熊教練 🐼', 3500);
     net?.send({ t: 'vb', k: 'join', c: vbJoin.court, side: vbJoin.side });
     toast(d.teamMax === 1 ? `開始打${d.label}！球過來時跑到圈圈裡按「擊球」` : `加入${TEAM_NAMES[vbJoin.side]}！球落下前跑到圈圈裡按「擊球」`, 4000);
+    return;
+  }
+  if (nearClover != null && clovers) {
+    const got = clovers.pick(nearClover, fx);
+    if (got) {
+      me.chick.playEmote('bow'); net?.send({ t: 'emote', e: 'bow' }); ev('clover');
+      toast(got.today >= got.of ? `🍀 今天的 ${got.of} 片幸運草全部找到了！總共收集 ${got.total} 片，明天會長出新的喔` : `🍀 找到幸運草了！今天找到 ${got.today}／${got.of} 片，總共收集 ${got.total} 片`, 3500);
+      updateActionButton();
+    }
     return;
   }
   if (nearBoard) return openBoard(nearBoardId);
@@ -1711,6 +1727,8 @@ function updateActionButton() {
       }
     }
   } else vbJoin = null;
+  nearClover = null;
+  if (me.activity === 'idle' && !nearSpot && !nearNpc && !vbJoin && clovers) { const c = clovers.near(me.x, me.z); if (c) { nearClover = c.i; label = '摘幸運草 🍀'; } }
   if (atFishPool()) { label = "放生金魚 🐟"; nearSpot = null; }
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
@@ -2208,6 +2226,8 @@ function frame() {
   for (const m of gymInside) m.color.set('#eeeeee').lerp(new THREE.Color('#ffe2b0'), sky.night);
   updateFlying(dt);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
+  if (!clovers) clovers = new Clovers(scene, cloverOk);
+  clovers.update(sharedNow(), t, me, fx);
   npcs.update(dt, t, rideNow(), me, fx, camDir);
   festDeco.update(dt, t, sky.night, camera.position, me);
   {
@@ -2336,6 +2356,7 @@ if (store.get('chick.debug', false)) {
     near: (x: number, z: number) => { const out: unknown[] = [], wp = new THREE.Vector3(); scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.getWorldPosition(wp); if (Math.hypot(wp.x - x, wp.z - z) < 0.8 && wp.y < 1) out.push({ y: +wp.y.toFixed(3), geo: m.geometry.type, p: JSON.stringify((m.geometry as THREE.BoxGeometry).parameters ?? {}).slice(0, 80), path: chain(m) }); }); return out; },
     flicker: () => findFights(scene).map((f) => ({ at: f.at, a: `${f.a.geometry.type} ${f.colA}`, b: `${f.b.geometry.type} ${f.colB}`, area: f.area, n: [f.n.x, f.n.y, f.n.z].map((v) => +v.toFixed(2)).join(','), pa: chain(f.a), pb: chain(f.b) })),
     npcAt: () => npcs.circles(),
+    clovers: () => clovers?.today(),
     audit: (cx = 0, cz = 0, R = 400) => {
       const out: { at: string; size: string; path: string }[] = [], bb = new THREE.Box3(), seen = new Set<string>();
       scene.updateMatrixWorld(true);

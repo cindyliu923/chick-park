@@ -2,7 +2,7 @@
 // you to another phone. Playing without signing in works exactly as before: everything stays on
 // this device. Signed in, the same few keys are copied up to the account now and then.
 
-const KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked'] as const;
+const KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked', 'chick.clover'] as const;
 type Key = (typeof KEYS)[number];
 
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -27,6 +27,12 @@ function merge(k: Key, mine: string | null, theirs: string | undefined): string 
     const a = parse<Record<string, { w: number; l: number }>>(mine, {}), b = parse<Record<string, { w: number; l: number }>>(theirs, {});
     for (const [id, e] of Object.entries(b)) { const m = a[id]; a[id] = m ? { w: Math.max(m.w, e.w), l: Math.max(m.l, e.l) } : e; }
     return JSON.stringify(a);
+  }
+  if (k === 'chick.clover') {
+    // four-leaf clovers: the bigger total, and today's picks from both (an older day's don't count)
+    const a = parse<{ total: number; day: number; got: number[] }>(mine, { total: 0, day: 0, got: [] }), b = parse<{ total: number; day: number; got: number[] }>(theirs, { total: 0, day: 0, got: [] });
+    const day = Math.max(a.day, b.day), got = [...new Set([...(a.day === day ? a.got : []), ...(b.day === day ? b.got : [])])];
+    return JSON.stringify({ total: Math.max(a.total, b.total), day, got });
   }
   if (k === 'chick.hoopBest') return String(Math.max(Number(parse(mine, 0)) || 0, Number(parse(theirs, 0)) || 0));
   if (k === 'chick.blocked') return JSON.stringify([...new Set([...parse<string[]>(mine, []), ...parse<string[]>(theirs, [])])]);

@@ -14,7 +14,7 @@ interface Summary {
 /** someone on an island right now (only what other players can see, plus time on and flags) */
 interface LivePlayer { island: string; name: string; species: string; style: string; color: string; wear: string | null; act: string; spot: string | null; item: string | null; zone: string | null; since: number; member: boolean; acct: string | null; dev: string; cc: string; reports: number; muted: boolean; chats: number }
 /** a signed-in account: its chick, visits and collections */
-interface Account { acct: string; created: number | null; name: string; species: string; style: string; color: string; last: number | null; visits: number; secs: number; days: number; island: string; saved: number | null; fish: number; treasure: number }
+interface Account { acct: string; created: number | null; name: string; species: string; style: string; color: string; last: number | null; visits: number; secs: number; days: number; island: string; saved: number | null; fish: number; treasure: number; clover?: number }
 interface People { players: LivePlayer[]; accounts: Account[] }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -29,7 +29,7 @@ const twDay = (t = Date.now()) => new Date(t + 8 * 3600_000).toISOString().slice
 const ZONE_NAME: Record<string, string> = Object.fromEntries([...ZONES.map((z) => [z.id, z.name]), ...ROOMS.map((r) => [r.id, r.name])]);
 const RIDE_NAME: Record<string, string> = { wheel: '摩天輪', carousel: '旋轉木馬', tram: '小電車', banana: '香蕉船', swan: '天鵝船' };
 const ACT_NAME: Record<string, string> = { sit: '坐下', sleep: '睡覺', massage: 'SPA', lie: '躺下', play: '玩樂器', drum: '打鼓', drive: '騎機車／腳踏車', 'drive:scooter': '騎機車', 'drive:bike': '騎腳踏車', 'drive:swan': '划天鵝船', 'drive:skate': '玩滑板', fish: '釣魚', swing: '盪鞦韆' };
-const EV_NAME: Record<string, string> = { dive: '潛水', treasure: '開寶箱', slide: '溜滑梯', book: '讀繪本', fishcatch: '釣到魚', photo: '拍照', fortune: '抽籤', pray: '參拜', hoop: '投籃', map: '地圖快速移動', release: '放生金魚' };
+const EV_NAME: Record<string, string> = { dive: '潛水', treasure: '開寶箱', slide: '溜滑梯', book: '讀繪本', fishcatch: '釣到魚', photo: '拍照', fortune: '抽籤', pray: '參拜', hoop: '投籃', map: '地圖快速移動', release: '放生金魚', clover: '摘幸運草' };
 const DENY_NAME: Record<string, string> = { act: '動作被拒', item: '購買被拒', vb: '球場被拒', mat: '野餐墊/泳衣被拒' };
 const COUNTRY: Record<string, string> = { TW: '台灣', JP: '日本', HK: '香港', US: '美國', CN: '中國', MY: '馬來西亞', SG: '新加坡', KR: '韓國', XX: '未知' };
 
@@ -218,8 +218,8 @@ function players(host: HTMLElement, people: People, now: number) {
         : `<tr><td colspan="7" class="muted">${q ? '找不到' : '現在沒有人在線'}</td></tr>`) + '</tbody>';
     } else {
       const acc = people.accounts.filter((a) => hit(a.name));
-      T.innerHTML = '<thead><tr><th>名字</th><th>造型</th><th>最近來玩</th><th class="num">來玩次數</th><th class="num">總遊玩時間</th><th class="num">來過幾天</th><th>收集（魚圖鑑・海底寶箱）</th><th>註冊</th></tr></thead><tbody>' + (acc.length
-        ? acc.slice(0, 300).map((a) => `<tr><td><b>${esc(a.name || '（還沒取名）')}</b> <span class="muted">#${esc(a.acct)}</span></td><td>${a.species ? looks(a.species, a.style, a.color) : '—'}</td><td>${when(a.last, now)}${a.island ? `<span class="muted">・${esc(a.island.replace('island-', '第 ') + ' 島')}</span>` : ''}</td><td class="num">${fmt(a.visits)}</td><td class="num">${a.secs ? dur(a.secs) : '—'}</td><td class="num">${a.days ? `${a.days} 天` : '—'}</td><td>魚 ${a.fish} 種・寶箱 ${Math.min(a.treasure, REEF_CHESTS.length)}／${REEF_CHESTS.length}</td><td>${a.created ? new Date(a.created).toLocaleDateString('zh-TW') : '—'}</td></tr>`).join('')
+      T.innerHTML = '<thead><tr><th>名字</th><th>造型</th><th>最近來玩</th><th class="num">來玩次數</th><th class="num">總遊玩時間</th><th class="num">來過幾天</th><th>收集（魚圖鑑・海底寶箱・幸運草）</th><th>註冊</th></tr></thead><tbody>' + (acc.length
+        ? acc.slice(0, 300).map((a) => `<tr><td><b>${esc(a.name || '（還沒取名）')}</b> <span class="muted">#${esc(a.acct)}</span></td><td>${a.species ? looks(a.species, a.style, a.color) : '—'}</td><td>${when(a.last, now)}${a.island ? `<span class="muted">・${esc(a.island.replace('island-', '第 ') + ' 島')}</span>` : ''}</td><td class="num">${fmt(a.visits)}</td><td class="num">${a.secs ? dur(a.secs) : '—'}</td><td class="num">${a.days ? `${a.days} 天` : '—'}</td><td>魚 ${a.fish} 種・寶箱 ${Math.min(a.treasure, REEF_CHESTS.length)}／${REEF_CHESTS.length}・🍀 ${a.clover ?? 0}</td><td>${a.created ? new Date(a.created).toLocaleDateString('zh-TW') : '—'}</td></tr>`).join('')
         : `<tr><td colspan="8" class="muted">${q ? '找不到' : '還沒有人註冊'}</td></tr>`) + '</tbody>';
     }
   };

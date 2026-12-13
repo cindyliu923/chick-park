@@ -25,7 +25,7 @@ export interface AuthEnv {
 }
 
 /** the game-save keys a device may store on its account, and the size cap for all of them together */
-export const SAVE_KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked'] as const;
+export const SAVE_KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked', 'chick.clover'] as const;
 const SAVE_MAX = 16_000;
 const SAVE_EVERY_MS = 10_000;
 const SESSION_DAYS = 30;
@@ -223,13 +223,13 @@ export class Accounts extends DurableObject<AuthEnv> {
       const uid = k.slice(2), p = ps.get(`p:${uid}`) as Visits | undefined, sv = ss.get(`s:${uid}`) as { data: Record<string, string>; t: number } | undefined;
       const parse = (key: string) => { try { return JSON.parse(sv?.data?.[key] ?? 'null'); } catch { return null; } };
       const prof = parse('chick.profile') as { name?: string; species?: string; style?: string; color?: string } | null;
-      const fish = parse('chick.fishdex'), treasure = parse('chick.treasures');
+      const fish = parse('chick.fishdex'), treasure = parse('chick.treasures'), clover = parse('chick.clover') as { total?: number } | null;
       const count = (v: unknown) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0);
       out.push({
         acct: uid.slice(0, 8), created: (a as { created?: number }).created ?? null,
         name: p?.name || prof?.name || '', species: prof?.species ?? p?.species ?? '', style: prof?.style ?? '', color: prof?.color ?? '',
         last: p?.last ?? null, visits: p?.visits ?? 0, secs: p?.secs ?? 0, days: p?.days.length ?? 0, island: p?.island ?? '',
-        saved: sv?.t ?? null, fish: count(fish), treasure: count(treasure),
+        saved: sv?.t ?? null, fish: count(fish), treasure: count(treasure), clover: Math.max(0, Math.min(99999, Number(clover?.total) || 0)),
       });
     }
     return out.sort((x, y) => (y.last ?? y.created ?? 0) - (x.last ?? x.created ?? 0));
