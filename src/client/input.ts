@@ -4,12 +4,14 @@ export class Input {
   private joy = { x: 0, y: 0 };
   enabled = true;
   onAction: () => void = () => {};
+  /** the space bar first: return true if it was used (a jump on a skateboard) */
+  onSpace: () => boolean = () => false;
 
   constructor(base: HTMLElement, knob: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (this.typing(e)) return;
       this.keys.add(e.code);
-      if (e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.onAction(); }
+      if (e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); if (!e.repeat && !(e.code === 'Space' && this.onSpace())) this.onAction(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());

@@ -154,10 +154,51 @@ export function bikeModel(color: string, basket = true, riding = false) {
 /** vehicles are built life-size for a chick: a touch bigger than for a person, so the rider sits
  *  on the seat with the bars and mirrors showing either side of them */
 export const VEHICLE_SCALE = 1.35;
-export function vehicleModel(v: { kind: 'scooter' | 'bike'; color: string; id: string }, riding = false) {
+export function vehicleModel(v: { kind: 'scooter' | 'bike' | 'skate'; color: string; id: string }, riding = false) {
+  if (v.kind === 'skate') return mergeGroup(skateboardModel(v.color)); // made to a chick's size already
   const g = v.kind === 'bike' ? bikeModel(v.color, v.id !== 'bike1', riding) : scooterModel(v.color, riding);
   g.scale.setScalar(VEHICLE_SCALE);
   // the rider sits on the back of the seat, so the front of the vehicle shows ahead of them
   if (riding) g.position.z = v.kind === "bike" ? 0.4 : 0.55;
   return mergeGroup(g);
 }
+
+/** A skateboard, to a chick's size: a seven-ply maple deck in the popsicle shape with the nose and
+ *  tail kicked up, black grip tape on top (a little short of the edge, so the wood shows), a printed
+ *  graphic underneath; two trucks (baseplate, kingpin with its rubber bushings, hanger and axle) and
+ *  four urethane wheels with their bearings. Front is +z; the wheels stand on y = 0. */
+export function skateboardModel(color: string) {
+  const g = new THREE.Group();
+  const L = 1.5, W = 0.42, T = 0.035, kick = 0.3, rise = 0.12, deckY = 0.17;
+  // the deck: a stadium outline, the ends bent up into the kicks
+  const outline = (w: number, l: number) => { const sh = new THREE.Shape(), r = w / 2; sh.moveTo(-r, -l / 2 + r); sh.lineTo(-r, l / 2 - r); sh.absarc(0, l / 2 - r, r, Math.PI, 0, true); sh.lineTo(r, -l / 2 + r); sh.absarc(0, -l / 2 + r, r, 0, Math.PI, true); return sh; };
+  const bend = (geo: THREE.BufferGeometry) => {
+    const P = geo.attributes.position;
+    for (let i = 0; i < P.count; i++) { const z = P.getZ(i), e = Math.abs(z) - (L / 2 - kick); if (e > 0) P.setY(i, P.getY(i) + Math.pow(e / kick, 1.6) * rise); }
+    geo.computeVertexNormals(); return geo;
+  };
+  const slab = (w: number, l: number, t: number) => { const geo = new THREE.ExtrudeGeometry(outline(w, l), { depth: t, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 14 }); geo.rotateX(Math.PI / 2); geo.translate(0, t, 0); return bend(geo); };
+  const ply = new THREE.Mesh(slab(W, L, T), toon('#e3c48f')); ply.position.y = deckY; g.add(ply); // the maple edge
+  const graphic = new THREE.Mesh(slab(W - 0.012, L - 0.012, 0.012), toon(color)); graphic.position.y = deckY - 0.008; g.add(graphic); // the printed underside
+  const grip = new THREE.Mesh(slab(W - 0.03, L - 0.03, 0.006), toon('#26262b')); grip.position.y = deckY + T + 0.004; g.add(grip);
+  // a stripe of the graphic across the underside
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(W - 0.05, 0.004, 0.12), toon('#fff6df')); stripe.position.set(0, deckY - 0.012, 0.1); g.add(stripe);
+  const metal = toon('#c9ced6'), dark = toon('#5a6068'), bush = toon('#ffb347'), wheelM = toon('#fff1d0'), bearing = toon('#8f969e');
+  for (const z of [-0.5, 0.5]) {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.2), dark); base.position.set(0, deckY - 0.015, z); g.add(base);
+    for (const sx of [-0.05, 0.05]) for (const sz of [-0.07, 0.07]) { const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 6), metal); bolt.position.set(sx, deckY + T + 0.012, z + sz); g.add(bolt); }
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.08, 8), metal); pin.position.set(0, deckY - 0.06, z - Math.sign(z) * 0.03); pin.rotation.x = Math.sign(z) * 0.5; g.add(pin);
+    const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 10), bush); b1.position.set(0, deckY - 0.05, z - Math.sign(z) * 0.03); g.add(b1);
+    const hanger = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.2, 4, 10), metal); hanger.rotation.z = Math.PI / 2; hanger.position.set(0, 0.075, z); g.add(hanger);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.07, 8), metal); neck.position.set(0, 0.115, z); g.add(neck);
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 6), metal); axle.rotation.z = Math.PI / 2; axle.position.set(0, 0.07, z); g.add(axle);
+    for (const sx of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.06, 16), wheelM); w.rotation.z = Math.PI / 2; w.position.set(sx * 0.21, 0.07, z); g.add(w);
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.062, 10), bearing); br.rotation.z = Math.PI / 2; br.position.set(sx * 0.21, 0.07, z); g.add(br);
+    }
+  }
+  return g;
+}
+/** the top of a skateboard's deck, where a rider's feet go */
+export const SKATE_DECK = 0.21;
+

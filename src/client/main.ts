@@ -19,6 +19,7 @@ import type { Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Band, Drums, Music, type BandVolumes, SeaSound } from './audio';
 import { Rhythm } from './rhythm';
 import { SwanFleet } from './swans';
+import { SkatePark } from './skatepark';
 import { waveHeight } from './sea';
 import { isPart, SONG_BY_ID } from '../shared/songs';
 import { Chick, labelCam, setFestiveWear } from './chick';
@@ -123,6 +124,7 @@ for (const [b, ry] of [[LIB, LIB_RY], [GYM, GYM_RY], [CONF, 0], [MUAY, MUAY_RY]]
   cameraBlockers.push(box);
 }
 const hangouts = new Hangouts(scene, world.colliders, world.glowPoints);
+const skatePark = new SkatePark(scene, world.colliders, world.glowPoints);
 const library = new Library(scene, world.colliders, world.glowPoints);
 buildMuayThai(scene, world.colliders, world.glowPoints);
 const muay = new MuayThai(scene, world.colliders);
@@ -902,6 +904,7 @@ $('btnMat').onclick = () => {
   if (!me) return;
   drums.unlock();
   if (onMat() || atHoop() || atPodium() || seatedWithFood() || me.activity === 'fish') return standUp();
+  if (onSkateboard()) return ollie();
   if (me.activity === 'drive' && swanSpot(me.spot) && !swanSpot(me.spot)!.passenger) {
     swanHome = !swanHome;
     if (swanHome) toast('自動划回碼頭中 🦢 推搖桿就能自己划');
@@ -1449,6 +1452,17 @@ function useItem() {
 }
 $('btnAction').onclick = primaryAction;
 input.onAction = primaryAction;
+input.onSpace = () => { if (!onSkateboard()) return false; ollie(); return true; };
+/** riding a skateboard */
+const onSkateboard = () => !!me && me.activity === 'drive' && !!me.spot?.startsWith('skate');
+let lastOllie = 0;
+/** jump: the board pops up with you */
+function ollie() {
+  if (!me || performance.now() - lastOllie < 800) return;
+  lastOllie = performance.now();
+  me.chick.playEmote('ollie'); net?.send({ t: 'emote', e: 'ollie' });
+  drums.hit('rim', 0.5); setTimeout(() => drums.hit('kick', 0.35), 620); // the tail's pop, then the landing
+}
 
 /** the shop door you're standing at, if any: from the street in, or from inside back out */
 function shopPortal(x: number, z: number) {
@@ -1610,7 +1624,7 @@ function updateActionButton() {
   else if (atFishPool()) label = '放生金魚 🐟';
   else if (atHoop()) label = '投籃！';
   else if (atPodium()) label = '畫投影片';
-  else if (me.activity !== 'idle') label = swanSpot(me.spot) ? (swans.fromJetty(swanSpot(me.spot)!.k) > 2.3 ? '划回碼頭下船' : '下船') : me.activity === 'drive' ? '下車' : me.activity === 'ride' ? '下來' : '起來';
+  else if (me.activity !== 'idle') label = swanSpot(me.spot) ? (swans.fromJetty(swanSpot(me.spot)!.k) > 2.3 ? '划回碼頭下船' : '下船') : me.activity === 'drive' ? (me.spot?.startsWith('skate') ? '下滑板' : '下車') : me.activity === 'ride' ? '下來' : '起來';
   else if (dBoard < 2.8 && !SPOTS.some((sp) => sp.kind === 'sit' && Math.hypot(sp.x - me!.x, sp.z - me!.z) < dBoard)) { nearBoard = true; label = '畫白板'; } // a closer seat wins
   else if (Math.hypot(CASTLE_DOOR.x - me.x, CASTLE_DOOR.z - me.z) < 3) { nearDoor = 'in'; label = '進入城堡'; }
   else if (Math.hypot(HALL_DOOR.x - me.x, HALL_DOOR.z - me.z) < 2.6) { nearDoor = 'out'; label = '離開城堡'; }
@@ -1647,7 +1661,7 @@ function updateActionButton() {
         if (d < best && !occupied(s)) { best = d; nearSpot = s; }
       });
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('boulder') ? '開始攀爬 🧗' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id === 'ringmt' ? '紅角：挑戰對手 🥊' : nearSpot.id === 'ringmt2' ? '藍角：等玩家挑戰' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('skate') ? '踩上滑板 🛹' : nearSpot.id.startsWith('boulder') ? '開始攀爬 🧗' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id === 'ringmt' ? '紅角：挑戰對手 🥊' : nearSpot.id === 'ringmt2' ? '藍角：等玩家挑戰' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (!nearSpot && me.item) label = useLabel(me.item);
@@ -1678,7 +1692,7 @@ function updateActionButton() {
   // the mat button: spread / fold your mat, or stand up while sitting on one
   const mb = $('btnMat'), indoors = roomAt(me.x, me.z) !== null || shopRoomAt(me.x, me.z) !== null;
   const steeringSwan = me.activity === 'drive' && !!swanSpot(me.spot) && !swanSpot(me.spot)!.passenger;
-  const ml = steeringSwan ? (swanHome ? '停止自動划' : swans.fromJetty(swanSpot(me.spot)!.k) > 2.3 ? '自動划回碼頭 🦢' : '') : atPodium() ? '下台' : onMat() || atHoop() || seatedWithFood() || me.activity === 'fish' ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
+  const ml = onSkateboard() ? '跳 🛹' : steeringSwan ? (swanHome ? '停止自動划' : swans.fromJetty(swanSpot(me.spot)!.k) > 2.3 ? '自動划回碼頭 🦢' : '') : atPodium() ? '下台' : onMat() || atHoop() || seatedWithFood() || me.activity === 'fish' ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
   if (mb.textContent !== ml) mb.textContent = ml;
   mb.hidden = !ml;
 }
@@ -1756,6 +1770,16 @@ function place(c: Chick, x: number, y: number, z: number, ry: number, dt: number
   }
 }
 
+/** A skater's board follows the slope under it (up a ramp, over the funbox): nose up, nose down. */
+function skatePitch(c: Chick) {
+  if (c.boat) return;
+  const r = c.root, ry = r.rotation.y;
+  if (!c.skate) { if (r.rotation.x) r.rotation.set(0, ry, 0); return; }
+  const p = r.position, fx = Math.sin(ry) * 0.55, fz = Math.cos(ry) * 0.55;
+  const dh = groundHeight(p.x + fx, p.z + fz) - groundHeight(p.x - fx, p.z - fz);
+  r.rotation.set(r.rotation.x + (-Math.atan2(dh, 1.1) - r.rotation.x) * 0.35, ry, 0, 'YXZ');
+}
+
 /** The swans this frame: where each boat is, and everyone in them sat on its bench (rocking with it). */
 function seatSwans(dt: number) {
   swans.update(dt, t, swanPilots());
@@ -1793,6 +1817,7 @@ function syncVehicle(c: Chick, activity: Activity, spot: string | null) {
   if ((c as unknown as { _veh?: string })._veh === key) return;
   (c as unknown as { _veh?: string })._veh = key;
   c.setVehicle(sc ? vehicleModel(sc, true) : null);
+  c.skate = sc?.kind === 'skate';
 }
 
 /** A scooter was left somewhere: move the model and the spot you walk up to. */
@@ -1867,7 +1892,7 @@ function frame() {
     const mv = input.move();
     const myBoat = swanSpot(me.spot) && (me.activity === 'drive' || me.activity === 'sit') ? swanSpot(me.spot) : null;
     const moving = slideT < 0 && !wade && !myBoat && Math.hypot(mv.x, mv.y) > 0.1;
-    const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : mv.run ? 13 : 10) : inSea?.swim ? (mv.run ? 3.2 : 2.3) : inSea && inSea.depth > 0.3 ? 2.8 : mv.run ? RUN : WALK; // water slows you: wading, then swimming
+    const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : me.spot?.startsWith('skate') ? (mv.run ? 9 : 7) : mv.run ? 13 : 10) : inSea?.swim ? (mv.run ? 3.2 : 2.3) : inSea && inSea.depth > 0.3 ? 2.8 : mv.run ? RUN : WALK; // water slows you: wading, then swimming
     if (moving && performance.now() < tripUntil) { /* on the ground for a moment */ }
     else if (moving && fighting()) {
       // in a bout the joystick is your footwork: move about inside the ropes (認輸 to leave)
@@ -1890,7 +1915,7 @@ function frame() {
         standUp();
         me.x -= Math.sin(me.ry) * 0.9; me.z -= Math.cos(me.ry) * 0.9; // thrown off backwards, clear of it
         me.chick.playEmote('trip'); net?.send({ t: 'emote', e: 'trip' });
-        toast(bike ? '哎呀！騎腳踏車撞到人摔倒了 😵 騎慢一點喔' : '哎呀！騎機車撞到人摔車了 😵 騎慢一點喔', 3000);
+        toast(bike ? '哎呀！騎腳踏車撞到人摔倒了 😵 騎慢一點喔' : me.spot?.startsWith('skate') ? '哎呀！滑板撞到人摔倒了 😵 滑慢一點喔' : '哎呀！騎機車撞到人摔車了 😵 騎慢一點喔', 3000);
       } else if (bumped && me.activity === 'idle') {
         pressT += dt;
         // running into someone knocks you over (not too often)
@@ -2058,6 +2083,8 @@ function frame() {
   }
   if (me) { me.chick.setInstrument(me.activity === 'play' ? me.spot : me.activity === 'fish' ? 'rod' : null); playing(partOf(me.activity, me.spot), me.x, me.z); }
   seatSwans(dt);
+  if (me) skatePitch(me.chick);
+  for (const r of remotes.values()) skatePitch(r.chick);
   {
     const mine = me ? partOf(me.activity, me.spot) : null, part = isPart(mine) ? mine : null;
     rhythm.set(part); band.mine = part; if (me) me.chick.rhythm = !!part;
@@ -2147,6 +2174,7 @@ function frame() {
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
   town.update(t, sky.night, dt, fx, camDir, me);
   hangouts.update(t, dt, sky.night, fx, camDir, me);
+  skatePark.update(sky.night);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();

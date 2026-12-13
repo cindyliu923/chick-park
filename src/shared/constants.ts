@@ -60,7 +60,7 @@ export const EMOTES = [
   { id: 'cheers', label: '乾杯' },
 ] as const;
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
-export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip', 'bump'];
+export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip', 'bump', 'ollie'];
 
 // ---------------------------------------------------------------------------
 // Things you can buy and hold. kind: drink/food get used up; keep stays with you.
@@ -557,19 +557,62 @@ export const HOOPS = HOOP_RIMS.flatMap((r, i) => [
 export const hoopSpot = (h: { x: number; z: number }) => ({ x: h.x, z: h.z });
 
 // Scooters you can ride: parked along the old street, at the gate and by the night market.
+/** 滑板公園: a concrete skate park east of the Ferris wheel, its entrance (+z) toward the island's
+ *  middle. In its own frame (lx across, lz toward the entrance): a funbox in the middle, a quarter
+ *  pipe with a deck along the back, a ledge to the right, and skateboards lying by the entrance. */
+export const SKATE = { x: 54, z: -30, ry: Math.atan2(-54, 30), hw: 9, hd: 7.4 };
+export const skateAt = (lx: number, lz: number) => {
+  const c = Math.cos(SKATE.ry), s = Math.sin(SKATE.ry);
+  return { x: SKATE.x + lx * c + lz * s, z: SKATE.z - lx * s + lz * c };
+};
+export const skateLocal = (x: number, z: number) => {
+  const dx = x - SKATE.x, dz = z - SKATE.z, c = Math.cos(SKATE.ry), s = Math.sin(SKATE.ry);
+  return { lx: dx * c - dz * s, lz: dx * s + dz * c };
+};
+/** the funbox: up a ramp, along a flat top, down a ramp (along lx) */
+export const FUNBOX = { x0: -3.6, x1: 3.6, z0: -1.2, z1: 1.8, h: 0.55, ramp: 1.8 };
+/** the quarter pipe: flat up to z0, then a curve of radius R up to height h, then the deck */
+export const QPIPE = { x0: -6, x1: 6, z0: -3.9, R: 2.2, h: 1.4, deck: 1.1 };
+export const QPIPE_LIP = QPIPE.z0 - Math.sqrt(QPIPE.R ** 2 - (QPIPE.R - QPIPE.h) ** 2);
+/** a concrete ledge with a steel edge */
+export const LEDGE = { x0: 5.9, x1: 6.6, z0: -2.4, z1: 1.8, h: 0.45 };
+/** height of the skate park's surfaces at a point in its frame (null: not on a feature) */
+export function skateHeight(lx: number, lz: number): number | null {
+  if (Math.abs(lx) > SKATE.hw + 0.3 || Math.abs(lz) > SKATE.hd + 0.3) return null;
+  const F = FUNBOX;
+  if (lx > F.x0 && lx < F.x1 && lz > F.z0 && lz < F.z1) return F.h * Math.min(1, (lx - F.x0) / F.ramp, (F.x1 - lx) / F.ramp);
+  const L = LEDGE;
+  if (lx > L.x0 && lx < L.x1 && lz > L.z0 && lz < L.z1) return L.h;
+  const Q = QPIPE;
+  if (lx > Q.x0 && lx < Q.x1 && lz < Q.z0) {
+    const d = Q.z0 - lz;
+    if (lz > QPIPE_LIP) return Q.R - Math.sqrt(Q.R ** 2 - d * d);
+    if (lz > QPIPE_LIP - Q.deck) return Q.h;
+  }
+  return null;
+}
+/** the skateboards lie on the ground by the entrance, ready to borrow */
+const SKATE_COLS = ['#ff6f5a', '#3fb6c9', '#ffd447', '#9b6bff'];
+
 const SCOOTER_COLS = ['#ff7aa8', '#7ec8ff', '#ffd447', '#a8e48a', '#ffffff'];
 export const SCOOTERS = [
   ...Array.from({ length: 9 }, (_, i) => ({ x: TOWN.x0 - 3 - i * 4.4, z: (i % 2 ? 1 : -1) * (TOWN.road / 2 + 0.7), ry: Math.PI / 2 + (i % 3) * 0.12 }))
     .filter((s) => Math.abs(s.x - TOWN.crossX) >= 4.5),
   { x: 5.5, z: 41, ry: 0.2 }, { x: 7.2, z: 41.3, ry: -0.15 },
   { x: 38.5, z: 5.2, ry: Math.PI / 2 }, { x: 38.5, z: 6.8, ry: Math.PI / 2 },
-].map((s, i) => ({ ...s, id: `scooter${i}`, color: SCOOTER_COLS[i % SCOOTER_COLS.length], kind: 'scooter' as 'scooter' | 'bike' }));
+].map((s, i) => ({ ...s, id: `scooter${i}`, color: SCOOTER_COLS[i % SCOOTER_COLS.length], kind: 'scooter' as 'scooter' | 'bike' | 'skate' }));
 /** bicycles you can ride, parked beside the stands in front of the sports centre */
 export const BIKES = [[-5.75, '#e8478a'], [-4.85, '#5b8def'], [-3.05, '#7fbf62']].map(([lx, color], k) => {
   const x = lx as number, z = GYM.d / 2 + 2.75, c = Math.cos(GYM_RY), sn = Math.sin(GYM_RY);
-  return { x: GYM.x + x * c + z * sn, z: GYM.z - x * sn + z * c, ry: GYM_RY, id: `bike${k}`, color: color as string, kind: 'bike' as 'scooter' | 'bike' };
+  return { x: GYM.x + x * c + z * sn, z: GYM.z - x * sn + z * c, ry: GYM_RY, id: `bike${k}`, color: color as string, kind: 'bike' as 'scooter' | 'bike' | 'skate' };
 });
 SCOOTERS.push(...BIKES);
+/** skateboards, lying in a row inside the skate park's entrance */
+export const SKATEBOARDS = SKATE_COLS.map((color, k) => {
+  const p = skateAt(-3.3 + k * 2.2, 5.4);
+  return { ...p, ry: SKATE.ry + Math.PI / 2 + (k % 2 ? 0.08 : -0.06), id: `skate${k}`, color, kind: 'skate' as 'scooter' | 'bike' | 'skate' };
+});
+SCOOTERS.push(...SKATEBOARDS);
 
 export interface Shop { name: string; verb: string; items: string[] }
 export const SHOPS: Record<string, Shop> = {
@@ -670,6 +713,7 @@ export const ZONES: Zone[] = [
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
   { id: 'beer', name: '海景啤酒花園', x: BEER.x, z: BEER.z, r: 7.5, floor: '#e6c9a0' },
   { id: 'gossip', name: '八卦涼亭', x: GOSSIP.x, z: GOSSIP.z, r: 7.2, floor: '#f1e8da' },
+  { id: 'skate', name: '滑板公園', x: SKATE.x, z: SKATE.z, r: 12.4, floor: '#d9d6cf' }, // reaching the slab's corners
 ];
 
 /** Walkways drawn on the ground: [ax, az, bx, bz, width]. */
@@ -690,7 +734,8 @@ export const PATHS: [number, number, number, number, number][] = [
   [-9, -9, -11, -11, 3.0],
   [-4, 39, -24, 42, 3], // to the cinema
   [NIGHT_MARKET.x0 - 4, 3, GOSSIP.x - 0.5, GOSSIP.z - 6.6, 2.6], // from the night market's gate up to the gossip pavilion
-  [NIGHT_MARKET.x1 - 2, 4, beerAt(-4.6, -5.4).x, beerAt(-4.6, -5.4).z, 2.8], // from the night market's far end out to the beer garden by the sea, arriving beside the bar
+  [NIGHT_MARKET.x1 - 2, 4, beerAt(-4.6, -5.4).x, beerAt(-4.6, -5.4).z, 2.8],
+  [33, -33, skateAt(0, SKATE.hd + 1.5).x, skateAt(0, SKATE.hd + 1.5).z, 2.8], // from the sports-centre path at the Ferris wheel to the skate park's entrance // from the night market's far end out to the beer garden by the sea, arriving beside the bar
 ];
 
 const wheelFace = face(WHEEL.x, WHEEL.z, 0, 0);
@@ -908,6 +953,8 @@ export function groundHeight(x: number, z: number): number {
   // up on the boxing rings' canvas, wherever you stand inside the ropes
   const r = MUAY_RING; if (Math.abs(x - r.x) < r.size / 2 + 0.4 && Math.abs(z - r.z) < r.size / 2 + 0.4) return r.h + 0.005;
   const m = BOULDER.mats; if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1) return m.h; // on the crash mats
+  // the skate park's ramps, funbox and ledge
+  if (Math.abs(x - SKATE.x) < 12 && Math.abs(z - SKATE.z) < 12) { const L = skateLocal(x, z), h = skateHeight(L.lx, L.lz); if (h !== null) return h; }
   // the boarding jetties' plank decks (7 m out from the shore, 2.4 m wide)
   for (const [b, len] of [[BANANA_BOARD, BANANA_JETTY.r1 - BANANA_JETTY.r0], [SWAN_BOARD, SWAN_JETTY.r1 - SWAN_JETTY.r0]] as const) { const dx = x - b.x, dz = z - b.z, along = dx * wfOut.x + dz * wfOut.z, side = dx * wfSide.x + dz * wfSide.z; if (Math.abs(side) < 1.2 && along > -0.5 && along < len - 0.5) return 0.345; }
   // the Ferris wheel's stone plinth (8.2 × 3.2 m, 0.4 m high, turned to face the boarding spot)

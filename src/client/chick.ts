@@ -240,7 +240,7 @@ export interface ChickOpts {
   npc?: boolean;
 }
 
-const EMOTE_DUR: Record<string, number> = { catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4, angry: 1.8, bump: 0.6, set: 0.8, cheers: 1.7 };
+const EMOTE_DUR: Record<string, number> = { ollie: 0.75, catch: 1.0, swing: 0.75, shoot: 0.9, bow: 1.6, trip: 1.7, wave: 1.6, heart: 1.6, dance: 2.2, kiss: 1.4, jump: 0.8, sip: 1.4, angry: 1.8, bump: 0.6, set: 0.8, cheers: 1.7 };
 
 // ---------------------------------------------------------------------------
 // Chick
@@ -309,6 +309,8 @@ export class Chick {
   /** sitting in a swan boat: where on the bench (local x across, z along), and how hard you pedal (0..1) */
   boat: { x: number; z: number } | null = null;
   pedal = 0;
+  /** standing on a skateboard (riding one): sideways on the deck, pushing off with a foot now and then */
+  skate = false;
   private pedalPh = 0;
   private strikeAge = 9;
   private strikeLane = 0;
@@ -994,6 +996,15 @@ export class Chick {
       // flat on its back, feet kicking, looking at the sky
       tilt = -1.35; ty = 0.62; legSwing = Math.sin(t * 3) * 0.25; eyeY = 0.5 + Math.sin(t * 0.7) * 0.1;
       wingL = wingR = 0.9 + Math.sin(t * 1.5) * 0.1; tsy = 1 + Math.sin(t * 1.6) * 0.02;
+    } else if (act === 'drive' && this.skate) {
+      // standing on the board side-on as skaters stand, knees soft, wings out for balance;
+      // rolling along, one foot pushes off now and then and the other rides
+      ty = 0.21; spin = 1.2; eyeY = 0.7; // side-on, both feet along the deck (the face still turned to where it's going) wingL = wingR = 0.55 + Math.sin(t * 2.3) * 0.08; wingFwd = -0.2;
+      if (this.moving) {
+        const ph = (t * 0.9) % 1;
+        if (ph < 0.45) { legSwing = Math.sin((ph / 0.45) * Math.PI * 2) * 0.75; bob = Math.abs(Math.sin((ph / 0.45) * Math.PI)) * 0.04; tlean = 0.1; }
+        else { tsy = 0.96; tsx = 1.02; tlean = 0.06; combRot = -0.25; }
+      } else { tsy = 0.98; }
     } else if (act === 'drive') {
       // sitting on the scooter seat, wings on the handlebars
       ty = 0.62; legSit = -1.0; wingFwd = -1.1; wingL = wingR = 0.75; tlean = this.moving ? 0.12 : 0.04; // up on the (life-size) seat, wings out to the grips
@@ -1076,6 +1087,13 @@ export class Chick {
           break;
         }
         case 'jump': bob += Math.sin(Math.min(k / 0.6, 1) * Math.PI) * 0.7; wingL = wingR = 0.9; tsy *= k < 0.1 ? 0.9 : 1.05; break;
+        case 'ollie': {
+          // pop the tail, both up together, land: the board comes up under the feet
+          const f = Math.min(k / 0.65, 1), up = Math.sin(f * Math.PI) * 0.75;
+          bob += up; wingL = wingR = 1.0; tsy *= k < 0.08 ? 0.88 : 1.04;
+          if (this.vehicle) { this.vehicle.position.y = up; this.vehicle.rotation.x = -Math.sin(Math.min(1, f * 2.5) * Math.PI) * 0.35 * (f < 0.4 ? 1 : 0); }
+          break;
+        }
         case 'sip': tlean = -0.18; eyeY = 0.45; wingFwd = -1.2; wingR = 0.7; break;
         case 'cheers': {
           // raise the glass up and out, clink, and a happy little bounce
@@ -1121,7 +1139,7 @@ export class Chick {
           break;
         }
       }
-      if (k > (EMOTE_DUR[e.id] ?? 1.5)) this.emote = null;
+      if (k > (EMOTE_DUR[e.id] ?? 1.5)) { this.emote = null; if (e.id === 'ollie' && this.vehicle) { this.vehicle.position.y = 0; this.vehicle.rotation.x = 0; } }
     }
 
     this.blinkT -= dt;

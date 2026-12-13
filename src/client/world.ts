@@ -543,7 +543,7 @@ export function buildWorld(scene: THREE.Scene): World {
   const layer = (k: number) => ({ polygonOffset: true, polygonOffsetFactor: -0.5 - k * 0.02, polygonOffsetUnits: -1 - k * 0.5 });
   for (const zn of ZONES) {
     if (zn.id === 'beach' || zn.id === 'castle' || zn.id === 'town' || zn.id === 'nightmarket') continue;
-    if (zn.id === 'shrine') continue; // the shrine lays its own gravel
+    if (zn.id === 'shrine' || zn.id === 'skate') continue; // the shrine lays its own gravel, the skate park its concrete
     // every area gets a painted floor that suits it (see STYLE.md), tinted with the area's colour
     const FLOOR: Record<string, [string, number, string]> = {
       plaza: ['ground-cobble', 3.2, '#ffffff'], gate: ['ground-cobble', 3.2, '#ffffff'], music: ['ground-cobble', 3.2, '#f2e6ff'],
