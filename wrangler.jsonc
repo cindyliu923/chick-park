@@ -12,13 +12,17 @@
       { "name": "ISLAND", "class_name": "Island" },
       { "name": "LOBBY", "class_name": "Lobby" },
       { "name": "STATS", "class_name": "Stats" },
-      { "name": "ACCOUNTS", "class_name": "Accounts" }
+      { "name": "ACCOUNTS", "class_name": "Accounts" },
+      { "name": "MARKET", "class_name": "Market" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Island", "Lobby"] },
     { "tag": "v2", "new_sqlite_classes": ["Stats"] },
-    { "tag": "v3", "new_sqlite_classes": ["Accounts"] }
+    { "tag": "v3", "new_sqlite_classes": ["Accounts"] },
+    { "tag": "v4", "new_sqlite_classes": ["Market"] }
   ],
+  // after the Taiwan market closes (13:30), on weekdays: 15:15 and again 16:05 Taiwan time, in UTC
+  "triggers": { "crons": ["15 7 * * 1-5", "5 8 * * 1-5"] },
   "observability": { "enabled": true }
 }

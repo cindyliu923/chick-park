@@ -20,11 +20,14 @@ export { Stats };
 
 import { handleAuth, sessionUid, type AuthEnv } from './auth';
 export { Accounts } from './auth';
+export { Market } from './market';
+import type { Market } from './market';
 
 export interface Env extends AuthEnv {
   ISLAND: DurableObjectNamespace<Island>;
   LOBBY: DurableObjectNamespace<Lobby>;
   STATS: DurableObjectNamespace<Stats>;
+  MARKET: DurableObjectNamespace<Market>;
   /** the dashboard key, set with `wrangler secret put ADMIN_KEY` (never in the code) */
   ADMIN_KEY?: string;
   ASSETS: Fetcher;
@@ -88,6 +91,16 @@ async function admin(req: Request, env: Env, url: URL): Promise<Response> {
   }
   // who has blocked whom (names as they were then), and lifting one: it takes effect the next time
   // the one who blocked comes onto an island
+  if (url.pathname === '/api/admin/market' && req.method === 'GET') {
+    return json(await env.MARKET.get(env.MARKET.idFromName('market')).admin());
+  }
+  if (url.pathname === '/api/admin/market/refresh' && req.method === 'POST') {
+    return json({ result: await env.MARKET.get(env.MARKET.idFromName('market')).refresh().catch((e) => String(e)) });
+  }
+  if (url.pathname === '/api/admin/market/ingest' && req.method === 'POST') {
+    const b = (await req.json().catch(() => null)) as { all?: Record<string, string>[]; idx?: Record<string, string>[] } | null;
+    return json({ result: await env.MARKET.get(env.MARKET.idFromName('market')).ingest(b?.all ?? null, b?.idx ?? null) });
+  }
   if (url.pathname === '/api/admin/blocks' && req.method === 'GET') {
     const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
     return json({ blocks: await accounts.adminBlocks(), now: Date.now() });
@@ -103,7 +116,43 @@ async function admin(req: Request, env: Env, url: URL): Promise<Response> {
   return new Response('Not found', { status: 404 });
 }
 
+/**
+ * 小雞證券交易所. The market (the day being played) and the leaderboard are the same for everyone, so
+ * they're cached for a minute at the edge; an account is yours: by your signed-in account, or else by
+ * this device's own random id (sent in the body, never shown). Only play money.
+ */
+async function stock(req: Request, env: Env, url: URL): Promise<Response> {
+  const market = env.MARKET.get(env.MARKET.idFromName('market'));
+  // on a local test server only (DEV_LOGIN is never set when deployed): trade as if at another time
+  const at = env.DEV_LOGIN === '1' && req.headers.get('x-market-at') ? Number(req.headers.get('x-market-at')) : undefined;
+  const cached = async (make: () => Promise<unknown>) => {
+    const cache = (caches as unknown as { default: Cache }).default, key = new Request(url.toString());
+    const hit = await cache.match(key); if (hit) return hit;
+    const res = json(await make()); res.headers.set('cache-control', 'public, max-age=60');
+    await cache.put(key, res.clone()).catch(() => {});
+    return res;
+  };
+  if (url.pathname === '/api/market' && req.method === 'GET') return at ? json(await market.market(at)) : cached(() => market.market());
+  if (url.pathname === '/api/stock/top' && req.method === 'GET') return cached(() => market.top());
+  if (req.method !== 'POST') return new Response('Not found', { status: 404 });
+  const body = (await req.json().catch(() => null)) as { guest?: unknown; name?: unknown; code?: unknown; side?: unknown; qty?: unknown } | null;
+  const uid = await sessionUid(req, env).catch(() => null), guest = String(body?.guest ?? '');
+  if (!uid && !/^[0-9a-f-]{20,40}$/i.test(guest)) return json({ error: 'who' }, 400);
+  const key = uid ? `u:${uid}` : `g:${await hashId(guest)}`, name = cleanName(String(body?.name ?? '')) ?? '小雞';
+  if (url.pathname === '/api/stock/me') return json(await market.me(key, name, !!uid, at));
+  if (url.pathname === '/api/stock/trade') {
+    const side = body?.side === 'sell' ? 'sell' : body?.side === 'buy' ? 'buy' : null;
+    if (!side) return json({ error: 'side' }, 400);
+    return json(await market.trade(key, name, !!uid, String(body?.code ?? ''), side, Number(body?.qty), at));
+  }
+  return new Response('Not found', { status: 404 });
+}
+
 export default {
+  /** each weekday afternoon, after the Taiwan market has closed: take the day's closing prices */
+  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(env.MARKET.get(env.MARKET.idFromName('market')).refresh().catch(() => 'failed'));
+  },
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const lobby = () => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
@@ -114,6 +163,7 @@ export default {
     }
     if (url.pathname === '/api/islands') return lobby().fetch('https://lobby/list');
     if (url.pathname.startsWith('/api/admin/')) return admin(req, env, url);
+    if (url.pathname.startsWith('/api/stock/') || url.pathname === '/api/market') return stock(req, env, url);
     const auth = await handleAuth(req, env, url);
     if (auth) return auth;
 

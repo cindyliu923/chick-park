@@ -1,0 +1,54 @@
+// The stock exchange, through the real server: trades only in session, at the shared path's price,
+// with Taiwan's fees and tax, checked (money, shares, speed). Run against `wrangler dev` with BASE set.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { register } from 'node:module';
+register('./ts-resolve.mjs', import.meta.url);
+const S = await import('../src/shared/stocks.ts');
+const { SAMPLE_DAY } = await import('../src/shared/stocks-sample.ts');
+
+const BASE = process.env.BASE, skip = !BASE && 'set BASE to a running server';
+const key = (() => { try { return fs.readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8').match(/^ADMIN_KEY=["']?([^"'\n]+)/m)?.[1]; } catch { return null; } })();
+const post = (path, body, at) => fetch(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(at ? { 'x-market-at': String(at) } : {}) }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+
+test('the exchange: in session only, at the path price, fees and tax, and the checks', { skip }, async () => {
+  // a real day in the exchange's own format (the sample, if nothing newer is loaded yet)
+  const roc = (d) => `${Number(d.slice(0, 4)) - 1911}${d.slice(5, 7)}${d.slice(8, 10)}`;
+  const rows = Object.entries(SAMPLE_DAY.q).map(([Code, q]) => ({ Date: roc(SAMPLE_DAY.date), Code, OpeningPrice: String(q.o), HighestPrice: String(q.h), LowestPrice: String(q.l), ClosingPrice: String(q.c), Change: String(Math.round((q.c - q.p) * 100) / 100), TradeVolume: String(q.v) }));
+  if (key) await fetch(BASE + '/api/admin/market/ingest', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ all: rows, idx: [] }) });
+  const m = await fetch(BASE + '/api/market', { headers: { 'x-market-at': String(Date.now()) } }).then((r) => r.json());
+  assert.equal(m.sample, false, 'a real day is loaded');
+  const day = m.day, at = (hhmm) => Date.parse(`${day.plays}T${hhmm}:00+08:00`);
+  const guest = crypto.randomUUID();
+  // a new account: a million to start
+  const me = await post('/api/stock/me', { guest, name: '股神雞' }, at('08:00'));
+  assert.equal(me.acc.cash, S.START_CASH);
+  // closed before nine
+  const early = await post('/api/stock/trade', { guest, name: '股神雞', code: '2330', side: 'buy', qty: 10 }, at('08:59'));
+  assert.match(early.error, /開盤/);
+  // ten shares of 台積電 at 10:00: the path's price, plus the fee
+  const t = at('10:00'), buy = await post('/api/stock/trade', { guest, name: '股神雞', code: '2330', side: 'buy', qty: 10 }, t);
+  assert.ok(buy.ok, JSON.stringify(buy));
+  const price = S.priceAt(day, '2330', t / 1000).price, cost = S.tradeCost('buy', price, 10);
+  assert.equal(buy.fill.price, price);
+  assert.equal(buy.acc.cash, S.START_CASH - cost.total);
+  assert.equal(buy.acc.pos['2330'].q, 10);
+  // too quick, too many, too much
+  assert.match((await post('/api/stock/trade', { guest, name: '股神雞', code: '2330', side: 'buy', qty: 1 }, t + 300)).error, /太快/);
+  assert.match((await post('/api/stock/trade', { guest, name: '股神雞', code: '2330', side: 'sell', qty: 11 }, t + 2000)).error, /沒有那麼多/);
+  assert.match((await post('/api/stock/trade', { guest, name: '股神雞', code: '2330', side: 'buy', qty: 1000 }, t + 4000)).error, /不夠/);
+  assert.match((await post('/api/stock/trade', { guest, name: '股神雞', code: '9999', side: 'buy', qty: 1 }, t + 6000)).error, /沒有這支/);
+  // sell them at 13:00: the money back, less fee and tax
+  const t2 = at('13:00'), sell = await post('/api/stock/trade', { guest, name: '股神雞', code: '2330', side: 'sell', qty: 10 }, t2);
+  assert.ok(sell.ok, JSON.stringify(sell));
+  const p2 = S.priceAt(day, '2330', t2 / 1000).price, back = S.tradeCost('sell', p2, 10);
+  assert.equal(sell.acc.cash, S.START_CASH - cost.total + back.total);
+  assert.equal(sell.acc.pos['2330'], undefined);
+  assert.equal(sell.acc.pl, back.total - cost.total);
+  // closed after half past one
+  assert.match((await post('/api/stock/trade', { guest, name: '股神雞', code: '2330', side: 'buy', qty: 1 }, at('13:31'))).error, /開盤/);
+  // nobody else's account, and no made-up identity
+  assert.equal((await post('/api/stock/me', { guest: crypto.randomUUID() }, t)).acc.cash, S.START_CASH);
+  assert.equal((await post('/api/stock/me', { guest: 'x' }, t)).status, 400);
+});

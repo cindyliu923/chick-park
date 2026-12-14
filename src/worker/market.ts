@@ -1,0 +1,172 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  LOT, START_CASH, STOCKS, STOCK_BY_CODE, nextWeekday, phaseOf, priceAt, tradeCost, twTime,
+  type MarketDay, type Quote,
+} from '../shared/stocks';
+import { SAMPLE_DAY } from '../shared/stocks-sample';
+
+// The stock exchange: one object for the whole game. It keeps the latest real trading day (taken
+// from the Taiwan Stock Exchange's open data once each afternoon, by the scheduled task or, if that
+// was missed, when someone next looks), every player's account (play money only), and the
+// leaderboard of signed-in players. Nothing runs on its own between requests: prices come from the
+// shared path on whoever asks, and each trade is checked and settled here, when it's made.
+
+const TWSE = 'https://openapi.twse.com.tw/v1/exchangeReport';
+const TRADE_GAP = 1500; // ms between one player's trades
+const TRADES_PER_DAY = 300;
+const MAX_QTY = 100 * LOT; // 100 lots a trade at most
+const LB_SIZE = 50;
+
+export interface Holding { q: number; cost: number }
+export interface Fill { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number }
+export interface Account { name: string; member: boolean; cash: number; pos: Record<string, Holding>; pl: number; n: number; day: string; dn: number; last: number; log: Fill[] }
+interface Board { k: string; name: string; total: number; at: number }
+
+const num = (s: unknown) => { const v = Number(String(s ?? '').replace(/,/g, '')); return Number.isFinite(v) ? v : NaN; };
+
+export class Market extends DurableObject {
+  private day: MarketDay | null = null;
+  private lastTry = 0;
+
+  private async load() {
+    if (!this.day) this.day = (await this.ctx.storage.get<MarketDay>('day')) ?? null;
+    return this.day;
+  }
+
+  /** the day being played (or the sample, before there's ever been one), fetching a new one if it's due */
+  async market(now = Date.now()): Promise<{ day: MarketDay; sample: boolean }> {
+    const day = await this.load(), tw = twTime(now / 1000);
+    const weekday = new Date(`${tw.date}T00:00:00Z`).getUTCDay() % 6 !== 0;
+    // due: there's none; or it's a weekday afternoon and today's close isn't in yet; or the day we
+    // have was for an earlier date (a fetch missed)
+    const due = !day || (weekday && tw.sec > 14.75 * 3600 && day.date < tw.date) || day.plays < tw.date;
+    if (due && now - this.lastTry > 15 * 60_000) {
+      this.lastTry = now;
+      if (!day) await this.refresh().catch(() => null); else this.ctx.waitUntil(this.refresh().catch(() => null));
+    }
+    const have = this.day;
+    if (have) return { day: have, sample: false };
+    // never fetched anything (or the exchange can't be reached): a real day, shown as an example
+    return { day: { ...SAMPLE_DAY, plays: nextWeekday(tw.date) }, sample: true };
+  }
+
+  /** take the latest real trading day from the exchange; a newer one is played on the next session */
+  async refresh(): Promise<string> {
+    const [all, idx] = await Promise.all([
+      fetch(`${TWSE}/STOCK_DAY_ALL`, { headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)) as Promise<Record<string, string>[] | null>,
+      fetch(`${TWSE}/MI_INDEX`, { headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as Promise<Record<string, string>[] | null>,
+    ]);
+    return this.ingest(all, idx);
+  }
+  /** a day's rows as the exchange publishes them (STOCK_DAY_ALL, MI_INDEX): from the fetch above, or
+   *  handed in by the owner from the dashboard if the exchange couldn't be reached */
+  async ingest(all: Record<string, string>[] | null, idx: Record<string, string>[] | null): Promise<string> {
+    if (!Array.isArray(all) || !all.length) return 'no data';
+    const roc = String(all[0].Date ?? ''); // 民國 date, e.g. 1151211
+    if (!/^\d{7}$/.test(roc)) return 'bad date';
+    const date = `${Number(roc.slice(0, 3)) + 1911}-${roc.slice(3, 5)}-${roc.slice(5, 7)}`;
+    const have = await this.load();
+    if (have && have.date >= date) return 'up to date';
+    const q: Record<string, Quote> = {};
+    for (const row of all) {
+      const def = STOCK_BY_CODE[String(row.Code)]; if (!def) continue;
+      const c = num(row.ClosingPrice), ch = num(row.Change), o = num(row.OpeningPrice), h = num(row.HighestPrice), l = num(row.LowestPrice), v = num(row.TradeVolume);
+      if (![c, ch, o, h, l].every(Number.isFinite) || !(c > 0 && o > 0 && l > 0 && h >= l)) continue; // no trades that day (prices show --)
+      q[def.code] = { p: Math.round((c - ch) * 100) / 100, o, h, l, c, v: v || 0 };
+    }
+    if (Object.keys(q).length < STOCKS.length / 2) return 'too few';
+    const ix = Array.isArray(idx) ? idx.find((r) => r['指數'] === '發行量加權股價指數') : null;
+    const ic = num(ix?.['收盤指數']), ip = num(ix?.['漲跌點數']), down = ix?.['漲跌'] === '-';
+    // played on the next weekday that hasn't started yet
+    const tw = twTime(Date.now() / 1000);
+    let plays = nextWeekday(date);
+    while (plays < tw.date || (plays === tw.date && tw.sec >= 9 * 3600)) plays = nextWeekday(plays);
+    const day: MarketDay = { date, plays, idx: ic > 0 && ip >= 0 ? { p: Math.round((down ? ic + ip : ic - ip) * 100) / 100, c: ic } : null, q };
+    this.day = day;
+    await this.ctx.storage.put('day', day);
+    await this.rebuildBoard(day);
+    return `new day ${date}, plays ${plays}`;
+  }
+
+  // ---- accounts ----
+  private async account(key: string): Promise<Account | null> { return (await this.ctx.storage.get<Account>(`pf:${key}`)) ?? null; }
+  private fresh(name: string, member: boolean): Account { return { name, member, cash: START_CASH, pos: {}, pl: 0, n: 0, day: '', dn: 0, last: 0, log: [] }; }
+
+  /** your account (a new one with the starting money, if you've never traded) */
+  async me(key: string, name: string, member: boolean, now = Date.now()) {
+    const { day, sample } = await this.market(now);
+    const acc = (await this.account(key)) ?? this.fresh(name, member);
+    return { acc, rank: member ? (await this.board()).findIndex((b) => b.k === key) + 1 : 0, sample, date: day.date };
+  }
+
+  /** buy or sell at the price right now, during the session only */
+  async trade(key: string, name: string, member: boolean, code: string, side: 'buy' | 'sell', qty: number, now = Date.now()) {
+    const { day, sample } = await this.market(now);
+    if (sample) return { error: '交易所還在準備資料，晚點再來喔' };
+    const def = STOCK_BY_CODE[code];
+    if (!def || !day.q[code]) return { error: '沒有這支股票' };
+    if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return { error: '數量不對' };
+    if (phaseOf(day, now / 1000) !== 'open') return { error: '現在沒有開盤（交易時間 09:00–13:30）' };
+    const acc = (await this.account(key)) ?? this.fresh(name, member);
+    const today = twTime(now / 1000).date;
+    if (acc.day !== today) { acc.day = today; acc.dn = 0; }
+    if (now - acc.last < TRADE_GAP) return { error: '下單太快了，等一下下' };
+    if (acc.dn >= TRADES_PER_DAY) return { error: '今天下單次數到上限了，明天再來' };
+    const price = priceAt(day, code, now / 1000)!.price, cost = tradeCost(side, price, qty, def.etf);
+    const h = acc.pos[code] ?? { q: 0, cost: 0 };
+    if (side === 'buy') {
+      if (cost.total > acc.cash) return { error: '啾幣不夠喔' };
+      acc.cash -= cost.total; h.q += qty; h.cost += cost.total;
+    } else {
+      if (qty > h.q) return { error: '你沒有那麼多股' };
+      const basis = Math.round(h.cost * (qty / h.q));
+      acc.cash += cost.total; acc.pl += cost.total - basis; h.q -= qty; h.cost -= basis;
+    }
+    if (h.q > 0) acc.pos[code] = h; else delete acc.pos[code];
+    acc.name = name || acc.name; acc.member = member; acc.n++; acc.dn++; acc.last = now;
+    const fill: Fill = { t: now, code, side, qty, price, total: cost.total };
+    acc.log = [fill, ...acc.log].slice(0, 20);
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    await this.count(today, acc.n === 1);
+    if (member) await this.place(key, acc, day, now);
+    return { ok: true, fill, cost, acc };
+  }
+
+  // ---- the leaderboard: signed-in players, by what they have (cash and shares at today's price) ----
+  private worth(acc: Account, day: MarketDay, nowSec: number) {
+    let v = acc.cash;
+    for (const [code, h] of Object.entries(acc.pos)) v += h.q * (priceAt(day, code, nowSec)?.price ?? 0);
+    return Math.round(v);
+  }
+  async board(): Promise<Board[]> { return (await this.ctx.storage.get<Board[]>('lb')) ?? []; }
+  private async place(key: string, acc: Account, day: MarketDay, now: number) {
+    const list = (await this.board()).filter((b) => b.k !== key);
+    list.push({ k: key, name: acc.name, total: this.worth(acc, day, now / 1000), at: now });
+    list.sort((a, b) => b.total - a.total);
+    await this.ctx.storage.put('lb', list.slice(0, LB_SIZE));
+  }
+  /** a new day: everyone's worth at the new close */
+  private async rebuildBoard(day: MarketDay) {
+    const all = await this.ctx.storage.list<Account>({ prefix: 'pf:u:', limit: 2000 });
+    const list: Board[] = [];
+    const after = Date.parse(`${day.plays}T14:00:00+08:00`) / 1000; // valued at the close it'll end on
+    for (const [k, acc] of all) list.push({ k: k.slice(3), name: acc.name, total: this.worth(acc, day, after), at: Date.now() });
+    list.sort((a, b) => b.total - a.total);
+    await this.ctx.storage.put('lb', list.slice(0, LB_SIZE));
+  }
+  /** the top of the board, without the keys */
+  async top() { return (await this.board()).map((b, i) => ({ rank: i + 1, name: b.name, total: b.total })); }
+
+  // ---- for the owner's dashboard ----
+  private async count(day: string, first: boolean) {
+    const c = (await this.ctx.storage.get<{ trades: number; players: number }>(`cnt:${day}`)) ?? { trades: 0, players: 0 };
+    c.trades++; if (first) c.players++;
+    await this.ctx.storage.put(`cnt:${day}`, c);
+  }
+  async admin() {
+    const { day, sample } = await this.market(), today = twTime(Date.now() / 1000).date;
+    const cnt = (await this.ctx.storage.get<{ trades: number; players: number }>(`cnt:${today}`)) ?? { trades: 0, players: 0 };
+    const accounts = (await this.ctx.storage.list({ prefix: 'pf:', limit: 5000 })).size;
+    return { date: day.date, plays: day.plays, sample, stocks: Object.keys(day.q).length, today: cnt, accounts, top: (await this.top()).slice(0, 10) };
+  }
+}
