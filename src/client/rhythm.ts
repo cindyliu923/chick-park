@@ -1,5 +1,5 @@
 import { sharedNow } from './clock';
-import { COUNT_IN, DIFFS, DIFF_LABEL, LANES, SONGS, SONG_BY_ID, chart, rankOf, songSteps, stepOf, type Diff, type Note, type Part, type Song } from '../shared/songs';
+import { COUNT_IN, DIFFS, DIFF_LABEL, LANES, SONGS, SONG_BY_ID, chart, rankOf, songSteps, stepOf, stepTime, type Diff, type Note, type Part, type Song } from '../shared/songs';
 
 // The band rhythm game. Sit at an instrument on the stage, pick a song (or join the one playing);
 // after a count-in its notes flow along a lane into a judge ring on the shared clock, so everyone on
@@ -42,6 +42,11 @@ export class Rhythm {
   private done = false;
   private lastTick = 99;
   private bandResults: BandResult[] = [];
+  // the roll under way: which, how many hits so far, the last one; and the rolls already warned of
+  private rollIdx = -1;
+  private rollHits = 0;
+  private rollAt = 0;
+  private warned = new Set<number>();
   private wrap = document.getElementById('rhythm')!;
   private canvas = document.getElementById('rhLane') as HTMLCanvasElement;
   private g = this.canvas.getContext('2d')!;
@@ -84,7 +89,11 @@ export class Rhythm {
 
   get active() { return !!this.part; }
   /** (for tests) the steps of the notes judged as misses */
+  /** (for tests) when each roll starts and ends, in seconds into the song */
+  rolls() { return this.notes.filter((n) => n.lane === 3).map((n) => [this.at(n.s) - this.start, this.at(n.end ?? n.s) - this.start]); }
   missed() { return [...this.judged].filter(([, j]) => j === 'miss').map(([i]) => this.notes[i].s); }
+  /** when step s sounds (shared clock): swung songs play their off-beats late */
+  private at(s: number) { return this.start + (this.song ? stepTime(this.song, s) : s * this.step); }
   private get step() { return this.song ? stepOf(this.song) : 0.3; }
   private get playing() { const now = sharedNow(); return !!this.song && now < this.start + songSteps(this.song) * this.step + 1.2; }
 
@@ -134,7 +143,7 @@ export class Rhythm {
     this.notes = chart(this.song, this.part, this.diff);
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.counts = { perfect: 0, good: 0, miss: 0, roll: 0 };
     this.judged.clear(); this.bigAt.clear(); this.bursts = []; this.sparks = []; this.lastWord = null; this.shout = null;
-    this.hitsThisBar.clear(); this.done = false; this.bandResults = []; this.lastTick = 99;
+    this.hitsThisBar.clear(); this.warned.clear(); this.rollIdx = -1; this.rollHits = 0; this.done = false; this.bandResults = []; this.lastTick = 99;
     this.from = Math.max(this.start, sharedNow() + 0.8);
     this.sentBar = Math.floor((this.from - this.start) / this.step / 8) - 1;
     this.pick.hidden = true; this.result.hidden = true;
@@ -188,9 +197,10 @@ export class Rhythm {
     const btn = this.padBtns[lane]; btn.classList.remove('hit'); void btn.offsetWidth; btn.classList.add('hit');
     const now = sharedNow(), st = this.step, [PERFECT, GOOD] = WIN[this.diff];
     // a roll: every hit counts
-    const ri = this.notes.findIndex((n) => n.lane === 3 && this.start + n.s * st - 0.05 <= now && now <= this.start + (n.end ?? n.s) * st && this.start + n.s * st >= this.from);
+    const ri = this.notes.findIndex((n) => n.lane === 3 && this.at(n.s) - 0.12 <= now && now <= this.at(n.end ?? n.s) && this.at(n.s) >= this.from);
     if (ri >= 0) {
       const n = this.notes[ri], s = Math.min((n.end ?? n.s) - 1, Math.floor((now - this.start) / st));
+      this.rollHits = this.rollIdx === ri ? this.rollHits + 1 : 1; this.rollIdx = ri; this.rollAt = performance.now();
       this.counts.roll++; this.score += 100 * (this.combo >= FEVER ? 2 : 1); this.judged.set(ri, 'perfect');
       this.onStrike(part, s, 3); this.spark(COLORS[3], 3); this.mark(s); this.stats(); this.buzz(8);
       return;
@@ -203,7 +213,7 @@ export class Rhythm {
     }
     let best = -1, bestD = Infinity;
     for (let i = 0; i < this.notes.length; i++) {
-      const n = this.notes[i], tn = this.start + n.s * st;
+      const n = this.notes[i], tn = this.at(n.s);
       if (tn > now + GOOD) break;
       if (n.lane === 3 || this.judged.has(i) || tn < this.from) continue;
       const d = Math.abs(tn - now);
@@ -260,20 +270,32 @@ export class Rhythm {
     const stopBtn = document.getElementById('rhStop')!, showStop = !!song && !this.done && this.playing;
     if (stopBtn.hidden === showStop) stopBtn.hidden = !showStop;
     if (!song || this.done || this.pick.hidden === false && !this.playing) { this.draw(now, part); return; }
-    const st = this.step, GOOD = WIN[this.diff][1], end = this.start + songSteps(song) * st;
+    const st = this.step, GOOD = WIN[this.diff][1], end = this.at(songSteps(song));
     // the count-in: 3, 2, 1
     const left = Math.ceil(this.start - now);
     if (left >= 1 && left <= 3 && left < this.lastTick) { this.lastTick = left; this.onTick(left); }
+    // a roll on its way: say so in good time (a beat and a half ahead, not when it's already here),
+    // and light the buttons up for as long as it lasts
+    let rolling = false;
+    for (let i = 0; i < this.notes.length; i++) {
+      const n = this.notes[i]; if (n.lane !== 3) continue;
+      const t0 = this.at(n.s), t1 = this.at(n.end ?? n.s);
+      if (t0 < this.from || t1 < now) continue;
+      if (!this.warned.has(i) && t0 - now < 1.6 && t0 > now) { this.warned.add(i); this.shoutOut('連打要來了！準備狂按', '#ffb84d'); }
+      if (now >= t0 - 0.12 && now <= t1) rolling = true;
+      if (t0 > now + 2) break;
+    }
+    this.pads.classList.toggle('rolling', rolling);
     // notes that slipped past are misses (a big note's second button is optional; rolls can't be missed)
     for (let i = 0; i < this.notes.length; i++) {
-      const n = this.notes[i], tn = this.start + n.s * st;
+      const n = this.notes[i], tn = this.at(n.s);
       if (tn > now - GOOD) break;
       if (n.lane !== 3 && !this.judged.has(i) && tn >= this.from) this.judge(i, 'miss');
     }
     // a bar is done once its last note can no longer be hit
     const doneBar = Math.floor((now - this.start - GOOD - 0.05) / st / 8) - 1;
     while (this.sentBar < doneBar) { this.sentBar++; if (this.sentBar >= 0) this.onBar(this.sentBar, this.hitsThisBar.get(this.sentBar) ?? 0); this.hitsThisBar.delete(this.sentBar); }
-    if (now > end + 0.6) { this.done = true; this.showResult(); }
+    if (now > end + 0.6) { this.done = true; this.pads.classList.remove('rolling'); this.showResult(); }
     this.draw(now, part);
   }
 
@@ -291,8 +313,8 @@ export class Rhythm {
     const live = !!song && this.playing && !this.done;
     // a line at each bar and a fainter one on each beat
     if (live) {
-      for (let s = Math.ceil((now - this.start - 0.5) / st / 2) * 2; this.start + s * st < now + LEAD; s += 2) {
-        const x = jx + (this.start + s * st - now) * speed; if (x < 10 || x > W - 8 || s < 0) continue;
+      for (let s = Math.ceil((now - this.start - 0.5) / st / 2) * 2; this.at(s) < now + LEAD; s += 2) {
+        const x = jx + (this.at(s) - now) * speed; if (x < 10 || x > W - 8 || s < 0) continue;
         g.strokeStyle = s % 8 === 0 ? 'rgba(255,250,240,.45)' : 'rgba(255,250,240,.14)'; g.lineWidth = s % 8 === 0 ? 2 : 1;
         g.beginPath(); g.moveTo(x, cy - R - 6); g.lineTo(x, cy + R + 6); g.stroke();
       }
@@ -306,16 +328,22 @@ export class Rhythm {
       // rolls first (under the notes), then the notes, latest first so the next sits on top
       for (let i = this.notes.length - 1; i >= 0; i--) {
         const n = this.notes[i]; if (n.lane !== 3) continue;
-        const x0 = jx + (this.start + n.s * st - now) * speed, x1 = jx + (this.start + (n.end ?? n.s) * st - now) * speed;
+        const x0 = jx + (this.at(n.s) - now) * speed, x1 = jx + (this.at(n.end ?? n.s) - now) * speed;
         if (x1 < jx - 20 || x0 > W) continue;
         g.fillStyle = COLORS[3]; round(g, Math.max(jx - 4, x0) - R * 0.8, cy - R * 0.8, Math.max(0, x1 - Math.max(jx - 4, x0)) + R * 1.6, R * 1.6, R * 0.8); g.fill();
         g.lineWidth = 2.5; g.strokeStyle = '#fff8e8'; g.stroke();
+        { // diagonal stripes sliding along it
+          const bx = Math.max(jx - 4, x0) - R * 0.8, bw = Math.max(0, x1 - Math.max(jx - 4, x0)) + R * 1.6;
+          g.save(); round(g, bx, cy - R * 0.8, bw, R * 1.6, R * 0.8); g.clip(); g.fillStyle = 'rgba(255,255,255,.28)';
+          for (let x = bx - 40 + ((t / 12) % 24); x < bx + bw + 20; x += 24) { g.beginPath(); g.moveTo(x, cy + R); g.lineTo(x + 10, cy + R); g.lineTo(x + 26, cy - R); g.lineTo(x + 16, cy - R); g.fill(); }
+          g.restore();
+        }
         g.fillStyle = '#7a4a00'; g.font = `900 ${Math.round(R * 0.8)}px system-ui, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
-        g.fillText('連打！', Math.max(jx + R + 6, x0 - R * 0.4), cy + 1);
+        if (x0 > jx + 2) g.fillText('連打！', Math.max(jx + R + 6, x0 - R * 0.4), cy + 1); // (once it's under way the count takes its place)
       }
       for (let i = this.notes.length - 1; i >= 0; i--) {
         const n = this.notes[i]; if (n.lane === 3) continue;
-        const tn = this.start + n.s * st; if (tn > now + LEAD || tn < now - 0.6 || tn < this.from) continue;
+        const tn = this.at(n.s); if (tn > now + LEAD || tn < now - 0.6 || tn < this.from) continue;
         const j = this.judged.get(i); if (j && j !== 'miss') continue;
         const x = jx + (tn - now) * speed; if (x > W - R) continue;
         const big = n.lane === 2, r = big ? R * 1.3 : R;
@@ -331,6 +359,13 @@ export class Rhythm {
         g.fillText(big ? '一起' : n.lane ? lb : la, x, cy + 1);
       }
       g.globalAlpha = 1;
+    }
+    // through a roll: how many so far, big over the lane, bouncing on each hit
+    if (live && this.pads.classList.contains('rolling')) {
+      const k = Math.max(0, 1 - (t - this.rollAt) / 160), text = this.rollIdx >= 0 && t - this.rollAt < 900 ? `狂按！×${this.rollHits}` : '狂按！';
+      // on the roll bar itself, just past the ring
+      g.font = `900 ${Math.round(22 + k * 7)}px system-ui, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.lineWidth = 5; g.strokeStyle = '#4a3426'; g.strokeText(text, jx + R + 10, cy + 1); g.fillStyle = '#fff3d6'; g.fillText(text, jx + R + 10, cy + 1);
     }
     // the count-in, big in the lane
     if (song && !this.done && now < this.start && now > this.start - 4) {

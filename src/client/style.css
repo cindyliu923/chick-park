@@ -432,3 +432,6 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .block-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 4px; border-top: 1px dashed #e3d6c6; }
 .block-row b { display: block; }
 .block-row small { color: #8a7a6e; font-size: 12px; }
+/* a roll: both buttons glow orange and throb, so it's clear to hit them as fast as you can */
+#rhPads.rolling button { box-shadow: 0 0 0 4px #ffb84d, 0 0 18px 6px rgba(255, 184, 77, .75); animation: rhroll .16s ease-in-out infinite alternate; }
+@keyframes rhroll { from { transform: scale(1); } to { transform: scale(1.07); } }

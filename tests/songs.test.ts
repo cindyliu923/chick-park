@@ -36,3 +36,18 @@ test('ranks', () => {
   assert.equal(rankOf(60, 40, 100), 'B');
   assert.equal(rankOf(0, 0, 100), 'D');
 });
+
+test('seventh chords and swing', async () => {
+  const { chordNotes, stepTime, stepOf, SONG_BY_ID } = await import('../src/shared/songs.ts');
+  // Cmaj7: C E G B; Dm7: D F A C; G7: G B D F (above a low root)
+  assert.deepEqual(chordNotes('Cmaj7').slice(1).map((m) => m % 12), [0, 4, 7, 11]);
+  assert.deepEqual(chordNotes('Dm7').slice(1).map((m) => m % 12), [2, 5, 9, 0]);
+  assert.deepEqual(chordNotes('G7').slice(1).map((m) => m % 12), [7, 11, 2, 5]);
+  assert.deepEqual(chordNotes('Am').slice(1).map((m) => m % 12), [9, 0, 4]);
+  // a swung song: the on-beat eighths stay put, the off-beats come a third of a step late
+  const cafe = SONG_BY_ID.cafe, st = stepOf(cafe);
+  assert.ok(Math.abs(stepTime(cafe, 4) - 4 * st) < 1e-9);
+  assert.ok(Math.abs(stepTime(cafe, 5) - (5 + 1 / 3) * st) < 1e-9);
+  // a straight one isn't touched
+  assert.ok(Math.abs(stepTime(SONG_BY_ID.party, 5) - 5 * stepOf(SONG_BY_ID.party)) < 1e-9);
+});

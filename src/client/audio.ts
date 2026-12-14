@@ -1,6 +1,6 @@
 import { sharedNow } from './clock';
 import { MELODY, CHORDS, STEP, hz } from './song';
-import { PARTS, bars, chart, chordNotes, songSteps, stepOf, type Part, type Song } from '../shared/songs';
+import { PARTS, bars, chart, chordNotes, songSteps, stepOf, stepTime, type Part, type Song } from '../shared/songs';
 // Tiny synthesized drum kit. Audio only starts after the player taps something.
 export class Drums {
   ctx: AudioContext | null = null;
@@ -392,6 +392,40 @@ export class Band {
     if (!a || a.state !== 'running' || !this.out || !this.drums.enabled || !this.session) return;
     this.voice(part, this.session.song, s, a.currentTime, 1, lane);
   }
+  /** one step of the backing beat, by style. Kick and snare only when nobody's drumming. */
+  private groove(song: Song, s: number, t: number, v: number, cymbalsOnly: boolean) {
+    const i = s % 8, bar = bars(song)[Math.floor(s / 8)], kind = bar?.kind ?? 'verse', full = kind === 'chorus';
+    const H = (type: 'kick' | 'snare' | 'hat' | 'ride' | 'rim', vol: number) => { if (!cymbalsOnly || type === 'hat' || type === 'ride') this.drums.hit(type, v * vol, t, this.out!); };
+    const fresh = bar && bar.inSec === 0 && i === 0 && kind !== 'intro'; // a new section: a crash
+    switch (song.style) {
+      case 'pop': // four-on-the-floor in a chorus, kick on 1 and 3 (and the "and" of 2) in a verse; clap on 2 and 4
+        if (full ? i % 2 === 0 : i === 0 || i === 4 || i === 3) H('kick', full ? 0.85 : 0.75);
+        if (i === 2 || i === 6) { H('snare', 0.7); H('rim', 0.35); }
+        H('hat', i % 2 ? 0.35 : 0.6);
+        if (fresh) H('ride', 0.9);
+        return;
+      case 'rock': // driving: kick on 1, the "and" of 3 and 3; a hard backbeat; hats on every eighth
+        if (i === 0 || i === 4 || i === 5) H('kick', 0.9);
+        if (i === 2 || i === 6) H('snare', 0.85);
+        H('hat', i % 2 ? 0.45 : 0.75);
+        if (fresh || (full && i === 0)) H('ride', 0.8);
+        return;
+      case 'ballad': // half time: a soft kick on 1, a rim click on 3, the hat on the beats
+        if (i === 0) H('kick', 0.55);
+        if (i === 4) H('rim', 0.5);
+        if (i % 2 === 0) H('hat', 0.3);
+        if (fresh) H('ride', 0.5);
+        return;
+      case 'jazz': // the ride's "ding, ding-a ding, ding-a" (the "a" swung late), the hat foot on 2 and 4,
+        // a feathered kick and the odd brushed snare comping
+        if (i === 0 || i === 2 || i === 3 || i === 4 || i === 6 || i === 7) H('ride', i % 2 ? 0.45 : 0.75);
+        if (i === 2 || i === 6) H('hat', 0.5);
+        if (i % 2 === 0) H('kick', 0.25);
+        if ((i === 7 && s % 16 === 7) || (i === 3 && full)) H('snare', 0.25);
+        return;
+    }
+  }
+
   /** a hit that matched no note: a soft knock so the button still answers */
   ghost(part: Part, lane: 0 | 1) {
     const a = this.drums.ctx;
@@ -428,7 +462,7 @@ export class Band {
       case 'keys': {
         // the right hand plays the chord's notes in turn; on a bar's first beat (or a big note)
         // the left hand adds the chord underneath
-        const m = chord[[1, 2, 3, 2][i % 4]] + 12;
+        const m = chord[[1, 2, 3, chord[4] ? 4 : 2][i % 4]] + 12;
         this.play(this.pianoBuf(m), t, step * 1.5, 0.2 * v, this.out!, 0.25);
         if (i === 0 || big) chord.slice(1).forEach((c, k) => this.play(this.pianoBuf(c), t + k * 0.006, step * 3.6, (big ? 0.14 : 0.09) * v, this.out!, 0.3));
         return;
@@ -458,10 +492,11 @@ export class Band {
     if (this.last < 0 || until - this.last > 8) this.last = Math.max(-1, Math.floor((now - ss.start) / step) - 1);
     if (!this.playing && this.stageVol < 0.02) { this.last = until; return; }
     for (let s = this.last + 1; s <= until; s++) {
-      const t = a.currentTime + Math.max(0, ss.start + s * step - now), bar = Math.floor(s / 8), i = s % 8;
-      // with someone on stage the hi-hat keeps time underneath everyone
-      const hv = Math.max(this.vol.drum ?? 0, this.stageVol * 0.6);
-      if (hv > 0.02 && s < total - 8) this.drums.hit('hat', hv * (i % 2 ? 0.4 : 0.7), t, this.out!);
+      const at = ss.start + stepTime(ss.song, s), t = a.currentTime + Math.max(0, at - now), bar = Math.floor(s / 8), i = s % 8;
+      // the groove underneath everyone, in the song's style (with a drummer on stage, only the cymbals:
+      // the kick and snare are theirs to play)
+      const gv = Math.max(this.vol.drum ?? 0, this.stageVol) * 0.6;
+      if (gv > 0.02 && s < total - 8) this.groove(ss.song, s, t, gv, this.mine === 'drum' || (this.vol.drum ?? 0) > 0.02);
       for (const part of PARTS) {
         if (part === this.mine) continue;
         const pv = this.vol[part] ?? 0;
@@ -472,8 +507,8 @@ export class Band {
           const n = chart(ss.song, part, 'normal').find((x) => x.s === s || (x.lane === 3 && x.s <= s && s < (x.end ?? 0)));
           const lane = n ? (n.lane === 3 ? 3 : n.lane) : 0;
           this.voice(part, ss.song, s, t, pv, lane);
-          this.onNote(part, Math.max(0, ss.start + s * step - now), lane === 1 ? 1 : 0);
-        } else if (this.stageVol > 0.02 && part !== 'sax') {
+          this.onNote(part, Math.max(0, at - now), lane === 1 ? 1 : 0);
+        } else if (this.stageVol > 0.02 && part !== 'sax' && part !== 'drum') {
           // nobody on it: the band plays it softly underneath, so the song is always there
           const n = chart(ss.song, part, 'normal').find((x) => x.s === s);
           if (n) this.voice(part, ss.song, s, t, this.stageVol * (part === 'mic' ? 0.22 : 0.3), n.lane === 3 ? 0 : n.lane);

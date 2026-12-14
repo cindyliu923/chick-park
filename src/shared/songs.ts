@@ -12,7 +12,10 @@ export const DIFF_LABEL: Record<Diff, string> = { easy: '簡單', normal: '普�
 
 type Kind = 'intro' | 'verse' | 'chorus' | 'outro';
 interface Section { kind: Kind; chords: string[]; melody?: string[] }
-export interface Song { id: string; name: string; mood: string; bpm: number; color: string; sections: Section[] }
+/** how the band plays underneath: pop (kick, clap on 2 and 4, hi-hats), rock (harder, driving),
+ *  ballad (half time, gentle), jazz (a swinging ride cymbal and brushes) */
+export type Style = 'pop' | 'rock' | 'ballad' | 'jazz';
+export interface Song { id: string; name: string; mood: string; bpm: number; color: string; style: Style; sections: Section[]; /** swing: each off-beat eighth comes this much of a step late (1/3 is a jazz swing) */ swing?: number }
 
 // a melody bar: eight eighth notes, a note name (C5, F#4, Bb4), '-' to hold the one before, '.' a rest
 const V = (...bars: string[]) => bars;
@@ -69,11 +72,41 @@ const LULLABY: Section[] = [
   { kind: 'outro', chords: ['C', 'D', 'G'] },
 ];
 
+// a pop song: I–V–vi–IV with a hook you can sing back, the melody off the beat
+const PARTY: Section[] = [
+  { kind: 'intro', chords: ['G', 'D'] },
+  { kind: 'verse', chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C'], melody: V(
+    '. B4 B4 . A4 G4 A4 .', 'D5 . . A4 - . F#4 .', '. G4 B4 . E5 D5 B4 .', 'C5 - B4 A4 G4 . . .',
+    '. B4 B4 . A4 G4 A4 B4', 'D5 . . F#5 - E5 D5 .', '. E5 E5 D5 B4 . G4 .', 'A4 - - . B4 . D5 .') },
+  { kind: 'chorus', chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C'], melody: V(
+    'G5 . G5 F#5 G5 . D5 .', 'F#5 - D5 . A4 . D5 .', 'E5 . E5 D5 E5 . G5 .', 'E5 - D5 . C5 B4 A4 .',
+    'G5 . G5 F#5 G5 . B5 .', 'A5 - F#5 . D5 . D5 .', 'E5 . G5 . B5 A5 G5 .', 'A5 - B5 - G5 - - .') },
+  { kind: 'verse', chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C'] },
+  { kind: 'chorus', chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C'] },
+  { kind: 'outro', chords: ['C', 'D', 'G'] },
+];
+
+// light swing jazz: ii–V–I turns with sevenths, the tune leaning on the off-beats
+const CAFE: Section[] = [
+  { kind: 'intro', chords: ['Dm7', 'G7'] },
+  { kind: 'verse', chords: ['Dm7', 'G7', 'Cmaj7', 'Am7', 'Dm7', 'G7', 'Em7', 'A7'], melody: V(
+    '. A4 C5 E5 . D5 C5 A4', 'B4 - G4 . F4 . D5 .', 'E5 - - . B4 C5 D5 E5', 'G5 . E5 . C5 . A4 .',
+    '. F5 E5 D5 C5 . A4 .', 'B4 . D5 F5 . E5 D5 B4', 'G4 - - . B4 . D5 .', 'C#5 - E5 . G5 - - .') },
+  { kind: 'chorus', chords: ['Fmaj7', 'Fm7', 'Em7', 'A7', 'Dm7', 'G7', 'Cmaj7', 'Cmaj7'], melody: V(
+    'A5 - G5 . E5 . C5 .', 'Ab5 - G5 . F5 . C5 .', 'G5 . E5 D5 B4 . G4 .', 'A4 . C#5 . E5 G5 - .',
+    'F5 - E5 . D5 . A4 .', 'B4 . D5 . F5 - E5 D5', 'E5 - - . G5 . B5 .', 'C6 - - - G5 . E5 .') },
+  { kind: 'verse', chords: ['Dm7', 'G7', 'Cmaj7', 'Am7', 'Dm7', 'G7', 'Em7', 'A7'] },
+  { kind: 'chorus', chords: ['Fmaj7', 'Fm7', 'Em7', 'A7', 'Dm7', 'G7', 'Cmaj7', 'Cmaj7'] },
+  { kind: 'outro', chords: ['Dm7', 'G7', 'Cmaj7'] },
+];
+
 export const SONGS: Song[] = [
-  { id: 'walk', name: '小雞散步', mood: '輕鬆・入門', bpm: 100, color: '#ffd447', sections: WALK },
-  { id: 'lullaby', name: '星空搖籃曲', mood: '慢慢的・溫柔', bpm: 76, color: '#8fa8ff', sections: LULLABY },
-  { id: 'beach', name: '夏日海灘', mood: '明亮・輕快', bpm: 124, color: '#3fc6e8', sections: BEACH },
-  { id: 'market', name: '夜市狂歡', mood: '熱鬧・快', bpm: 148, color: '#ff6f5a', sections: MARKET },
+  { id: 'walk', name: '小雞散步', mood: '輕鬆・入門', bpm: 100, color: '#ffd447', style: 'pop', sections: WALK },
+  { id: 'party', name: '週末派對', mood: '流行・跟著拍手', bpm: 116, color: '#ff7eb6', style: 'pop', sections: PARTY },
+  { id: 'cafe', name: '咖啡館爵士', mood: '輕快爵士・搖擺', bpm: 132, color: '#c98a4b', style: 'jazz', swing: 1 / 3, sections: CAFE },
+  { id: 'lullaby', name: '星空搖籃曲', mood: '慢慢的・溫柔', bpm: 76, color: '#8fa8ff', style: 'ballad', sections: LULLABY },
+  { id: 'beach', name: '夏日海灘', mood: '明亮・輕快', bpm: 124, color: '#3fc6e8', style: 'pop', sections: BEACH },
+  { id: 'market', name: '夜市狂歡', mood: '熱鬧・快', bpm: 148, color: '#ff6f5a', style: 'rock', sections: MARKET },
 ];
 export const SONG_BY_ID: Record<string, Song> = Object.fromEntries(SONGS.map((s) => [s.id, s]));
 
@@ -104,17 +137,23 @@ export function bars(song: Song): Bar[] {
 /** seconds per eighth note */
 export const stepOf = (song: Song) => 30 / song.bpm;
 export const songSteps = (song: Song) => bars(song).length * 8;
+/** when step s sounds, in seconds from the song's start (a swung song plays its off-beats late) */
+export const stepTime = (song: Song, s: number) => (s + (s % 2 === 1 ? song.swing ?? 0 : 0)) * stepOf(song);
 /** how long a song runs, in seconds (with a breath at the end) */
 export const songLength = (song: Song) => songSteps(song) * stepOf(song) + 1.5;
 /** a song starts this long after someone picks it: a count-in for everyone on stage */
 export const COUNT_IN = 4;
 
-/** the chord's notes: a low root for the bass, then root, third and fifth an octave up */
+/** the chord's notes: a low root for the bass, then root, third and fifth an octave up (and the
+ *  seventh, for a seventh chord: Cmaj7, Dm7, G7) */
 export function chordNotes(name: string): number[] {
-  const m = /^([A-G])(#|b)?(m?)$/.exec(name)!;
+  const m = /^([A-G])(#|b)?(maj7|m7|7|m)?$/.exec(name);
+  if (!m) throw new Error(`bad chord ${name}`);
   const root = 48 + SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
-  const r = root > 52 ? root - 12 : root;
-  return [r, r + 12, r + 12 + (m[3] ? 3 : 4), r + 12 + 7];
+  const r = root > 52 ? root - 12 : root, minor = m[3] === 'm' || m[3] === 'm7';
+  const out = [r, r + 12, r + 12 + (minor ? 3 : 4), r + 12 + 7];
+  if (m[3] === 'maj7') out.push(r + 12 + 11); else if (m[3] === '7' || m[3] === 'm7') out.push(r + 12 + 10);
+  return out;
 }
 
 // ---------------------------------------------------------------------------
