@@ -53,6 +53,7 @@ import { basketball, buildGym, gymInside } from './gym';
 import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { Clovers } from './clover';
+import { Exchange } from './exchange';
 import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
 import { FIGHTERS, MuayThai, buildMuayThai, inRing, loadRecord } from './muaythai';
@@ -276,6 +277,8 @@ const profile: Profile = {
 };
 const guest = store.get<string>('chick.guest', '') || crypto.randomUUID();
 store.set('chick.guest', guest);
+// 小雞證券: the market and your account there (play money only)
+const exchange = new Exchange({ guest, name: () => profile.name, signedIn: () => account.signedIn, toast: (t, ms) => toast(t, ms), now: () => sharedNow() });
 // blocking is done by the island (both ways, by player code): whoever you've blocked isn't sent to you
 
 // signing in keeps your chick and progress on your account (see account.ts); playing works without
@@ -651,7 +654,7 @@ nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter')
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
@@ -1464,6 +1467,7 @@ function primaryAction() {
   }
   if (!nearSpot && nearNpc) return npcs.talk(nearNpc, t, fx);
   if (nearSpot) {
+    if (nearSpot.kind === 'shop' && nearSpot.id.startsWith('broker')) { openSheet('stockPanel'); void exchange.show(); return; }
     if (nearSpot.kind === 'shop') return openShop(nearSpot.id);
     if (occupied(nearSpot)) return toast('有小雞在用了，等一下喔');
     if (nearSpot.pool === 'tram' && !tramHere(nearSpot)) return toast('電車還沒到站，等一下喔 🚃');
@@ -1727,7 +1731,7 @@ function updateActionButton() {
         if (d < best && !occupied(s)) { best = d; nearSpot = s; }
       });
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('skate') ? '踩上滑板 🛹' : nearSpot.id.startsWith('boulder') ? '開始攀爬 🧗' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id === 'ringmt' ? '紅角：挑戰對手 🥊' : nearSpot.id === 'ringmt2' ? '藍角：等玩家挑戰' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('skate') ? '踩上滑板 🛹' : nearSpot.id.startsWith('boulder') ? '開始攀爬 🧗' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id === 'ringmt' ? '紅角：挑戰對手 🥊' : nearSpot.id === 'ringmt2' ? '藍角：等玩家挑戰' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb ?? (nearSpot.id.startsWith('broker') ? SHOPS.broker.verb : undefined) : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (!nearSpot && me.item) label = useLabel(me.item);
@@ -2266,6 +2270,7 @@ function frame(frameAt = performance.now()) {
   for (const m of gymInside) m.color.set('#eeeeee').lerp(new THREE.Color('#ffe2b0'), sky.night);
   updateFlying(dt);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
+  exchange.update(dt);
   if (!clovers) clovers = new Clovers(scene, cloverOk);
   clovers.update(sharedNow(), t, me, fx);
   npcs.update(dt, t, rideNow(), me, fx, camDir);

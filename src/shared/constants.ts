@@ -257,11 +257,17 @@ export const SHOP_ROOMS = [
   { id: 'breakfast', name: '啾早餐', x: -30, z: -240, w: 14, d: 11 },
   { id: 'bakery', name: '雞仔麵包店', x: 0, z: -240, w: 14, d: 11 },
   { id: 'florist', name: '小花花店', x: 30, z: -240, w: 14, d: 11 },
+  { id: 'broker', name: '小雞證券', x: 64, z: -240, w: 16, d: 13 },
 ];
+/** 小雞證券's hall (see SPOTS): the terminals' z along the right wall, the chairs' (x, z) facing the board */
+export const BROKER_TERMINALS = [-2.6, 0, 2.6];
+export const BROKER_CHAIRS: [number, number][] = [-4.6, -3.2].flatMap((x) => [-2.4, -0.8, 0.8, 2.4].map((z) => [x, z] as [number, number]));
+export const brokerRoom = () => SHOP_ROOMS.find((r) => r.id === 'broker')!;
 /** `side` -1 is the north row; `street` is the shop's lot along the road; x/z/ry is where you order, at the counter inside */
 export const TOWN_SHOPS = [
   { id: 'store', side: -1, street: -45 }, { id: 'breakfast', side: 1, street: -47.5 },
   { id: 'bakery', side: -1, street: -63.5 }, { id: 'florist', side: 1, street: -68.5 },
+  { id: 'broker', side: 1, street: -63.5 }, // the corner house at the crossroads, across from the bakery
 ].map((t) => {
   const r = SHOP_ROOMS.find((s) => s.id === t.id)!;
   return { ...t, x: r.x, z: r.z - r.d / 2 + 4.2, ry: Math.PI };
@@ -634,6 +640,7 @@ export const SHOPS: Record<string, Shop> = {
   breakfast: { name: '啾早餐', verb: '買早餐', items: ['danbing', 'porkburger', 'toast', 'turnipcake', 'ironnoodle', 'purplerice', 'bigmilktea', 'soymilk', 'ricemilk'] },
   bakery: { name: '雞仔麵包店', verb: '買麵包', items: ['pineapplebun', 'chickcake'] },
   florist: { name: '小花花店', verb: '買花', items: ['bouquet'] },
+  broker: { name: '小雞證券', verb: '看盤交易 📈', items: [] },
   picnic: { name: '野餐籃', verb: '打開野餐籃', items: ['sandwich', 'bunnyapple', 'onigiri', 'lemonade'] },
   gymdesk: { name: '運動中心櫃台', verb: '借球拍', items: ['racket', 'paddle'] },
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
@@ -750,6 +757,10 @@ export const SPOTS: Spot[] = [
   { id: 'waffle', kind: 'shop', x: WAFFLE_STAND.x - 2.1, z: WAFFLE_STAND.z, ry: Math.PI / 2 },
   ...STALLS.map((st) => ({ id: st.id, kind: 'shop' as const, x: st.x, z: st.z + (st.z < 0 ? 1.9 : -1.9), ry: st.ry + Math.PI })),
   ...TOWN_SHOPS.map((t) => ({ id: t.id, kind: 'shop' as const, x: t.x, z: t.z, ry: t.ry })),
+  // 小雞證券's hall: three trading terminals along the right wall, and two rows of chairs facing the
+  // quote board on the left wall (in the room's own frame, the way out at +z)
+  ...BROKER_TERMINALS.map((z, k) => ({ id: `brokerT${k}`, kind: 'shop' as const, x: brokerRoom().x + brokerRoom().w / 2 - 1.75, z: brokerRoom().z + z, ry: Math.PI / 2 })),
+  ...BROKER_CHAIRS.map(([x, z], k) => ({ id: `brk${k}`, kind: 'sit' as const, x: brokerRoom().x + x, z: brokerRoom().z + z, ry: -Math.PI / 2 })),
   // inside the convenience store: in front of the drinks fridges, and in the snack aisle
   { id: 'storefridge', kind: 'shop' as const, x: -60 - 18 / 2 + 2.0, z: -240 + 0.3, ry: -Math.PI / 2 },
   { id: 'storeshelf', kind: 'shop' as const, x: -60 + 3.8, z: -240 + 1.5, ry: Math.PI / 2 },

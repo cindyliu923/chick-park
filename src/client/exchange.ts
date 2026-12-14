@@ -1,0 +1,238 @@
+import {
+  LOT, START_CASH, STOCKS, STOCK_BY_CODE, SESSION_TEXT, indexAt, limitDown, limitUp, pathSoFar, phaseOf, priceAt,
+  tickOf, tradeCost, twTime, type MarketDay,
+} from '../shared/stocks';
+import * as THREE from 'three';
+import { quoteBoards } from './quoteboard';
+import { FONT } from './fx';
+
+// 小雞證券 on the phone: the quotes, your account and the leaderboard, and buying and selling. The
+// day being played comes from the server once (it's the same for everyone); every price after that
+// is worked out here from the shared path, so watching the market sends nothing. A trade goes to the
+// server, which checks it at its own price. Taiwan's colours: red is up, green is down.
+
+interface Acc { cash: number; pos: Record<string, { q: number; cost: number }>; pl: number; n: number; log: { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number }[] }
+const fmt = (n: number, d = 0) => n.toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
+const priceText = (p: number) => fmt(p, p < 100 ? 2 : p < 1000 ? 1 : 0).replace(/\.0$/, '');
+const sign = (d: number) => (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
+const arrow = (d: number) => (d > 0 ? '▲' : d < 0 ? '▼' : '－');
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+export class Exchange {
+  day: MarketDay | null = null;
+  sample = false;
+  private acc: Acc | null = null;
+  private rank = 0;
+  private tab: 'list' | 'mine' | 'top' = 'list';
+  private pick: string | null = null; // the stock open in detail
+  private lotMode = true; // 張 (true) or 零股
+  private qty = 1;
+  private busy = false;
+  private lastTick = -1;
+  private lastSec = -1;
+  private loaded = 0;
+  private tickerShift = 0;
+  private el = document.getElementById('stockPanel')!;
+  private body = this.el.querySelector('.st-body') as HTMLElement;
+
+  constructor(private who: { guest: string; name: () => string; signedIn: () => boolean; toast: (s: string, ms?: number) => void; now: () => number }) {
+    this.el.querySelectorAll<HTMLButtonElement>('.st-tabs button').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.tab as typeof this.tab; this.pick = null; this.render(); }));
+    void this.load();
+  }
+
+  /** the day being played (again every ten minutes, and when the date turns) */
+  async load() {
+    this.loaded = Date.now();
+    try {
+      const r = await fetch('/api/market').then((x) => (x.ok ? x.json() : null)) as { day: MarketDay; sample: boolean } | null;
+      if (r?.day) { this.day = r.day; this.sample = r.sample; this.lastTick = -1; }
+    } catch { /* offline: try again later */ }
+  }
+
+  get open() { return !this.el.hidden; }
+
+  /** show the panel (at the counter or a terminal) */
+  async show() {
+    this.pick = null; this.tab = 'list'; this.render();
+    await this.refreshMe();
+  }
+  private async refreshMe() {
+    try {
+      const r = await fetch('/api/stock/me', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
+      if (r?.acc) { this.acc = r.acc; this.rank = r.rank ?? 0; this.render(); }
+    } catch { /* offline */ }
+  }
+
+  /** each frame: the screens round the shop, the panel's prices, the ticker sliding along */
+  update(dt: number) {
+    const now = this.who.now();
+    if (Date.now() - this.loaded > 10 * 60_000) void this.load();
+    if (!this.day) return;
+    const tick = phaseOf(this.day, now) === 'open' ? tickOf(now) : -2 - ['pre', 'closed'].indexOf(phaseOf(this.day, now));
+    const sec = Math.floor(now);
+    if (tick !== this.lastTick) { this.lastTick = tick; this.paintBoards(now); if (this.open) this.render(); }
+    else if (sec !== this.lastSec) { this.lastSec = sec; this.paintClock(now); }
+    this.tickerShift += dt * 0.035;
+    for (const b of quoteBoards) if (b.kind === 'ticker') b.tex.offset.x = this.tickerShift % 1;
+  }
+
+  // ---- the LED screens ----
+  private quotes(now: number) {
+    return STOCKS.map((s) => { const p = priceAt(this.day, s.code, now); return p && { ...s, price: p.price, prev: p.prev, d: p.price - p.prev }; }).filter((x): x is NonNullable<typeof x> => !!x);
+  }
+  private paintBoards(now: number) {
+    const qs = this.quotes(now), col = (d: number) => (d > 0 ? '#ff4040' : d < 0 ? '#2fe06f' : '#f2f2f2');
+    for (const b of quoteBoards) {
+      const g = b.canvas.getContext('2d')!, W = b.canvas.width, H = b.canvas.height;
+      if (b.kind === 'hall') {
+        g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H);
+        const half = Math.ceil(qs.length / 2), rowH = H / (half + 1.2), colW = W / 2;
+        g.textBaseline = 'middle';
+        for (let c = 0; c < 2; c++) {
+          const x0 = c * colW + 18, hy = rowH * 0.6;
+          g.font = `700 ${Math.round(rowH * 0.5)}px ${FONT}`; g.fillStyle = '#8a8f99';
+          g.textAlign = 'left'; g.fillText('代號　名稱', x0, hy); g.textAlign = 'right'; g.fillText('成交', x0 + colW * 0.66, hy); g.fillText('漲跌', x0 + colW - 40, hy);
+          for (let i = 0; i < half; i++) {
+            const q = qs[c * half + i]; if (!q) continue;
+            const y = rowH * (i + 1.7);
+            if (i % 2 === 0) { g.fillStyle = 'rgba(255,255,255,.04)'; g.fillRect(c * colW + 6, y - rowH / 2, colW - 12, rowH); }
+            g.font = `800 ${Math.round(rowH * 0.6)}px ${FONT}`;
+            g.textAlign = 'left'; g.fillStyle = '#ffcf4a'; g.fillText(`${q.code}　${q.name}`, x0, y);
+            g.textAlign = 'right'; g.fillStyle = col(q.d); g.fillText(priceText(q.price), x0 + colW * 0.66, y);
+            g.fillText(`${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`, x0 + colW - 40, y);
+          }
+        }
+        g.fillStyle = '#c8323a'; g.fillRect(W / 2 - 2, 8, 4, H - 16);
+      } else if (b.kind === 'terminal') {
+        // each terminal's screen shows one stock's day so far, the next one every 15 s
+        const k = (quoteBoards.indexOf(b) + Math.max(0, this.lastTick)) % STOCKS.length, s = STOCKS[k], path = pathSoFar(this.day, s.code, now), p = priceAt(this.day, s.code, now);
+        g.fillStyle = '#0b1220'; g.fillRect(0, 0, W, H);
+        if (!p) continue;
+        g.font = `800 ${Math.round(H * 0.13)}px ${FONT}`; g.textBaseline = 'top'; g.textAlign = 'left'; g.fillStyle = '#ffcf4a'; g.fillText(`${s.code} ${s.name}`, 10, 8);
+        g.textAlign = 'right'; g.fillStyle = col(p.price - p.prev); g.fillText(priceText(p.price), W - 10, 8);
+        this.chart(g, 8, H * 0.3, W - 16, H * 0.62, path, p.prev, this.day?.q[s.code]);
+      } else if (b.kind === 'ticker') {
+        const text = qs.map((q) => `${q.code} ${q.name} ${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`);
+        g.font = `800 ${Math.round(H * 0.72)}px ${FONT}`;
+        const widths = text.map((t) => g.measureText(t).width + H * 1.6), total = Math.ceil(widths.reduce((a, w) => a + w, 0));
+        if (b.canvas.width !== total) { b.canvas.width = total; b.tex.repeat.x = Math.min(1, (b.mesh.geometry as THREE.PlaneGeometry).parameters.width * 200 / total); }
+        const g2 = b.canvas.getContext('2d')!; g2.fillStyle = '#05070a'; g2.fillRect(0, 0, b.canvas.width, H);
+        g2.font = `800 ${Math.round(H * 0.72)}px ${FONT}`; g2.textBaseline = 'middle'; g2.textAlign = 'left';
+        let x = 10; qs.forEach((q, i) => { g2.fillStyle = '#ffcf4a'; g2.fillText(`${q.code} ${q.name}`, x, H / 2); const w1 = g2.measureText(`${q.code} ${q.name} `).width; g2.fillStyle = col(q.d); g2.fillText(`${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`, x + w1, H / 2); x += widths[i]; });
+      }
+      b.tex.needsUpdate = true;
+    }
+    this.paintClock(now);
+  }
+  private paintClock(now: number) {
+    for (const b of quoteBoards) {
+      if (b.kind !== 'index') continue;
+      const g = b.canvas.getContext('2d')!, W = b.canvas.width, H = b.canvas.height, ix = indexAt(this.day, now), tw = twTime(now);
+      g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle';
+      if (ix) {
+        const d = ix.value - ix.prev;
+        g.font = `800 ${Math.round(H * 0.3)}px ${FONT}`; g.textAlign = 'left'; g.fillStyle = '#ffcf4a'; g.fillText('加權指數', 14, H * 0.3);
+        g.textAlign = 'right'; g.fillStyle = d > 0 ? '#ff4040' : d < 0 ? '#2fe06f' : '#f2f2f2';
+        g.fillText(`${fmt(ix.value, 2)} ${arrow(d)}${fmt(Math.abs(d), 2)}`, W - 14, H * 0.3);
+      }
+      const ph = phaseOf(this.day, now), hh = Math.floor(tw.sec / 3600), mm = Math.floor((tw.sec % 3600) / 60), ss = Math.floor(tw.sec % 60);
+      g.font = `700 ${Math.round(H * 0.24)}px ${FONT}`; g.textAlign = 'left'; g.fillStyle = '#9fd3f0';
+      g.fillText(`${tw.date.slice(5).replace('-', '/')} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, 14, H * 0.74);
+      g.textAlign = 'right'; g.fillStyle = ph === 'open' ? '#ff4040' : '#8a8f99'; g.fillText(ph === 'open' ? '● 開盤中' : ph === 'pre' ? '開盤前' : '已收盤', W - 14, H * 0.74);
+      b.tex.needsUpdate = true;
+    }
+  }
+  /** a day's price line against the close before (dashed), filled under it */
+  private chart(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, path: number[], prev: number, q?: { h: number; l: number }) {
+    const hi = Math.max(q?.h ?? prev, prev, ...path) , lo = Math.min(q?.l ?? prev, prev, ...path), pad = (hi - lo) * 0.08 || prev * 0.005;
+    const Y = (v: number) => y + h - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * h, X = (i: number) => x + (i / 1080) * w;
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(x, Y(prev)); g.lineTo(x + w, Y(prev)); g.stroke(); g.setLineDash([]);
+    if (path.length < 2) return;
+    const last = path[path.length - 1], c = last > prev ? '#ff4040' : last < prev ? '#2fe06f' : '#f2f2f2';
+    g.beginPath(); path.forEach((v, i) => (i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)))); g.strokeStyle = c; g.lineWidth = 2; g.stroke();
+    g.lineTo(X(path.length - 1), y + h); g.lineTo(x, y + h); g.closePath(); g.fillStyle = last >= prev ? 'rgba(255,64,64,.15)' : 'rgba(47,224,111,.15)'; g.fill();
+  }
+
+  // ---- the panel ----
+  private worth(now: number) {
+    if (!this.acc) return null;
+    let v = this.acc.cash;
+    for (const [code, h] of Object.entries(this.acc.pos)) v += h.q * (priceAt(this.day, code, now)?.price ?? 0);
+    return v;
+  }
+  render() {
+    if (!this.open) return;
+    const now = this.who.now(), ph = this.day ? phaseOf(this.day, now) : 'closed', ix = indexAt(this.day, now);
+    const top = this.el.querySelector('.st-top') as HTMLElement;
+    const idxHtml = ix ? (() => { const d = ix.value - ix.prev; return `加權指數 <b class="${sign(d)}">${fmt(ix.value, 2)}</b> <span class="${sign(d)}">${arrow(d)}${fmt(Math.abs(d), 2)}（${(d / ix.prev * 100).toFixed(2)}%）</span>`; })() : '';
+    top.innerHTML = `<div>${idxHtml}</div><div class="st-phase ${ph}">${ph === 'open' ? '● 開盤中' : ph === 'pre' ? '開盤前' : '已收盤'}・${SESSION_TEXT}</div>`;
+    const w = this.worth(now), acc = this.el.querySelector('.st-acct') as HTMLElement;
+    acc.innerHTML = this.acc && w !== null
+      ? `啾幣 <b>${fmt(this.acc.cash)}</b>・總資產 <b>${fmt(w)}</b>・損益 <b class="${sign(w - START_CASH)}">${w - START_CASH >= 0 ? '+' : ''}${fmt(w - START_CASH)}</b>${this.rank ? `・排行第 <b>${this.rank}</b> 名` : ''}`
+      : '讀取帳戶中…';
+    this.el.querySelectorAll<HTMLButtonElement>('.st-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
+    const d = this.day;
+    (this.el.querySelector('.st-foot') as HTMLElement).textContent = d ? `${this.sample ? '示範資料・' : ''}以 ${d.date.slice(5).replace('-', '/')} 的真實行情模擬（每 15 秒一跳）・資料來源：臺灣證券交易所・遊戲幣，不是投資建議` : '';
+    if (!d) { this.body.innerHTML = '<p class="muted">交易所資料讀取中…</p>'; return; }
+    if (this.pick) return this.renderDetail(this.pick, now, ph);
+    if (this.tab === 'list') {
+      this.body.innerHTML = `<div class="st-list">${this.quotes(now).map((q) => `<button class="st-row" data-code="${q.code}"><span class="nm"><b>${esc(q.name)}</b><small>${q.code}・${esc(q.tag)}</small></span><span class="px ${sign(q.d)}">${priceText(q.price)}</span><span class="ch ${sign(q.d)}">${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}<small>${(q.d / q.prev * 100).toFixed(2)}%</small></span></button>`).join('')}</div>`;
+    } else if (this.tab === 'mine') {
+      const pos = Object.entries(this.acc?.pos ?? {});
+      this.body.innerHTML = (pos.length ? `<div class="st-list">${pos.map(([code, h]) => { const p = priceAt(d, code, now)?.price ?? 0, v = h.q * p, pl = v - h.cost; return `<button class="st-row" data-code="${code}"><span class="nm"><b>${esc(STOCK_BY_CODE[code]?.name ?? code)}</b><small>${fmt(h.q)} 股・均價 ${priceText(h.cost / h.q)}</small></span><span class="px">${fmt(v)}</span><span class="ch ${sign(pl)}">${pl >= 0 ? '+' : ''}${fmt(pl)}<small>${(pl / h.cost * 100).toFixed(1)}%</small></span></button>`; }).join('')}</div>` : '<p class="muted">還沒有買股票。到「行情」點一支看看吧！</p>')
+        + (this.acc?.log.length ? `<h4>最近成交</h4><div class="st-log">${this.acc.log.slice(0, 8).map((f) => `<div><span class="${f.side === 'buy' ? 'up' : 'down'}">${f.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[f.code]?.name ?? f.code)} ${fmt(f.qty)} 股 @ ${priceText(f.price)}<small>${new Date(f.t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('')}</div>` : '')
+        + (this.acc ? `<p class="muted">已實現損益 <b class="${sign(this.acc.pl)}">${this.acc.pl >= 0 ? '+' : ''}${fmt(this.acc.pl)}</b>・成交 ${this.acc.n} 筆</p>` : '');
+    } else {
+      this.body.innerHTML = '<p class="muted">讀取中…</p>';
+      void fetch('/api/stock/top').then((r) => (r.ok ? r.json() : [])).then((list: { rank: number; name: string; total: number }[]) => {
+        if (this.tab !== 'top' || this.pick) return;
+        this.body.innerHTML = (list.length ? `<div class="st-top-list">${list.map((x) => `<div class="${x.rank <= 3 ? 'medal' : ''}"><span>${x.rank <= 3 ? ['🥇', '🥈', '🥉'][x.rank - 1] : x.rank}</span><b>${esc(x.name)}</b><span class="${sign(x.total - START_CASH)}">${fmt(x.total)}</span></div>`).join('')}</div>` : '<p class="muted">還沒有人上榜，快來當第一名！</p>')
+          + `<p class="muted">${this.who.signedIn() ? '以總資產（啾幣＋股票市值）排名，每天收盤後重新計算' : '用 Google 或 LINE 登入後，你的成績才會上排行榜'}</p>`;
+      }).catch(() => {});
+    }
+    this.body.querySelectorAll<HTMLButtonElement>('.st-row').forEach((b) => b.addEventListener('click', () => { this.pick = b.dataset.code!; this.qty = 1; this.lotMode = (priceAt(d, this.pick, now)?.price ?? 0) * LOT <= (this.acc?.cash ?? START_CASH); this.render(); }));
+  }
+
+  private renderDetail(code: string, now: number, ph: string) {
+    const d = this.day!, s = STOCK_BY_CODE[code], q = d.q[code], p = priceAt(d, code, now)!, path = pathSoFar(d, code, now);
+    const hi = Math.max(...path), lo = Math.min(...path), dd = p.price - p.prev, held = this.acc?.pos[code]?.q ?? 0;
+    const shares = this.lotMode ? this.qty * LOT : this.qty, buy = tradeCost('buy', p.price, shares, s.etf), sell = tradeCost('sell', p.price, shares, s.etf);
+    this.body.innerHTML = `<button class="st-back">‹ 返回</button>
+      <div class="st-head"><div><b>${esc(s.name)}</b> <small>${s.code}・${esc(s.tag)}</small></div><div class="st-big ${sign(dd)}">${priceText(p.price)} <span>${arrow(dd)}${dd ? priceText(Math.abs(dd)) : ''}（${(dd / p.prev * 100).toFixed(2)}%）</span></div></div>
+      <canvas class="st-chart"></canvas>
+      <div class="st-stats"><span>昨收 <b>${priceText(q.p)}</b></span><span>開盤 <b>${ph === 'pre' ? '－' : priceText(q.o)}</b></span><span>最高 <b class="up">${ph === 'pre' ? '－' : priceText(hi)}</b></span><span>最低 <b class="down">${ph === 'pre' ? '－' : priceText(lo)}</b></span><span>漲停 <b class="up">${priceText(limitUp(q.p, s.etf))}</b></span><span>跌停 <b class="down">${priceText(limitDown(q.p, s.etf))}</b></span></div>
+      <div class="st-order">
+        <div class="seg"><button data-m="lot" class="${this.lotMode ? 'on' : ''}">整張（1,000 股）</button><button data-m="odd" class="${this.lotMode ? '' : 'on'}">零股</button></div>
+        <div class="st-qty"><button data-q="-">－</button><input type="number" min="1" value="${this.qty}"><span>${this.lotMode ? '張' : '股'}</span><button data-q="+">＋</button></div>
+        <div class="st-est">買進約 <b>${fmt(buy.total)}</b>（含手續費 ${fmt(buy.fee)}）・賣出約 <b>${fmt(sell.total)}</b>（扣手續費 ${fmt(sell.fee)}、稅 ${fmt(sell.tax)}）</div>
+        <div class="st-held">${held ? `持有 ${fmt(held)} 股` : '還沒有持股'}</div>
+        <div class="st-btns"><button class="buy" ${ph !== 'open' || this.busy ? 'disabled' : ''}>買進</button><button class="sell" ${ph !== 'open' || this.busy || held < shares ? 'disabled' : ''}>賣出</button></div>
+        ${ph !== 'open' ? `<p class="muted">${ph === 'pre' ? '還沒開盤' : '今天已收盤'}，交易時間 ${SESSION_TEXT}（週一到週五）</p>` : ''}
+      </div>`;
+    const cv = this.body.querySelector('.st-chart') as HTMLCanvasElement, dpr = Math.min(devicePixelRatio, 2);
+    cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+    const g = cv.getContext('2d')!; g.scale(dpr, dpr); g.fillStyle = '#0b1220'; g.fillRect(0, 0, cv.clientWidth, cv.clientHeight);
+    this.chart(g, 6, 8, cv.clientWidth - 12, cv.clientHeight - 16, path, p.prev, ph === 'closed' ? q : undefined);
+    (this.body.querySelector('.st-back') as HTMLElement).onclick = () => { this.pick = null; this.render(); };
+    this.body.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => b.onclick = () => { this.lotMode = b.dataset.m === 'lot'; this.qty = 1; this.render(); });
+    const input = this.body.querySelector('.st-qty input') as HTMLInputElement;
+    input.onchange = () => { this.qty = Math.max(1, Math.min(this.lotMode ? 100 : 999, Math.floor(Number(input.value) || 1))); this.render(); };
+    this.body.querySelectorAll<HTMLButtonElement>('.st-qty button').forEach((b) => b.onclick = () => { this.qty = Math.max(1, Math.min(this.lotMode ? 100 : 999, this.qty + (b.dataset.q === '+' ? 1 : -1))); this.render(); });
+    (this.body.querySelector('.buy') as HTMLButtonElement).onclick = () => void this.trade(code, 'buy', shares);
+    (this.body.querySelector('.sell') as HTMLButtonElement).onclick = () => void this.trade(code, 'sell', shares);
+  }
+
+  private async trade(code: string, side: 'buy' | 'sell', qty: number) {
+    if (this.busy) return;
+    this.busy = true; this.render();
+    try {
+      const r = await fetch('/api/stock/trade', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name(), code, side, qty }) }).then((x) => x.json());
+      if (r.ok) {
+        this.acc = r.acc;
+        this.who.toast(`${side === 'buy' ? '買進' : '賣出'} ${STOCK_BY_CODE[code].name} ${fmt(qty)} 股，成交價 ${priceText(r.fill.price)}，${side === 'buy' ? '付出' : '收到'} ${fmt(r.fill.total)} 啾幣`, 3500);
+        void this.refreshMe();
+      } else this.who.toast(r.error ?? '下單失敗，再試一次', 3000);
+    } catch { this.who.toast('連不上交易所，再試一次', 3000); }
+    this.busy = false; this.render();
+  }
+}

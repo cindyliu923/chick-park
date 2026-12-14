@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { markDynamic } from './bake';
 import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ledPanel } from './quoteboard';
 import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, live, lookAtVisitor, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -58,11 +59,12 @@ export function moveParked(id: string, x: number, z: number, ry: number) { const
 // ---------------------------------------------------------------------------
 // Shop interiors and shopkeepers
 // ---------------------------------------------------------------------------
-const KEEPERS: Record<string, { name: string; species: 'dog' | 'bear' | 'cat' | 'chick'; style: 'mochi' | 'fluffy'; color: string; acc: 'none' | 'bow' | 'hat'; greet: string[] }> = {
+const KEEPERS: Record<string, { name: string; species: 'dog' | 'bear' | 'cat' | 'chick' | 'fox'; style: 'mochi' | 'fluffy'; color: string; acc: 'none' | 'bow' | 'hat'; greet: string[] }> = {
   store: { name: '狗狗店員', species: 'dog', style: 'mochi', color: '#fff6ea', acc: 'none', greet: ['歡迎光臨～叮咚！', '霜淇淋今天特別綿喔', '要不要加購一顆飯糰？'] },
   breakfast: { name: '熊熊老闆娘', species: 'bear', style: 'mochi', color: '#c98e5a', acc: 'none', greet: ['早安！今天要吃什麼？', '吐司幫你烤酥一點喔', '豆漿要冰的還是溫的？'] },
   bakery: { name: '貓咪麵包師', species: 'cat', style: 'fluffy', color: '#f6b26b', acc: 'hat', greet: ['剛出爐的喔，香不香？', '菠蘿麵包是招牌喵', '小雞蛋糕今天也很可愛'] },
   florist: { name: '小雞花店員', species: 'chick', style: 'mochi', color: '#ffc6d9', acc: 'bow', greet: ['要送給誰的花呢？', '今天的花開得特別好', '送花給自己也很棒喔'] },
+  broker: { name: '狐狸營業員', species: 'fox', style: 'mochi', color: '#f28c3a', acc: 'none', greet: ['歡迎光臨小雞證券！', '九點開盤、一點半收盤喔', '投資要分散風險～', '漲停是紅的、跌停是綠的喔'] },
 };
 const doors: { l: THREE.Object3D; r: THREE.Object3D; x: number; z: number; open: number }[] = [];
 /** called when you step inside a shop (for the door chime) */
@@ -118,7 +120,7 @@ export function decor(wall: THREE.Object3D, ...things: THREE.Object3D[]) { (wall
 function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colliders) {
   const g = new THREE.Group(); g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g); roomGroups.set(r.id, g);
   const id = r.id, W = r.w, D = r.d, H = 4.4;
-  const theme = { store: ['#ffffff', '#eef6fb', '#3fae5a'], breakfast: ['#ffffff', '#fdebd3', '#f2a541'], bakery: ['#fff8ee', '#f4e1c6', '#c08d58'], florist: ['#ffffff', '#ffe6ef', '#ff9bb8'] }[id]!;
+  const theme = { store: ['#ffffff', '#eef6fb', '#3fae5a'], breakfast: ['#ffffff', '#fdebd3', '#f2a541'], bakery: ['#fff8ee', '#f4e1c6', '#c08d58'], florist: ['#ffffff', '#ffe6ef', '#ff9bb8'], broker: ['#f4f6fa', '#dfe5ee', '#c8323a'] }[id]!;
   const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 0.4, D + 1), [toon('#e9e2d4'), toon('#e9e2d4'), new THREE.MeshToonMaterial({ map: tiles(theme[0], theme[1], W, D) }), toon('#e9e2d4'), toon('#e9e2d4'), toon('#e9e2d4')]);
   floor.position.y = -0.2; g.add(floor);
   const wallM = toon(id === 'florist' ? '#fff3f7' : id === 'bakery' ? '#fff4e0' : '#fbfbf8'), accent = toon(theme[2]);
@@ -670,6 +672,12 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const sign = label(SHOPS[shopId].name, W - 0.4, 0.75, '#fff6df', '#4a3426');
       sign.position.set(0, H1 - 0.35, 0.21); g.add(sign);
       if (shopId === 'store') add(g, new THREE.Mesh(box(W, 0.25, 0.1), toon('#3fae5a'))).position.set(0, H1 - 0.85, -A + 0.06);
+      if (shopId === 'broker') {
+        // 小雞證券: a red band under the name, and an LED ticker running along the front over the door
+        add(g, new THREE.Mesh(box(W, 0.12, 0.1), toon('#c8323a'))).position.set(0, H1 - 0.78, 0.22);
+        add(g, new THREE.Mesh(box(W - 0.4, 0.38, 0.06), INK)).position.set(0, 2.58, -A - 0.02);
+        const tk = ledPanel('ticker', W - 0.55, 0.28, 200); tk.position.set(0, 2.58, -A + 0.015); g.add(tk);
+      }
       g.traverse((o) => { o.castShadow = false; }); // keep the shop bright inside
     }
     return { g, W, D, A };

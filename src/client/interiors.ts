@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { INK, toon } from './chick';
 import { FONT } from './fx';
+import { ledPanel } from './quoteboard';
+import { BROKER_CHAIRS, BROKER_TERMINALS } from '../shared/constants';
 
 // What's inside the old-street shops, furnished like the real ones: a Taiwanese convenience
 // store, a breakfast shop, a bakery and a florist. Everything here is in the room's own
@@ -170,6 +172,7 @@ function common(r: Room) {
   const floorM = id === 'store' ? tileFloor(W, D, '#f4f4f1', '#f4f4f1', '#d6d6d0', 0.6, false)
     : id === 'breakfast' ? tileFloor(W, D, '#f3efe6', '#c9553f', '#b8b1a3', 0.3, true)
     : id === 'florist' ? tileFloor(W, D, '#c97a55', '#b86b48', '#e9ddc9', 0.3, true)
+    : id === 'broker' ? tileFloor(W, D, '#d9dde3', '#cfd4db', '#b7bdc6', 0.6, true)
     : new THREE.MeshLambertMaterial({ map: tex('tex-wood', W / 2.4, D / 2.4), color: '#e6c9a4' });
   const fl = mesh(g, new THREE.PlaneGeometry(W, D), floorM, 0, 0.005, 0); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true;
   // plaster on the walls (a thin skin on each wall's inner face) and a skirting board
@@ -532,4 +535,67 @@ export function furnish(r: Room) {
   else if (r.id === 'breakfast') breakfast(r);
   else if (r.id === 'bakery') bakery(r);
   else if (r.id === 'florist') florist(r);
+  else if (r.id === 'broker') broker(r);
+}
+
+/**
+ * 小雞證券: a brokerage branch like the ones on any Taiwanese street (a 號子). A wall-wide electronic
+ * quote board on the left with two rows of plastic chairs facing it, the index and the clock on the
+ * back wall beside the name, trading terminals on desks along the right wall, and the counter at the
+ * back where the fox broker sits. The screens are painted by the stock module as prices move.
+ */
+function broker(r: Room) {
+  const { g, W, D, walls } = r;
+  counter(r, '#8a1f2a', '#f2efe8');
+  const steel = toon('#3a3f4a'), frameM = toon('#1c1f25'), wood = toon('#b98a5c');
+  // the quote board: a black frame on the left wall, an LED face, a red name strip along its top
+  const bw = 9.4, bh = 2.4, by = 2.55;
+  const frame = mesh(g, box(0.16, bh + 0.24, bw + 0.24), frameM, -W / 2 + 0.08, by, 0); r.decor(walls.left, frame);
+  const face = ledPanel('hall', bw, bh, 170); face.rotation.y = Math.PI / 2; face.position.set(-W / 2 + 0.17, by, 0); g.add(face); r.decor(walls.left, face);
+  const strip = board(['小雞證券 即時行情看板'], 3.4, 0.36, '#c8323a', '#ffffff'); strip.rotation.y = Math.PI / 2; strip.position.set(-W / 2 + 0.17, by + bh / 2 + 0.34, 0); g.add(strip); r.decor(walls.left, strip);
+  for (const z of [-bw / 2 - 0.05, bw / 2 + 0.05]) { const br = mesh(g, box(0.3, 0.08, 0.08), steel, -W / 2 + 0.15, by - bh / 2 - 0.16, z); r.decor(walls.left, br); } // brackets under it
+  // the index and the time on the back wall, right of the shop's name
+  const idx = ledPanel('index', 3.0, 0.8, 170); idx.position.set(W / 2 - 2.4, 3.15, -D / 2 + 0.02); g.add(idx); r.decor(walls.back, idx);
+  const idf = mesh(g, box(3.16, 0.96, 0.06), frameM, W / 2 - 2.4, 3.15, -D / 2 + 0.0); r.decor(walls.back, idf);
+  // two rows of blue plastic chairs on steel legs, facing the board (their seats are sit spots)
+  const seatM = toon('#3b6fd8');
+  for (const [x, z] of BROKER_CHAIRS) {
+    const c = new THREE.Group(); c.position.set(x, 0, z); g.add(c);
+    mesh(c, new RoundedBoxGeometry(0.46, 0.06, 0.46, 2, 0.02), seatM, 0, 0.45, 0);
+    const back = mesh(c, new RoundedBoxGeometry(0.05, 0.42, 0.46, 2, 0.02), seatM, 0.22, 0.7, 0); back.rotation.z = -0.12;
+    for (const [lx, lz] of [[-0.19, -0.19], [-0.19, 0.19], [0.19, -0.19], [0.19, 0.19]]) rod(c, V(lx, 0, lz), V(lx * 0.9, 0.43, lz * 0.9), 0.014, steel);
+    rod(c, V(0.2, 0.45, -0.2), V(0.22, 0.5, -0.2), 0.012, steel); rod(c, V(0.2, 0.45, 0.2), V(0.22, 0.5, 0.2), 0.012, steel);
+  }
+  // trading terminals along the right wall: a desk, a screen on a stand facing the room, a keyboard
+  for (const z of BROKER_TERMINALS) {
+    const d = new THREE.Group(); d.position.set(W / 2 - 0.65, 0, z); g.add(d);
+    mesh(d, box(0.75, 0.05, 1.3), wood, 0, 0.75, 0);
+    for (const [lx, lz] of [[-0.32, -0.6], [-0.32, 0.6], [0.32, -0.6], [0.32, 0.6]]) mesh(d, box(0.05, 0.75, 0.05), steel, lx, 0.375, lz);
+    mesh(d, box(0.02, 0.45, 1.2), steel, 0.34, 0.5, 0); // a modesty panel at the back
+    mesh(d, box(0.18, 0.02, 0.22), steel, 0.12, 0.785, 0); rod(d, V(0.12, 0.78, 0), V(0.12, 1.0, 0), 0.025, steel);
+    mesh(d, box(0.05, 0.42, 0.68), frameM, 0.1, 1.2, 0);
+    const scr = ledPanel('terminal', 0.62, 0.36, 300); scr.rotation.y = -Math.PI / 2; scr.position.set(0.07, 1.2, 0); d.add(scr);
+    mesh(d, box(0.16, 0.015, 0.44), toon('#2b2d33'), -0.18, 0.78, 0);
+    mesh(d, new THREE.SphereGeometry(0.03, 8, 6), toon('#2b2d33'), -0.2, 0.785, 0.32).scale.set(1, 0.5, 1.4);
+    r.seg(W / 2 - 0.65, z - 0.65, W / 2 - 0.65, z + 0.65, 0.45);
+  }
+  // a water dispenser and a pot plant either side of the way in, a rack of leaflets
+  const plant = (x: number, z: number) => {
+    const p = new THREE.Group(); p.position.set(x, 0, z); g.add(p);
+    mesh(p, new THREE.CylinderGeometry(0.26, 0.2, 0.45, 16), toon('#e9e2d4'), 0, 0.225, 0);
+    for (let k = 0; k < 7; k++) { const a = k * 0.9, l = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), toon('#4f8f45')); l.scale.set(0.35, 1.3, 0.6); l.position.set(Math.cos(a) * 0.12, 0.9 + (k % 3) * 0.18, Math.sin(a) * 0.12); l.rotation.set(Math.cos(a) * 0.35, a, Math.sin(a) * 0.35); p.add(l); }
+    r.solid(x, z, 0.35);
+  };
+  plant(-W / 2 + 0.7, D / 2 - 0.8); plant(W / 2 - 0.7, D / 2 - 0.8);
+  const wd = new THREE.Group(); wd.position.set(W / 2 - 0.6, 0, -D / 2 + 0.9); g.add(wd);
+  mesh(wd, new RoundedBoxGeometry(0.4, 1.0, 0.4, 2, 0.03), toon('#f4f6f8'), 0, 0.5, 0);
+  mesh(wd, new THREE.CylinderGeometry(0.15, 0.15, 0.42, 16), new THREE.MeshPhongMaterial({ color: '#9fd3f0', transparent: true, opacity: 0.7, shininess: 80 }), 0, 1.22, 0);
+  for (const [c, x] of [['#e8473f', -0.08], ['#3b6fd8', 0.08]] as const) mesh(wd, box(0.05, 0.06, 0.05), toon(c), x, 0.78, -0.22);
+  r.solid(W / 2 - 0.6, -D / 2 + 0.9, 0.35);
+  const rack = new THREE.Group(); rack.position.set(-W / 2 + 0.3, 0, D / 2 - 2.2); rack.rotation.y = Math.PI / 2; g.add(rack); r.decor(walls.left, rack);
+  mesh(rack, box(0.9, 1.3, 0.06), wood, 0, 0.95, -0.05);
+  ['#c8323a', '#ffd447', '#3b6fd8', '#3fae5a'].forEach((c, k) => mesh(rack, box(0.18, 0.26, 0.02), toon(c), -0.3 + k * 0.2, 1.2 - (k % 2) * 0.4, 0.0));
+  // a notice: play money only
+  const note = board(['這裡的股價用前一個交易日的', '真實行情模擬，只用遊戲幣啾幣', '不是投資建議喔'], 1.8, 0.7, '#fff8ec', '#4a3426', { title: '小雞證券 公告', border: '#c8323a' });
+  note.position.set(-1.8, 1.7, -D / 2 + 0.02); g.add(note); r.decor(walls.back, note);
 }

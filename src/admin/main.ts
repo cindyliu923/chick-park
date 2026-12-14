@@ -96,7 +96,8 @@ function meter(label: string, used: number, limit: number, note: string) {
 }
 
 interface Block { by: string; byName: string; k: string; n: string; at: number }
-function render(s: Summary, people: People | null, blocks: Block[] | null = null) {
+interface MarketInfo { date: string; plays: string; sample: boolean; stocks: number; today: { trades: number; players: number }; accounts: number; top: { rank: number; name: string; total: number }[] }
+function render(s: Summary, people: People | null, blocks: Block[] | null = null, market: MarketInfo | null = null) {
   const dash = $('dash'); dash.innerHTML = ''; dash.hidden = false;
   const today = twDay(s.now), T = s.days[today] ?? {};
   const dayList = Array.from({ length: 30 }, (_, i) => twDay(s.now - (29 - i) * 86400_000));
@@ -124,6 +125,26 @@ function render(s: Summary, people: People | null, blocks: Block[] | null = null
 
   // ---- each player ----
   if (people) players(section('玩家', 's-people', '🐥'), people, s.now);
+
+  // ---- 小雞證券 ----
+  if (market) {
+    const mk = section('小雞證券（股市）', 's-market', '📈', '股市');
+    mk.insertAdjacentHTML('beforeend', `<div class="tiles">
+      ${tile('播放的行情', market.sample ? '示範資料' : market.date.slice(5).replace('-', '/'), market.sample ? '還沒抓到證交所資料' : `真實行情，在 ${market.plays.slice(5).replace('-', '/')} 09:00–13:30 播放`)}
+      ${tile('今天成交', fmt(market.today.trades), `今天第一次交易 ${fmt(market.today.players)} 人`)}
+      ${tile('開過帳戶', fmt(market.accounts))}
+    </div>`);
+    const tops = document.createElement('div'); tops.className = 'card blocks'; tops.style.marginTop = '12px';
+    tops.innerHTML = `<h3>富豪排行榜（前 10 名，登入玩家）</h3><div class="sub">總資產＝啾幣＋股票市值；每天收盤資料進來後重新計算</div>` + (market.top.length
+      ? `<div class="tablewrap"><table><thead><tr><th>名次</th><th>名字</th><th class="num">總資產</th></tr></thead><tbody>${market.top.map((t) => `<tr><td>${t.rank}</td><td><b>${esc(t.name)}</b></td><td class="num">${fmt(t.total)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="muted">還沒有人上榜</p>') + `<p><button class="refetch">重新抓證交所資料</button> <span class="muted refetch-msg"></span></p>`;
+    (tops.querySelector('.refetch') as HTMLButtonElement).onclick = async () => {
+      const msg = tops.querySelector('.refetch-msg') as HTMLElement; msg.textContent = '抓取中…';
+      const r = await fetch('/api/admin/market/refresh', { method: 'POST', headers: { Authorization: `Bearer ${getKey()}` } }).then((x) => x.json()).catch(() => null);
+      msg.textContent = r?.result ?? '失敗';
+    };
+    mk.append(tops);
+  }
 
   // ---- trends ----
   const trend = section('最近 30 天', 's-trend', '📈', '趨勢');
@@ -272,8 +293,8 @@ async function load() {
   $('login').hidden = true; $('side').hidden = false; $('refresh').hidden = $('logout').hidden = false; $('loginErr').textContent = '';
   // the per-player lists (if the server is older and has no such page yet, the rest still shows)
   const get = (path: string) => fetch(path, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const [pl, ac, bl] = await Promise.all([get('/api/admin/players'), get('/api/admin/accounts'), get('/api/admin/blocks')]);
-  render(await res.json(), pl || ac ? { players: pl?.players ?? [], accounts: ac?.accounts ?? [] } : null, bl?.blocks ?? null);
+  const [pl, ac, bl, mk] = await Promise.all([get('/api/admin/players'), get('/api/admin/accounts'), get('/api/admin/blocks'), get('/api/admin/market')]);
+  render(await res.json(), pl || ac ? { players: pl?.players ?? [], accounts: ac?.accounts ?? [] } : null, bl?.blocks ?? null, mk);
 }
 
 $('login').addEventListener('submit', (e) => { e.preventDefault(); setKey($<HTMLInputElement>('key').value.trim()); $<HTMLInputElement>('key').value = ''; void load(); });
