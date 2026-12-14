@@ -5,7 +5,7 @@ import { markDynamic, mergeGroup } from './bake';
 import { futonModel, stoolModel, vendingModel } from './props';
 import { softCone } from './soft';
 import {
-  BAND, BENCHES, VENDING, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, SEA_Y, shelfY, MEETINGS, NESTS, PATHS, PLAZA,
+  BAND, BENCHES, VENDING, TRAM_STATIONS, groundHeight, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, SEA_Y, shelfY, MEETINGS, NESTS, PATHS, PLAZA,
   ROADS, SKATE, skateLocal, WALK_RADIUS,
   SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, SHOPS, TRAM, LIB_DOOR, CONF_DOOR, GYM_DOOR, inZone, onPath, ridePose,
 } from '../shared/constants';
@@ -666,6 +666,13 @@ export function buildWorld(scene: THREE.Scene): World {
   const covered = (x: number, z: number, self: number) => {
     if (ROADSIDE.some(([ax, az, bx, bz, w], k) => k !== self && distSeg(x, z, ax, az, bx, bz) < w / 2 + (k < PATHS.length ? 0.03 : 0.08))) return true;
     if (inZone(x, z, 0.1) && !ZONES.some((zn) => zn.id === 'skate' && Math.hypot(x - zn.x, z - zn.z) < zn.r)) return true;
+    // under a tram platform (its floor is level with the boards' tops: they'd flicker through it),
+    // or anywhere the ground is built up (jetties, the wheel's plinth…)
+    for (const st of TRAM_STATIONS) {
+      const dx = x - st.x, dz = z - st.z, c = Math.cos(st.a), s = Math.sin(st.a), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (Math.abs(lx) < 3.7 + 0.25 && lz > -1.3 - 0.25 && lz < 1.2 + 0.25) return true;
+    }
+    if (groundHeight(x, z) > 0.02) return true;
     const L = skateLocal(x, z); return Math.abs(L.lx) < SKATE.hw + 0.7 && Math.abs(L.lz) < SKATE.hd + 0.7;
   };
   const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
