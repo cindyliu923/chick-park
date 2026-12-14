@@ -160,6 +160,10 @@ async function finish(env: AuthEnv, accounts: DurableObjectStub<Accounts>, who: 
 interface Visits { last: number; visits: number; secs: number; name: string; island: string; species: string; days: string[] }
 
 /** One instance holding every account: when it was made and its game save. */
+/** whom a player has blocked: their code, the name they had then, when */
+interface BlockList { name: string; list: { k: string; n: string; at: number }[] }
+export const BLOCK_MAX = 30;
+
 export class Accounts extends DurableObject<AuthEnv> {
   private logins = new Map<string, number[]>();
   private lastSave = new Map<string, number>();
@@ -203,6 +207,33 @@ export class Accounts extends DurableObject<AuthEnv> {
   async release(uid: string, conn: string) {
     const cur = await this.ctx.storage.get<{ conn: string }>(`on:${uid}`);
     if (cur?.conn === conn) await this.ctx.storage.delete(`on:${uid}`);
+  }
+
+  // ---- blocking: by a player's code (a keyed hash of their account, or of a guest's device id;
+  // never the account itself), both ways, kept here so it follows you and the owner can see it
+  /** the codes this player has blocked */
+  async blocks(pk: string) {
+    return ((await this.ctx.storage.get<BlockList>(`blk:${pk}`))?.list ?? []).map((b) => b.k);
+  }
+  /** the people this player has blocked, with the names they had then (for their own list) */
+  async blockList(pk: string) {
+    return (await this.ctx.storage.get<BlockList>(`blk:${pk}`))?.list ?? [];
+  }
+  /** block (on) or unblock (off) someone; at most BLOCK_MAX, the oldest dropped first */
+  async setBlock(pk: string, name: string, target: string, targetName: string, on: boolean) {
+    const cur = (await this.ctx.storage.get<BlockList>(`blk:${pk}`)) ?? { name, list: [] };
+    let list = cur.list.filter((b) => b.k !== target);
+    if (on && target !== pk) list = [...list, { k: target, n: targetName.slice(0, 12), at: Date.now() }].slice(-BLOCK_MAX);
+    if (list.length) await this.ctx.storage.put(`blk:${pk}`, { name: (name || cur.name).slice(0, 12), list });
+    else await this.ctx.storage.delete(`blk:${pk}`);
+    return list;
+  }
+  /** for the owner's dashboard: every block, newest first */
+  async adminBlocks() {
+    const all = await this.ctx.storage.list<BlockList>({ prefix: 'blk:', limit: 1000 });
+    const out: { by: string; byName: string; k: string; n: string; at: number }[] = [];
+    for (const [key, v] of all) for (const b of v.list) out.push({ by: key.slice(4), byName: v.name, k: b.k, n: b.n, at: b.at });
+    return out.sort((x, y) => y.at - x.at).slice(0, 500);
   }
 
   /** a signed-in player left an island: when, for how long, and as whom (the chick's name) */

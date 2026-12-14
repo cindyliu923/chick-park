@@ -276,7 +276,7 @@ const profile: Profile = {
 };
 const guest = store.get<string>('chick.guest', '') || crypto.randomUUID();
 store.set('chick.guest', guest);
-const blocked = new Set<string>(store.get<string[]>('chick.blocked', []));
+// blocking is done by the island (both ways, by player code): whoever you've blocked isn't sent to you
 
 // signing in keeps your chick and progress on your account (see account.ts); playing works without
 {
@@ -421,7 +421,6 @@ function addRemote(p: PublicPlayer) {
   chick.activity = p.a;
   chick.setItem(p.item);
   chick.setWear(p.wear ?? null);
-  chick.root.visible = !blocked.has(p.name);
   chick.hitTarget.userData.playerId = p.id;
   scene.add(chick.root);
   remotes.set(p.id, { p, chick, tx: p.x, tz: p.z, try: p.ry, lastMove: 0 });
@@ -521,6 +520,19 @@ function onMessage(m: ServerMsg) {
       break;
     }
     case 'rhs': bandSong(m.song, m.start, m.by); break;
+    case 'blocks': {
+      const blockList = m.list, box = $('blockList');
+      box.innerHTML = blockList.length ? '' : '<p class="muted">還沒有封鎖任何人</p>';
+      for (const b of [...blockList].reverse()) {
+        const row = document.createElement('div'); row.className = 'block-row';
+        row.innerHTML = `<span><b></b><small>${new Date(b.at).toLocaleDateString('zh-TW')} 封鎖</small></span>`;
+        row.querySelector('b')!.textContent = b.n || '（沒有名字）';
+        const un = document.createElement('button'); un.className = 'chip'; un.textContent = '解除';
+        un.onclick = () => { un.disabled = true; net?.send({ t: 'unblock', k: b.k }); toast(`已解除封鎖「${b.n}」`); };
+        row.append(un); box.append(row);
+      }
+      break;
+    }
     case 'rhx': {
       band.stopSong(); rhythm.endSong();
       const who = m.by !== me?.id ? remotes.get(m.by)?.p.name : null;
@@ -547,7 +559,7 @@ function onMessage(m: ServerMsg) {
     case 'e': {
       if (me && m.id === me.id) break;
       const r = remotes.get(m.id);
-      if (r && !blocked.has(r.p.name)) {
+      if (r) {
         if ((m.e === 'shoot' || m.e === 'swish') && r.p.spot?.startsWith('hoop')) throwBall(r.chick, r.p.spot, m.e === 'swish');
         else if (m.e === 'catch') { r.chick.playEmote('catch'); const p = r.chick.root.position; fx.spawn('🐟', '#5b8def', new THREE.Vector3(p.x, 2.6, p.z), new THREE.Vector3(0, 1.2, 0), 1.4, 1.2); }
         else r.chick.playEmote(m.e);
@@ -557,10 +569,10 @@ function onMessage(m: ServerMsg) {
     case 'c': {
       // whoever is at the conference podium has their words shown under the slides
       const speaker = me && m.id === me.id ? (me.spot === 'podium' ? profile.name : null) : (remotes.get(m.id)?.p.spot === 'podium' ? remotes.get(m.id)!.p.name : null);
-      if (speaker && !blocked.has(speaker)) world.conf.setCaption(speaker, m.text);
+      if (speaker) world.conf.setCaption(speaker, m.text);
       if (me && m.id === me.id) { me.chick.say(m.text); logChat(profile.name, m.text); break; }
       const r = remotes.get(m.id);
-      if (!r || blocked.has(r.p.name)) break;
+      if (!r) break;
       r.chick.say(m.text);
       logChat(r.p.name, m.text);
       break;
@@ -639,7 +651,7 @@ nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter')
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
@@ -1082,6 +1094,7 @@ unwear.classList.add('unwear');
 $('btnEmote').onclick = () => { unwear.hidden = !me?.chick.wear; openSheet($('emotePanel').hidden ? 'emotePanel' : null); };
 $('btnChat').onclick = () => { openSheet($('chatPanel').hidden ? 'chatPanel' : null); };
 $('btnHelp').onclick = () => openSheet($('helpPanel').hidden ? 'helpPanel' : null);
+$('openBlocks').onclick = () => { $('blockList').innerHTML = '<p class="muted">讀取中…</p>'; openSheet('blockPanel'); net?.send({ t: 'blocks' }); if (!net) $('blockList').innerHTML = '<p class="muted">進入遊樂園後才看得到</p>'; };
 $('btnSound').onclick = () => {
   drums.enabled = !drums.enabled; drums.unlock();
   $('btnSound').textContent = `音效：${drums.enabled ? '開' : '關'}`;
@@ -1182,9 +1195,8 @@ function openPlayerCard(id: string) {
   $('pcName').textContent = r.p.name;
   const body = $('pcBody');
   body.innerHTML = '';
-  const isBlocked = blocked.has(r.p.name);
   // give them what you're holding
-  if (me?.item && !isBlocked) {
+  if (me?.item) {
     const label = ITEMS[me.item]?.label ?? '';
     button(body, `送給牠「${label}」🎁`, () => {
       if (!me?.item) return;
@@ -1195,11 +1207,10 @@ function openPlayerCard(id: string) {
       openSheet(null);
     });
   }
-  button(body, isBlocked ? '解除封鎖' : '封鎖', () => {
-    if (isBlocked) blocked.delete(r.p.name); else blocked.add(r.p.name);
-    store.set('chick.blocked', [...blocked]);
-    for (const x of remotes.values()) x.chick.root.visible = !blocked.has(x.p.name);
-    toast(isBlocked ? `已解除封鎖「${r.p.name}」` : `已封鎖「${r.p.name}」，你不會再看到牠和牠的訊息`);
+  button(body, '封鎖', () => {
+    if (!confirm(`封鎖「${r.p.name}」？\n你們會互相看不到，也不能送東西或對打。之後可以在「？」→「封鎖名單」解除。`)) return;
+    net?.send({ t: 'block', id });
+    toast(`已封鎖「${r.p.name}」，你們互相看不到了`, 3500);
     openSheet(null);
   }, 'warn');
   button(body, '檢舉', () => {

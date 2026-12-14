@@ -169,3 +169,9 @@ table.people .status { margin-top: 0; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile .v { font-size: 24px; }
 }
+/* the block records: a table that scrolls inside its card, a small button on each row */
+.blocks .tablewrap { max-height: 320px; overflow: auto; border: 1px solid var(--grid); border-radius: 12px; margin-top: 8px; }
+.blocks td { white-space: nowrap; }
+.blocks button.unblock { padding: 4px 10px; font-size: 12px; }
+.blocks h3 { font-size: 14px; margin: 0 0 2px; }
+.blocks .sub { font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; }

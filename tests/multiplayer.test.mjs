@@ -574,6 +574,47 @@ test('swan boats: steer one round its stretch of sea, a friend sits beside, back
   a.ws.close(); b.ws.close(); c.ws.close();
 });
 
+test('blocking is both ways: neither sees the other, nothing passes between them, until unblocked', { skip }, async () => {
+  const run = Date.now().toString(36); // fresh devices each run (block lists are kept)
+  const a = client('ba'), b = client('bb'), c = client('bc');
+  await Promise.all([a.open, b.open, c.open]);
+  a.send({ t: 'hello', name: '封鎖者', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `ba${run}`, x: 10, z: 30, ry: 0 });
+  const wa = await a.wait((m) => m.t === 'welcome');
+  b.send({ t: 'hello', name: '被封鎖', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `bb${run}`, x: 11, z: 30, ry: 0 });
+  const wb = await b.wait((m) => m.t === 'welcome');
+  c.send({ t: 'hello', name: '路人', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `bc${run}`, x: 12, z: 30, ry: 0 });
+  await c.wait((m) => m.t === 'welcome');
+  await a.wait((m) => m.t === 'join' && m.p.id === wb.id);
+
+  a.send({ t: 'block', id: wb.id });
+  const list = await a.wait((m) => m.t === 'blocks');
+  assert.equal(list.list.length, 1); assert.equal(list.list[0].n, '被封鎖');
+  await a.wait((m) => m.t === 'leave' && m.id === wb.id);
+  await b.wait((m) => m.t === 'leave' && m.id === wa.id);
+  // nothing between them; the others still see both
+  b.send({ t: 'chat', text: '你好嗎' });
+  await c.wait((m) => m.t === 'c' && m.id === wb.id);
+  a.send({ t: 'move', x: 10.5, z: 30, ry: 0 });
+  await c.wait((m) => m.t === 'm' && m.id === wa.id);
+  await sleep(300);
+  assert.ok(!a.msgs.some((m) => (m.t === 'c' || m.t === 'm') && m.id === wb.id), 'a hears nothing from b');
+  assert.ok(!b.msgs.some((m) => m.t === 'm' && m.id === wa.id), 'b sees nothing of a');
+  // coming back in: still apart
+  const b2 = client('bb2'); await b2.open; b.ws.close(); await sleep(200);
+  b2.send({ t: 'hello', name: '被封鎖', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `bb${run}`, x: 11, z: 30, ry: 0 });
+  const wb2 = await b2.wait((m) => m.t === 'welcome');
+  assert.ok(!wb2.players.some((p) => p.id === wa.id), 'a not in b\'s list on arrival');
+  await sleep(300);
+  assert.ok(!a.msgs.some((m) => m.t === 'join' && m.p.id === wb2.id), 'nor b announced to a');
+  // unblock: they see each other again at once
+  await sleep(1600);
+  a.send({ t: 'unblock', k: list.list[0].k });
+  const after = await a.wait((m) => m.t === 'blocks');
+  assert.equal(after.list.length, 0);
+  await a.wait((m) => m.t === 'join' && m.p.id === wb2.id);
+  await b2.wait((m) => m.t === 'join' && m.p.id === wa.id);
+});
+
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {
   const bad = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/anything-goes`);
   assert.equal(await new Promise((res) => { bad.onopen = () => res('open'); bad.onerror = () => res('refused'); }), 'refused');

@@ -95,7 +95,8 @@ function meter(label: string, used: number, limit: number, note: string) {
   return `<div class="tile"><div class="k">${esc(label)}</div><div class="v">${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%</div><div class="s">${fmt(used)} / ${fmt(limit)} · ${esc(note)}</div><div class="meter ${cls}"><div style="width:${p * 100}%"></div></div><div class="status ${st[0]}">${st[1]}</div></div>`;
 }
 
-function render(s: Summary, people: People | null) {
+interface Block { by: string; byName: string; k: string; n: string; at: number }
+function render(s: Summary, people: People | null, blocks: Block[] | null = null) {
   const dash = $('dash'); dash.innerHTML = ''; dash.hidden = false;
   const today = twDay(s.now), T = s.days[today] ?? {};
   const dayList = Array.from({ length: 30 }, (_, i) => twDay(s.now - (29 - i) * 86400_000));
@@ -164,6 +165,7 @@ function render(s: Summary, people: People | null) {
     ${tile('同一網路連線太多被擋', fmt(sum('conn:ip')))}
     ${tile('島嶼客滿被擋', fmt(sum('conn:busy')))}
     ${tile('不能用的名字', fmt(sum('name:bad')))}
+    ${tile('封鎖', fmt(sum('block')), `解除 ${fmt(sum('unblock'))}`)}
   </div>`);
   const g3 = document.createElement('div'); g3.className = 'grid2'; g3.style.marginTop = '12px'; safe.append(g3);
   ranking(g3, '被伺服器拒絕的操作', '多數是正常玩家走太遠；突然暴增要注意', sumKeys(s.days, (k) => (k.startsWith('deny:') ? DENY_NAME[k.slice(5)] ?? k.slice(5) : null)));
@@ -172,6 +174,21 @@ function render(s: Summary, people: People | null) {
     ? `<div class="reports">${s.reports.slice(0, 20).map((r) => `<div class="report"><b>${esc(r.target?.name ?? '?')}</b> · ${esc(r.reason ?? '')}<span class="muted"> · ${esc(r.island)} · ${new Date(r.t).toLocaleString('zh-TW', { hour12: false })} · 檢舉人 ${esc(r.reporter?.name ?? '?')}</span>${r.target?.recentChats?.length ? `<div class="chats">${esc(r.target.recentChats.join('\n'))}</div>` : ''}</div>`).join('')}</div>`
     : '<p class="muted">沒有檢舉，太好了 🎉</p>');
   g3.append(rep);
+  // who has blocked whom: both of them stop seeing each other; lifting one here works the next time
+  // the one who blocked comes onto an island
+  if (blocks) {
+    const bc = document.createElement('div'); bc.className = 'card blocks';
+    bc.innerHTML = `<h3>封鎖紀錄</h3><div class="sub">雙向：兩個人互相看不到、不能送東西或對打。名字是封鎖當時的名字；解除後，對方下次進島生效</div>` + (blocks.length
+      ? `<div class="tablewrap"><table><thead><tr><th>封鎖的人</th><th>被封鎖的人</th><th>時間</th><th></th></tr></thead><tbody>${blocks.slice(0, 200).map((b) => `<tr><td><b>${esc(b.byName || '?')}</b> <span class="muted">#${esc(b.by.slice(0, 6))}</span></td><td><b>${esc(b.n || '?')}</b> <span class="muted">#${esc(b.k.slice(0, 6))}</span></td><td>${new Date(b.at).toLocaleString('zh-TW', { hour12: false })}</td><td><button class="unblock" data-by="${esc(b.by)}" data-k="${esc(b.k)}">解除</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="muted">沒有人封鎖別人 🎉</p>');
+    bc.querySelectorAll<HTMLButtonElement>('.unblock').forEach((btn) => btn.onclick = async () => {
+      if (!confirm('確定要解除這個封鎖嗎？')) return;
+      btn.disabled = true;
+      const r = await fetch('/api/admin/unblock', { method: 'POST', headers: { Authorization: `Bearer ${getKey()}`, 'content-type': 'application/json' }, body: JSON.stringify({ by: btn.dataset.by, k: btn.dataset.k }) }).catch(() => null);
+      if (r?.ok) btn.closest('tr')?.remove(); else { btn.disabled = false; alert('解除失敗，請再試一次'); }
+    });
+    g3.append(bc);
+  }
 
   // ---- the free plan ----
   const quota = section('免費額度（今天，估計）', 's-quota', '💡', '額度');
@@ -255,8 +272,8 @@ async function load() {
   $('login').hidden = true; $('side').hidden = false; $('refresh').hidden = $('logout').hidden = false; $('loginErr').textContent = '';
   // the per-player lists (if the server is older and has no such page yet, the rest still shows)
   const get = (path: string) => fetch(path, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const [pl, ac] = await Promise.all([get('/api/admin/players'), get('/api/admin/accounts')]);
-  render(await res.json(), pl || ac ? { players: pl?.players ?? [], accounts: ac?.accounts ?? [] } : null);
+  const [pl, ac, bl] = await Promise.all([get('/api/admin/players'), get('/api/admin/accounts'), get('/api/admin/blocks')]);
+  render(await res.json(), pl || ac ? { players: pl?.players ?? [], accounts: ac?.accounts ?? [] } : null, bl?.blocks ?? null);
 }
 
 $('login').addEventListener('submit', (e) => { e.preventDefault(); setKey($<HTMLInputElement>('key').value.trim()); $<HTMLInputElement>('key').value = ''; void load(); });

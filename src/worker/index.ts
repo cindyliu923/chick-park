@@ -1,3 +1,4 @@
+import { BLOCK_MAX } from './auth';
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
@@ -84,6 +85,20 @@ async function admin(req: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === '/api/admin/accounts' && req.method === 'GET') {
     const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
     return json({ accounts: await accounts.adminList(), now: Date.now() });
+  }
+  // who has blocked whom (names as they were then), and lifting one: it takes effect the next time
+  // the one who blocked comes onto an island
+  if (url.pathname === '/api/admin/blocks' && req.method === 'GET') {
+    const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
+    return json({ blocks: await accounts.adminBlocks(), now: Date.now() });
+  }
+  if (url.pathname === '/api/admin/unblock' && req.method === 'POST') {
+    const b = (await req.json().catch(() => null)) as { by?: unknown; k?: unknown } | null;
+    const by = String(b?.by ?? ''), k = String(b?.k ?? '');
+    if (!/^[0-9a-f]{10}$/.test(by) || !/^[0-9a-f]{10}$/.test(k)) return json({ error: 'bad' }, 400);
+    const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
+    await accounts.setBlock(by, '', k, '', false);
+    return json({ ok: true });
   }
   return new Response('Not found', { status: 404 });
 }
@@ -234,7 +249,14 @@ interface Att {
   joinedAt?: number;
   zone?: string | null;
   lastEv?: number;
+  /** this player's code for blocking (a keyed hash of the account or the guest's device id), and the
+   *  codes they've blocked: two players either of whom blocked the other don't see each other at all */
+  pk?: string;
+  bk?: string[];
+  lastBlk?: number;
 }
+/** either of these two has blocked the other */
+const apart = (x: Att, y: Att) => !!(x.pk && y.bk?.includes(x.pk)) || !!(y.pk && x.bk?.includes(y.pk));
 
 /** storage keys for a whiteboard; the original board keeps its old keys so nothing drawn is lost */
 const boardKeys = (id: string) => (id === 'm0' ? { prefix: 'bs:', count: 'bscount' } : { prefix: `wb:${id}:`, count: `wbcount:${id}` });
@@ -347,8 +369,12 @@ export class Island extends DurableObject<Env> {
   }
 
   private broadcast(msg: ServerMsg, except?: WebSocket) {
-    const s = JSON.stringify(msg);
-    for (const [ws] of this.joined(except)) {
+    const s = JSON.stringify(msg), all = this.joined();
+    // something one player did: not to anyone either of them has blocked
+    const fromId = msg.t === 'join' ? msg.p.id : (msg as { id?: unknown }).id;
+    const from = typeof fromId === 'string' ? all.find(([, p]) => p.id === fromId)?.[1] : undefined;
+    for (const [ws, p] of all) {
+      if (ws === except || (from && p.id !== from.id && apart(p, from))) continue;
       try { ws.send(s); } catch { /* ignore */ }
     }
   }
@@ -402,10 +428,12 @@ export class Island extends DurableObject<Env> {
           else await this.env.ISLAND.get(this.env.ISLAND.idFromName(prev.island)).kick(prev.conn).catch(() => {});
         }
       }
+      a.pk = (await hashId(a.uid ? `u:${a.uid}` : `g:${a.guest}`)).slice(0, 10);
+      a.bk = (await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).blocks(a.pk).catch(() => [] as string[])).slice(-BLOCK_MAX);
       ws.serializeAttachment(a);
       this.bump('join'); this.bump(`dev:${a.dev ?? 'd'}`); this.bump(`cc:${a.cc ?? 'XX'}`);
       this.visitors.add(await hashId(a.guest));
-      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now(), band: this.bandSong(now) ?? undefined });
+      this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().filter(([, p]) => p.id === a.id || !apart(a, p)).map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now(), band: this.bandSong(now) ?? undefined });
       for (const [id, v] of Object.entries(this.courts)) if (v.cur) this.send(ws, { t: 'vb', c: id, s: v });
       this.broadcast({ t: 'join', p: pub(a) }, ws);
       await this.reportCount(a.island);
@@ -458,7 +486,7 @@ export class Island extends DurableObject<Env> {
           // a seat on someone's picnic mat
           const ms = parseMatSeat(msg.spot)!;
           const owner = this.joined().find(([, p]) => p.id === ms.owner)?.[1];
-          if (!owner?.mat) return this.send(ws, { t: 'deny', what: 'act', msg: '野餐墊已經收起來了' });
+          if (!owner?.mat || apart(a, owner)) return this.send(ws, { t: 'deny', what: 'act', msg: '野餐墊已經收起來了' });
           const seat = matSeats(owner.mat)[ms.k], id = `mat:${ms.owner}:${ms.k}`;
           if (Math.hypot(a.x - seat.x, a.z - seat.z) > SPOT_REACH + 1) return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
           if (this.joined(ws).some(([, p]) => p.spot === id)) return this.send(ws, { t: 'deny', what: 'act', msg: '有小雞坐了，換個位子吧' });
@@ -538,6 +566,7 @@ export class Island extends DurableObject<Env> {
         const to = this.joined(ws).find(([, p]) => p.id === String(msg.to));
         if (!to) return;
         const [tws, tp] = to;
+        if (apart(a, tp)) return;
         if (Math.hypot(tp.x - a.x, tp.z - a.z) > 3.5) return this.send(ws, { t: 'deny', what: 'give', msg: '再走近一點才能送喔' });
         if (tp.item) return this.send(ws, { t: 'deny', what: 'give', msg: `${tp.name}手上已經有東西了` });
         const item = a.item;
@@ -559,6 +588,7 @@ export class Island extends DurableObject<Env> {
         const pair = this.joined(ws).find(([, p]) => p.spot === other);
         if (!pair) return;
         const [ows, o] = pair;
+        if (apart(a, o)) return;
         const fresh = a.mtVs !== o.id || o.mtVs !== a.id;
         // a new bout: a new opponent, or a few seconds after a knockout
         if (fresh || ((a.mtHp ?? 0) <= 0 || (o.mtHp ?? 0) <= 0) && now - (a.mtKo ?? 0) > 3000) {
@@ -615,6 +645,35 @@ export class Island extends DurableObject<Env> {
         ws.serializeAttachment(a);
         this.bump(`song:${song.id}`);
         this.broadcast({ t: 'rhs', song: song.id, start, by: a.id });
+        return;
+      }
+      case 'block':
+      case 'unblock':
+      case 'blocks': {
+        // blocking: kept with your code in the accounts store; both of you vanish for each other at once
+        const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'));
+        if (!a.pk) return;
+        if (msg.t === 'blocks') return this.send(ws, { t: 'blocks', list: await accounts.blockList(a.pk).catch(() => []) });
+        if (now - (a.lastBlk ?? 0) < 1500) return;
+        a.lastBlk = now;
+        let other: [WebSocket, Att] | undefined, list;
+        if (msg.t === 'block') {
+          other = this.joined(ws).find(([, p]) => p.id === String(msg.id));
+          if (!other?.[1].pk) return;
+          list = await accounts.setBlock(a.pk, a.name, other[1].pk, other[1].name, true);
+        } else {
+          const k = String(msg.k ?? '').slice(0, 12);
+          list = await accounts.setBlock(a.pk, a.name, k, '', false);
+          other = this.joined(ws).find(([, p]) => p.pk === k);
+        }
+        a.bk = list.map((b) => b.k); ws.serializeAttachment(a);
+        this.bump(msg.t === 'block' ? 'block' : 'unblock');
+        if (other) {
+          const [ows, o] = other;
+          if (msg.t === 'block') { this.send(ws, { t: 'leave', id: o.id }); this.send(ows, { t: 'leave', id: a.id }); }
+          else if (!apart(a, o)) { this.send(ws, { t: 'join', p: pub(o) }); this.send(ows, { t: 'join', p: pub(a) }); }
+        }
+        this.send(ws, { t: 'blocks', list });
         return;
       }
       case 'rhx': {
