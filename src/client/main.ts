@@ -1953,15 +1953,20 @@ function collide(x: number, z: number) {
     }
   }
   const d = Math.hypot(x, z);
+  // the pier and the jetties have ropes along their sides: in the water you swim round them, not under
+  // their planks (which would cut through you), and from them you don't climb over into the sea
+  const deck = (px: number, pz: number, pad: number) => onDock(px, pz, pad) || onJetty(px, pz, pad);
+  const onDeck = !!me && deck(me.x, me.z, 0.1);
+  if (me && !onDeck && inSea && deck(x, z, 0.9) && !deck(me.x, me.z, 0.9)) return { x: me.x, z: me.z };
   // (out on the pier or a jetty you keep to the planks: the edge is 0.15 m in from the side)
   if (!roomAt(x, z, 0.5) && !onDock(x, z, -0.15) && !onJetty(x, z, -0.15) && d > WALK_RADIUS) {
     const wet = me?.chick.wear && me.activity === 'idle';
-    if (wet && swimmable(x, z)) { /* in swimwear, into the sea */ }
-    else if (wet && d <= SWIM_R) {
+    if (wet && swimmable(x, z) && !onDeck) { /* in swimwear, into the sea */ }
+    else if (wet && d <= SWIM_R && !onDeck) {
       // the float line round the swan boats: you swim along it, not under it
       if (performance.now() - poolToast > 4000) { poolToast = performance.now(); toast('浮球繩裡面是天鵝船的地方，不能游進去喔 🦢'); }
       return { x: me!.x, z: me!.z };
-    } else if (wet) {
+    } else if (wet && !onDeck) {
       if (performance.now() - poolToast > 4000) { poolToast = performance.now(); toast('再遠就太危險了，往回游吧 🏊'); }
       x = (x / d) * SWIM_R; z = (z / d) * SWIM_R;
     } else if (me && jettyAt(me.x, me.z, 0.4)) {
@@ -2391,6 +2396,8 @@ if (store.get('chick.debug', false)) {
     near: (x: number, z: number) => { const out: unknown[] = [], wp = new THREE.Vector3(); scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.getWorldPosition(wp); if (Math.hypot(wp.x - x, wp.z - z) < 0.8 && wp.y < 1) out.push({ y: +wp.y.toFixed(3), geo: m.geometry.type, p: JSON.stringify((m.geometry as THREE.BoxGeometry).parameters ?? {}).slice(0, 80), path: chain(m) }); }); return out; },
     flicker: () => findFights(scene).map((f) => ({ at: f.at, a: `${f.a.geometry.type} ${f.colA}`, b: `${f.b.geometry.type} ${f.colB}`, area: f.area, n: [f.n.x, f.n.y, f.n.z].map((v) => +v.toFixed(2)).join(','), pa: chain(f.a), pb: chain(f.b) })),
     npcAt: () => npcs.circles(),
+    wear: (w: string | null) => me?.chick.setWear(w),
+    swim: () => me && { swimming: me.chick.swimming, inSea: inSea && { depth: +inSea.depth.toFixed(2), swim: inSea.swim } },
     clovers: () => clovers?.today(),
     audit: (cx = 0, cz = 0, R = 400) => {
       const out: { at: string; size: string; path: string }[] = [], bb = new THREE.Box3(), seen = new Set<string>();
