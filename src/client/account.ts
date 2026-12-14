@@ -64,7 +64,7 @@ export async function initAccount(): Promise<AccountState> {
       if (login === 'ok' && me?.signedIn) {
         const theirs: Record<string, string> = me.save?.data ?? {};
         for (const k of KEYS) { const v = merge(k, get(k), theirs[k]); if (v != null) put(k, v); }
-        await pushSave(true);
+        void pushSave(true); // up to the account in the background: the game needn't wait for it
         sessionStorage.setItem('chick.loginToast', '1');
       } else if (login !== 'ok') sessionStorage.setItem('chick.loginToast', login === 'cancel' ? 'cancel' : 'fail');
     }

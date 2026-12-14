@@ -425,3 +425,4 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .hoop-btn { position: absolute; right: max(20px, calc(var(--safe-r) + 12px)); bottom: calc(var(--safe-b) + 22px); background: radial-gradient(circle at 35% 30%, #ffb062, #ff7a2a 70%); font-size: 28px; }
 @media (max-width: 520px) { .mg-hud { top: calc(var(--safe-t) + 100px); } }
 .rh-stop { margin-left: auto; pointer-events: auto; font: inherit; font-size: 12px; font-weight: 800; color: var(--ink); background: #fff8ec; border: 2px solid var(--ink); border-radius: 999px; padding: 3px 10px; text-shadow: none; cursor: pointer; align-self: center; }
+#enter:disabled { opacity: .65; cursor: progress; animation: none; }

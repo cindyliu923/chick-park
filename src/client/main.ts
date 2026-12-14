@@ -76,7 +76,7 @@ const canvas = $<HTMLCanvasElement>('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch || devicePixelRatio < 2 });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // the softer filter samples many more times: too much for a phone
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#cdeaff', 90, 230);
 // near plane at 0.3 m (not 0.1): three times the depth precision, so faces that sit close
@@ -348,7 +348,8 @@ pills($('stylePick'), STYLES, (v) => STYLE_LABEL[v], () => profile.style, (v) =>
 renderColors();
 pills($('accPick'), ACCESSORIES, (v) => ACC_LABEL[v], () => profile.acc, (v) => (profile.acc = v));
 const nameInput = $<HTMLInputElement>('name');
-nameInput.value = profile.name;
+// (typed while the game was still loading? keep what they typed)
+if (nameInput.value.trim()) profile.name = nameInput.value; else nameInput.value = profile.name;
 nameInput.addEventListener('change', () => { profile.name = nameInput.value; rebuildPreview(); });
 rebuildPreview();
 function framePreview() {
@@ -632,6 +633,8 @@ $('enter').addEventListener('click', () => {
   void net.connect(new URLSearchParams(location.search).get('island') ?? '');
 });
 nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter').click(); });
+// the island is built and the button does something now: let them in
+{ const b = $('enter') as HTMLButtonElement; if (b.textContent === '載入中…') { b.textContent = '進入遊樂園'; b.disabled = false; } }
 
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
@@ -1986,7 +1989,14 @@ function separate(dt: number) {
   me.x = p.x; me.z = p.z;
 }
 
-function frame() {
+let lastFrameAt = 0;
+function frame(frameAt = performance.now()) {
+  // On a phone, 30 frames a second is smooth for walking about and roughly halves the work (and so
+  // the heat and the battery): a phone screen asks for 60 or even 120. The band and the mini-games,
+  // where timing matters, get every frame.
+  const busy = rhythm.active || hoop.active || mg.open || fighting();
+  if (isTouch && !busy && frameAt - lastFrameAt < 1000 / 31) { requestAnimationFrame(frame); return; }
+  lastFrameAt = frameAt;
   const dt = Math.min(clock.getDelta(), 0.05);
   t += dt;
   const camDir = camera.position.clone().sub(controls.target).setY(0).normalize();
