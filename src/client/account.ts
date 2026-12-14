@@ -2,7 +2,7 @@
 // you to another phone. Playing without signing in works exactly as before: everything stays on
 // this device. Signed in, the same few keys are copied up to the account now and then.
 
-const KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked', 'chick.clover'] as const;
+const KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked', 'chick.clover', 'chick.tips'] as const;
 type Key = (typeof KEYS)[number];
 
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -34,6 +34,7 @@ function merge(k: Key, mine: string | null, theirs: string | undefined): string 
     const day = Math.max(a.day, b.day), got = [...new Set([...(a.day === day ? a.got : []), ...(b.day === day ? b.got : [])])];
     return JSON.stringify({ total: Math.max(a.total, b.total), day, got });
   }
+  if (k === 'chick.tips') return mine === 'true' || theirs === 'true' ? 'true' : mine; // seen on either device
   if (k === 'chick.hoopBest') return String(Math.max(Number(parse(mine, 0)) || 0, Number(parse(theirs, 0)) || 0));
   if (k === 'chick.blocked') return JSON.stringify([...new Set([...parse<string[]>(mine, []), ...parse<string[]>(theirs, [])])]);
   return theirs; // your chick and mat colour: the account's copy is the one you chose last

@@ -62,6 +62,8 @@ export class Rhythm {
   onTick: (n: number) => void = () => {};
   /** combo milestones and Fever, for a cheer on stage */
   onCheer: (combo: number) => void = () => {};
+  /** you asked to end the song now */
+  onStopSong: () => void = () => {};
   /** the song is over: your score, to show the others on stage */
   onResult: (r: { score: number; combo: number; rank: string }) => void = () => {};
 
@@ -76,6 +78,7 @@ export class Rhythm {
       else if (e.code === 'KeyJ') { e.preventDefault(); this.press(1); }
     });
     addEventListener('resize', () => { if (this.part) this.place(); });
+    document.getElementById('rhStop')!.addEventListener('click', () => this.onStopSong());
     this.padBtns.forEach((b, lane) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.press(lane as 0 | 1); }));
   }
 
@@ -111,6 +114,13 @@ export class Rhythm {
   private stop() {
     this.part = null; this.wrap.hidden = true; this.pads.hidden = true; this.pick.hidden = true; this.result.hidden = true;
     document.body.classList.remove('rhythm');
+  }
+
+  /** the song was ended early (by whoever picked it): back to choosing one, no result */
+  endSong() {
+    this.song = null; this.done = true; this.notes = [];
+    if (this.part) { this.result.hidden = true; this.showPick(); }
+    this.stats();
   }
 
   /** a song starts on stage (someone picked it): play along from wherever it is */
@@ -247,6 +257,8 @@ export class Rhythm {
     const part = this.part; if (!part) return;
     if (++this.frames % 30 === 0) this.place();
     const now = sharedNow(), song = this.song;
+    const stopBtn = document.getElementById('rhStop')!, showStop = !!song && !this.done && this.playing;
+    if (stopBtn.hidden === showStop) stopBtn.hidden = !showStop;
     if (!song || this.done || this.pick.hidden === false && !this.playing) { this.draw(now, part); return; }
     const st = this.step, GOOD = WIN[this.diff][1], end = this.start + songSteps(song) * st;
     // the count-in: 3, 2, 1

@@ -141,7 +141,7 @@ let wadeSwim = false; // walking back out of the sea after the beach slide
  *  deep enough to swim, and the height to put a chick at: on the sand while wading, at the
  *  surface (riding the waves) while swimming. Null on land, on the pier and jetties, indoors. */
 function seaStand(x: number, z: number, swimmingNow = false) {
-  if (Math.hypot(x, z) <= ISLAND_RADIUS - 0.5 || roomAt(x, z) || groundHeight(x, z) > 0.05) return null;
+  if (Math.hypot(x, z) <= ISLAND_RADIUS - 0.5 || roomAt(x, z) || groundHeight(x, z) > 0.05 || onDock(x, z, 0.1) || onJetty(x, z, 0.1)) return null;
   const bed = shelfY(x, z), w = waveHeight(x, z, t, bed - SEA_Y), surface = SEA_Y + w.h, depth = surface - bed;
   if (depth < 0.05) return { depth: 0, swim: false, surface, crest: w.crest, shoal: w.shoal, y: bed }; // wet sand a wave has just left: stand on it
   const swim = depth > (swimmingNow ? 0.65 : 0.85); // a little give, so you don't flip between the two
@@ -230,6 +230,7 @@ rhythm.onGhost = (part, lane) => { band.ghost(part, lane); me?.chick.strike(lane
 rhythm.onBar = (bar, m) => net?.send({ t: 'rh', bar, m });
 rhythm.onPick = (song) => { drums.unlock(); net?.send({ t: 'rhs', song }); };
 rhythm.onResult = (r) => net?.send({ t: 'rhr', ...r });
+rhythm.onStopSong = () => net?.send({ t: 'rhx' });
 rhythm.onTick = () => drums.hit('rim', 0.7);
 rhythm.onCheer = (combo) => {
   // the crowd goes wild: confetti over the stage
@@ -519,6 +520,12 @@ function onMessage(m: ServerMsg) {
       break;
     }
     case 'rhs': bandSong(m.song, m.start, m.by); break;
+    case 'rhx': {
+      band.stopSong(); rhythm.endSong();
+      const who = m.by !== me?.id ? remotes.get(m.by)?.p.name : null;
+      if (rhythm.active) toast(who ? `${who} 結束了這首歌，可以再選一首 🎵` : '這首結束了，可以再選一首 🎵', 2500);
+      break;
+    }
     case 'mgr': {
       // someone finished a mini-game: if it's the one you've just played, near you, they join your results
       const r = remotes.get(m.id);
@@ -1780,6 +1787,7 @@ function showTips() {
     { at: 'map', title: '看全島、快速移動', text: '點右上的小地圖會放大成全島地圖，點上面的地點就能直接過去。不知道去哪？試試摩天輪、樂團舞台和水上樂園！' },
   ];
   let k = 0;
+  store.set('chick.tips', true); // once shown it's been seen: not again, however it's closed (or left open)
   const card = document.createElement('div'); card.className = 'card tips'; card.setAttribute('role', 'dialog'); document.body.append(card);
   const done = () => { card.remove(); store.set('chick.tips', true); };
   const draw = () => {
@@ -1931,7 +1939,8 @@ function collide(x: number, z: number) {
     }
   }
   const d = Math.hypot(x, z);
-  if (!roomAt(x, z, 0.5) && !onDock(x, z, 0.3) && !onJetty(x, z, 0.3) && d > WALK_RADIUS) {
+  // (out on the pier or a jetty you keep to the planks: the edge is 0.15 m in from the side)
+  if (!roomAt(x, z, 0.5) && !onDock(x, z, -0.15) && !onJetty(x, z, -0.15) && d > WALK_RADIUS) {
     const wet = me?.chick.wear && me.activity === 'idle';
     if (wet && swimmable(x, z)) { /* in swimwear, into the sea */ }
     else if (wet && d <= SWIM_R) {
@@ -1942,10 +1951,15 @@ function collide(x: number, z: number) {
       if (performance.now() - poolToast > 4000) { poolToast = performance.now(); toast('再遠就太危險了，往回游吧 🏊'); }
       x = (x / d) * SWIM_R; z = (z / d) * SWIM_R;
     } else if (me && jettyAt(me.x, me.z, 0.4)) {
-      // out along a jetty: its edges stop you (no stepping off into the sea). (Checked with a little
-      // more room than the edge it holds you to, so standing right on that edge still counts.)
-      const J = jettyAt(me.x, me.z, 0.4)!, q = shoreLocal(x, z), w = wfAt(Math.min(J.r1 - 0.5 + 0.3, q.r), Math.max(J.l - J.hw - 0.3, Math.min(J.l + J.hw + 0.3, q.l)));
+      // out along a jetty: its edges stop you, on the planks (no stepping off into the sea). (Checked
+      // with a little more room than the edge it holds you to, so standing right on that edge counts.)
+      const J = jettyAt(me.x, me.z, 0.4)!, q = shoreLocal(x, z), w = wfAt(Math.min(J.r1 - 0.5 - 0.15, q.r), Math.max(J.l - J.hw + 0.15, Math.min(J.l + J.hw - 0.15, q.l)));
       x = w.x; z = w.z;
+    } else if (me && onDock(me.x, me.z, 0.4)) {
+      // the same along the fishing pier
+      const bx = DOCK.dir.x * DOCK.r0, bz = DOCK.dir.z * DOCK.r0;
+      const tt = Math.min(DOCK.len - 0.15, (x - bx) * DOCK.dir.x + (z - bz) * DOCK.dir.z), ll = Math.max(-DOCK.w / 2 + 0.15, Math.min(DOCK.w / 2 - 0.15, (x - bx) * DOCK.side.x + (z - bz) * DOCK.side.z));
+      const w = dockAt(tt, ll); x = w.x; z = w.z;
     } else {
       x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS;
       if (me && me.activity === 'idle' && !me.chick.wear && performance.now() - poolToast > 9000) { poolToast = performance.now(); toast('要先換上泳衣才能下海喔（碼頭旁的潛水店、海灘泳衣店都有）'); }

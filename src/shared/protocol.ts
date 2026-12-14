@@ -35,6 +35,7 @@ export type ClientMsg =
   | { t: 'rh'; bar: number; m: number }
   /** start a song on the band stage (for everyone there), and your result at its end */
   | { t: 'rhs'; song: string }
+  | { t: 'rhx' }
   | { t: 'rhr'; score: number; combo: number; rank: string }
   /** a mini-game's round is over: your score and rank, for the players near you */
   | { t: 'mgr'; game: string; score: number; rank: string }
@@ -64,12 +65,13 @@ export type ServerMsg =
   | { t: 'e'; id: string; e: string }
   | { t: 'rh'; id: string; bar: number; m: number }
   | { t: 'rhs'; song: string; start: number; by?: string }
+  | { t: 'rhx'; by: string }
   | { t: 'rhr'; id: string; part: string | null; score: number; combo: number; rank: string }
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
   | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give'; msg: string }
-  | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere'; msg: string }
+  | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
   | { t: 'mat'; id: string; mat: Mat | null }

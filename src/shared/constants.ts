@@ -957,6 +957,8 @@ export function groundHeight(x: number, z: number): number {
   const m = BOULDER.mats; if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1) return m.h; // on the crash mats
   // the skate park's ramps, funbox and ledge
   if (Math.abs(x - SKATE.x) < 12 && Math.abs(z - SKATE.z) < 12) { const L = skateLocal(x, z), h = skateHeight(L.lx, L.lz); if (h !== null) return h; }
+  // the fishing pier's planks
+  if (onDock(x, z)) return 0.06;
   // the boarding jetties' plank decks (7 m out from the shore, 2.4 m wide)
   for (const [b, len] of [[BANANA_BOARD, BANANA_JETTY.r1 - BANANA_JETTY.r0], [SWAN_BOARD, SWAN_JETTY.r1 - SWAN_JETTY.r0]] as const) { const dx = x - b.x, dz = z - b.z, along = dx * wfOut.x + dz * wfOut.z, side = dx * wfSide.x + dz * wfSide.z; if (Math.abs(side) < 1.2 && along > -0.5 && along < len - 0.5) return 0.345; }
   // the Ferris wheel's stone plinth (8.2 × 3.2 m, 0.4 m high, turned to face the boarding spot)

@@ -25,7 +25,7 @@ export interface AuthEnv {
 }
 
 /** the game-save keys a device may store on its account, and the size cap for all of them together */
-export const SAVE_KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked', 'chick.clover'] as const;
+export const SAVE_KEYS = ['chick.profile', 'chick.fishdex', 'chick.treasures', 'chick.muaythai', 'chick.hoopBest', 'chick.matColor', 'chick.blocked', 'chick.clover', 'chick.tips'] as const;
 const SAVE_MAX = 16_000;
 const SAVE_EVERY_MS = 10_000;
 const SESSION_DAYS = 30;

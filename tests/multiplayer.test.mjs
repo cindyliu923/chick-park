@@ -150,6 +150,17 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   a.send({ t: 'rhr', score: 12345, combo: 40, rank: 'A' });
   const res = await b.wait((m) => m.t === 'rhr');
   assert.equal(res.score, 12345); assert.equal(res.rank, 'A'); assert.equal(res.part, 'drum');
+  // ending a song early: not from off the stage; the one who picked it can; then a new one can start
+  b.send({ t: 'rhx' }); // b isn't on the stage: dropped
+  await sleep(2100);
+  a.send({ t: 'rhx' });
+  const stop = await b.wait((m) => m.t === 'rhx');
+  assert.equal(stop.by, wa.id);
+  assert.ok(!b.msgs.some((m) => m.t === 'rhx' && m.by !== wa.id), 'only the stage can end it');
+  await sleep(5100);
+  a.send({ t: 'rhs', song: 'market' });
+  const next = await b.wait((m) => m.t === 'rhs' && m.song === 'market');
+  assert.equal(next.by, wa.id);
   // mini-game scores: checked, one per player every few seconds, passed on to the others
   a.send({ t: 'mgr', game: 'no-such-game', score: 10, rank: 'A' });
   a.send({ t: 'mgr', game: 'hoop', score: 5000000, rank: 'S' });

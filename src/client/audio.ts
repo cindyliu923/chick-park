@@ -361,6 +361,8 @@ export class Band {
     for (const k of m.keys()) if (k < bar - 4) m.delete(k);
   }
   forget(part: Part) { this.heard.delete(part); }
+  /** the song was ended early */
+  stopSong() { this.session = null; this.heard.clear(); this.last = -1; }
   /** a new song: nobody has hit anything in it yet */
   startSong(song: Song, start: number) { this.session = { song, start }; this.heard.clear(); this.last = -1; this.prewarm(song); }
 

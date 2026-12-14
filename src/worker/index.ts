@@ -617,6 +617,20 @@ export class Island extends DurableObject<Env> {
         this.broadcast({ t: 'rhs', song: song.id, start, by: a.id });
         return;
       }
+      case 'rhx': {
+        // ending the song early: the one who picked it can, any time; once they've left the stage,
+        // anyone still playing there can
+        if (!a.spot || !BAND.some((b) => b.id === a.spot) || (a.a !== 'play' && a.a !== 'drum') || now - (a.lastRhs ?? 0) < 2000) return;
+        const owner = this.joined().find(([, p]) => p.band && p.band.end > now);
+        if (!owner) return;
+        const [ows, op] = owner;
+        if (op.id !== a.id && op.spot && BAND.some((b) => b.id === op.spot)) return this.send(ws, { t: 'err', code: 'notyours', msg: '這首是別人選的，要等他結束或離開舞台喔 🎵' });
+        // (when it's your own song, op is another copy of your attachment: clear it on yours too)
+        op.band = undefined; if (ows !== ws) ows.serializeAttachment(op);
+        a.band = op.id === a.id ? undefined : a.band; a.lastRhs = now; ws.serializeAttachment(a);
+        this.broadcast({ t: 'rhx', by: a.id });
+        return;
+      }
       case 'rhr': {
         // the end of a song: your score, rank and best combo, shown to the others on stage
         const score = Number(msg.score), combo = Number(msg.combo), rank = String(msg.rank);
