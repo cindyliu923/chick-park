@@ -247,13 +247,14 @@ export function buildMuayThai(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
       if (!face) return;
       g.strokeStyle = '#e2b23c'; g.lineWidth = 7; g.lineCap = 'round';
       for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { // the kranok flames curling out from the middle
-        const cx = gw / 2 + s * (60 + k * 38), cy = gh * (0.82 - k * 0.08);
+        const cx = gw / 2 + s * (70 + k * 34), cy = gh * (0.66 - k * 0.07);
         g.beginPath(); g.arc(cx, cy, 20 - k * 2, s > 0 ? Math.PI : 0, s > 0 ? Math.PI * 2.6 : Math.PI * 1.6, s < 0); g.stroke();
         g.beginPath(); g.moveTo(cx - s * 22, cy + 18); g.quadraticCurveTo(cx + s * 30, cy - 10, cx + s * 10, cy - 34); g.stroke();
       }
-      g.fillStyle = '#e2b23c'; g.beginPath(); g.arc(gw / 2, gh * 0.62, gh * 0.25, 0, 7); g.fill();
-      g.fillStyle = '#7a2a20'; g.beginPath(); g.arc(gw / 2, gh * 0.62, gh * 0.21, 0, 7); g.fill();
-      boxerFace(g, gw / 2, gh * 0.64, gh * 0.15, '#2f5fbf');
+      // the medallion, high enough to clear the sign below it
+      g.fillStyle = '#e2b23c'; g.beginPath(); g.arc(gw / 2, gh * 0.42, gh * 0.2, 0, 7); g.fill();
+      g.fillStyle = '#7a2a20'; g.beginPath(); g.arc(gw / 2, gh * 0.42, gh * 0.165, 0, 7); g.fill();
+      boxerFace(g, gw / 2, gh * 0.44, gh * 0.115, '#2f5fbf');
     });
     const gf = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: gT })); gf.position.set(0, y0, z1 + 0.02); b.add(gf);
     // the bargeboards: a gold board up each rake, a crest of rounded scales along it, a curl at the foot
@@ -266,8 +267,8 @@ export function buildMuayThai(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
     const chofa = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0, 0), V(0, 0.45, -0.02), V(0, 0.8, 0.12), V(0, 0.9, 0.38)]), 14, 0.065, 8), gold);
     chofa.position.set(0, y0 + rise, z1 + 0.06); b.add(chofa); mesh(b, new THREE.SphereGeometry(0.08, 10, 8), gold, 0, y0 + rise + 0.9, z1 + 0.44);
   };
-  gable(7.4, 2.9, -2.2, D / 2 + 0.75, EY - 0.05, false); // the lower tier, its face plain
-  gable(6.2, 2.75, -1.6, D / 2 + 0.25, EY + 0.75, true); // the upper tier: the carved gable
+  gable(6.2, 2.75, -1.6, D / 2 + 0.25, EY + 0.75, false); // the upper tier behind, rising over it
+  gable(7.4, 2.9, -2.2, D / 2 + 0.75, EY - 0.05, true); // the front tier: the carved gable
   // the sign under the gable, on the beam: gold frame, blue board, boxer chicks either side
   { const sT = drawn(1400, 320, (g, w, h) => {
       g.fillStyle = '#e2b23c'; g.fillRect(0, 0, w, h); g.fillStyle = '#7a4a1a'; g.fillRect(12, 12, w - 24, h - 24); g.fillStyle = '#f2c14a'; g.fillRect(22, 22, w - 44, h - 44);
