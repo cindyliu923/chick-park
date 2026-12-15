@@ -1,5 +1,5 @@
 import {
-  LOT, START_CASH, STOCKS, STOCK_BY_CODE, SESSION_TEXT, indexAt, limitDown, limitUp, pathSoFar, phaseOf, priceAt,
+  DAILY_GIFT, RESCUE_BELOW, RESCUE_TO, LOT, START_CASH, STOCKS, STOCK_BY_CODE, SESSION_TEXT, indexAt, limitDown, limitUp, pathSoFar, phaseOf, priceAt,
   tickOf, tradeCost, twTime, type MarketDay,
 } from '../shared/stocks';
 import * as THREE from 'three';
@@ -11,7 +11,7 @@ import { FONT } from './fx';
 // is worked out here from the shared path, so watching the market sends nothing. A trade goes to the
 // server, which checks it at its own price. Taiwan's colours: red is up, green is down.
 
-interface Acc { cash: number; pos: Record<string, { q: number; cost: number }>; pl: number; n: number; log: { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number }[] }
+interface Acc { div?: number; divTotal?: number; cash: number; pos: Record<string, { q: number; cost: number }>; pl: number; n: number; log: { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number }[] }
 const fmt = (n: number, d = 0) => n.toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
 const priceText = (p: number) => fmt(p, p < 100 ? 2 : p < 1000 ? 1 : 0).replace(/\.0$/, '');
 const sign = (d: number) => (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
@@ -29,6 +29,7 @@ export class Exchange {
   private qty = 1;
   private busy = false;
   private accErr = false;
+  private canRescue = false;
   private lastTick = -1;
   private lastSec = -1;
   private loaded = 0;
@@ -60,8 +61,27 @@ export class Exchange {
   private async refreshMe() {
     try {
       const r = await fetch('/api/stock/me', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
-      if (r?.acc) { this.acc = r.acc; this.rank = r.rank ?? 0; this.accErr = false; } else this.accErr = true;
+      if (r?.acc) {
+        this.acc = r.acc; this.rank = r.rank ?? 0; this.accErr = false; this.canRescue = !!r.rescue;
+        if (r.paid > 0) this.who.toast(`💰 股利入帳 ${fmt(r.paid)} 啾幣（持有的股票每週一發）`, 4000);
+      } else this.accErr = true;
     } catch { this.accErr = true; }
+    this.render();
+  }
+
+  /** walking into the exchange: the day's first visit brings a gift */
+  async checkIn() {
+    try {
+      const r = await fetch('/api/stock/checkin', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
+      if (r?.got > 0) { this.acc = r.acc; this.who.toast(`🎁 今天第一次來交易所，送你 ${fmt(r.got)} 啾幣！`, 4000); }
+    } catch { /* offline */ }
+  }
+  private async askRescue() {
+    try {
+      const r = await fetch('/api/stock/rescue', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => x.json());
+      if (r.got > 0) { this.acc = r.acc; this.canRescue = false; this.who.toast(`🆘 救濟金 ${fmt(r.got)} 啾幣入帳，總資產補到 ${fmt(RESCUE_TO)}，加油！`, 4000); }
+      else this.who.toast(r.error ?? '現在不能申請', 3000);
+    } catch { this.who.toast('連不上交易所，再試一次', 3000); }
     this.render();
   }
 
@@ -172,6 +192,7 @@ export class Exchange {
     acc.innerHTML = this.acc && w !== null
       ? `啾幣 <b>${fmt(this.acc.cash)}</b>・總資產 <b>${fmt(w)}</b>・損益 <b class="${sign(w - START_CASH)}">${w - START_CASH >= 0 ? '+' : ''}${fmt(w - START_CASH)}</b>${this.rank ? `・排行第 <b>${this.rank}</b> 名` : ''}`
       : this.accErr ? '帳戶讀取失敗，關掉再打開試試看' : '讀取帳戶中…';
+    if (this.acc && w !== null && w < RESCUE_BELOW && this.canRescue) { acc.insertAdjacentHTML('beforeend', ` <button class="st-rescue">🆘 申請救濟金</button>`); (acc.querySelector('.st-rescue') as HTMLButtonElement).onclick = () => void this.askRescue(); }
     this.el.querySelectorAll<HTMLButtonElement>('.st-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
     const d = this.day;
     (this.el.querySelector('.st-foot') as HTMLElement).textContent = d ? `${this.sample ? '示範資料・' : ''}以 ${d.date.slice(5).replace('-', '/')} 的真實行情模擬（每 15 秒一跳）・資料來源：臺灣證券交易所・遊戲幣，不是投資建議` : '';
@@ -181,8 +202,9 @@ export class Exchange {
       this.body.innerHTML = `<div class="st-list">${this.quotes(now).map((q) => `<button class="st-row" data-code="${q.code}"><span class="nm"><b>${esc(q.name)}</b><small>${q.code}・${esc(q.tag)}</small></span><span class="px ${sign(q.d)}">${priceText(q.price)}</span><span class="ch ${sign(q.d)}">${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}<small>${(q.d / q.prev * 100).toFixed(2)}%</small></span></button>`).join('')}</div>`;
     } else if (this.tab === 'mine') {
       const pos = Object.entries(this.acc?.pos ?? {});
-      this.body.innerHTML = (pos.length ? `<div class="st-list">${pos.map(([code, h]) => { const p = priceAt(d, code, now)?.price ?? 0, v = h.q * p, pl = v - h.cost; return `<button class="st-row" data-code="${code}"><span class="nm"><b>${esc(STOCK_BY_CODE[code]?.name ?? code)}</b><small>${fmt(h.q)} 股・均價 ${priceText(h.cost / h.q)}</small></span><span class="px">${fmt(v)}</span><span class="ch ${sign(pl)}">${pl >= 0 ? '+' : ''}${fmt(pl)}<small>${(pl / h.cost * 100).toFixed(1)}%</small></span></button>`; }).join('')}</div>` : '<p class="muted">還沒有買股票。到「行情」點一支看看吧！</p>')
+      this.body.innerHTML = (pos.length ? `<div class="st-list">${pos.map(([code, h]) => { const p = priceAt(d, code, now)?.price ?? 0, v = h.q * p, pl = v - h.cost; return `<button class="st-row" data-code="${code}"><span class="nm"><b>${esc(STOCK_BY_CODE[code]?.name ?? code)}</b><small>${fmt(h.q)} 股・均價 ${priceText(h.cost / h.q)}・殖利率 ${((STOCK_BY_CODE[code]?.yld ?? 0) * 100).toFixed(1)}%</small></span><span class="px">${fmt(v)}</span><span class="ch ${sign(pl)}">${pl >= 0 ? '+' : ''}${fmt(pl)}<small>${(pl / h.cost * 100).toFixed(1)}%</small></span></button>`; }).join('')}</div>` : '<p class="muted">還沒有買股票。到「行情」點一支看看吧！</p>')
         + (this.acc?.log.length ? `<h4>最近成交</h4><div class="st-log">${this.acc.log.slice(0, 8).map((f) => `<div><span class="${f.side === 'buy' ? 'up' : 'down'}">${f.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[f.code]?.name ?? f.code)} ${fmt(f.qty)} 股 @ ${priceText(f.price)}<small>${new Date(f.t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('')}</div>` : '')
+        + (this.acc ? `<p class="muted">💰 股利每週一發：持有的股票依殖利率發一週的份（以昨收計）。照現在的持股，下週約 <b>${fmt(pos.reduce((a, [code, h]) => a + Math.floor(h.q * (d.q[code]?.p ?? 0) * ((STOCK_BY_CODE[code]?.yld ?? 0) / 52)), 0))}</b> 啾幣${this.acc.divTotal ? `・累計已領 ${fmt(this.acc.divTotal)}` : ''}</p>` : '')
         + (this.acc ? `<p class="muted">已實現損益 <b class="${sign(this.acc.pl)}">${this.acc.pl >= 0 ? '+' : ''}${fmt(this.acc.pl)}</b>・成交 ${this.acc.n} 筆</p>` : '');
     } else if (this.tab === 'rules') {
       const dd = d.date.slice(5).replace('-', '/');
@@ -194,6 +216,9 @@ export class Exchange {
         <h4>💸 手續費和稅（照台股）</h4><p>買和賣都要付手續費 <b>0.1425%</b>，最少 20 啾幣；賣出時再付證交稅 <b>0.3%</b>（ETF 是 0.1%）。下單前畫面會先算給你看。</p>
         <h4>🔴🟢 顏色</h4><p>跟台股一樣：<span class="up">紅色是漲</span>、<span class="down">綠色是跌</span>。每天最多漲跌 10%（漲停、跌停）。</p>
         <h4>🏆 排行榜</h4><p>用總資產（啾幣＋股票現值）排名。用 Google 或 LINE 登入的人才會上榜；每天收盤資料進來後重新計算。</p>
+        <h4>🎁 每日簽到</h4><p>每天第一次走進交易所，送你 <b>${fmt(DAILY_GIFT)} 啾幣</b>。</p>
+        <h4>💰 股利</h4><p>有股票就有股利：每週一依你持有的股票發放，金額是「股數 × 昨收 × 殖利率 ÷ 52」（殖利率在每支股票的詳細資料裡）。下次打開交易畫面時自動入帳；最多補發 4 週。</p>
+        <h4>🆘 救濟金</h4><p>總資產（啾幣＋股票現值）低於 <b>${fmt(RESCUE_BELOW)}</b> 時，每週可以申請一次，幫你補到 <b>${fmt(RESCUE_TO)}</b>。</p>
         <h4>⏱️ 限制</h4><p>每 1.5 秒最多下一單、每天最多 300 單、一單最多 100 張。</p>
       </div>`;
     } else {
@@ -220,7 +245,7 @@ export class Exchange {
     this.body.innerHTML = `<button class="st-back">‹ 返回</button>
       <div class="st-head"><div><b>${esc(s.name)}</b> <small>${s.code}・${esc(s.tag)}</small></div><div class="st-big ${sign(dd)}">${priceText(p.price)} <span>${arrow(dd)}${dd ? priceText(Math.abs(dd)) : ''}（${(dd / p.prev * 100).toFixed(2)}%）</span></div></div>
       <canvas class="st-chart"></canvas>
-      <div class="st-stats"><span>昨收 <b>${priceText(q.p)}</b></span><span>開盤 <b>${ph === 'pre' ? '－' : priceText(q.o)}</b></span><span>最高 <b class="up">${ph === 'pre' ? '－' : priceText(hi)}</b></span><span>最低 <b class="down">${ph === 'pre' ? '－' : priceText(lo)}</b></span><span>漲停 <b class="up">${priceText(limitUp(q.p, s.etf))}</b></span><span>跌停 <b class="down">${priceText(limitDown(q.p, s.etf))}</b></span></div>
+      <div class="st-stats"><span>昨收 <b>${priceText(q.p)}</b></span><span>開盤 <b>${ph === 'pre' ? '－' : priceText(q.o)}</b></span><span>最高 <b class="up">${ph === 'pre' ? '－' : priceText(hi)}</b></span><span>最低 <b class="down">${ph === 'pre' ? '－' : priceText(lo)}</b></span><span>漲停 <b class="up">${priceText(limitUp(q.p, s.etf))}</b></span><span>跌停 <b class="down">${priceText(limitDown(q.p, s.etf))}</b></span><span>殖利率 <b>${(s.yld * 100).toFixed(1)}%</b></span></div>
       <div class="st-order">
         <div class="seg"><button data-m="lot" class="${this.lotMode ? 'on' : ''}">整張（1,000 股）</button><button data-m="odd" class="${this.lotMode ? '' : 'on'}">零股</button></div>
         <div class="st-qty"><button data-q="-">－</button><input type="number" min="1" value="${this.qty}"><span>${this.lotMode ? '張' : '股'}</span><button data-q="+">＋</button></div>

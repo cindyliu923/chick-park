@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  LOT, START_CASH, STOCKS, STOCK_BY_CODE, nextWeekday, phaseOf, priceAt, tradeCost, twTime,
+  DAILY_GIFT, RESCUE_BELOW, RESCUE_TO, weekOf, LOT, START_CASH, STOCKS, STOCK_BY_CODE, nextWeekday, phaseOf, priceAt, tradeCost, twTime,
   type MarketDay, type Quote,
 } from '../shared/stocks';
 import { SAMPLE_DAY } from '../shared/stocks-sample';
@@ -19,7 +19,11 @@ const LB_SIZE = 50;
 
 export interface Holding { q: number; cost: number }
 export interface Fill { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number }
-export interface Account { name: string; member: boolean; cash: number; pos: Record<string, Holding>; pl: number; n: number; day: string; dn: number; last: number; log: Fill[] }
+export interface Account {
+  name: string; member: boolean; cash: number; pos: Record<string, Holding>; pl: number; n: number; day: string; dn: number; last: number; log: Fill[];
+  /** the last day the daily gift was taken; the last week dividends were paid, and how much; the last week of a rescue */
+  gift?: string; divWeek?: number; div?: number; divTotal?: number; rescueWeek?: number;
+}
 interface Board { k: string; name: string; total: number; at: number }
 
 const num = (s: unknown) => { const v = Number(String(s ?? '').replace(/,/g, '')); return Number.isFinite(v) ? v : NaN; };
@@ -90,13 +94,61 @@ export class Market extends DurableObject {
 
   // ---- accounts ----
   private async account(key: string): Promise<Account | null> { return (await this.ctx.storage.get<Account>(`pf:${key}`)) ?? null; }
-  private fresh(name: string, member: boolean): Account { return { name, member, cash: START_CASH, pos: {}, pl: 0, n: 0, day: '', dn: 0, last: 0, log: [] }; }
+  private fresh(name: string, member: boolean, now = Date.now()): Account { return { name, member, cash: START_CASH, pos: {}, pl: 0, n: 0, day: '', dn: 0, last: 0, log: [], divWeek: weekOf(twTime(now / 1000).date) }; }
+
+  /** dividends: for each week begun since they were last paid (four at most), a week's share of each
+   *  holding's yearly yield at the close before. Returns what was paid now. */
+  private dividends(acc: Account, day: MarketDay, now: number) {
+    const week = weekOf(twTime(now / 1000).date);
+    if (acc.divWeek === undefined) { acc.divWeek = week; return 0; }
+    const weeks = Math.min(4, week - acc.divWeek);
+    if (weeks <= 0) return 0;
+    let paid = 0;
+    for (const [code, h] of Object.entries(acc.pos)) {
+      const def = STOCK_BY_CODE[code], q = day.q[code];
+      if (def && q) paid += Math.floor(h.q * q.p * (def.yld / 52) * weeks);
+    }
+    acc.divWeek = week; acc.div = paid; acc.divTotal = (acc.divTotal ?? 0) + paid; acc.cash += paid;
+    return paid;
+  }
+  private worthNow(acc: Account, day: MarketDay, now: number) { return this.worth(acc, day, now / 1000); }
 
   /** your account (a new one with the starting money, if you've never traded) */
   async me(key: string, name: string, member: boolean, now = Date.now()) {
     const { day, sample } = await this.market(now);
-    const acc = (await this.account(key)) ?? this.fresh(name, member);
-    return { acc, rank: member ? (await this.board()).findIndex((b) => b.k === key) + 1 : 0, sample, date: day.date };
+    const had = await this.account(key), acc = had ?? this.fresh(name, member, now);
+    const paid = had && !sample ? this.dividends(acc, day, now) : 0;
+    if (paid) await this.ctx.storage.put(`pf:${key}`, acc);
+    const today = twTime(now / 1000).date, week = weekOf(today);
+    return {
+      acc, rank: member ? (await this.board()).findIndex((b) => b.k === key) + 1 : 0, sample, date: day.date, paid,
+      gift: acc.gift !== today, rescue: this.worthNow(acc, day, now) < RESCUE_BELOW && acc.rescueWeek !== week,
+    };
+  }
+
+  /** the day's first visit: a gift of 啾幣, once a day */
+  async checkIn(key: string, name: string, member: boolean, now = Date.now()) {
+    const acc = (await this.account(key)) ?? this.fresh(name, member, now), today = twTime(now / 1000).date;
+    if (acc.gift === today) return { got: 0, acc };
+    acc.gift = today; acc.cash += DAILY_GIFT; acc.name = name || acc.name;
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    await this.count(today, false, 'gifts');
+    return { got: DAILY_GIFT, acc };
+  }
+
+  /** the weekly rescue: worth under 100,000 (cash and shares at the price now) → topped up to 300,000 */
+  async rescue(key: string, now = Date.now()) {
+    const { day, sample } = await this.market(now);
+    const acc = await this.account(key), week = weekOf(twTime(now / 1000).date);
+    if (!acc || sample) return { error: '還不需要救濟喔' };
+    if (acc.rescueWeek === week) return { error: '這週已經領過救濟金了，下週一再來' };
+    const w = this.worthNow(acc, day, now);
+    if (w >= RESCUE_BELOW) return { error: `總資產還有 ${w.toLocaleString()}，低於 ${RESCUE_BELOW.toLocaleString()} 才能申請` };
+    const got = RESCUE_TO - w;
+    acc.cash += got; acc.rescueWeek = week;
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    await this.count(twTime(now / 1000).date, false, 'rescues');
+    return { got, acc };
   }
 
   /** buy or sell at the price right now, during the session only */
@@ -107,7 +159,8 @@ export class Market extends DurableObject {
     if (!def || !day.q[code]) return { error: '沒有這支股票' };
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return { error: '數量不對' };
     if (phaseOf(day, now / 1000) !== 'open') return { error: '現在沒有開盤（交易時間 09:00–13:30）' };
-    const acc = (await this.account(key)) ?? this.fresh(name, member);
+    const acc = (await this.account(key)) ?? this.fresh(name, member, now);
+    this.dividends(acc, day, now);
     const today = twTime(now / 1000).date;
     if (acc.day !== today) { acc.day = today; acc.dn = 0; }
     if (now - acc.last < TRADE_GAP) return { error: '下單太快了，等一下下' };
@@ -158,9 +211,9 @@ export class Market extends DurableObject {
   async top() { return (await this.board()).map((b, i) => ({ rank: i + 1, name: b.name, total: b.total })); }
 
   // ---- for the owner's dashboard ----
-  private async count(day: string, first: boolean) {
-    const c = (await this.ctx.storage.get<{ trades: number; players: number }>(`cnt:${day}`)) ?? { trades: 0, players: 0 };
-    c.trades++; if (first) c.players++;
+  private async count(day: string, first: boolean, what: 'trades' | 'gifts' | 'rescues' = 'trades') {
+    const c = (await this.ctx.storage.get<{ trades: number; players: number; gifts?: number; rescues?: number }>(`cnt:${day}`)) ?? { trades: 0, players: 0 };
+    c[what] = (c[what] ?? 0) + 1; if (first) c.players++;
     await this.ctx.storage.put(`cnt:${day}`, c);
   }
   async admin() {

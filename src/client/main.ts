@@ -1444,6 +1444,7 @@ function primaryAction() {
   if (nearBoard) return openBoard(nearBoardId);
   if (nearPortal) {
     if (unpaid && me.item === unpaid && shopRoomAt(me.x, me.z) === 'store') return toast('還沒結帳喔！先拿到櫃台結帳 🛒', 2500);
+    if (nearPortal.shop === 'exchange') setTimeout(() => void exchange.checkIn(), 1200); // the day's first visit: a gift
     return goTo(nearPortal.to, nearPortal.msg);
   }
   if (nearDoor === 'lift') return openSheet('liftPanel');
@@ -1707,7 +1708,7 @@ function updateActionButton() {
   else if (Math.hypot(GYM_LOBBY_DOOR.exit.x - me.x, GYM_LOBBY_DOOR.exit.z - me.z) < 2.0) { nearPortal = { shop: '', to: { x: GYM_DOOR.x + Math.sin(GYM_RY) * 1.2, z: GYM_DOOR.z + Math.cos(GYM_RY) * 1.2, ry: GYM_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開運動中心'; }
   else if (Math.hypot(MUAY_DOOR.x - me.x, MUAY_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: muayEntry, msg: '歡迎來到啾啾泰拳館 🥊 走進紅色角就能挑戰對手！' }; nearDoor = 'gym'; label = '進入泰拳館'; }
   else if (Math.hypot(muayExit.x - me.x, muayExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: MUAY_DOOR.x + Math.sin(MUAY_RY) * 1.4, z: MUAY_DOOR.z + Math.cos(MUAY_RY) * 1.4, ry: MUAY_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開泰拳館'; }
-  else if (Math.hypot(EXCH_DOOR.x - me.x, EXCH_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: shopEntry(brokerRoom()), msg: '歡迎來到小雞證券交易所 📈 到交易電腦或櫃台就能看盤交易' }; nearDoor = 'gym'; label = '進入交易所'; }
+  else if (Math.hypot(EXCH_DOOR.x - me.x, EXCH_DOOR.z - me.z) < 2.6) { nearPortal = { shop: 'exchange', to: shopEntry(brokerRoom()), msg: '歡迎來到小雞證券交易所 📈 到交易電腦或櫃台就能看盤交易' }; nearDoor = 'gym'; label = '進入交易所'; }
   else if (Math.hypot(shopExit(brokerRoom()).x - me.x, shopExit(brokerRoom()).z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: EXCH_DOOR.x + 0.6, z: EXCH_DOOR.z, ry: -Math.PI / 2 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開交易所'; } // (out a few steps onto the forecourt)
   else if (Math.hypot(LIB_DOOR.x - me.x, LIB_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: libEntry, msg: '歡迎來到啾啾圖書館 📚 跟松鼠館長借繪本，坐下來慢慢看' }; nearDoor = 'gym'; label = '進入圖書館'; }
   else if (Math.hypot(libExit.x - me.x, libExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: LIB_DOOR.x + Math.sin(LIB_RY) * 1.4, z: LIB_DOOR.z + Math.cos(LIB_RY) * 1.4, ry: LIB_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開圖書館'; }

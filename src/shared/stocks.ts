@@ -8,31 +8,32 @@
 // previous close, a 0.1425% fee each way (20 at least) and 0.3% tax when you sell (0.1% for ETFs).
 // Play money (啾幣) only: nothing here can be bought with, or turned into, real money.
 
-export interface StockDef { code: string; name: string; etf?: boolean; tag: string }
+/** `yld`: the yearly dividend, as a share of the price (paid a week's worth each Monday in the game) */
+export interface StockDef { code: string; name: string; etf?: boolean; tag: string; yld: number }
 /** the well-known ones: the big names, banks, food, shipping, and two ETFs */
 export const STOCKS: StockDef[] = [
-  { code: '0050', name: '元大台灣50', etf: true, tag: 'ETF' },
-  { code: '0056', name: '元大高股息', etf: true, tag: 'ETF' },
-  { code: '2330', name: '台積電', tag: '半導體' },
-  { code: '2454', name: '聯發科', tag: '半導體' },
-  { code: '2303', name: '聯電', tag: '半導體' },
-  { code: '3711', name: '日月光投控', tag: '半導體' },
-  { code: '2317', name: '鴻海', tag: '電子' },
-  { code: '2308', name: '台達電', tag: '電子' },
-  { code: '2382', name: '廣達', tag: '電腦' },
-  { code: '2357', name: '華碩', tag: '電腦' },
-  { code: '2412', name: '中華電', tag: '電信' },
-  { code: '2881', name: '富邦金', tag: '金融' },
-  { code: '2882', name: '國泰金', tag: '金融' },
-  { code: '2891', name: '中信金', tag: '金融' },
-  { code: '2886', name: '兆豐金', tag: '金融' },
-  { code: '1301', name: '台塑', tag: '塑膠' },
-  { code: '2002', name: '中鋼', tag: '鋼鐵' },
-  { code: '1216', name: '統一', tag: '食品' },
-  { code: '2912', name: '統一超', tag: '零售' },
-  { code: '2603', name: '長榮', tag: '航運' },
-  { code: '2609', name: '陽明', tag: '航運' },
-  { code: '2207', name: '和泰車', tag: '汽車' },
+  { code: '0050', name: '元大台灣50', etf: true, tag: 'ETF', yld: 0.03 },
+  { code: '0056', name: '元大高股息', etf: true, tag: 'ETF', yld: 0.07 },
+  { code: '2330', name: '台積電', tag: '半導體', yld: 0.015 },
+  { code: '2454', name: '聯發科', tag: '半導體', yld: 0.04 },
+  { code: '2303', name: '聯電', tag: '半導體', yld: 0.05 },
+  { code: '3711', name: '日月光投控', tag: '半導體', yld: 0.035 },
+  { code: '2317', name: '鴻海', tag: '電子', yld: 0.03 },
+  { code: '2308', name: '台達電', tag: '電子', yld: 0.02 },
+  { code: '2382', name: '廣達', tag: '電腦', yld: 0.03 },
+  { code: '2357', name: '華碩', tag: '電腦', yld: 0.04 },
+  { code: '2412', name: '中華電', tag: '電信', yld: 0.04 },
+  { code: '2881', name: '富邦金', tag: '金融', yld: 0.045 },
+  { code: '2882', name: '國泰金', tag: '金融', yld: 0.04 },
+  { code: '2891', name: '中信金', tag: '金融', yld: 0.05 },
+  { code: '2886', name: '兆豐金', tag: '金融', yld: 0.05 },
+  { code: '1301', name: '台塑', tag: '塑膠', yld: 0.02 },
+  { code: '2002', name: '中鋼', tag: '鋼鐵', yld: 0.025 },
+  { code: '1216', name: '統一', tag: '食品', yld: 0.03 },
+  { code: '2912', name: '統一超', tag: '零售', yld: 0.03 },
+  { code: '2603', name: '長榮', tag: '航運', yld: 0.08 },
+  { code: '2609', name: '陽明', tag: '航運', yld: 0.08 },
+  { code: '2207', name: '和泰車', tag: '汽車', yld: 0.03 },
 ];
 export const STOCK_BY_CODE: Record<string, StockDef> = Object.fromEntries(STOCKS.map((s) => [s.code, s]));
 
@@ -44,6 +45,10 @@ export interface MarketDay { date: string; plays: string; idx: { p: number; c: n
 export const LOT = 1000;
 export const FEE = 0.001425, FEE_MIN = 20, TAX = 0.003, TAX_ETF = 0.001;
 export const START_CASH = 1_000_000;
+/** the day's first visit to the exchange; the floor and the top-up of the weekly rescue */
+export const DAILY_GIFT = 10_000, RESCUE_BELOW = 100_000, RESCUE_TO = 300_000;
+/** the game's weeks, Monday to Sunday (Taiwan dates), numbered from 1970 */
+export const weekOf = (twDate: string) => Math.floor((Date.parse(`${twDate}T00:00:00Z`) / 86_400_000 + 3) / 7);
 export const TICK_SEC = 15;
 const OPEN = 9 * 3600, CLOSE = 13.5 * 3600, TICKS = (CLOSE - OPEN) / TICK_SEC; // 1080 moves a session
 

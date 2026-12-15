@@ -140,6 +140,8 @@ async function stock(req: Request, env: Env, url: URL): Promise<Response> {
   if (!uid && !/^[0-9a-f-]{20,40}$/i.test(guest)) return json({ error: 'who' }, 400);
   const key = uid ? `u:${uid}` : `g:${await hashId(guest)}`, name = cleanName(String(body?.name ?? '')) ?? '小雞';
   if (url.pathname === '/api/stock/me') return json(await market.me(key, name, !!uid, at));
+  if (url.pathname === '/api/stock/checkin') return json(await market.checkIn(key, name, !!uid, at));
+  if (url.pathname === '/api/stock/rescue') return json(await market.rescue(key, at));
   if (url.pathname === '/api/stock/trade') {
     const side = body?.side === 'sell' ? 'sell' : body?.side === 'buy' ? 'buy' : null;
     if (!side) return json({ error: 'side' }, 400);

@@ -51,4 +51,21 @@ test('the exchange: in session only, at the path price, fees and tax, and the ch
   // nobody else's account, and no made-up identity
   assert.equal((await post('/api/stock/me', { guest: crypto.randomUUID() }, t)).acc.cash, S.START_CASH);
   assert.equal((await post('/api/stock/me', { guest: 'x' }, t)).status, 400);
+
+  // the day's gift: once a day
+  const g1 = await post('/api/stock/checkin', { guest, name: '股神雞' }, at('10:05'));
+  assert.equal(g1.got, S.DAILY_GIFT);
+  const g2 = await post('/api/stock/checkin', { guest, name: '股神雞' }, at('11:00'));
+  assert.equal(g2.got, 0);
+  // dividends: buy a lot of 0056, and a week on there's a week's share of its yield
+  const t3 = at('13:10'), buy2 = await post('/api/stock/trade', { guest, name: '股神雞', code: '0056', side: 'buy', qty: 1000 }, t3);
+  assert.ok(buy2.ok, JSON.stringify(buy2));
+  const later = Date.parse(`${day.plays}T10:00:00+08:00`) + 7 * 86_400_000;
+  const me2 = await post('/api/stock/me', { guest, name: '股神雞' }, later);
+  const want = Math.floor(1000 * day.q['0056'].p * (S.STOCK_BY_CODE['0056'].yld / 52));
+  assert.equal(me2.paid, want, 'a week of dividends');
+  assert.equal(me2.acc.cash, buy2.acc.cash + want);
+  assert.equal((await post('/api/stock/me', { guest, name: '股神雞' }, later + 60_000)).paid, 0, 'not twice the same week');
+  // the rescue is only for those nearly out of money
+  assert.match((await post('/api/stock/rescue', { guest, name: '股神雞' }, later)).error, /低於/);
 });
