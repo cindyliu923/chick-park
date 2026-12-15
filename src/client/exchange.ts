@@ -1,5 +1,5 @@
 import {
-  DAILY_GIFT, RESCUE_BELOW, RESCUE_TO, LOT, START_CASH, STOCKS, STOCK_BY_CODE, SESSION_TEXT, indexAt, limitDown, limitUp, pathSoFar, phaseOf, priceAt,
+  DAILY_GIFT, RESCUE_BELOW, RESCUE_TO, LOT, START_CASH, STOCKS, STOCK_BY_CODE, SESSION_TEXT, tickSize, indexAt, limitDown, limitUp, pathSoFar, phaseOf, priceAt,
   tickOf, tradeCost, twTime, type MarketDay,
 } from '../shared/stocks';
 import * as THREE from 'three';
@@ -126,13 +126,38 @@ export class Exchange {
         }
         g.fillStyle = '#c8323a'; g.fillRect(W / 2 - 2, 8, 4, H - 16);
       } else if (b.kind === 'terminal') {
-        // each terminal's screen shows one stock's day so far, the next one every 15 s
-        const k = (quoteBoards.indexOf(b) + Math.max(0, this.lastTick)) % STOCKS.length, s = STOCKS[k], path = pathSoFar(this.day, s.code, now), p = priceAt(this.day, s.code, now);
+        // each terminal shows one stock (the next one every 15 s), like a broker's trading screen: a
+        // title bar, the stock and its price, the day's line with volume under it, and the five best
+        // bids and asks beside it
+        const k = (quoteBoards.indexOf(b) + Math.max(0, this.lastTick)) % STOCKS.length, s = STOCKS[k], path = pathSoFar(this.day, s.code, now), p = priceAt(this.day, s.code, now), q = this.day?.q[s.code];
         g.fillStyle = '#0b1220'; g.fillRect(0, 0, W, H);
-        if (!p) continue;
-        g.font = `800 ${Math.round(H * 0.13)}px ${FONT}`; g.textBaseline = 'top'; g.textAlign = 'left'; g.fillStyle = '#ffcf4a'; g.fillText(`${s.code} ${s.name}`, 10, 8);
-        g.textAlign = 'right'; g.fillStyle = col(p.price - p.prev); g.fillText(priceText(p.price), W - 10, 8);
-        this.chart(g, 8, H * 0.3, W - 16, H * 0.62, path, p.prev, this.day?.q[s.code]);
+        if (!p || !q) continue;
+        const u = H / 100, d = p.price - p.prev, tw = twTime(now);
+        g.fillStyle = '#1c3a66'; g.fillRect(0, 0, W, 9 * u);
+        g.font = `700 ${6 * u}px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#e6eef8'; g.fillText('小雞證券　看盤系統', 2 * u, 4.6 * u, W * 0.6);
+        g.textAlign = 'right'; g.fillText(`${String(Math.floor(tw.sec / 3600)).padStart(2, '0')}:${String(Math.floor((tw.sec % 3600) / 60)).padStart(2, '0')}`, W - 2 * u, 4.6 * u);
+        g.textAlign = 'left'; g.fillStyle = '#ffcf4a'; g.font = `800 ${9 * u}px ${FONT}`; g.fillText(`${s.code} ${s.name}`, 2 * u, 17 * u, W * 0.4);
+        g.fillStyle = col(d); g.font = `900 ${12 * u}px ${FONT}`; g.fillText(priceText(p.price), W * 0.42, 17 * u, W * 0.24);
+        g.font = `700 ${6.5 * u}px ${FONT}`; g.fillText(`${arrow(d)}${d ? priceText(Math.abs(d)) : ''} ${(d / p.prev * 100).toFixed(2)}%`, W * 0.67, 17 * u, W * 0.32);
+        const cw = W * 0.64;
+        this.chart(g, 2 * u, 26 * u, cw - 4 * u, 50 * u, path, p.prev, q);
+        // volume: bigger where the price moved more
+        g.fillStyle = 'rgba(120,160,220,.6)';
+        for (let i = 1; i < path.length; i += 6) { const v = Math.min(1, Math.abs(path[i] - path[i - 1]) / (tickSize(p.price) * 2) * 0.6 + 0.15 + ((i * 7919) % 13) / 40); g.fillRect(2 * u + (i / 1080) * (cw - 4 * u), 97 * u - v * 16 * u, Math.max(1, (cw / 1080) * 4), v * 16 * u); }
+        // the order book: five asks over five bids, one price step apart
+        const t = tickSize(p.price, s.etf), bx = cw + 2 * u, bw = W - bx - 2 * u, rh = 6.4 * u;
+        g.fillStyle = '#132038'; g.fillRect(bx, 24 * u, bw, 75 * u);
+        g.font = `700 ${5.2 * u}px ${FONT}`; g.textAlign = 'center'; g.fillStyle = '#9fb3cc'; g.fillText('委賣', bx + bw / 2, 28 * u);
+        const vol = (n: number) => 5 + (Math.imul(Math.round(n * 100), 2654435761) >>> 0) % 180;
+        for (let i = 0; i < 5; i++) {
+          const ap = p.price + (5 - i) * t, bp = p.price - (i + 1) * t, y1 = 33 * u + i * rh, y2 = 71.5 * u + i * rh;
+          g.textAlign = 'left'; g.fillStyle = col(ap - p.prev); g.fillText(priceText(ap), bx + 2 * u, y1, bw * 0.55);
+          g.textAlign = 'right'; g.fillStyle = '#e6eef8'; g.fillText(String(vol(ap)), bx + bw - 2 * u, y1);
+          g.textAlign = 'left'; g.fillStyle = col(bp - p.prev); g.fillText(priceText(bp), bx + 2 * u, y2, bw * 0.55);
+          g.textAlign = 'right'; g.fillStyle = '#e6eef8'; g.fillText(String(vol(bp)), bx + bw - 2 * u, y2);
+        }
+        g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx + 2 * u, 62 * u, bw - 4 * u, Math.max(1, 0.4 * u));
+        g.textAlign = 'center'; g.fillStyle = '#9fb3cc'; g.fillText('委買', bx + bw / 2, 65.8 * u);
       } else if (b.kind === 'ticker') {
         const text = qs.map((q) => `${q.code} ${q.name} ${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`);
         g.font = `800 ${Math.round(H * 0.72)}px ${FONT}`;

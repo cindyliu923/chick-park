@@ -156,7 +156,8 @@ function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colli
   col.segs.push({ ax: r.x - 2.1, az: r.z + cz, bx: r.x + 2.1, bz: r.z + cz, r: 0.5 });
   const kp = KEEPERS[id];
   const keeper = new Chick({ species: kp.species, style: kp.style, color: kp.color, acc: kp.acc, name: kp.name, npc: true });
-  keeper.root.position.set(id === 'broker' ? 0.45 : 0, 0, cz - 1.0); g.add(keeper.root);
+  // (at the brokerage the broker stands up on the staff's raised floor)
+  keeper.root.position.set(id === 'broker' ? 0.45 : 0, id === 'broker' ? 0.38 : 0, cz - 1.0); g.add(keeper.root);
   keepers.push({ id, chick: keeper, greeted: -1e9 });
   const solid = (lx: number, lz: number, rr: number) => col.circles.push({ x: r.x + lx, z: r.z + lz, r: rr });
   // everything else in the shop (interiors.ts)
