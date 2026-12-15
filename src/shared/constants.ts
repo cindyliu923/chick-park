@@ -943,7 +943,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
  */
 // the exchange's forecourt and the short path to it from the main road: added after the trees are
 // planted (so every other tree stays where it was); the few standing there make way
-ZONES.push({ id: 'exchange', name: '小雞證券交易所', x: EXCH.x - 1, z: EXCH.z, r: 11.5, floor: '#e9e4dc' });
+ZONES.push({ id: 'exchange', name: '小雞證券交易所', x: EXCH.x - 2, z: EXCH.z, r: 13.5, floor: '#e9e4dc' }); // (it lays a square forecourt inside this, exchangebldg.ts)
 PATHS.push([1.6, EXCH.z, EXCH.x - EXCH.d / 2 - 2.5, EXCH.z, 3.2]);
 for (let i = TREES.length - 1; i >= 0; i--) { const t = TREES[i]; if (inZone(t.x, t.z, 2) || onPath(t.x, t.z, 2)) TREES.splice(i, 1); }
 

@@ -775,12 +775,12 @@ function broker(r: Room) {
       mesh(t, new RoundedBoxGeometry(0.2, 0.004, 0.2, 2, 0.002), toon('#1f3a5f'), 0.33, 0.0, 0.25);
     }
     // inside: the staff's own screens facing in, and three traders at them (one on the phone)
-    for (const a of [0, Math.PI * 0.58, -Math.PI * 0.58]) {
+    for (const a of [Math.PI * 0.78, -Math.PI * 0.78]) {
       const t = new THREE.Group(); t.position.set(Math.sin(a) * 2.2, DH + 0.06, Math.cos(a) * 2.2); t.rotation.y = a + Math.PI; dk.add(t);
       mesh(t, new RoundedBoxGeometry(0.5, 0.32, 0.03, 2, 0.008), caseM, 0, 0.32, 0.0);
       const ss = ledPanel('terminal', 0.47, 0.28, 900); ss.position.set(0, 0.32, 0.016); t.add(ss);
       rod(t, V(0, 0.0, -0.02), V(0, 0.17, -0.01), 0.015, caseM);
-      staff(Math.sin(a) * 1.45, 0.34, Math.cos(a) * 1.45, a, a === 0 ? 'headphones' : 'glasses'); // facing out over the desk
+      staff(Math.sin(a) * 1.45, 0.34, Math.cos(a) * 1.45, a, a > 0 ? 'headphones' : 'glasses'); // facing out over the desk
     }
     // the desk's little BUY / SELL signs, as traders hold up
     for (const [a, t, c] of [[0.3, 'BUY', '#2f9e4a'], [-0.32, 'SELL', '#c8323a'], [Math.PI * 0.5, 'BUY', '#2f7fd3']] as const) {
@@ -798,7 +798,9 @@ function broker(r: Room) {
     for (const y of [TY - 0.47, TY + 0.47]) mesh(g, new THREE.TorusGeometry(TR, 0.04, 6, 64), brass, BROKER_DESK.x, y, BROKER_DESK.z).rotation.x = Math.PI / 2;
     for (const [rr, side] of [[TR + 0.012, THREE.FrontSide], [TR - 0.012, THREE.BackSide]] as const) {
       const tk = ledPanel('ticker', Math.PI * 2 * TR, 0.6, 200);
-      (tk as THREE.Mesh).geometry = new THREE.CylinderGeometry(rr, rr, 0.6, 64, 1, true); (tk.material as THREE.MeshBasicMaterial).side = side;
+      const cg = new THREE.CylinderGeometry(rr, rr, 0.6, 64, 1, true);
+      if (side === THREE.BackSide) { const uv = cg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); } // read from inside, so not mirrored
+      (tk as THREE.Mesh).geometry = cg; (tk.material as THREE.MeshBasicMaterial).side = side;
       tk.position.set(BROKER_DESK.x, TY, BROKER_DESK.z); g.add(tk);
     }
     for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2 + Math.PI / 4; rod(g, V(BROKER_DESK.x + Math.sin(a) * TR, TY + 0.47, BROKER_DESK.z + Math.cos(a) * TR), V(BROKER_DESK.x + Math.sin(a) * 1.0, crown - 0.05, BROKER_DESK.z + Math.cos(a) * 1.0), 0.012, brass); }
@@ -849,7 +851,7 @@ function broker(r: Room) {
       rod(bell, V(0, 0.06, 0), V(0, 0.075, 0), 0.006, steel); }
     { const pen = new THREE.Group(); pen.position.set(1.6, 1.16, 0.3); cg.add(pen);
       mesh(pen, new THREE.CylinderGeometry(0.035, 0.04, 0.015, 16), brass, 0, 0.008, 0); rod(pen, V(0, 0.015, 0), V(0, 0.13, -0.04), 0.006, toon('#2f5fbf')); }
-    staff(-3.4, 0.38, -1.0, 0, 'glasses'); staff(3.4, 0.38, -1.0, 0);
+    staff(-3.4, 0.38, cz - 1.0, 0, 'glasses'); staff(3.4, 0.38, cz - 1.0, 0); // (in the room's frame, behind the counter)
     r.seg(-CL / 2, cz, CL / 2, cz, 0.5); r.seg(-CL / 2 - 0.3, cz - 0.3, -CL / 2 - 0.3, -D / 2, 0.3); r.seg(CL / 2 + 0.3, cz - 0.3, CL / 2 + 0.3, -D / 2, 0.3);
   }
   // the screens: three big boards high on the back wall (prices, the index's day, more prices), and a
@@ -870,7 +872,8 @@ function broker(r: Room) {
     const tg = new THREE.Group(); tg.position.set(s * (W / 2), 0, z); tg.rotation.y = -s * Math.PI / 2; g.add(tg); r.decor(walls[s < 0 ? 'left' : 'right'], tg);
     // (in the group's frame +z points into the hall, the wall at z = 0)
     const AW = 2.0, AH = 2.5;
-    mesh(tg, new THREE.PlaneGeometry(AW, AH + AW / 2), toon('#e8d6b4'), 0, (AH + AW / 2) / 2, 0.04); // the alcove's back
+    { const al = new THREE.Shape(); al.moveTo(-AW / 2, 0); al.lineTo(AW / 2, 0); al.lineTo(AW / 2, AH); al.absarc(0, AH, AW / 2, 0, Math.PI, false); al.lineTo(-AW / 2, 0);
+      mesh(tg, new THREE.ShapeGeometry(al, 16), toon('#e8d6b4'), 0, 0, 0.04); } // the alcove's back, the shape of the arch
     for (const f of [-1, 1]) mesh(tg, box(0.2, AH, 0.16), wood, f * (AW / 2 + 0.1), AH / 2, 0.08);
     mesh(tg, new THREE.TorusGeometry(AW / 2 + 0.1, 0.1, 8, 28, Math.PI), wood, 0, AH, 0.08).scale.set(1, 1, 0.8);
     mesh(tg, box(0.26, 0.32, 0.18), woodD, 0, AH + AW / 2 + 0.12, 0.1); // the keystone

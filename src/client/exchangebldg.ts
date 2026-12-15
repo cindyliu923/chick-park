@@ -414,6 +414,27 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
     for (const s of [-1, 1]) M(box(0.05, 0.014, 2.2), toon('#e8c25a'), s * (cw / 2 - 0.08), 0.009, R + ZC + 0.85 + 1.1); // its gold border
   }
 
+  // ---- the forecourt: square paving across the whole front, wider than the building, framed by a
+  // granite band and kerbs (open where the path comes in from the road) ----
+  { const X0 = -10, X1 = 10, Z0 = -D / 2 - 1.0, Z1 = WF + 7.2, lay = (k: number) => ({ polygonOffset: true, polygonOffsetFactor: -0.5 - k * 0.02, polygonOffsetUnits: -1 - k * 0.5 });
+    const pave = canvasTex(256, 256, (g, w) => { // flagstones in a running bond, each a slightly different cream
+      for (let row = 0; row < 4; row++) for (let c = -1; c < 3; c++) {
+        const x = c * 128 + (row % 2) * 64, y = row * 64, v = 236 + ((row * 7 + c * 13) % 5) * 4;
+        g.fillStyle = `rgb(${v},${v - 8},${v - 22})`; g.fillRect(x + 2, y + 2, 124, 60);
+        for (let k = 0; k < 30; k++) { g.fillStyle = `rgba(120,100,70,${Math.random() * 0.06})`; g.fillRect(x + Math.random() * 124, y + Math.random() * 60, 3 + Math.random() * 5, 2 + Math.random() * 3); }
+      }
+      g.fillStyle = '#b9ab92'; for (let row = 0; row <= 4; row++) g.fillRect(0, row * 64 - 1, w, 2);
+    });
+    pave.wrapS = pave.wrapT = THREE.RepeatWrapping; pave.repeat.set((X1 - X0) / 3, (Z1 - Z0) / 1.5);
+    const fl = M(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0), new THREE.MeshLambertMaterial({ map: pave, ...lay(40) }), (X0 + X1) / 2, 0.012, (Z0 + Z1) / 2); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true;
+    const band = new THREE.MeshLambertMaterial({ color: '#a49884', ...lay(45) });
+    for (const [x, z, w, d] of [[(X0 + X1) / 2, Z0 + 0.25, X1 - X0, 0.5], [X0 + 0.25, (Z0 + Z1) / 2, 0.5, Z1 - Z0], [X1 - 0.25, (Z0 + Z1) / 2, 0.5, Z1 - Z0], [(X0 - 1.7) / 2, Z1 - 0.25, -1.7 - X0, 0.5], [(X1 + 1.7) / 2, Z1 - 0.25, X1 - 1.7, 0.5]] as const) {
+      const bd = M(new THREE.PlaneGeometry(w, d), band, x, 0.013, z); bd.rotation.x = -Math.PI / 2; bd.receiveShadow = true;
+    }
+    // the kerb round the outside, a hand's height, with a gap for the path
+    for (const [x, z, w, d] of [[(X0 + X1) / 2, Z0, X1 - X0 + 0.24, 0.12], [X0, (Z0 + Z1) / 2, 0.12, Z1 - Z0], [X1, (Z0 + Z1) / 2, 0.12, Z1 - Z0], [(X0 - 1.7) / 2, Z1, -1.7 - X0 + 0.12, 0.12], [(X1 + 1.7) / 2, Z1, X1 - 1.7 + 0.12, 0.12]] as const) M(box(w, 0.08, d), stone, x, 0.04, z);
+  }
+
   // ---- the golden bull on a stepped plinth, with spotlights set in the paving ----
   const bull = new THREE.Group(); bull.position.set(-5.6, 0, WF + 4.4); bull.rotation.y = 0.5; b.add(bull);
   const plinth = new THREE.Mesh(new RoundedBoxGeometry(2.8, 0.3, 1.7, 2, 0.04), stone); plinth.position.y = 0.15; bull.add(plinth);

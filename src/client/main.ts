@@ -59,7 +59,7 @@ import { tickClocks, hallSky } from './interiors';
 import { buildExchange, exchangeClock, exchangeLights } from './exchangebldg';
 import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
-import { FIGHTERS, MuayThai, buildMuayThai, inRing, loadRecord } from './muaythai';
+import { FIGHTERS, MuayThai, buildMuayThai, inRing, loadRecord, muayLights } from './muaythai';
 import { confInside, confStrip } from './conf';
 import { Scenery } from './scenery';
 import { Fireflies } from './fireflies';
@@ -2012,6 +2012,13 @@ function separate(dt: number) {
     const k = Math.min(PEER_GAP - d, 1.2 * dt);
     nx += Math.sin(a) * k; nz += Math.cos(a) * k;
   }
+  // and the same with the island's animals (should one ever end up on top of you, you ease apart)
+  for (const o of npcs.circles()) {
+    const dx = me.x - o.x, dz = me.z - o.z, d = Math.hypot(dx, dz);
+    if (d >= PEER_GAP) continue;
+    const a = d > 1e-3 ? Math.atan2(dx, dz) : 0.7, k = Math.min(PEER_GAP - d, 1.2 * dt);
+    nx += Math.sin(a) * k; nz += Math.cos(a) * k;
+  }
   if (!nx && !nz) return;
   const p = collide(me.x + nx, me.z + nz);
   me.x = p.x; me.z = p.z;
@@ -2278,10 +2285,10 @@ function frame(frameAt = performance.now()) {
   for (const m of gymInside) m.color.set('#eeeeee').lerp(new THREE.Color('#ffe2b0'), sky.night);
   updateFlying(dt);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
-  exchange.update(dt); tickClocks(sharedNow()); exchangeClock(sharedNow()); exchangeLights(sky.night); hallSky(sky.night);
+  exchange.update(dt); tickClocks(sharedNow()); exchangeClock(sharedNow()); exchangeLights(sky.night); hallSky(sky.night); muayLights(sky.night);
   if (!clovers) clovers = new Clovers(scene, cloverOk);
   clovers.update(sharedNow(), t, me, fx);
-  npcs.update(dt, t, rideNow(), me, fx, camDir);
+  npcs.update(dt, t, rideNow(), me, fx, camDir, [...remotes.values()].filter((r) => r.chick.root.visible && !r.p.spot).map((r) => r.chick.root.position));
   festDeco.update(dt, t, sky.night, camera.position, me);
   {
     const now = sharedNow();

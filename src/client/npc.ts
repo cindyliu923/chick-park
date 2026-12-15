@@ -124,7 +124,7 @@ export class Npcs {
     return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, moving: ph < 1, ry: Math.atan2(b.x - a.x, b.z - a.z) };
   }
 
-  update(dt: number, t: number, now: number, me: { x: number; z: number } | null, fx: FX, camDir: THREE.Vector3) {
+  update(dt: number, t: number, now: number, me: { x: number; z: number } | null, fx: FX, camDir: THREE.Vector3, others: { x: number; z: number }[] = []) {
     this.list.forEach((n, i) => {
       const w = this.wander(n, now, i);
       const c = n.chick;
@@ -136,7 +136,8 @@ export class Npcs {
         c.root.position.z += (w.z - c.root.position.z) * Math.min(1, dt * 4);
       }
       // walking on, it goes round you rather than through you
-      if (me) { const dx = c.root.position.x - me.x, dz = c.root.position.z - me.z, dd = Math.hypot(dx, dz); if (dd < 1.55 && dd > 1e-3) { c.root.position.x = me.x + (dx / dd) * 1.55; c.root.position.z = me.z + (dz / dd) * 1.55; } }
+      // (round everyone else walking about too, not only you)
+      for (const o of me ? [me, ...others] : others) { const dx = c.root.position.x - o.x, dz = c.root.position.z - o.z, dd = Math.hypot(dx, dz); if (dd < 1.6 && dd > 1e-3) { c.root.position.x = o.x + (dx / dd) * 1.6; c.root.position.z = o.z + (dz / dd) * 1.6; } }
       c.moving = !facing && w.moving;
       const ry = facing ? Math.atan2(me!.x - c.root.position.x, me!.z - c.root.position.z) : w.ry;
       let d = ry - c.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
