@@ -149,13 +149,14 @@ function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colli
   for (const sx of [-1, 1]) { const win = new THREE.Mesh(new THREE.PlaneGeometry(W / 2 - 2.6, 1.6), day); win.position.set(sx * (W / 4 + 0.65), 1.9, D / 2 - 0.01); win.rotation.y = Math.PI; g.add(win); decor(frontW, win); }
   const exitSign = label('出口', 0.9, 0.4, '#3fae5a', '#ffffff', false, '#3fae5a'); exitSign.position.set(0, 3.0, D / 2 - 0.02); exitSign.rotation.y = Math.PI; g.add(exitSign); decor(frontW, exitSign);
   // the shop's name above the counter
-  const name = label(r.name, 5.2, 0.9, '#ffffff', theme[2] === '#ffffff' ? '#4a3426' : theme[2], false, theme[2]); name.position.set(0, 3.3, -D / 2 + 0.01); g.add(name); decor(backW, name);
+  // (at the brokerage the name sits to the left, clear of the broker standing at the counter's right end)
+  const name = label(r.name, id === 'broker' ? 4.0 : 5.2, id === 'broker' ? 0.78 : 0.9, '#ffffff', theme[2] === '#ffffff' ? '#4a3426' : theme[2], false, theme[2]); name.position.set(id === 'broker' ? -4.3 : 0, id === 'broker' ? 3.1 : 3.3, -D / 2 + 0.01); g.add(name); decor(backW, name);
   // the counter at the back, the keeper behind it
   const cz = -D / 2 + 2.6;
   col.segs.push({ ax: r.x - 2.1, az: r.z + cz, bx: r.x + 2.1, bz: r.z + cz, r: 0.5 });
   const kp = KEEPERS[id];
   const keeper = new Chick({ species: kp.species, style: kp.style, color: kp.color, acc: kp.acc, name: kp.name, npc: true });
-  keeper.root.position.set(0, 0, cz - 1.0); g.add(keeper.root);
+  keeper.root.position.set(id === 'broker' ? 0.45 : 0, 0, cz - 1.0); g.add(keeper.root);
   keepers.push({ id, chick: keeper, greeted: -1e9 });
   const solid = (lx: number, lz: number, rr: number) => col.circles.push({ x: r.x + lx, z: r.z + lz, r: rr });
   // everything else in the shop (interiors.ts)

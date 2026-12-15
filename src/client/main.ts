@@ -55,6 +55,7 @@ import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { Clovers } from './clover';
 import { Exchange } from './exchange';
+import { tickClocks } from './interiors';
 import { buildExchange } from './exchangebldg';
 import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
@@ -2276,7 +2277,7 @@ function frame(frameAt = performance.now()) {
   for (const m of gymInside) m.color.set('#eeeeee').lerp(new THREE.Color('#ffe2b0'), sky.night);
   updateFlying(dt);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
-  exchange.update(dt);
+  exchange.update(dt); tickClocks(sharedNow());
   if (!clovers) clovers = new Clovers(scene, cloverOk);
   clovers.update(sharedNow(), t, me, fx);
   npcs.update(dt, t, rideNow(), me, fx, camDir);

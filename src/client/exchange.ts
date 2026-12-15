@@ -131,16 +131,16 @@ export class Exchange {
       if (b.kind !== 'index') continue;
       const g = b.canvas.getContext('2d')!, W = b.canvas.width, H = b.canvas.height, ix = indexAt(this.day, now), tw = twTime(now);
       g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle';
-      if (ix) {
-        const d = ix.value - ix.prev;
-        g.font = `800 ${Math.round(H * 0.3)}px ${FONT}`; g.textAlign = 'left'; g.fillStyle = '#ffcf4a'; g.fillText('加權指數', 14, H * 0.3);
-        g.textAlign = 'right'; g.fillStyle = d > 0 ? '#ff4040' : d < 0 ? '#2fe06f' : '#f2f2f2';
-        g.fillText(`${fmt(ix.value, 2)} ${arrow(d)}${fmt(Math.abs(d), 2)}`, W - 14, H * 0.3);
-      }
+      // two lines: what it is and the time above; the index and its move, big, below
       const ph = phaseOf(this.day, now), hh = Math.floor(tw.sec / 3600), mm = Math.floor((tw.sec % 3600) / 60), ss = Math.floor(tw.sec % 60);
-      g.font = `700 ${Math.round(H * 0.24)}px ${FONT}`; g.textAlign = 'left'; g.fillStyle = '#9fd3f0';
-      g.fillText(`${tw.date.slice(5).replace('-', '/')} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, 14, H * 0.74);
-      g.textAlign = 'right'; g.fillStyle = ph === 'open' ? '#ff4040' : '#8a8f99'; g.fillText(ph === 'open' ? '● 開盤中' : ph === 'pre' ? '開盤前' : '已收盤', W - 14, H * 0.74);
+      g.font = `700 ${Math.round(H * 0.2)}px ${FONT}`; g.textAlign = 'left'; g.fillStyle = '#ffcf4a'; g.fillText('加權指數', 14, H * 0.2, W * 0.35);
+      g.textAlign = 'right'; g.fillStyle = '#9fd3f0';
+      g.fillText(`${tw.date.slice(5).replace('-', '/')} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}　${ph === 'open' ? '● 開盤中' : ph === 'pre' ? '開盤前' : '已收盤'}`, W - 14, H * 0.2, W * 0.6);
+      if (ix) {
+        const d = ix.value - ix.prev, c = d > 0 ? '#ff4040' : d < 0 ? '#2fe06f' : '#f2f2f2';
+        g.fillStyle = c; g.textAlign = 'left'; g.font = `900 ${Math.round(H * 0.38)}px ${FONT}`; g.fillText(fmt(ix.value, 2), 14, H * 0.66, W * 0.56 - 14);
+        g.textAlign = 'right'; g.font = `800 ${Math.round(H * 0.21)}px ${FONT}`; g.fillText(`${arrow(d)}${fmt(Math.abs(d), 2)}（${(d / ix.prev * 100).toFixed(2)}%）`, W - 14, H * 0.68, W * 0.4 - 14);
+      }
       b.tex.needsUpdate = true;
     }
   }
