@@ -479,3 +479,12 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .st-top-list div { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; padding: 6px; border-bottom: 1px dashed #e3d6c6; font-variant-numeric: tabular-nums; }
 .st-top-list div.medal { background: #fff8e0; }
 .stock .muted { color: #8a7a6e; font-size: 12px; }
+
+.st-cash { font-size: 13px; text-align: center; background: #fff4d6; border-radius: 10px; padding: 5px 8px; }
+.st-quick { display: flex; gap: 8px; justify-content: center; }
+.st-quick button { font: inherit; font-size: 12px; font-weight: 800; padding: 4px 12px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; cursor: pointer; }
+
+.st-tabs { flex-wrap: wrap; }
+.st-tabs button { min-width: 0; }
+.st-rules h4 { margin: 10px 0 2px; font-size: 14px; }
+.st-rules p { margin: 0; font-size: 13px; line-height: 1.6; color: #4a3426; }

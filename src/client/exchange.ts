@@ -23,11 +23,12 @@ export class Exchange {
   sample = false;
   private acc: Acc | null = null;
   private rank = 0;
-  private tab: 'list' | 'mine' | 'top' = 'list';
+  private tab: 'list' | 'mine' | 'top' | 'rules' = 'list';
   private pick: string | null = null; // the stock open in detail
   private lotMode = true; // 張 (true) or 零股
   private qty = 1;
   private busy = false;
+  private accErr = false;
   private lastTick = -1;
   private lastSec = -1;
   private loaded = 0;
@@ -59,8 +60,9 @@ export class Exchange {
   private async refreshMe() {
     try {
       const r = await fetch('/api/stock/me', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
-      if (r?.acc) { this.acc = r.acc; this.rank = r.rank ?? 0; this.render(); }
-    } catch { /* offline */ }
+      if (r?.acc) { this.acc = r.acc; this.rank = r.rank ?? 0; this.accErr = false; } else this.accErr = true;
+    } catch { this.accErr = true; }
+    this.render();
   }
 
   /** each frame: the screens round the shop, the panel's prices, the ticker sliding along */
@@ -169,7 +171,7 @@ export class Exchange {
     const w = this.worth(now), acc = this.el.querySelector('.st-acct') as HTMLElement;
     acc.innerHTML = this.acc && w !== null
       ? `啾幣 <b>${fmt(this.acc.cash)}</b>・總資產 <b>${fmt(w)}</b>・損益 <b class="${sign(w - START_CASH)}">${w - START_CASH >= 0 ? '+' : ''}${fmt(w - START_CASH)}</b>${this.rank ? `・排行第 <b>${this.rank}</b> 名` : ''}`
-      : '讀取帳戶中…';
+      : this.accErr ? '帳戶讀取失敗，關掉再打開試試看' : '讀取帳戶中…';
     this.el.querySelectorAll<HTMLButtonElement>('.st-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
     const d = this.day;
     (this.el.querySelector('.st-foot') as HTMLElement).textContent = d ? `${this.sample ? '示範資料・' : ''}以 ${d.date.slice(5).replace('-', '/')} 的真實行情模擬（每 15 秒一跳）・資料來源：臺灣證券交易所・遊戲幣，不是投資建議` : '';
@@ -182,6 +184,18 @@ export class Exchange {
       this.body.innerHTML = (pos.length ? `<div class="st-list">${pos.map(([code, h]) => { const p = priceAt(d, code, now)?.price ?? 0, v = h.q * p, pl = v - h.cost; return `<button class="st-row" data-code="${code}"><span class="nm"><b>${esc(STOCK_BY_CODE[code]?.name ?? code)}</b><small>${fmt(h.q)} 股・均價 ${priceText(h.cost / h.q)}</small></span><span class="px">${fmt(v)}</span><span class="ch ${sign(pl)}">${pl >= 0 ? '+' : ''}${fmt(pl)}<small>${(pl / h.cost * 100).toFixed(1)}%</small></span></button>`; }).join('')}</div>` : '<p class="muted">還沒有買股票。到「行情」點一支看看吧！</p>')
         + (this.acc?.log.length ? `<h4>最近成交</h4><div class="st-log">${this.acc.log.slice(0, 8).map((f) => `<div><span class="${f.side === 'buy' ? 'up' : 'down'}">${f.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[f.code]?.name ?? f.code)} ${fmt(f.qty)} 股 @ ${priceText(f.price)}<small>${new Date(f.t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('')}</div>` : '')
         + (this.acc ? `<p class="muted">已實現損益 <b class="${sign(this.acc.pl)}">${this.acc.pl >= 0 ? '+' : ''}${fmt(this.acc.pl)}</b>・成交 ${this.acc.n} 筆</p>` : '');
+    } else if (this.tab === 'rules') {
+      const dd = d.date.slice(5).replace('-', '/');
+      this.body.innerHTML = `<div class="st-rules">
+        <h4>💰 啾幣</h4><p>每個人一開始有 <b>100 萬啾幣</b>。啾幣是遊戲幣：不能用真錢買，也不能換成真錢或任何東西。這裡只是模擬，不是投資建議。</p>
+        <h4>🕘 交易時間</h4><p>週一到週五 <b>${SESSION_TEXT}</b>（台灣時間）。開盤前和收盤後可以看盤，但不能下單。</p>
+        <h4>📈 股價從哪來</h4><p>用<b>前一個交易日的真實行情</b>（臺灣證券交易所公開資料）：開盤價、最高價、最低價、收盤價都是真的，中間每 15 秒的跳動是模擬的。現在播放的是 ${dd} 的行情，所以價格會晚真實的台股一天。</p>
+        <h4>🧾 怎麼買賣</h4><p>可以買<b>整張</b>（1 張 = 1,000 股）或<b>零股</b>（1～999 股）。用按下去那一刻的價格成交。手上有的股票才能賣，不能放空，也不能借錢買。</p>
+        <h4>💸 手續費和稅（照台股）</h4><p>買和賣都要付手續費 <b>0.1425%</b>，最少 20 啾幣；賣出時再付證交稅 <b>0.3%</b>（ETF 是 0.1%）。下單前畫面會先算給你看。</p>
+        <h4>🔴🟢 顏色</h4><p>跟台股一樣：<span class="up">紅色是漲</span>、<span class="down">綠色是跌</span>。每天最多漲跌 10%（漲停、跌停）。</p>
+        <h4>🏆 排行榜</h4><p>用總資產（啾幣＋股票現值）排名。用 Google 或 LINE 登入的人才會上榜；每天收盤資料進來後重新計算。</p>
+        <h4>⏱️ 限制</h4><p>每 1.5 秒最多下一單、每天最多 300 單、一單最多 100 張。</p>
+      </div>`;
     } else {
       this.body.innerHTML = '<p class="muted">讀取中…</p>';
       void fetch('/api/stock/top').then((r) => (r.ok ? r.json() : [])).then((list: { rank: number; name: string; total: number }[]) => {
@@ -197,6 +211,12 @@ export class Exchange {
     const d = this.day!, s = STOCK_BY_CODE[code], q = d.q[code], p = priceAt(d, code, now)!, path = pathSoFar(d, code, now);
     const hi = Math.max(...path), lo = Math.min(...path), dd = p.price - p.prev, held = this.acc?.pos[code]?.q ?? 0;
     const shares = this.lotMode ? this.qty * LOT : this.qty, buy = tradeCost('buy', p.price, shares, s.etf), sell = tradeCost('sell', p.price, shares, s.etf);
+    // the most you can buy at this price with the fee: whole lots, or odd shares (up to 999)
+    const cash = this.acc?.cash ?? 0, unit = this.lotMode ? LOT : 1;
+    let canBuy = Math.floor(cash / (p.price * unit * (1 + 0.001425)));
+    while (canBuy > 0 && tradeCost('buy', p.price, canBuy * unit, s.etf).total > cash) canBuy--;
+    canBuy = Math.min(canBuy, this.lotMode ? 100 : 999);
+    const canSell = this.lotMode ? Math.floor(held / LOT) : Math.min(999, held);
     this.body.innerHTML = `<button class="st-back">‹ 返回</button>
       <div class="st-head"><div><b>${esc(s.name)}</b> <small>${s.code}・${esc(s.tag)}</small></div><div class="st-big ${sign(dd)}">${priceText(p.price)} <span>${arrow(dd)}${dd ? priceText(Math.abs(dd)) : ''}（${(dd / p.prev * 100).toFixed(2)}%）</span></div></div>
       <canvas class="st-chart"></canvas>
@@ -205,7 +225,9 @@ export class Exchange {
         <div class="seg"><button data-m="lot" class="${this.lotMode ? 'on' : ''}">整張（1,000 股）</button><button data-m="odd" class="${this.lotMode ? '' : 'on'}">零股</button></div>
         <div class="st-qty"><button data-q="-">－</button><input type="number" min="1" value="${this.qty}"><span>${this.lotMode ? '張' : '股'}</span><button data-q="+">＋</button></div>
         <div class="st-est">買進約 <b>${fmt(buy.total)}</b>（含手續費 ${fmt(buy.fee)}）・賣出約 <b>${fmt(sell.total)}</b>（扣手續費 ${fmt(sell.fee)}、稅 ${fmt(sell.tax)}）</div>
-        <div class="st-held">${held ? `持有 ${fmt(held)} 股` : '還沒有持股'}</div>
+        <div class="st-cash">可用啾幣 <b>${fmt(cash)}</b>・現價最多可買 <b>${fmt(canBuy)}</b> ${this.lotMode ? '張' : '股'}${!canBuy && this.lotMode ? '（一張太貴了，改買零股看看）' : ''}</div>
+        <div class="st-held">${held ? `持有 ${fmt(held)} 股・可賣 ${fmt(canSell)} ${this.lotMode ? '張' : '股'}` : '還沒有持股'}</div>
+        <div class="st-quick"><button data-set="max">最多可買</button>${canSell ? '<button data-set="all">全部可賣</button>' : ''}</div>
         <div class="st-btns"><button class="buy" ${ph !== 'open' || this.busy ? 'disabled' : ''}>買進</button><button class="sell" ${ph !== 'open' || this.busy || held < shares ? 'disabled' : ''}>賣出</button></div>
         ${ph !== 'open' ? `<p class="muted">${ph === 'pre' ? '還沒開盤' : '今天已收盤'}，交易時間 ${SESSION_TEXT}（週一到週五）</p>` : ''}
       </div>`;
@@ -217,6 +239,7 @@ export class Exchange {
     this.body.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => b.onclick = () => { this.lotMode = b.dataset.m === 'lot'; this.qty = 1; this.render(); });
     const input = this.body.querySelector('.st-qty input') as HTMLInputElement;
     input.onchange = () => { this.qty = Math.max(1, Math.min(this.lotMode ? 100 : 999, Math.floor(Number(input.value) || 1))); this.render(); };
+    this.body.querySelectorAll<HTMLButtonElement>('.st-quick button').forEach((b) => b.onclick = () => { this.qty = Math.max(1, b.dataset.set === 'max' ? canBuy : canSell); this.render(); });
     this.body.querySelectorAll<HTMLButtonElement>('.st-qty button').forEach((b) => b.onclick = () => { this.qty = Math.max(1, Math.min(this.lotMode ? 100 : 999, this.qty + (b.dataset.q === '+' ? 1 : -1))); this.render(); });
     (this.body.querySelector('.buy') as HTMLButtonElement).onclick = () => void this.trade(code, 'buy', shares);
     (this.body.querySelector('.sell') as HTMLButtonElement).onclick = () => void this.trade(code, 'sell', shares);
