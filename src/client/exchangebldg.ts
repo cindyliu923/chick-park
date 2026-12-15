@@ -46,7 +46,7 @@ function chickFace(g: CanvasRenderingContext2D, x: number, y: number, r: number)
 }
 
 // what changes with the time of day (see exchangeLights / exchangeClock)
-const glassUp = live(new THREE.MeshBasicMaterial({ color: '#9fb3c2' }));
+const glassUp = live(new THREE.MeshBasicMaterial({ color: '#e2cfa6' }));
 let glassIn: THREE.MeshBasicMaterial | null = null;
 const bulbM = live(new THREE.MeshBasicMaterial({ color: '#fff3c9' }));
 const lanternM = live(new THREE.MeshBasicMaterial({ color: '#fff1cf' }));
@@ -57,8 +57,8 @@ const eggM = live(new THREE.MeshPhongMaterial({ color: '#e6b53c', shininess: 120
 let hands: { hr: THREE.Object3D; mn: THREE.Object3D } | null = null;
 /** the windows light up warm, the marquee bulbs and the lanterns glow and the spotlights shine at night */
 export function exchangeLights(night: number) {
-  glassUp.color.set('#9fb3c2').lerp(new THREE.Color('#ffd27e'), night);
-  glassIn?.color.set('#b9c2c8').lerp(new THREE.Color('#ffffff'), night);
+  glassUp.color.set('#e2cfa6').lerp(new THREE.Color('#ffd27e'), night);
+  glassIn?.color.set('#efe6d6').lerp(new THREE.Color('#ffffff'), night);
   bulbM.color.set('#f6e6b8').lerp(new THREE.Color('#fff0a0'), night);
   lanternM.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), night);
   spotM.color.set('#e8e2d4').lerp(new THREE.Color('#fff6dc'), night);
@@ -78,7 +78,7 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
   const put = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number, p: THREE.Object3D = b) => { o.position.set(x, y, z); p.add(o); return o; };
   const M = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, p: THREE.Object3D = b) => put(new THREE.Mesh(geo, m), x, y, z, p);
   // the materials: cream stucco, warm sandstone trim, a darker rusticated plinth, gilt, a teal frieze
-  const stucco = new THREE.MeshLambertMaterial({ map: tex('tex-plaster', 4, 3), color: '#f8ecd6' });
+  const stucco = new THREE.MeshLambertMaterial({ map: tex('tex-plaster', 4, 3), color: '#ffdcae' });
   const stone = new THREE.MeshLambertMaterial({ color: '#f1e4c6' });
   const rust = new THREE.MeshLambertMaterial({ map: tex('tex-stone', 6, 1), color: '#f0e2c4' });
   const trim = toon('#fbf4e4'), cream = toon('#f3e6cc');
@@ -109,7 +109,7 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
       g.fillStyle = '#3b2a20'; for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * r * 0.35, y - r * 0.1, r * 0.09, 0, 7); g.fill(); }
     }
   });
-  glassIn = live(new THREE.MeshBasicMaterial({ map: inTex, color: '#b9c2c8' }));
+  glassIn = live(new THREE.MeshBasicMaterial({ map: inTex, color: '#efe6d6' }));
 
   // the heights: plinth, ground floor, the ticker band, the upper floor, the cornice, frieze, parapet
   const P0 = 0.5, F1 = 4.3, B1 = 4.95, F2 = 8.2, CO = 8.5, FR = 9.0, PA = 9.15;
@@ -154,6 +154,7 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
   arcSlab(R + 0.04, FR - CO, CO, frieze(BL * 2), PHI, true);
   arcSlab(R + 0.2, PA - FR, FR, stone);
 
+  const bays0 = XB + 1.45, bays1 = W / 2 - 1.45;
   // ---- pilasters with gilt capitals where the wings meet the bow; quoins up the corners ----
   const pilaster = (x: number, zf: number, y0: number, y1: number) => {
     const p = new THREE.Group(); p.position.set(x, 0, zf); b.add(p);
@@ -163,7 +164,7 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
     M(box(0.46, 0.08, 0.2), gold, 0, y1 - 0.18, 0.1, p); M(box(0.52, 0.1, 0.24), gold, 0, y1 - 0.07, 0.12, p);
     for (const s of [-1, 1]) M(new THREE.TorusGeometry(0.05, 0.02, 6, 12), gold, s * 0.2, y1 - 0.12, 0.23, p); // the volutes
   };
-  for (const s of [-1, 1]) for (const [y0, y1] of [[P0, F1 - 0.08], [B1, F2]]) pilaster(s * (XB + 0.3), WF, y0, y1);
+  for (const s of [-1, 1]) for (const [y0, y1] of [[P0, F1 - 0.08], [B1, F2]]) { pilaster(s * (XB + 0.3), WF, y0, y1); pilaster((s * (bays0 + bays1)) / 2, WF, y0, y1); }
   { const qm = new THREE.InstancedMesh(box(0.5, 0.34, 0.5), stone, 4 * 24), m4 = new THREE.Matrix4(); let n = 0;
     for (const sx of [-1, 1]) for (const z of [WF - 0.22, -D / 2 + 0.22]) for (let k = 0; k < 24; k++) {
       const y = P0 + 0.2 + k * 0.38; if (y > CO - 0.35) break; const big = k % 2 ? 1 : 1.2;
@@ -202,10 +203,11 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
     }
     return g;
   };
-  const wingX = (XB + W / 2) / 2 + 0.1;
-  for (const s of [-1, 1]) {
-    put(arched(1.5, 1.8, glassIn, true, 3), s * wingX, P0 + 0.6, WF);
-    put(arched(1.3, 1.6, glassUp, true, 3), s * wingX, B1 + 0.6, WF);
+  // two bays on each wing, a pilaster between them
+  const bays = [XB + 1.45, W / 2 - 1.45];
+  for (const s of [-1, 1]) for (const x of bays) {
+    put(arched(1.2, 1.8, glassIn, true, 3), s * x, P0 + 0.6, WF);
+    put(arched(1.1, 1.6, glassUp, true, 3), s * x, B1 + 0.6, WF);
   }
   // the sides: two arched windows a floor and one more upstairs at the back; the left side's fire exit
   for (const s of [-1, 1]) {
@@ -221,15 +223,15 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
     const ex = sign([['安全門 EXIT', 1]], 0.7, 0.22, '#1f9a55', '#ffffff'); ex.rotation.y = -Math.PI / 2; put(ex, x - 0.07, P0 + 2.72, z);
     for (let k = 0; k < 2; k++) M(box(0.9 - k * 0.3, P0 / 2, 1.2), rust, x - 0.45 + k * 0.15, P0 / 4 + (k * P0) / 2, z); }
   // the back: sash windows in their frames, a service door up two steps, air-conditioners on brackets
-  for (const x of [-4.2, -1.4, 1.4]) for (const y of [P0 + 0.9, B1 + 0.6]) {
+  for (const x of [-6.2, -3.4, -0.6, 2.2]) for (const y of [P0 + 0.9, B1 + 0.6]) {
     const bzf = -D / 2;
     M(new THREE.PlaneGeometry(1.1, 1.6), glassUp, x, y + 0.8, bzf - 0.012).rotation.y = Math.PI;
     for (const [fx, fy, fw, fh] of [[x, y, 1.26, 0.08], [x, y + 1.6, 1.26, 0.08], [x - 0.59, y + 0.8, 0.08, 1.6], [x + 0.59, y + 0.8, 0.08, 1.6], [x, y + 0.8, 1.1, 0.05]] as const) M(box(fw, fh, 0.1), trim, fx, fy, bzf - 0.02);
     M(box(1.4, 0.08, 0.22), stone, x, y - 0.06, bzf - 0.1);
   }
-  M(box(1.0, 2.1, 0.06), toon('#6f7f73'), 4.0, P0 + 1.05, -D / 2 - 0.03); M(box(1.16, 2.2, 0.04), stone, 4.0, P0 + 1.1, -D / 2 - 0.01);
-  for (let k = 0; k < 2; k++) M(box(1.3, P0 / 2, 0.9 - k * 0.3), rust, 4.0, P0 / 4 + (k * P0) / 2, -D / 2 - 0.45 + k * 0.15);
-  for (const x of [-4.2, -1.4]) {
+  M(box(1.0, 2.1, 0.06), toon('#6f7f73'), 5.6, P0 + 1.05, -D / 2 - 0.03); M(box(1.16, 2.2, 0.04), stone, 5.6, P0 + 1.1, -D / 2 - 0.01);
+  for (let k = 0; k < 2; k++) M(box(1.3, P0 / 2, 0.9 - k * 0.3), rust, 5.6, P0 / 4 + (k * P0) / 2, -D / 2 - 0.45 + k * 0.15);
+  for (const x of [-6.2, -3.4]) {
     M(new RoundedBoxGeometry(0.9, 0.6, 0.38, 2, 0.04), toon('#eef0f2'), x, B1 + 2.95, -D / 2 - 0.21);
     const fn = M(new THREE.CircleGeometry(0.2, 16), toon('#5a5f68'), x - 0.12, B1 + 2.95, -D / 2 - 0.405); fn.rotation.y = Math.PI;
     for (const bx of [-0.3, 0.3]) M(box(0.04, 0.04, 0.42), iron, x + bx, B1 + 2.63, -D / 2 - 0.2);
@@ -289,7 +291,7 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
   { const SW = 3.2, span = SW / R, h = 2.15, y = B1 + 0.5;
     const fr = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.12, R + 0.12, h + 0.26, 40, 1, false, -(span / 2 + 0.05), span + 0.1), dark);
     fr.position.set(0, y + h / 2, ZC); b.add(fr);
-    const scr = ledPanel('index', SW, h, 150);
+    const scr = ledPanel('promo', SW, h, 150);
     scr.geometry.dispose(); (scr as THREE.Mesh).geometry = new THREE.CylinderGeometry(R + 0.135, R + 0.135, h, 40, 1, true, -span / 2, span);
     scr.position.set(0, y + h / 2, ZC); b.add(scr);
     for (const s of [-1, 1]) onWall(arched(0.7, 1.6, glassUp, true, 2), s * 2.45, B1 + 0.6, 0.03);
@@ -313,10 +315,10 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
   { const span = 4.4 / R, h = 1.0, y0 = PA + 0.08, rr = R + 0.02;
     const back = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, h + 0.22, 40, 1, false, -(span / 2 + 0.04), span + 0.08), gold); back.position.set(0, y0 + h / 2, ZC); b.add(back);
     const face = canvasTex(1600, 380, (g, w, hh) => {
-      const gr = g.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, '#9e2430'); gr.addColorStop(1, '#6e1620'); g.fillStyle = gr; g.fillRect(0, 0, w, hh);
+      const gr = g.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, '#8a5428'); gr.addColorStop(1, '#5e3416'); g.fillStyle = gr; g.fillRect(0, 0, w, hh);
       g.strokeStyle = '#f2c75c'; g.lineWidth = 10; g.strokeRect(26, 26, w - 52, hh - 52);
       chickFace(g, 140, hh / 2 + 18, 80); chickFace(g, w - 140, hh / 2 + 18, 80);
-      g.fillStyle = '#ffe9a8'; g.font = `900 180px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#fff4d8'; g.font = `900 180px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.shadowColor = 'rgba(255,200,80,.7)'; g.shadowBlur = 18; g.fillText('小雞證券交易所', w / 2, hh / 2 + 8, w - 440);
     });
     const fc = new THREE.Mesh(new THREE.CylinderGeometry(rr + 0.1, rr + 0.1, h, 40, 1, true, -span / 2, span), live(new THREE.MeshBasicMaterial({ map: face }))); fc.position.set(0, y0 + h / 2, ZC); b.add(fc);
@@ -401,10 +403,19 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
     M(new THREE.CylinderGeometry(0.12, 0.16, 0.2, 10), iron, 0, 0.1, 0, lp); M(new THREE.CylinderGeometry(0.045, 0.06, 1.4, 10), iron, 0, 0.9, 0, lp);
     const lh = new THREE.Group(); lh.position.y = 1.6; lp.add(lh); lantern(lh, true);
   }
-  M(new THREE.PlaneGeometry(2.4, 1.2), toon('#6b2a22'), 0, 0.012, R + ZC + 1.55).rotation.x = -Math.PI / 2; // a mat at the foot of the steps
+  { // a red carpet up the middle of the steps, held by brass rods at each riser, and out over the paving
+    const red = toon('#c0322e'), cw = 1.5;
+    for (const [z0, z1, y] of [[R + ZC + 0.5, R + ZC + 0.85, P0 * 0.33], [R + ZC + 0.12, R + ZC + 0.5, P0 * 0.66], [R + ZC - 0.4, R + ZC + 0.12, P0]] as const) {
+      M(box(cw, 0.012, z1 - z0), red, 0, y + 0.006, (z0 + z1) / 2);
+      M(box(cw, y - (y === P0 * 0.33 ? 0 : y === P0 * 0.66 ? P0 * 0.33 : P0 * 0.66), 0.012), red, 0, (y + (y === P0 * 0.33 ? 0 : y === P0 * 0.66 ? P0 * 0.33 : P0 * 0.66)) / 2, z1 + 0.006);
+      M(new THREE.CylinderGeometry(0.012, 0.012, cw + 0.1, 8), gold, 0, y + 0.02, z1 - 0.03).rotation.z = Math.PI / 2;
+    }
+    M(box(cw, 0.012, 2.2), red, 0, 0.008, R + ZC + 0.85 + 1.1);
+    for (const s of [-1, 1]) M(box(0.05, 0.014, 2.2), toon('#e8c25a'), s * (cw / 2 - 0.08), 0.009, R + ZC + 0.85 + 1.1); // its gold border
+  }
 
   // ---- the golden bull on a stepped plinth, with spotlights set in the paving ----
-  const bull = new THREE.Group(); bull.position.set(-4.4, 0, WF + 4.6); bull.rotation.y = 0.5; b.add(bull);
+  const bull = new THREE.Group(); bull.position.set(-5.6, 0, WF + 4.4); bull.rotation.y = 0.5; b.add(bull);
   const plinth = new THREE.Mesh(new RoundedBoxGeometry(2.8, 0.3, 1.7, 2, 0.04), stone); plinth.position.y = 0.15; bull.add(plinth);
   bull.add(placed(new THREE.Mesh(new RoundedBoxGeometry(2.5, 0.6, 1.35, 2, 0.05), stone), 0, 0.6, 0));
   bull.add(placed(new THREE.Mesh(box(2.56, 0.06, 1.41), gold), 0, 0.92, 0));

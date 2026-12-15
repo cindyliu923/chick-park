@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { INK, toon } from './chick';
 import { FONT } from './fx';
 import { ledPanel } from './quoteboard';
-import { BROKER_CHAIRS, BROKER_TERMINALS } from '../shared/constants';
+import { BROKER_DESK, BROKER_TERMINALS } from '../shared/constants';
+import { Chick } from './chick';
 
 // What's inside the old-street shops, furnished like the real ones: a Taiwanese convenience
 // store, a breakfast shop, a bakery and a florist. Everything here is in the room's own
@@ -172,11 +173,11 @@ function common(r: Room) {
   const floorM = id === 'store' ? tileFloor(W, D, '#f4f4f1', '#f4f4f1', '#d6d6d0', 0.6, false)
     : id === 'breakfast' ? tileFloor(W, D, '#f3efe6', '#c9553f', '#b8b1a3', 0.3, true)
     : id === 'florist' ? tileFloor(W, D, '#c97a55', '#b86b48', '#e9ddc9', 0.3, true)
-    : id === 'broker' ? tileFloor(W, D, '#d9dde3', '#cfd4db', '#b7bdc6', 0.6, true)
+    : id === 'broker' ? tileFloor(W, D, '#f6ead6', '#dcc29a', '#cdb48c', 1.0, true)
     : new THREE.MeshLambertMaterial({ map: tex('tex-wood', W / 2.4, D / 2.4), color: '#e6c9a4' });
   const fl = mesh(g, new THREE.PlaneGeometry(W, D), floorM, 0, 0.005, 0); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true;
   // plaster on the walls (a thin skin on each wall's inner face) and a skirting board
-  const plaster = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, map: tex('tex-plaster', 3, 1.2), color: id === 'florist' ? '#fff1f4' : id === 'bakery' ? '#fff1dc' : id === 'breakfast' ? '#fffaf0' : '#fbfbf8' });
+  const plaster = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, map: tex('tex-plaster', 3, 1.2), color: id === 'florist' ? '#fff1f4' : id === 'bakery' ? '#fff1dc' : id === 'breakfast' ? '#fffaf0' : id === 'broker' ? '#f7e8cc' : '#fbfbf8' });
   const skirtM = toon(id === 'store' ? '#9aa3ad' : '#8a5f3c');
   const faces: [Wall, number, number, number, number][] = [[walls.back, 0, -D / 2 + 0.01, W, 0], [walls.front, 0, D / 2 - 0.01, W, Math.PI], [walls.left, -W / 2 + 0.01, 0, D, Math.PI / 2], [walls.right, W / 2 - 0.01, 0, D, -Math.PI / 2]];
   for (const [wall, x, z, len, ry] of faces) {
@@ -190,7 +191,7 @@ function common(r: Room) {
   // a clock on the right wall (the brokerage has its world clocks instead)
   if (id !== 'broker') { const c = clock(); c.position.set(W / 2 - 0.03, H - 1.3, -D / 2 + 2.2); c.rotation.y = -Math.PI / 2; g.add(c); r.decor(walls.right, c); }
   // light fittings: a frame round each ceiling panel
-  for (let i = -1; i <= 1; i++) for (const lx of [-W / 4, W / 4]) mesh(g, box(2.34, 0.04, 0.54), toon('#d9dee4'), lx, H - 0.03, i * D / 3.2);
+  if (id !== 'broker') for (let i = -1; i <= 1; i++) for (const lx of [-W / 4, W / 4]) mesh(g, box(2.34, 0.04, 0.54), toon('#d9dee4'), lx, H - 0.03, i * D / 3.2);
   // a plant by the door, on the side away from the window display
   const pl = pottedPlant(1.1); pl.position.set(W / 2 - 0.8, 0, D / 2 - 0.9); g.add(pl); r.solid(W / 2 - 0.8, D / 2 - 0.9, 0.35);
 }
@@ -617,241 +618,395 @@ function waterCooler() {
   return g;
 }
 
+
 /**
- * 小雞證券: a brokerage branch like the ones on any Taiwanese street (a 號子). A wall-wide electronic
- * quote board on the left with two rows of plastic chairs facing it; at the back, the counter with
- * its numbered windows and the queue display, the name, the index and a cork notice board; along the
- * right wall the trading terminals between privacy panels, under a row of world clocks; a ticket
- * machine and snake plants by the way in, a leaflet stand and a water cooler. The screens are
- * painted by the stock module as prices move.
+ * 小雞證券交易所's hall: a two-storey banking hall under a coffered barrel vault, like the old stock
+ * exchanges. A gallery runs down both sides on timber columns and brackets, with a turned balustrade
+ * and arched windows above it. In the middle stands the round trading desk with its terminals facing
+ * out (you trade at them) and the staff inside; over it a ring ticker hangs from the vault round a
+ * golden-egg chandelier. At the back the long counter with the fox broker and two clerks, under a wall
+ * of screens; down the sides, arched teller windows behind glass, with brass posts and red ropes to
+ * queue at. In the front-left corner the lounge: two benches over a coffee table, a coffee machine,
+ * posters and a little golden bull; by the way out a bench, plants, a water cooler and the notice.
+ * The screens are painted by the stock module as prices move.
  */
 function broker(r: Room) {
-  const { g, W, D, walls } = r;
-  const counterG = counter(r, '#8a1f2a', '#f2efe8', false);
-  const steel = toon('#3a3f4a'), frameM = toon('#1c1f25'), wood = toon('#b98a5c'), alu = toon('#c9ced6');
-  // ---- the left wall: the quote board, its title painted on the LED itself ----
-  const bw = 9.4, bh = 2.3, by = 2.3;
-  const frame = mesh(g, box(0.16, bh + 0.24, bw + 0.24), frameM, -W / 2 + 0.08, by, 0); r.decor(walls.left, frame);
-  const face = ledPanel('hall', bw, bh, 170); face.rotation.y = Math.PI / 2; face.position.set(-W / 2 + 0.17, by, 0); g.add(face); r.decor(walls.left, face);
-  for (const z of [-bw / 2 + 0.6, bw / 2 - 0.6]) { const br = mesh(g, box(0.3, 0.08, 0.08), steel, -W / 2 + 0.15, by - bh / 2 - 0.16, z); r.decor(walls.left, br); }
-  // the chairs facing it: blue shells on a steel beam, four to a row, as in a waiting hall
-  const seatM = toon('#3b6fd8');
-  for (const x of [...new Set(BROKER_CHAIRS.map(([cx]) => cx))]) {
-    const zs = BROKER_CHAIRS.filter(([cx]) => cx === x).map(([, z]) => z), z0 = Math.min(...zs), z1 = Math.max(...zs);
-    mesh(g, box(0.07, 0.06, z1 - z0 + 0.55), steel, x + 0.05, 0.36, (z0 + z1) / 2); // the beam
-    for (const z of [z0 - 0.15, z1 + 0.15]) { rod(g, V(x + 0.05, 0.34, z), V(x - 0.15, 0.0, z), 0.02, steel); rod(g, V(x + 0.05, 0.34, z), V(x + 0.25, 0.0, z), 0.02, steel); mesh(g, box(0.48, 0.02, 0.06), steel, x + 0.05, 0.01, z); }
+  const { g, W, D, H, walls, cz } = r;
+  const wood = toon('#8a5a32'), woodL = toon('#a8744a'), woodD = toon('#5e3a1e'), brass = new THREE.MeshPhongMaterial({ color: '#d4a43c', shininess: 90, specular: '#fff0c0' });
+  const cream = toon('#f6ead2'), frameM = toon('#1c1f25'), white = toon('#fbf7ee'), steel = toon('#3a3f4a');
+  const red = toon('#b8282e');
+  /** wood with sunk panels: a canvas grain with darker panel lines, repeated every `pw` metres */
+  const panelWood = (len: number, h: number, pw = 0.9) => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d')!;
+    x.fillStyle = '#93603a'; x.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 140; k++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '60,35,15' : '190,140,90'},${0.08 + Math.random() * 0.08})`; x.fillRect(0, Math.random() * 256, 256, 1 + Math.random() * 2); }
+    x.strokeStyle = 'rgba(50,28,12,.75)'; x.lineWidth = 6; x.strokeRect(26, 26, 204, 204);
+    x.strokeStyle = 'rgba(230,180,120,.45)'; x.lineWidth = 3; x.strokeRect(32, 32, 192, 192);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(Math.max(1, Math.round(len / pw)), Math.max(1, Math.round(h / pw))); t.anisotropy = 8;
+    return new THREE.MeshLambertMaterial({ map: t });
+  };
+  const signBoard = (text: string, w: number, h: number, bg = '#5e3a1e', fg = '#f6dc8a') => printed(w, h, 600, (c, W2, H2) => {
+    c.fillStyle = '#d4a43c'; c.fillRect(0, 0, W2, H2); c.fillStyle = bg; c.fillRect(H2 * 0.07, H2 * 0.07, W2 - H2 * 0.14, H2 * 0.86);
+    c.fillStyle = fg; c.font = `900 ${H2 * 0.5}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, W2 / 2, H2 * 0.54, W2 * 0.84);
+  });
+  /** a person-sized chick at work, its name tag hidden (they're staff, not players) */
+  const staff = (x: number, y: number, z: number, ry: number, acc: 'none' | 'glasses' | 'headphones' = 'none') => {
+    const c = new Chick({ species: 'chick', style: 'mochi', color: '#ffd84a', acc, name: '交易員', npc: true });
+    c.root.traverse((o) => { if (o instanceof THREE.Sprite) o.visible = false; });
+    c.root.position.set(x, y, z); c.root.rotation.y = ry; g.add(c.root); return c;
+  };
+
+  // ---- the walls: a panelled timber dado all round, pilasters, sconces ----
+  const DADO = 1.15;
+  for (const [wall, x, z, len, ry] of [[walls.back, 0, -D / 2 + 0.03, W, 0], [walls.front, 0, D / 2 - 0.03, W, Math.PI], [walls.left, -W / 2 + 0.03, 0, D, Math.PI / 2], [walls.right, W / 2 - 0.03, 0, D, -Math.PI / 2]] as const) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(len, DADO), panelWood(len, DADO, 1.15)); p.position.set(x, DADO / 2 + 0.14, z); p.rotation.y = ry; g.add(p);
+    const cap = new THREE.Mesh(box(len, 0.06, 0.06), woodD); cap.position.set(x, DADO + 0.17, z); cap.rotation.y = ry; g.add(cap);
+    r.decor(wall, p, cap);
+  }
+  const sconce = (wall: Wall, x: number, y: number, z: number, ry: number) => {
+    const s = new THREE.Group(); s.position.set(x, y, z); s.rotation.y = ry; g.add(s); r.decor(wall, s);
+    mesh(s, new THREE.CylinderGeometry(0.07, 0.07, 0.03, 16), brass, 0, 0, 0.015).rotation.x = Math.PI / 2;
+    rod(s, V(0, 0, 0.02), V(0, 0.08, 0.2), 0.012, brass); rod(s, V(0, 0.08, 0.2), V(0, 0.12, 0.24), 0.012, brass);
+    mesh(s, new THREE.CylinderGeometry(0.035, 0.05, 0.05, 12), brass, 0, 0.14, 0.24);
+    mesh(s, new THREE.SphereGeometry(0.1, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff1cc' }), 0, 0.24, 0.24);
+  };
+
+  // ---- the vault: a barrel vault across the hall, coffered between transverse ribs, the end walls
+  // filled up to it ----
+  const RV = 16, AV = Math.asin(W / 2 / RV), YC = H - RV * Math.cos(AV), crown = YC + RV;
+  { const vg = new THREE.CylinderGeometry(RV, RV, D, 40, 1, true, Math.PI - AV, AV * 2); vg.rotateX(Math.PI / 2);
+    const vc = document.createElement('canvas'); vc.width = vc.height = 256; const x = vc.getContext('2d')!;
+    x.fillStyle = '#f3e2c2'; x.fillRect(0, 0, 256, 256); // a coffer: a sunk square with a rosette
+    x.fillStyle = '#e2cba2'; x.fillRect(20, 20, 216, 216); x.fillStyle = '#f0dcb6'; x.fillRect(40, 40, 176, 176);
+    x.fillStyle = '#d9b97e'; x.beginPath(); x.arc(128, 128, 26, 0, 7); x.fill(); x.fillStyle = '#f6e7c8'; x.beginPath(); x.arc(128, 128, 12, 0, 7); x.fill();
+    const vt = new THREE.CanvasTexture(vc); vt.colorSpace = THREE.SRGBColorSpace; vt.wrapS = vt.wrapT = THREE.RepeatWrapping; vt.repeat.set(12, 9); vt.anisotropy = 8;
+    mesh(g, vg, new THREE.MeshLambertMaterial({ map: vt, side: THREE.BackSide }), 0, YC, 0);
+    for (let k = 0; k <= 6; k++) { // the ribs, in timber
+      const z = -D / 2 + 0.15 + (k * (D - 0.3)) / 6, rib = mesh(g, new THREE.TorusGeometry(RV - 0.08, 0.14, 8, 40, AV * 2), wood, 0, YC, z); rib.rotation.z = Math.PI / 2 - AV;
+    }
+    for (const s of [-1, 1]) mesh(g, box(0.4, 0.3, D), woodD, s * (W / 2 - 0.2), H - 0.1, 0); // the wall plates the vault springs from
+    const lun = new THREE.Shape(); lun.moveTo(-W / 2, H);
+    for (let k = 0; k <= 24; k++) { const a = -AV + (k * 2 * AV) / 24; lun.lineTo(RV * Math.sin(a), YC + RV * Math.cos(a)); }
+    lun.lineTo(W / 2, H); lun.lineTo(-W / 2, H);
+    const lg = new THREE.ShapeGeometry(lun, 4), plasterM = new THREE.MeshLambertMaterial({ color: '#f7e8cc' });
+    const lb = mesh(g, lg, plasterM, 0, 0, -D / 2 + 0.02); r.decor(walls.back, lb);
+    const lf = mesh(g, lg, plasterM, 0, 0, D / 2 - 0.02); lf.rotation.y = Math.PI; r.decor(walls.front, lf);
+    // the name in gilt letters on the back lunette, a fan window in the front one
+    const nm = printed(6.4, 0.9, 400, (c, W2, H2) => { c.clearRect(0, 0, W2, H2); c.fillStyle = '#b8862c'; c.font = `900 ${H2 * 0.72}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('小雞證券交易所', W2 / 2 + 3, H2 / 2 + 3, W2 * 0.96); c.fillStyle = '#f2c75c'; c.fillText('小雞證券交易所', W2 / 2, H2 / 2, W2 * 0.96); });
+    (nm.material as THREE.MeshLambertMaterial).transparent = true; nm.position.set(0, H + 1.1, -D / 2 + 0.05); g.add(nm); r.decor(walls.back, nm);
+    const fan = new THREE.Group(); fan.position.set(0, H + 0.2, D / 2 - 0.05); fan.rotation.y = Math.PI; g.add(fan); r.decor(walls.front, fan);
+    mesh(fan, new THREE.CircleGeometry(2.0, 32, 0, Math.PI), skyGlass, 0, 0, 0);
+    mesh(fan, new THREE.TorusGeometry(2.05, 0.1, 8, 32, Math.PI), wood, 0, 0, 0.03);
+    for (let k = 1; k < 8; k++) { const a = (k * Math.PI) / 8, b2 = mesh(fan, box(0.05, 2.0, 0.05), wood, Math.cos(a), Math.sin(a), 0.03); b2.rotation.z = a - Math.PI / 2; }
+    mesh(fan, new THREE.TorusGeometry(0.8, 0.05, 6, 24, Math.PI), wood, 0, 0, 0.03);
+    mesh(fan, box(4.3, 0.12, 0.08), wood, 0, 0, 0.03);
+  }
+
+  // ---- the galleries down both sides: a timber deck on brackets and columns, a turned balustrade ----
+  const GD = 2.0, GY = 4.6, GX = W / 2 - GD; // depth, the deck's underside, its front edge's x
+  const balGeo = new THREE.LatheGeometry([V(0.035, 0, 0), V(0.035, 0.06, 0), V(0.05, 0.12, 0), V(0.025, 0.3, 0), V(0.045, 0.55, 0), V(0.03, 0.7, 0), V(0.04, 0.74, 0)].map((v) => new THREE.Vector2(v.x, v.y)), 10);
+  const bals = new THREE.InstancedMesh(balGeo, woodL, 2 * 80), m4 = new THREE.Matrix4(); let nb = 0;
+  for (const s of [-1, 1]) {
+    const x = s * (W / 2 - GD / 2);
+    mesh(g, box(GD, 0.3, D - 0.1), wood, x, GY + 0.15, 0);
+    mesh(g, box(0.12, 0.42, D - 0.1), woodD, s * GX, GY + 0.1, 0); // the fascia
+    mesh(g, box(0.18, 0.06, D - 0.1), woodL, s * GX, GY + 0.33, 0);
+    mesh(g, box(0.16, 0.07, D - 0.1), woodD, s * GX, GY + 0.36 + 0.78, 0); // the handrail
+    mesh(g, box(0.1, 0.05, D - 0.1), woodD, s * GX, GY + 0.36 + 0.03, 0);
+    for (let z = -D / 2 + 0.3; z < D / 2 - 0.2; z += 0.22) { m4.makeTranslation(s * GX, GY + 0.36 + 0.04, z); bals.setMatrixAt(nb++, m4); }
+    for (const z of [-D / 2 + 0.25, -D / 4, 0, D / 4, D / 2 - 0.25]) mesh(g, box(0.16, 0.9, 0.16), woodD, s * GX, GY + 0.75, z); // newel posts
+    // the columns under it, square and panelled, with a moulded capital and base
+    for (const z of [-8.2, 0, 8.2]) {
+      mesh(g, box(0.36, GY - 0.3, 0.36), woodL, s * GX, (GY - 0.3) / 2 + 0.15, z);
+      mesh(g, box(0.48, 0.15, 0.48), woodD, s * GX, 0.075, z); mesh(g, box(0.48, 0.15, 0.48), woodD, s * GX, GY - 0.08, z);
+      for (const f of [-1, 1]) mesh(g, box(0.02, GY - 0.8, 0.12), wood, s * GX + f * 0.185, GY / 2, z);
+      r.solid(s * GX, z, 0.32);
+      // a sconce on its face to the hall
+      sconce(walls[s < 0 ? 'left' : 'right'], s * GX - s * 0.19, 3.0, z, -s * Math.PI / 2);
+    }
+    // brackets under the deck along the wall
+    for (let z = -6; z <= 6; z += 3) { const br = new THREE.Group(); br.position.set(s * (W / 2 - 0.02), GY - 0.02, z); g.add(br);
+      mesh(br, box(0.5, 0.12, 0.14), woodD, -s * 0.25, -0.06, 0); rod(br, V(0, -0.6, 0), V(-s * 0.48, -0.08, 0), 0.04, woodD); r.decor(walls[s < 0 ? 'left' : 'right'], br); }
+    // upstairs: arched windows in the wall over the gallery, a sconce between each
+    for (const z of [-6, -2, 2, 6]) {
+      const wn = archWindow(1.3, 1.9, wood); wn.position.set(s * (W / 2 - 0.04), GY + 1.0, z); wn.rotation.y = -s * Math.PI / 2; g.add(wn); r.decor(walls[s < 0 ? 'left' : 'right'], wn);
+    }
+    for (const z of [-4, 0, 4]) sconce(walls[s < 0 ? 'left' : 'right'], s * (W / 2 - 0.03), GY + 2.4, z, -s * Math.PI / 2);
+  }
+  bals.count = nb; g.add(bals);
+
+  // ---- the floor: an inlaid ring round the desk ----
+  { const ring = mesh(g, new THREE.RingGeometry(3.9, 4.15, 64), toon('#b48a5a'), BROKER_DESK.x, 0.009, BROKER_DESK.z); ring.rotation.x = -Math.PI / 2;
+    const ring2 = mesh(g, new THREE.RingGeometry(4.25, 4.3, 64), toon('#b48a5a'), BROKER_DESK.x, 0.009, BROKER_DESK.z); ring2.rotation.x = -Math.PI / 2; }
+
+  // ---- the round trading desk: a panelled ring of timber with a gap at the back for the staff, a
+  // worktop, terminals facing out, the staff inside on a raised floor ----
+  { const dk = new THREE.Group(); dk.position.set(BROKER_DESK.x, 0, BROKER_DESK.z); g.add(dk);
+    const RO = BROKER_DESK.r - 0.1, RI = 2.05, GAP = 0.5, T0 = Math.PI + GAP, TL = Math.PI * 2 - GAP * 2, DH = 1.0;
+    mesh(dk, new THREE.CylinderGeometry(RO, RO, DH - 0.12, 64, 1, true, T0, TL), panelWood(RO * TL, DH, 0.8), 0, 0.12 + (DH - 0.12) / 2, 0);
+    mesh(dk, new THREE.CylinderGeometry(RO + 0.02, RO + 0.04, 0.12, 64, 1, true, T0, TL), woodD, 0, 0.06, 0); // the plinth
+    mesh(dk, new THREE.CylinderGeometry(RI, RI, DH, 48, 1, true, T0, TL), toon('#7a4e2c', { side: THREE.BackSide }), 0, DH / 2, 0);
+    const top = new THREE.Shape(); const a0 = Math.PI / 2 + GAP, a1 = Math.PI / 2 - GAP + Math.PI * 2;
+    top.absarc(0, 0, RO + 0.12, a0, a1, false); top.absarc(0, 0, RI - 0.08, a1, a0, true);
+    const tg = new THREE.ExtrudeGeometry(top, { depth: 0.06, bevelEnabled: false, curveSegments: 64 }); tg.rotateX(-Math.PI / 2);
+    mesh(dk, tg, toon('#6b4226'), 0, DH, 0);
+    const lip = new THREE.CylinderGeometry(RO + 0.12, RO + 0.12, 0.03, 64, 1, true, T0, TL); mesh(dk, lip, brass, 0, DH + 0.045, 0); // a brass edge
+    for (const s of [-1, 1]) { const a = Math.PI + s * GAP, end = mesh(dk, box(0.08, DH, RO - RI + 0.1), woodD, Math.sin(a) * (RO + RI) / 2, DH / 2, Math.cos(a) * (RO + RI) / 2); end.rotation.y = a; }
+    // the staff's raised floor inside, and its step at the gap
+    mesh(dk, new THREE.CylinderGeometry(RI - 0.02, RI - 0.02, 0.34, 48), toon('#a07850'), 0, 0.17, 0);
+    mesh(dk, box(0.9, 0.17, 0.4), toon('#a07850'), 0, 0.085, -RI - 0.1);
+    // the terminals: each a monitor on a stand facing out, with its keyboard and mouse
+    const keyGeo = new RoundedBoxGeometry(0.017, 0.009, 0.017, 1, 0.003), keyM = toon('#3a3e46'), caseM = toon('#22252b');
+    for (const a of BROKER_TERMINALS) {
+      const t = new THREE.Group(); t.position.set(Math.sin(a) * 2.42, DH + 0.06, Math.cos(a) * 2.42); t.rotation.y = a; dk.add(t);
+      mesh(t, new THREE.CylinderGeometry(0.09, 0.1, 0.012, 20), caseM, 0, 0.006, -0.05).scale.set(1.3, 1, 0.9);
+      const nk = mesh(t, new RoundedBoxGeometry(0.06, 0.3, 0.025, 2, 0.01), caseM, 0, 0.16, -0.07); nk.rotation.x = 0.12;
+      const mon = new THREE.Group(); mon.position.set(0, 0.4, -0.04); mon.rotation.x = -0.06; t.add(mon);
+      mesh(mon, new RoundedBoxGeometry(0.62, 0.38, 0.035, 2, 0.008), caseM, 0, 0, 0);
+      mesh(mon, new RoundedBoxGeometry(0.28, 0.18, 0.05, 2, 0.02), caseM, 0, 0, -0.03);
+      const scr = ledPanel('terminal', 0.59, 0.335, 1000); scr.position.z = 0.0185; mon.add(scr);
+      mesh(mon, new THREE.SphereGeometry(0.004, 6, 4), new THREE.MeshBasicMaterial({ color: '#4cd964' }), 0.28, -0.176, 0.018);
+      const kb = new THREE.Group(); kb.position.set(0, 0.0, 0.26); t.add(kb);
+      mesh(kb, new RoundedBoxGeometry(0.44, 0.016, 0.15, 2, 0.006), caseM, 0, 0.008, 0);
+      const keys = new THREE.InstancedMesh(keyGeo, keyM, 101); let n = 0; const k4 = new THREE.Matrix4();
+      for (let row = 0; row < 5; row++) for (let c = 0; c < 20; c++) { if (row === 4 && c > 4 && c < 15) continue; k4.makeTranslation(-0.2 + c * 0.021, 0.02, -0.055 + row * 0.027); keys.setMatrixAt(n++, k4); }
+      k4.compose(V(0, 0.02, 0.053), new THREE.Quaternion(), V(11, 1, 1)); keys.setMatrixAt(n++, k4); keys.count = n; kb.add(keys);
+      const ms = mesh(t, new THREE.SphereGeometry(0.03, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), white, 0.33, 0.002, 0.25); ms.scale.set(1, 0.55, 1.5);
+      mesh(t, new RoundedBoxGeometry(0.2, 0.004, 0.2, 2, 0.002), toon('#1f3a5f'), 0.33, 0.0, 0.25);
+    }
+    // inside: the staff's own screens facing in, and three traders at them (one on the phone)
+    for (const a of [0, Math.PI * 0.58, -Math.PI * 0.58]) {
+      const t = new THREE.Group(); t.position.set(Math.sin(a) * 2.2, DH + 0.06, Math.cos(a) * 2.2); t.rotation.y = a + Math.PI; dk.add(t);
+      mesh(t, new RoundedBoxGeometry(0.5, 0.32, 0.03, 2, 0.008), caseM, 0, 0.32, 0.0);
+      const ss = ledPanel('terminal', 0.47, 0.28, 900); ss.position.set(0, 0.32, 0.016); t.add(ss);
+      rod(t, V(0, 0.0, -0.02), V(0, 0.17, -0.01), 0.015, caseM);
+      staff(Math.sin(a) * 1.45, 0.34, Math.cos(a) * 1.45, a, a === 0 ? 'headphones' : 'glasses'); // facing out over the desk
+    }
+    // the desk's little BUY / SELL signs, as traders hold up
+    for (const [a, t, c] of [[0.3, 'BUY', '#2f9e4a'], [-0.32, 'SELL', '#c8323a'], [Math.PI * 0.5, 'BUY', '#2f7fd3']] as const) {
+      const sg = new THREE.Group(); sg.position.set(Math.sin(a) * 2.25, DH + 0.06, Math.cos(a) * 2.25); sg.rotation.y = a; dk.add(sg);
+      rod(sg, V(0, 0, 0), V(0, 0.3, 0), 0.008, steel);
+      const pl = printed(0.24, 0.14, 1200, (x, W2, H2) => { x.fillStyle = c; x.fillRect(0, 0, W2, H2); x.fillStyle = '#ffffff'; x.font = `900 ${H2 * 0.6}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, W2 / 2, H2 / 2); });
+      pl.position.set(0, 0.36, 0); sg.add(pl); const bk = pl.clone(); bk.rotation.y = Math.PI; bk.position.z = -0.002; sg.add(bk);
+    }
+    r.solid(BROKER_DESK.x, BROKER_DESK.z, BROKER_DESK.r);
+  }
+
+  // ---- over it: the ring ticker hung from the vault, and the golden-egg chandelier ----
+  { const TY = 6.4, TR = 3.6;
+    mesh(g, new THREE.CylinderGeometry(TR, TR, 0.9, 64, 1, true), toon('#1c1f25', { side: THREE.DoubleSide }), BROKER_DESK.x, TY, BROKER_DESK.z);
+    for (const y of [TY - 0.47, TY + 0.47]) mesh(g, new THREE.TorusGeometry(TR, 0.04, 6, 64), brass, BROKER_DESK.x, y, BROKER_DESK.z).rotation.x = Math.PI / 2;
+    for (const [rr, side] of [[TR + 0.012, THREE.FrontSide], [TR - 0.012, THREE.BackSide]] as const) {
+      const tk = ledPanel('ticker', Math.PI * 2 * TR, 0.6, 200);
+      (tk as THREE.Mesh).geometry = new THREE.CylinderGeometry(rr, rr, 0.6, 64, 1, true); (tk.material as THREE.MeshBasicMaterial).side = side;
+      tk.position.set(BROKER_DESK.x, TY, BROKER_DESK.z); g.add(tk);
+    }
+    for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2 + Math.PI / 4; rod(g, V(BROKER_DESK.x + Math.sin(a) * TR, TY + 0.47, BROKER_DESK.z + Math.cos(a) * TR), V(BROKER_DESK.x + Math.sin(a) * 1.0, crown - 0.05, BROKER_DESK.z + Math.cos(a) * 1.0), 0.012, brass); }
+    // the chandelier: a brass rose on the vault, a chain, a ring of arms with glass globes, crystal
+    // drops, and the golden egg at its heart
+    const ch = new THREE.Group(); ch.position.set(BROKER_DESK.x, 5.4, BROKER_DESK.z); g.add(ch);
+    mesh(g, new THREE.CylinderGeometry(0.35, 0.2, 0.12, 20), brass, BROKER_DESK.x, crown - 0.06, BROKER_DESK.z);
+    rod(g, V(BROKER_DESK.x, 6.9, BROKER_DESK.z), V(BROKER_DESK.x, crown - 0.1, BROKER_DESK.z), 0.018, brass);
+    const prof: THREE.Vector2[] = []; for (let k = 0; k <= 20; k++) { const t = (k / 20) * Math.PI, y = -Math.cos(t); prof.push(new THREE.Vector2(Math.max(0.001, Math.sin(t) * (1 - 0.18 * y) * 0.42), (y + 1) * 0.58)); }
+    mesh(ch, new THREE.LatheGeometry(prof, 32), new THREE.MeshPhongMaterial({ color: '#e6b53c', shininess: 120, specular: '#fff6d0', emissive: '#4a3000' }), 0, 0.15, 0);
+    mesh(ch, new THREE.TorusGeometry(0.75, 0.025, 6, 40), brass, 0, 0.3, 0).rotation.x = Math.PI / 2;
+    mesh(ch, new THREE.CylinderGeometry(0.06, 0.04, 0.3, 12), brass, 0, 1.4, 0);
+    const globeM = new THREE.MeshBasicMaterial({ color: '#fff3d2' });
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2, x = Math.cos(a) * 0.95, z = Math.sin(a) * 0.95;
+      const arm = new THREE.CatmullRomCurve3([V(Math.cos(a) * 0.3, 0.55, Math.sin(a) * 0.3), V(Math.cos(a) * 0.7, 0.4, Math.sin(a) * 0.7), V(x, 0.5, z)]);
+      ch.add(new THREE.Mesh(new THREE.TubeGeometry(arm, 10, 0.018, 6), brass));
+      mesh(ch, new THREE.CylinderGeometry(0.05, 0.035, 0.06, 12), brass, x, 0.52, z);
+      mesh(ch, new THREE.SphereGeometry(0.09, 14, 10), globeM, x, 0.62, z);
+    }
+    const crys = new THREE.MeshPhongMaterial({ color: '#f4fbff', transparent: true, opacity: 0.75, shininess: 120, specular: '#ffffff' });
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; const cr = mesh(ch, new THREE.OctahedronGeometry(0.035, 0), crys, Math.cos(a) * 0.75, 0.2 - (k % 2) * 0.06, Math.sin(a) * 0.75); cr.scale.set(0.7, 1.6, 0.7); rod(ch, V(Math.cos(a) * 0.75, 0.3, Math.sin(a) * 0.75), V(Math.cos(a) * 0.75, 0.25 - (k % 2) * 0.06, Math.sin(a) * 0.75), 0.003, brass); }
+  }
+
+  // ---- the back: the long counter with the fox broker and two clerks, the wall of screens ----
+  { const CL = 10.4, cg = new THREE.Group(); cg.position.set(0, 0, cz); g.add(cg);
+    mesh(cg, box(CL, 0.98, 0.6), panelWood(CL, 0.98, 0.98), 0, 0.12 + 0.49, 0.0);
+    mesh(cg, box(CL + 0.04, 0.12, 0.64), woodD, 0, 0.06, 0);
+    mesh(cg, new RoundedBoxGeometry(CL + 0.2, 0.06, 0.78, 2, 0.02), toon('#e9dcc2'), 0, 1.13, 0.04); // a marble top
+    mesh(cg, box(CL + 0.2, 0.02, 0.02), brass, 0, 1.1, 0.43);
+    // the staff's raised floor behind it
+    mesh(cg, new RoundedBoxGeometry(CL + 0.6, 0.36, 1.6, 2, 0.03), toon('#a07850'), 0, 0.18, -1.1);
+    mesh(cg, box(CL + 0.6, 0.02, 1.6), new THREE.MeshLambertMaterial({ map: tex('tex-wood', 5, 1), color: '#d9b48a' }), 0, 0.37, -1.1);
+    // on it: numbered windows, the clerks' screens (their backs to you), a bell, pens, leaflets
+    ([[-3.4, '1', '開戶・查詢'], [0, '2', '交易・領款'], [3.4, '3', '理財諮詢']] as const).forEach(([x, n, t]) => {
+      const st = printed(0.62, 0.2, 1400, (c, W2, H2) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#8a5a32'; c.beginPath(); c.arc(H2 * 0.55, H2 / 2, H2 * 0.36, 0, 7); c.fill(); c.fillStyle = '#ffffff'; c.font = `900 ${H2 * 0.5}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n, H2 * 0.55, H2 * 0.53); c.fillStyle = '#3b2a20'; c.font = `800 ${H2 * 0.34}px ${FONT}`; c.textAlign = 'left'; c.fillText(t, H2 * 1.08, H2 / 2, W2 - H2 * 1.08 - 10); });
+      st.position.set(x + 0.55, 1.28, 0.36); st.rotation.x = -0.22; cg.add(st);
+      mesh(cg, new RoundedBoxGeometry(0.44, 0.02, 0.1, 2, 0.008), brass, x + 0.55, 1.17, 0.32);
+      const sm = new THREE.Group(); sm.position.set(x - 0.45, 1.16, -0.15); sm.rotation.y = 0.3; cg.add(sm);
+      mesh(sm, new THREE.CylinderGeometry(0.09, 0.1, 0.012, 20), toon('#2b2d33'), 0, 0.006, 0);
+      rod(sm, V(0, 0.01, 0.03), V(0, 0.2, 0.05), 0.016, toon('#2b2d33'));
+      mesh(sm, new RoundedBoxGeometry(0.5, 0.3, 0.03, 2, 0.008), frameM, 0, 0.3, 0.05);
+      for (let k = 0; k < 4; k++) mesh(sm, box(0.3, 0.008, 0.004), steel, 0, 0.22 + k * 0.03, 0.068);
+    });
+    { const bell = new THREE.Group(); bell.position.set(-1.6, 1.16, 0.25); cg.add(bell);
+      mesh(bell, new THREE.CylinderGeometry(0.05, 0.055, 0.015, 18), toon('#2b2d33'), 0, 0.008, 0);
+      mesh(bell, new THREE.SphereGeometry(0.045, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), brass, 0, 0.016, 0);
+      rod(bell, V(0, 0.06, 0), V(0, 0.075, 0), 0.006, steel); }
+    { const pen = new THREE.Group(); pen.position.set(1.6, 1.16, 0.3); cg.add(pen);
+      mesh(pen, new THREE.CylinderGeometry(0.035, 0.04, 0.015, 16), brass, 0, 0.008, 0); rod(pen, V(0, 0.015, 0), V(0, 0.13, -0.04), 0.006, toon('#2f5fbf')); }
+    staff(-3.4, 0.38, -1.0, 0, 'glasses'); staff(3.4, 0.38, -1.0, 0);
+    r.seg(-CL / 2, cz, CL / 2, cz, 0.5); r.seg(-CL / 2 - 0.3, cz - 0.3, -CL / 2 - 0.3, -D / 2, 0.3); r.seg(CL / 2 + 0.3, cz - 0.3, CL / 2 + 0.3, -D / 2, 0.3);
+  }
+  // the screens: three big boards high on the back wall (prices, the index's day, more prices), and a
+  // row of three over the counter; each in a dark frame with a brass edge
+  const screen = (kind: 'hall' | 'terminal' | 'index', x: number, y: number, w: number, h: number, px: number) => {
+    const f = mesh(g, box(w + 0.2, h + 0.2, 0.1), frameM, x, y, -D / 2 + 0.06); const e = mesh(g, box(w + 0.26, h + 0.26, 0.06), brass, x, y, -D / 2 + 0.03);
+    const s = ledPanel(kind, w, h, px); s.position.set(x, y, -D / 2 + 0.115); g.add(s); r.decor(walls.back, f, e, s);
+  };
+  screen('hall', -5.6, 6.0, 3.8, 2.5, 120); screen('terminal', 0, 6.0, 5.0, 2.8, 170); screen('hall', 5.6, 6.0, 3.8, 2.5, 120);
+  screen('terminal', -3.0, 3.0, 2.2, 1.2, 300); screen('index', 0, 3.0, 2.6, 1.0, 220); screen('terminal', 3.0, 3.0, 2.2, 1.2, 300);
+  // a framed certificate and a small notice either side of the lower screens
+  { const cert = printed(0.7, 0.5, 900, (c, W2, H2) => { c.fillStyle = '#fbf4e2'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#c89a3a'; c.lineWidth = H2 * 0.04; c.strokeRect(H2 * 0.06, H2 * 0.06, W2 - H2 * 0.12, H2 * 0.88); c.fillStyle = '#5e3a1e'; c.font = `900 ${H2 * 0.13}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('營業執照', W2 / 2, H2 * 0.28); c.font = `700 ${H2 * 0.08}px ${FONT}`; c.fillText('小雞證券股份有限公司', W2 / 2, H2 * 0.5); c.fillText('許可證照字號 啾字第 0001 號', W2 / 2, H2 * 0.66); c.fillStyle = '#c8323a'; c.beginPath(); c.arc(W2 * 0.78, H2 * 0.8, H2 * 0.08, 0, 7); c.fill(); });
+    const cf = mesh(g, box(0.8, 0.6, 0.04), woodD, -5.0, 3.0, -D / 2 + 0.03); cert.position.set(-5.0, 3.0, -D / 2 + 0.06); g.add(cert); r.decor(walls.back, cf, cert);
+    const ck = clock(); ck.position.set(5.0, 3.0, -D / 2 + 0.03); g.add(ck); r.decor(walls.back, ck); }
+
+  // ---- the arched teller windows down both sides, under the galleries, with queue ropes ----
+  const teller = (s: number, z: number, text: string) => {
+    const tg = new THREE.Group(); tg.position.set(s * (W / 2), 0, z); tg.rotation.y = -s * Math.PI / 2; g.add(tg); r.decor(walls[s < 0 ? 'left' : 'right'], tg);
+    // (in the group's frame +z points into the hall, the wall at z = 0)
+    const AW = 2.0, AH = 2.5;
+    mesh(tg, new THREE.PlaneGeometry(AW, AH + AW / 2), toon('#e8d6b4'), 0, (AH + AW / 2) / 2, 0.04); // the alcove's back
+    for (const f of [-1, 1]) mesh(tg, box(0.2, AH, 0.16), wood, f * (AW / 2 + 0.1), AH / 2, 0.08);
+    mesh(tg, new THREE.TorusGeometry(AW / 2 + 0.1, 0.1, 8, 28, Math.PI), wood, 0, AH, 0.08).scale.set(1, 1, 0.8);
+    mesh(tg, box(0.26, 0.32, 0.18), woodD, 0, AH + AW / 2 + 0.12, 0.1); // the keystone
+    // the counter in the arch, a glass screen on it with a slot to pass papers, a brass rail
+    mesh(tg, box(AW, 1.0, 0.55), panelWood(AW, 1.0, 1.0), 0, 0.5 + 0.06, 0.4);
+    mesh(tg, new RoundedBoxGeometry(AW + 0.1, 0.05, 0.66, 2, 0.015), toon('#e9dcc2'), 0, 1.08, 0.42);
+    mesh(tg, box(AW - 0.1, 0.7, 0.012), new THREE.MeshPhongMaterial({ color: '#e6f2f8', transparent: true, opacity: 0.28, shininess: 100 }), 0, 1.47, 0.3);
+    for (const f of [-1, 0, 1]) mesh(tg, box(0.03, 0.72, 0.03), brass, f * (AW / 2 - 0.06), 1.47, 0.3);
+    mesh(tg, box(AW - 0.1, 0.03, 0.03), brass, 0, 1.83, 0.3); mesh(tg, box(0.4, 0.03, 0.03), brass, 0, 1.17, 0.3);
+    // the hanging sign under the arch, on two chains
+    const sb = signBoard(text, 1.2, 0.36); sb.position.set(0, AH + 0.25, 0.2); tg.add(sb);
+    for (const f of [-1, 1]) rod(tg, V(f * 0.45, AH + 0.43, 0.2), V(f * 0.45, AH + 0.75, 0.12), 0.006, brass);
+    // the clerk behind, on a step, with a screen and a stamp pad
+    const st = new THREE.Group(); st.position.set(0.5, 1.1, 0.38); tg.add(st);
+    mesh(st, new RoundedBoxGeometry(0.42, 0.26, 0.03, 2, 0.008), frameM, 0, 0.2, -0.1); rod(st, V(0, 0, -0.12), V(0, 0.08, -0.11), 0.012, frameM);
+    mesh(tg, new RoundedBoxGeometry(0.12, 0.02, 0.08, 2, 0.006), red, -0.5, 1.115, 0.55);
+    mesh(tg, box(AW, 0.36, 0.5), toon('#a07850'), 0, 0.18, 0.0 + 0.1);
+    const c = staff(0, 0.36, -0.05, 0, Math.abs(z) > 4 ? 'glasses' : 'none'); tg.add(c.root); c.root.position.set(0, 0.36, 0.08);
+  };
+  teller(-1, -5.6, '開戶櫃檯'); teller(-1, -2.4, '股票買賣'); teller(1, -5.6, '股票買賣'); teller(1, -2.4, '小雞理財');
+  for (const s of [-1, 1]) r.seg(s * (W / 2 - 0.65), -6.8, s * (W / 2 - 0.65), -1.2, 0.35);
+  // brass posts with red ropes, a lane to the windows on each side
+  const ropeM = toon('#a8202a');
+  for (const s of [-1, 1]) {
+    const x = s * 7.4, zs = [-6.9, -5.4, -3.9, -2.4, -0.9];
     for (const z of zs) {
-      const c = new THREE.Group(); c.position.set(x, 0, z); g.add(c);
-      mesh(c, new RoundedBoxGeometry(0.46, 0.05, 0.44, 2, 0.02), seatM, 0, 0.45, 0);
-      const back = mesh(c, new RoundedBoxGeometry(0.05, 0.42, 0.44, 2, 0.02), seatM, 0.22, 0.7, 0); back.rotation.z = -0.12;
-      rod(c, V(0.05, 0.39, 0), V(0.05, 0.43, 0), 0.03, steel);
-      rod(c, V(0.2, 0.46, 0), V(0.23, 0.52, 0), 0.015, steel);
+      mesh(g, new THREE.CylinderGeometry(0.16, 0.18, 0.04, 20), brass, x, 0.02, z);
+      mesh(g, new THREE.CylinderGeometry(0.025, 0.03, 0.9, 12), brass, x, 0.47, z);
+      mesh(g, new THREE.SphereGeometry(0.05, 12, 8), brass, x, 0.95, z);
     }
-  }
-  // a leaflet stand by the board: a wire frame on an A-frame, brochures in clear pockets
-  { const st = new THREE.Group(); st.position.set(-W / 2 + 0.75, 0, D / 2 - 2.3); st.rotation.y = Math.PI / 2; g.add(st);
-    for (const sx of [-0.28, 0.28]) { rod(st, V(sx, 0, 0), V(sx, 1.35, 0.02), 0.012, alu); rod(st, V(sx, 1.25, 0.02), V(sx, 0, -0.35), 0.01, alu); }
-    const covers: [string, string][] = [['台股入門', '#c8323a'], ['ETF 是什麼', '#2f7fd3'], ['零股怎麼買', '#3fae5a'], ['開戶須知', '#e8a13f'], ['防詐騙', '#7a4fc9'], ['小雞月報', '#d9a43a']];
-    covers.forEach(([t, c], k) => {
-      const y = 0.45 + Math.floor(k / 2) * 0.36, x = k % 2 ? 0.13 : -0.13;
-      mesh(st, box(0.25, 0.2, 0.03), new THREE.MeshPhongMaterial({ color: '#e6eef4', transparent: true, opacity: 0.4 }), x, y, 0.04);
-      const bk = printed(0.21, 0.28, 400, (x2, W2, H2) => { x2.fillStyle = '#fbfaf6'; x2.fillRect(0, 0, W2, H2); x2.fillStyle = c; x2.fillRect(0, 0, W2, H2 * 0.38); x2.fillStyle = '#ffffff'; x2.font = `900 ${H2 * 0.12}px ${FONT}`; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.fillText(t, W2 / 2, H2 * 0.2, W2 - 8); x2.fillStyle = '#c9c4ba'; for (let l = 0; l < 6; l++) x2.fillRect(10, H2 * 0.48 + l * H2 * 0.08, W2 - 20, 3); });
-      bk.position.set(x, y + 0.05, 0.03); st.add(bk);
-    });
-    r.solid(-W / 2 + 0.75, D / 2 - 2.3, 0.4); }
-  // ---- the back wall ----
-  // the queue display over the counter's left window: who's next, and which window
-  const queue = printed(1.2, 0.56, 300, (x, W2, H2) => { x.fillStyle = '#0a0c10'; x.fillRect(0, 0, W2, H2); x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillStyle = '#ff4a3a'; x.font = `900 ${H2 * 0.4}px ${FONT}`; x.fillText('請 0023 號', W2 / 2, H2 * 0.34, W2 - 24); x.fillStyle = '#ffb02e'; x.font = `800 ${H2 * 0.24}px ${FONT}`; x.fillText('→ 1 號櫃台', W2 / 2, H2 * 0.76, W2 - 24); }, 'basic');
-  queue.position.set(-1.3, 2.4, -D / 2 + 0.06); g.add(queue); r.decor(walls.back, queue);
-  const qf = mesh(g, box(1.32, 0.68, 0.06), frameM, -1.3, 2.4, -D / 2 + 0.02); r.decor(walls.back, qf);
-  // the index and the time, right of the counter (in front of its frame, not inside it)
-  const idf = mesh(g, box(3.16, 0.96, 0.06), frameM, W / 2 - 2.4, 3.1, -D / 2 + 0.02); r.decor(walls.back, idf);
-  const idx = ledPanel('index', 3.0, 0.8, 170); idx.position.set(W / 2 - 2.4, 3.1, -D / 2 + 0.06); g.add(idx); r.decor(walls.back, idx);
-  // a cork notice board with notices pinned to it, left of the counter
-  { const nb = new THREE.Group(); nb.position.set(-5.2, 1.45, -D / 2 + 0.03); g.add(nb); r.decor(walls.back, nb);
-    mesh(nb, box(1.9, 1.2, 0.04), wood, 0, 0, 0);
-    const cork = printed(1.78, 1.08, 200, (x, W2, H2) => { x.fillStyle = '#b98a58'; x.fillRect(0, 0, W2, H2); for (let k = 0; k < 2600; k++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(90,55,25,.25)' : 'rgba(240,210,160,.2)'; x.fillRect(Math.random() * W2, Math.random() * H2, 2, 2); } });
-    cork.position.z = 0.022; nb.add(cork);
-    const notes: [string, string[], number, number, number][] = [
-      ['交易時間', ['週一至週五', '09:00–13:30'], -0.55, 0.18, 0.05], ['防詐騙提醒', ['不要把密碼', '告訴任何人'], 0.05, 0.2, -0.04],
-      ['本週公告', ['零股交易', '歡迎多利用'], 0.6, 0.16, 0.06], ['手續費', ['0.1425%', '最低 20 元'], -0.3, -0.3, -0.05], ['小雞證券', ['服務專線', '0800-123-456'], 0.38, -0.28, 0.03],
-    ];
-    for (const [t, lines, nx, ny, rot] of notes) {
-      const pp = printed(0.42, 0.42, 300, (x, W2, H2) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, W2, H2); x.fillStyle = '#c8323a'; x.fillRect(0, 0, W2, H2 * 0.22); x.fillStyle = '#ffffff'; x.font = `800 ${H2 * 0.13}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, W2 / 2, H2 * 0.11); x.fillStyle = '#3b2a20'; x.font = `700 ${H2 * 0.12}px ${FONT}`; lines.forEach((l, k) => x.fillText(l, W2 / 2, H2 * (0.42 + k * 0.2))); });
-      pp.position.set(nx, ny, 0.03); pp.rotation.z = rot; nb.add(pp);
-      mesh(nb, new THREE.SphereGeometry(0.018, 8, 6), toon(['#e8473f', '#ffd447', '#3b6fd8', '#3fae5a'][Math.abs(Math.round(nx * 10)) % 4]), nx, ny + 0.17, 0.045);
+    for (let k = 0; k < zs.length - 1; k++) {
+      const a = V(x, 0.88, zs[k] + 0.04), b2 = V(x, 0.88, zs[k + 1] - 0.04), m2 = a.clone().add(b2).multiplyScalar(0.5).add(V(0, -0.16, 0));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m2, b2), 12, 0.022, 6), ropeM));
+      for (const e of [a, b2]) mesh(g, new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), brass, e.x, e.y, e.z).rotation.x = Math.PI / 2;
     }
+    r.seg(x, zs[0], x, zs[zs.length - 1], 0.12);
   }
-  // the counter's two windows: numbered stands on its top
-  for (const [n, x, t] of [[1, -1.25, '開戶・查詢'], [2, 1.25, '交易・領款']] as const) {
-    // an acrylic stand: the number in a red disc, the service beside it
-    const st = printed(0.56, 0.2, 1400, (c, W2, H2) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#c8323a'; c.beginPath(); c.arc(H2 * 0.55, H2 / 2, H2 * 0.36, 0, Math.PI * 2); c.fill(); c.fillStyle = '#ffffff'; c.font = `900 ${H2 * 0.5}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), H2 * 0.55, H2 * 0.53); c.fillStyle = '#3b2a20'; c.font = `800 ${H2 * 0.34}px ${FONT}`; c.textAlign = 'left'; c.fillText(t, H2 * 1.08, H2 / 2, W2 - H2 * 1.08 - 10); });
-    st.position.set(x, 1.2, 0.37); st.rotation.x = -0.22; counterG.add(st);
-    mesh(counterG, box(0.6, 0.24, 0.006), new THREE.MeshPhongMaterial({ color: '#eef4f8', transparent: true, opacity: 0.3, shininess: 90 }), x, 1.2, 0.36).rotation.x = -0.22;
-    mesh(counterG, new RoundedBoxGeometry(0.4, 0.02, 0.1, 2, 0.008), alu, x, 1.07, 0.32);
-  }
-  // on the counter: the broker's screen (its back to you), a signature pad and stylus, a pen on a
-  // chain in its stand, a leaflet holder and a bell to ring
-  { const sm = new THREE.Group(); sm.position.set(-0.55, 1.06, -0.15); sm.rotation.y = 0.35; counterG.add(sm); // beside the broker, not in front
-    mesh(sm, new THREE.CylinderGeometry(0.09, 0.1, 0.012, 20), steel, 0, 0.006, 0).scale.set(1.3, 1, 1);
-    rod(sm, V(0, 0.01, 0.03), V(0, 0.2, 0.05), 0.016, steel);
-    mesh(sm, new RoundedBoxGeometry(0.5, 0.3, 0.03, 2, 0.008), frameM, 0, 0.3, 0.05);
-    for (let k = 0; k < 4; k++) mesh(sm, box(0.3, 0.008, 0.004), steel, 0, 0.22 + k * 0.03, 0.068); // vents on its back
-    const logo = printed(0.12, 0.03, 1400, (c, W2, H2) => { c.fillStyle = '#1c1f25'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#9aa1a8'; c.font = `800 ${H2 * 0.7}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('CHICK', W2 / 2, H2 / 2); }); logo.position.set(0, 0.4, 0.066); sm.add(logo); }
-  { const sp = new THREE.Group(); sp.position.set(0.15, 1.06, 0.25); counterG.add(sp);
-    mesh(sp, new RoundedBoxGeometry(0.26, 0.018, 0.17, 2, 0.008), frameM, 0, 0.009, 0);
-    mesh(sp, box(0.2, 0.002, 0.11), new THREE.MeshPhongMaterial({ color: '#2a3442', shininess: 90 }), 0, 0.019, 0);
-    const sty = rod(sp, V(0.15, 0.02, -0.06), V(0.15, 0.02, 0.07), 0.006, steel); void sty;
-    rod(sp, V(0.15, 0.02, -0.06), V(0.13, 0.019, -0.09), 0.002, steel); }
-  { const pen = new THREE.Group(); pen.position.set(-0.9, 1.06, 0.3); counterG.add(pen);
-    mesh(pen, new THREE.CylinderGeometry(0.035, 0.04, 0.015, 16), alu, 0, 0.008, 0);
-    rod(pen, V(0, 0.015, 0), V(0.0, 0.13, -0.04), 0.006, toon('#2f5fbf'));
-    for (let k = 0; k < 6; k++) mesh(pen, new THREE.TorusGeometry(0.006, 0.0015, 4, 8), alu, 0.012, 0.02 + k * 0.004, 0.012 + k * 0.01).rotation.y = k * 0.8; }
-  { const lh = new THREE.Group(); lh.position.set(1.75, 1.06, 0.15); lh.rotation.y = -0.2; counterG.add(lh);
-    mesh(lh, box(0.22, 0.2, 0.06), new THREE.MeshPhongMaterial({ color: '#eef4f8', transparent: true, opacity: 0.35, shininess: 90 }), 0, 0.1, 0);
-    const lf = printed(0.2, 0.26, 1100, (c, W2, H2) => { c.fillStyle = '#fbfaf6'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#c8323a'; c.fillRect(0, 0, W2, H2 * 0.32); c.fillStyle = '#ffffff'; c.font = `900 ${H2 * 0.11}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('開戶說明', W2 / 2, H2 * 0.16, W2 - 16); c.fillStyle = '#c9c4ba'; for (let l = 0; l < 6; l++) c.fillRect(16, H2 * 0.42 + l * H2 * 0.08, W2 - 32, H2 * 0.02); });
-    lf.position.set(0, 0.15, 0.01); lh.add(lf); }
-  { const bell = new THREE.Group(); bell.position.set(-1.75, 1.06, 0.25); counterG.add(bell);
-    mesh(bell, new THREE.CylinderGeometry(0.05, 0.055, 0.015, 18), toon('#2b2d33'), 0, 0.008, 0);
-    mesh(bell, new THREE.SphereGeometry(0.045, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#d9dde2', shininess: 120 }), 0, 0.016, 0);
-    rod(bell, V(0, 0.06, 0), V(0, 0.075, 0), 0.006, steel); mesh(bell, new THREE.SphereGeometry(0.009, 8, 6), steel, 0, 0.078, 0); }
-  // the staff's side: a raised floor behind the counter, so the broker stands at the right height
-  mesh(g, new RoundedBoxGeometry(5.0, 0.36, 1.5, 2, 0.03), toon('#b9a48a'), 0, 0.18, r.cz - 1.05);
-  mesh(g, box(5.0, 0.02, 1.5), new THREE.MeshLambertMaterial({ map: tex('tex-wood', 3, 1), color: '#d9b48a' }), 0, 0.37, r.cz - 1.05);
-  // the water cooler in the back corner, under the index
-  const wc = waterCooler(); wc.position.set(W / 2 - 0.55, 0, -D / 2 + 0.45); wc.rotation.y = -0.25; g.add(wc);
-  r.solid(W / 2 - 0.55, -D / 2 + 0.45, 0.42);
-  // ---- the right wall: world clocks over the terminals ----
-  ([['台北', 8], ['東京', 9], ['倫敦', 0], ['紐約', -5]] as const).forEach(([city, tz], k) => {
-    const z = -3.3 + k * 2.2, c = clock(); c.position.set(W / 2 - 0.03, 3.15, z); c.rotation.y = -Math.PI / 2; g.add(c); r.decor(walls.right, c);
-    const hands = c.children.filter((o) => (o as THREE.Mesh).geometry?.type === 'BoxGeometry' && (o as THREE.Mesh).geometry !== undefined).slice(-2);
-    // the two hands turn about the clock's middle: hang each from a pivot there
-    const hr = new THREE.Group(), mn = new THREE.Group(); hr.position.z = 0.02; mn.position.z = 0.022; c.add(hr, mn);
-    const [hh, mm] = hands; c.remove(hh, mm); hh.position.set(0, 0.05, 0); hh.rotation.z = 0; mm.position.set(0, 0.075, 0); mm.rotation.z = 0; hr.add(hh); mn.add(mm);
-    worldClocks.push({ hr, mn, tz });
-    const lb = printed(0.5, 0.14, 300, (x, W2, H2) => { x.fillStyle = '#1f2430'; x.fillRect(0, 0, W2, H2); x.fillStyle = '#f2c75c'; x.font = `800 ${H2 * 0.62}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(city, W2 / 2, H2 / 2); });
-    lb.position.set(W / 2 - 0.025, 2.78, z); lb.rotation.y = -Math.PI / 2; g.add(lb); r.decor(walls.right, lb);
-  });
-  // the terminals: a desk each between frosted privacy panels, a screen on a stand, a keyboard with
-  // its keys, a mouse on a pad, a nameplate
-  // the terminals, each on its own desk (x toward the wall, you stand on the -x side): a thin-bezel
-  // monitor on an angled stand with an oval foot, a keyboard of real keys, a mouse with its wheel on a
-  // pad with a wrist rest, the PC tower under the desk, the cable down through a grommet, a desk phone,
-  // a pen cup and a notepad, and a nameplate on the desk's edge
-  const keyM = toon('#3a3e46'), caseM = toon('#22252b'), padM = toon('#1f3a5f'), white = toon('#f4f5f6');
-  const keyGeo = new RoundedBoxGeometry(0.017, 0.009, 0.017, 1, 0.003);
-  BROKER_TERMINALS.forEach((z, k) => {
-    const d = new THREE.Group(); d.position.set(W / 2 - 0.65, 0, z); g.add(d);
-    // the desk
-    mesh(d, new RoundedBoxGeometry(0.75, 0.04, 1.3, 2, 0.012), wood, 0, 0.755, 0);
-    mesh(d, box(0.76, 0.012, 1.31), toon('#8a6440'), 0, 0.73, 0); // its edge band
-    for (const [lx, lz] of [[-0.32, -0.6], [-0.32, 0.6], [0.32, -0.6], [0.32, 0.6]]) { mesh(d, box(0.045, 0.73, 0.045), steel, lx, 0.365, lz); mesh(d, box(0.06, 0.015, 0.06), toon('#2b2d33'), lx, 0.008, lz); }
-    mesh(d, box(0.02, 0.42, 1.2), steel, 0.34, 0.5, 0);
-    mesh(d, new THREE.CylinderGeometry(0.03, 0.03, 0.006, 16), toon('#2b2d33'), 0.25, 0.776, 0.45);
-    // the monitor: an oval foot, a stand rising to a hinge, the case, the screen inset in a thin bezel
-    mesh(d, new THREE.CylinderGeometry(0.1, 0.11, 0.012, 24), caseM, 0.17, 0.781, 0).scale.set(0.8, 1, 1.3);
-    const neck = mesh(d, new RoundedBoxGeometry(0.03, 0.3, 0.07, 2, 0.01), caseM, 0.19, 0.93, 0); neck.rotation.z = 0.18;
-    const mon = new THREE.Group(); mon.position.set(0.1, 1.2, 0); mon.rotation.z = -0.06; d.add(mon);
-    mesh(mon, new RoundedBoxGeometry(0.035, 0.4, 0.66, 2, 0.008), caseM, 0, 0, 0);
-    mesh(mon, new RoundedBoxGeometry(0.05, 0.2, 0.3, 2, 0.02), caseM, 0.03, 0, 0); // the bulge at the back
-    for (let v = 0; v < 5; v++) mesh(mon, box(0.004, 0.006, 0.22), toon('#3a3e46'), 0.056, 0.06 - v * 0.025, 0);
-    const scr = ledPanel('terminal', 0.63, 0.355, 1000); scr.rotation.y = -Math.PI / 2; scr.position.set(-0.0185, 0.012, 0); mon.add(scr);
-    const logo = printed(0.07, 0.016, 2000, (c, W2, H2) => { c.fillStyle = '#22252b'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#b8bec6'; c.font = `800 ${H2 * 0.75}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('CHICK', W2 / 2, H2 / 2); });
-    logo.rotation.y = -Math.PI / 2; logo.position.set(-0.0182, -0.188, 0); mon.add(logo);
-    mesh(mon, new THREE.SphereGeometry(0.004, 6, 4), new THREE.MeshBasicMaterial({ color: '#4cd964' }), -0.018, -0.188, 0.3);
-    // the cable from its back, down through the grommet
-    const cable = new THREE.CatmullRomCurve3([V(0.16, 1.1, 0.05), V(0.24, 0.95, 0.2), V(0.25, 0.8, 0.42), V(0.25, 0.77, 0.45)]);
-    d.add(new THREE.Mesh(new THREE.TubeGeometry(cable, 16, 0.005, 5), toon('#1c1f25')));
-    // the keyboard: a case tilted up at the back, five rows of keys and a space bar
-    const kb = new THREE.Group(); kb.position.set(-0.19, 0.78, 0); kb.rotation.z = -0.05; d.add(kb);
-    mesh(kb, new RoundedBoxGeometry(0.15, 0.016, 0.44, 2, 0.006), caseM, 0, 0.008, 0);
-    const keys = new THREE.InstancedMesh(keyGeo, keyM, 5 * 20 + 1), m4 = new THREE.Matrix4();
-    let n = 0;
-    for (let row = 0; row < 5; row++) for (let c = 0; c < 20; c++) {
-      if (row === 0 && c > 4 && c < 15) continue; // the space bar's row
-      m4.makeTranslation(-0.055 + row * 0.027, 0.02, -0.2 + c * 0.021); keys.setMatrixAt(n++, m4);
+
+  // ---- the lounge in the front-left corner ----
+  const bench = (x: number, z: number, ry: number, len: number) => {
+    const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = ry; g.add(b);
+    // (in its frame you sit facing +z)
+    for (let k = 0; k < 4; k++) mesh(b, new RoundedBoxGeometry(len, 0.05, 0.11, 2, 0.015), woodL, 0, 0.44, -0.18 + k * 0.12);
+    for (let k = 0; k < 3; k++) { const sl = mesh(b, new RoundedBoxGeometry(len, 0.1, 0.035, 2, 0.012), woodL, 0, 0.62 + k * 0.13, -0.27 - k * 0.02); sl.rotation.x = -0.12; }
+    for (const f of [-1, 1]) {
+      const fr = new THREE.Group(); fr.position.x = f * (len / 2 - 0.12); b.add(fr);
+      mesh(fr, new RoundedBoxGeometry(0.06, 0.06, 0.52, 2, 0.02), steel, 0, 0.4, -0.02);
+      mesh(fr, box(0.05, 0.42, 0.05), steel, 0, 0.2, 0.2); mesh(fr, box(0.05, 0.9, 0.05), steel, 0, 0.45, -0.26).rotation.x = -0.1;
+      mesh(fr, new RoundedBoxGeometry(0.06, 0.05, 0.46, 2, 0.02), steel, 0, 0.66, -0.03);
+      mesh(fr, box(0.05, 0.25, 0.05), steel, 0, 0.53, 0.18);
     }
-    m4.compose(V(-0.055, 0.02, 0), new THREE.Quaternion(), V(1, 1, 11)); keys.setMatrixAt(n++, m4);
-    keys.count = n; kb.add(keys);
-    // the mouse on its pad, with a wrist rest
-    mesh(d, new RoundedBoxGeometry(0.22, 0.004, 0.24, 2, 0.002), padM, -0.18, 0.777, 0.42);
-    mesh(d, new THREE.CapsuleGeometry(0.018, 0.17, 4, 10), toon('#14263f'), -0.27, 0.792, 0.42).rotation.x = Math.PI / 2;
-    const mouse = new THREE.Group(); mouse.position.set(-0.16, 0.779, 0.42); d.add(mouse);
-    const mb = mesh(mouse, new THREE.SphereGeometry(0.03, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, 0, 0); mb.scale.set(1.6, 0.55, 1.0);
-    mesh(mouse, box(0.03, 0.002, 0.002), toon('#9aa1a8'), 0.022, 0.016, 0);
-    mesh(mouse, new THREE.CylinderGeometry(0.005, 0.005, 0.004, 10), toon('#3a3e46'), 0.02, 0.017, 0).rotation.x = Math.PI / 2;
-    // the PC tower under the desk: vents, a lit power button, the ports
-    const pc = new THREE.Group(); pc.position.set(0.1, 0, 0.42); d.add(pc);
-    mesh(pc, new RoundedBoxGeometry(0.42, 0.44, 0.2, 2, 0.01), caseM, 0, 0.23, 0);
-    for (let v = 0; v < 8; v++) mesh(pc, box(0.002, 0.012, 0.15), toon('#3a3e46'), -0.211, 0.12 + v * 0.03, 0);
-    mesh(pc, new THREE.TorusGeometry(0.012, 0.0025, 6, 14), new THREE.MeshBasicMaterial({ color: '#3fa9ff' }), -0.211, 0.41, 0).rotation.y = Math.PI / 2;
-    for (const pz of [-0.04, -0.015]) mesh(pc, box(0.002, 0.006, 0.014), toon('#0d0f12'), -0.211, 0.38, pz);
-    // a desk phone, a pen cup, a notepad
-    const ph = new THREE.Group(); ph.position.set(-0.06, 0.775, -0.45); ph.rotation.y = 0.3; d.add(ph);
-    mesh(ph, new RoundedBoxGeometry(0.16, 0.04, 0.19, 2, 0.01), toon('#2b2d33'), 0, 0.02, 0);
-    mesh(ph, new THREE.CapsuleGeometry(0.016, 0.13, 4, 10), toon('#2b2d33'), 0.05, 0.05, 0).rotation.x = Math.PI / 2;
-    const pad = printed(0.08, 0.08, 1500, (c, W2, H2) => { c.fillStyle = '#1c1f25'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#c9ced6'; for (let a = 0; a < 3; a++) for (let b2 = 0; b2 < 4; b2++) { c.beginPath(); c.arc(W2 * (0.25 + a * 0.25), H2 * (0.2 + b2 * 0.2), W2 * 0.07, 0, Math.PI * 2); c.fill(); } });
-    pad.rotation.x = -Math.PI / 2; pad.position.set(-0.035, 0.041, 0); ph.add(pad);
-    const cup = new THREE.Group(); cup.position.set(0.22, 0.775, -0.52); d.add(cup);
-    mesh(cup, new THREE.CylinderGeometry(0.035, 0.032, 0.1, 16, 1, true), toon('#5a6472', { side: THREE.DoubleSide }), 0, 0.05, 0);
-    mesh(cup, new THREE.CircleGeometry(0.032, 16), toon('#5a6472'), 0, 0.002, 0).rotation.x = -Math.PI / 2;
-    (['#2f5fbf', '#c8323a', '#2b2d33'] as const).forEach((pc2, q) => { const pn = rod(cup, V(-0.012 + q * 0.012, 0.02, 0.005 * q), V(-0.02 + q * 0.018, 0.15, -0.01 + q * 0.01), 0.004, toon(pc2)); void pn; });
-    const note = printed(0.1, 0.13, 1500, (c, W2, H2) => { c.fillStyle = '#fffdf4'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#9ec4e8'; for (let l = 1; l < 9; l++) c.fillRect(0, H2 * l / 9, W2, H2 * 0.008); c.fillStyle = '#c8323a'; c.fillRect(W2 * 0.12, 0, W2 * 0.01, H2); c.fillStyle = '#3b2a20'; c.font = `700 ${H2 * 0.08}px ${FONT}`; c.fillText('2330 觀察', W2 * 0.17, H2 * 0.16); });
-    note.rotation.set(-Math.PI / 2, 0, 0.25); note.position.set(-0.22, 0.778, -0.32); d.add(note);
-    mesh(d, box(0.13, 0.004, 0.105), toon('#fffdf4'), -0.22, 0.776, -0.32).rotation.y = 0.25;
-    // the nameplate on the desk's edge
-    const np = printed(0.34, 0.08, 1600, (x, W2, H2) => { x.fillStyle = '#1f2430'; x.fillRect(0, 0, W2, H2); x.fillStyle = '#f2c75c'; x.font = `800 ${H2 * 0.62}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(`看盤電腦 ${k + 1}`, W2 / 2, H2 / 2, W2 - 20); });
-    np.position.set(-0.382, 0.69, 0); np.rotation.y = -Math.PI / 2; d.add(np);
-    r.seg(W / 2 - 0.65, z - 0.65, W / 2 - 0.65, z + 0.65, 0.45);
-  });
-  for (const z of [-1.3, 1.3]) { // privacy panels between the desks
-    const pz = mesh(g, box(0.9, 1.4, 0.03), new THREE.MeshPhongMaterial({ color: '#dfe7ee', transparent: true, opacity: 0.7, shininess: 40 }), W / 2 - 0.6, 0.85, z); void pz;
-    for (const y of [0.15, 1.55]) mesh(g, box(0.92, 0.04, 0.05), alu, W / 2 - 0.6, y, z);
-    for (const x of [W / 2 - 1.05, W / 2 - 0.15]) mesh(g, box(0.04, 1.44, 0.05), alu, x, 0.85, z);
+    return b;
+  };
+  bench(-10.15, 5.0, Math.PI / 2, 2.6); bench(-6.95, 5.0, -Math.PI / 2, 2.6);
+  r.seg(-10.3, 3.6, -10.3, 6.4, 0.35); r.seg(-6.8, 3.6, -6.8, 6.4, 0.35);
+  { const tb = new THREE.Group(); tb.position.set(-8.55, 0, 5.0); g.add(tb); // a coffee table with the paper on it, cups and a plant
+    mesh(tb, new RoundedBoxGeometry(0.7, 0.05, 1.3, 2, 0.02), woodD, 0, 0.45, 0);
+    for (const [lx, lz] of [[-0.28, -0.58], [0.28, -0.58], [-0.28, 0.58], [0.28, 0.58]]) mesh(tb, box(0.05, 0.43, 0.05), woodD, lx, 0.215, lz);
+    mesh(tb, box(0.6, 0.02, 1.2), woodD, 0, 0.1, 0);
+    const paper = printed(0.34, 0.44, 1100, (c, W2, H2) => { c.fillStyle = '#f4efe2'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#2b2d33'; c.font = `900 ${H2 * 0.09}px ${FONT}`; c.textAlign = 'center'; c.fillText('小雞財經報', W2 / 2, H2 * 0.11); c.fillRect(W2 * 0.06, H2 * 0.14, W2 * 0.88, H2 * 0.008); c.font = `800 ${H2 * 0.055}px ${FONT}`; c.fillText('台股再創新高！', W2 / 2, H2 * 0.22); c.fillStyle = '#c9c4ba'; for (let l = 0; l < 10; l++) c.fillRect(W2 * 0.06, H2 * (0.3 + l * 0.06), W2 * (l % 3 === 2 ? 0.5 : 0.88), H2 * 0.02); c.fillStyle = '#d9c9a4'; c.fillRect(W2 * 0.55, H2 * 0.62, W2 * 0.39, H2 * 0.3); });
+    paper.rotation.set(-Math.PI / 2, 0, 0.3); paper.position.set(0.05, 0.476, -0.2); tb.add(paper);
+    for (const z of [0.3, 0.45]) { mesh(tb, new THREE.CylinderGeometry(0.04, 0.032, 0.08, 14), white, z > 0.4 ? 0.15 : -0.12, 0.515, z); mesh(tb, new THREE.CylinderGeometry(0.035, 0.035, 0.005, 14), toon('#6b3e22'), z > 0.4 ? 0.15 : -0.12, 0.552, z); }
+    r.solid(-8.55, 5.0, 0.6); }
+  // the coffee machine on a sideboard by the front wall
+  { const sb = new THREE.Group(); sb.position.set(-8.6, 0, D / 2 - 0.35); sb.rotation.y = Math.PI; g.add(sb);
+    mesh(sb, box(2.0, 0.85, 0.55), panelWood(2.0, 0.85, 0.85), 0, 0.425, 0); mesh(sb, new RoundedBoxGeometry(2.06, 0.05, 0.6, 2, 0.015), woodD, 0, 0.875, 0);
+    const cm = new THREE.Group(); cm.position.set(-0.4, 0.9, -0.02); sb.add(cm);
+    mesh(cm, new RoundedBoxGeometry(0.42, 0.42, 0.36, 2, 0.03), toon('#c9ced6'), 0, 0.21, 0);
+    mesh(cm, box(0.3, 0.14, 0.02), toon('#2b2d33'), 0, 0.3, 0.18);
+    mesh(cm, box(0.08, 0.04, 0.06), toon('#2b2d33'), 0, 0.2, 0.2);
+    mesh(cm, box(0.26, 0.015, 0.14), toon('#5c646c'), 0, 0.03, 0.14);
+    mesh(cm, new THREE.CylinderGeometry(0.035, 0.03, 0.07, 14), white, 0, 0.075, 0.14);
+    for (let k = 0; k < 3; k++) mesh(cm, new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshBasicMaterial({ color: k ? '#4cd964' : '#ffb02e' }), -0.08 + k * 0.08, 0.34, 0.185);
+    for (let k = 0; k < 4; k++) mesh(sb, new THREE.CylinderGeometry(0.04, 0.032, 0.08, 14), white, 0.25 + k * 0.1, 0.94, -0.1); // a row of cups
+    mesh(sb, new THREE.CylinderGeometry(0.09, 0.09, 0.2, 18), toon('#5a3520'), 0.7, 1.0, 0.05); // the beans tin
+    r.seg(-9.6, D / 2 - 0.45, -7.6, D / 2 - 0.45, 0.35); }
+  // the lounge's sign on the gallery front, posters on the wall, the little golden bull
+  { const ls = signBoard('股戶休息區', 1.7, 0.46); ls.position.set(-GX + 0.08, GY - 0.45, 5.0); ls.rotation.y = Math.PI / 2; g.add(ls);
+    for (const f of [-1, 1]) rod(g, V(-GX + 0.08, GY - 0.22, 5.0 + f * 0.65), V(-GX + 0.08, GY - 0.02, 5.0 + f * 0.65), 0.006, brass);
+    const poster = (z: number, draw: (c: CanvasRenderingContext2D, W2: number, H2: number) => void) => {
+      const p = printed(0.8, 1.1, 900, draw); p.position.set(-W / 2 + 0.05, 2.25, z); p.rotation.y = Math.PI / 2; g.add(p);
+      const fr = mesh(g, box(0.03, 1.16, 0.86), woodD, -W / 2 + 0.03, 2.25, z); r.decor(walls.left, p, fr);
+    };
+    poster(3.9, (c, W2, H2) => { c.fillStyle = '#e9f4e2'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#2f7a3a'; c.font = `900 ${H2 * 0.11}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('把握牛市！', W2 / 2, H2 * 0.12, W2 * 0.9);
+      c.fillStyle = '#d7a83a'; c.beginPath(); c.ellipse(W2 * 0.5, H2 * 0.5, W2 * 0.3, H2 * 0.12, 0, 0, 7); c.fill(); c.beginPath(); c.arc(W2 * 0.78, H2 * 0.43, W2 * 0.1, 0, 7); c.fill();
+      for (const lx of [0.3, 0.42, 0.58, 0.7]) c.fillRect(W2 * lx, H2 * 0.55, W2 * 0.05, H2 * 0.14);
+      c.strokeStyle = '#2f9e4a'; c.lineWidth = H2 * 0.02; c.beginPath(); c.moveTo(W2 * 0.15, H2 * 0.88); c.lineTo(W2 * 0.4, H2 * 0.8); c.lineTo(W2 * 0.55, H2 * 0.84); c.lineTo(W2 * 0.85, H2 * 0.72); c.stroke(); });
+    poster(6.1, (c, W2, H2) => { c.fillStyle = '#fff6e4'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#8a1f2a'; c.font = `900 ${H2 * 0.08}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('投資一定有風險', W2 / 2, H2 * 0.14, W2 * 0.9); c.fillText('有賺有賠', W2 / 2, H2 * 0.25, W2 * 0.9);
+      c.fillStyle = '#ffd84a'; c.beginPath(); c.arc(W2 / 2, H2 * 0.55, W2 * 0.2, 0, 7); c.fill(); c.fillStyle = '#3b2a20'; for (const f of [-1, 1]) { c.beginPath(); c.arc(W2 / 2 + f * W2 * 0.07, H2 * 0.53, W2 * 0.025, 0, 7); c.fill(); }
+      c.fillStyle = '#3b2a20'; c.font = `700 ${H2 * 0.045}px ${FONT}`; c.fillText('申購前請詳閱公開說明書', W2 / 2, H2 * 0.86, W2 * 0.9); });
+    const pd = new THREE.Group(); pd.position.set(-10.3, 0, 1.4); g.add(pd);
+    mesh(pd, box(0.6, 1.0, 0.6), panelWood(0.6, 1.0, 1.0), 0, 0.5, 0); mesh(pd, box(0.68, 0.06, 0.68), woodD, 0, 1.03, 0);
+    const gold = new THREE.MeshPhongMaterial({ color: '#d7a83a', shininess: 95, specular: '#fff3c4' });
+    const bl = new THREE.Group(); bl.position.y = 1.06; bl.rotation.y = 0.6; pd.add(bl);
+    const tor = mesh(bl, new THREE.SphereGeometry(0.16, 16, 12), gold, 0, 0.26, 0); tor.scale.set(1.6, 0.85, 0.75);
+    const hd = mesh(bl, new THREE.SphereGeometry(0.09, 14, 10), gold, 0.28, 0.3, 0); hd.scale.set(1.15, 0.9, 0.85);
+    for (const f of [-1, 1]) { mesh(bl, new THREE.TorusGeometry(0.06, 0.012, 6, 12, Math.PI * 0.7), gold, 0.28, 0.38, f * 0.05).rotation.set(0, f * 0.4, 0.4);
+      for (const lx of [0.15, -0.15]) mesh(bl, new THREE.CylinderGeometry(0.03, 0.025, 0.18, 10), gold, lx, 0.09, f * 0.07); }
+    r.solid(-10.3, 1.4, 0.45);
+    for (const [x, z] of [[-10.3, 7.7], [-5.6, 7.9]]) { const pl = pottedPlant(1.3); pl.position.set(x, 0, z); g.add(pl); r.solid(x, z, 0.4); }
   }
-  // ---- the shopfront from inside: the windows either side of the way out (the daylight planes the
-  // room has) get aluminium frames and mullions, a sill, a frosted band with the name and what's
-  // offered across them, and the glass doors a frame, push bars and their PUSH decal ----
-  const FZ = D / 2 - 0.02, ww = W / 2 - 2.6, wy = 1.9, wh = 1.6;
-  for (const sx of [-1, 1]) {
-    const cx = sx * (W / 4 + 0.65);
-    for (const [x, y, w2, h2] of [[cx, wy + wh / 2, ww + 0.12, 0.07], [cx, wy - wh / 2, ww + 0.12, 0.07], [cx - ww / 2, wy, 0.07, wh], [cx + ww / 2, wy, 0.07, wh]] as const) { const fr = mesh(g, box(w2, h2, 0.06), alu, x, y, FZ); r.decor(walls.front, fr); }
-    for (let k = 1; k < 4; k++) { const mu = mesh(g, box(0.05, wh, 0.05), alu, cx - ww / 2 + (k * ww) / 4, wy, FZ - 0.005); r.decor(walls.front, mu); }
-    const sill = mesh(g, box(ww + 0.25, 0.05, 0.22), toon('#d8d3cb'), cx, wy - wh / 2 - 0.05, FZ - 0.1); r.decor(walls.front, sill);
-    const band = printed(ww, 0.26, 700, (c, W2, H2) => {
-      c.fillStyle = 'rgba(244,246,248,.92)'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#c8323a'; c.fillRect(0, 0, W2, H2 * 0.1); c.fillRect(0, H2 * 0.9, W2, H2 * 0.1);
-      c.fillStyle = '#8a1f2a'; c.font = `900 ${H2 * 0.45}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(sx < 0 ? '小雞證券 CHICK SEC.' : '台股・ETF・零股', W2 / 2, H2 * 0.52, W2 * 0.8);
-    });
-    band.material = new THREE.MeshBasicMaterial({ map: (band.material as THREE.MeshLambertMaterial).map, transparent: true });
-    band.position.set(cx, wy - 0.15, FZ - 0.07); // just in front of the mullions so none crosses the words band.rotation.y = Math.PI; g.add(band); r.decor(walls.front, band);
-  }
-  for (const [x, y, w2, h2] of [[0, 2.72, 2.56, 0.08], [-1.24, 1.36, 0.08, 2.72], [1.24, 1.36, 0.08, 2.72]] as const) { const fr = mesh(g, box(w2, h2, 0.07), alu, x, y, FZ); r.decor(walls.front, fr); }
-  for (const sx of [-1, 1]) {
-    const bar = rod(g, V(sx * 0.12, 0.95, FZ - 0.08), V(sx * 0.12, 1.35, FZ - 0.08), 0.014, alu); r.decor(walls.front, bar);
-    for (const y of [0.97, 1.33]) { const st = mesh(g, box(0.02, 0.02, 0.07), alu, sx * 0.12, y, FZ - 0.045); r.decor(walls.front, st); }
-    const push = printed(0.22, 0.12, 1400, (c, W2, H2) => { c.clearRect(0, 0, W2, H2); c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#3b2a20'; c.font = `900 ${H2 * 0.42}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('推 PUSH', W2 / 2, H2 / 2, W2 - 10); });
-    push.position.set(sx * 0.6, 1.5, FZ - 0.025); push.rotation.y = Math.PI; g.add(push); r.decor(walls.front, push);
-  }
-  // ---- by the way in: a ticket machine, snake plants either side ----
-  { const tm = new THREE.Group(); tm.position.set(2.3, 0, D / 2 - 1.9); tm.rotation.y = -0.4; g.add(tm);
-    mesh(tm, new RoundedBoxGeometry(0.42, 1.05, 0.34, 2, 0.03), toon('#c8323a'), 0, 0.525, 0);
-    const top = mesh(tm, new RoundedBoxGeometry(0.42, 0.06, 0.4, 2, 0.02), toon('#2b2f36'), 0, 1.08, 0.02); top.rotation.x = 0.35;
-    const sc = printed(0.32, 0.24, 400, (x, W2, H2) => { x.fillStyle = '#0d2a4a'; x.fillRect(0, 0, W2, H2); x.fillStyle = '#ffffff'; x.font = `800 ${H2 * 0.16}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('請選擇服務', W2 / 2, H2 * 0.18); [['開戶・查詢', '#2f7fd3'], ['交易・領款', '#3fae5a']].forEach(([t, c], i) => { x.fillStyle = c; x.fillRect(W2 * 0.1, H2 * (0.36 + i * 0.3), W2 * 0.8, H2 * 0.22); x.fillStyle = '#ffffff'; x.fillText(t, W2 / 2, H2 * (0.47 + i * 0.3)); }); }, 'basic');
-    sc.position.set(0, 1.12, 0.045); sc.rotation.x = -Math.PI / 2 + 0.35; tm.add(sc);
-    const tl = printed(0.36, 0.1, 400, (x, W2, H2) => { x.fillStyle = '#c8323a'; x.fillRect(0, 0, W2, H2); x.fillStyle = '#ffffff'; x.font = `900 ${H2 * 0.62}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('取號機', W2 / 2, H2 / 2); });
-    tl.position.set(0, 0.9, 0.172); tm.add(tl);
-    mesh(tm, box(0.16, 0.012, 0.02), toon('#1c1f25'), 0, 0.72, 0.172);
-    const tk = mesh(tm, box(0.07, 0.002, 0.06), toon('#ffffff'), 0, 0.715, 0.2); tk.rotation.x = 0.3;
-    r.solid(2.3, D / 2 - 1.9, 0.35); }
-  for (const x of [-W / 2 + 0.7, W / 2 - 0.7]) { const sp = snakePlant(1.15); sp.position.set(x, 0, D / 2 - 0.8); g.add(sp); r.solid(x, D / 2 - 0.8, 0.35); }
-  // a notice: play money only
+  // ---- by the way out: an arched frame round the doors, a bench, plants, a water cooler, the notice ----
+  { const fr = new THREE.Group(); fr.position.set(0, 0, D / 2 - 0.04); fr.rotation.y = Math.PI; g.add(fr); r.decor(walls.front, fr);
+    for (const f of [-1, 1]) mesh(fr, box(0.24, 2.75, 0.14), wood, f * 1.34, 1.375, 0.05);
+    mesh(fr, box(2.92, 0.2, 0.14), wood, 0, 2.8, 0.05);
+    mesh(fr, new THREE.CircleGeometry(1.2, 24, 0, Math.PI), skyGlass, 0, 2.9, 0.0);
+    mesh(fr, new THREE.TorusGeometry(1.3, 0.11, 8, 28, Math.PI), wood, 0, 2.9, 0.05);
+    for (let k = 1; k < 5; k++) { const a = (k * Math.PI) / 5, sp = mesh(fr, box(0.04, 1.2, 0.04), wood, Math.cos(a) * 0.6, 2.9 + Math.sin(a) * 0.6, 0.04); sp.rotation.z = a - Math.PI / 2; } }
+  for (const s of [-1, 1]) { const wn = archWindow(1.6, 2.4, wood); wn.position.set(s * 5.2, GY + 0.3, D / 2 - 0.04); wn.rotation.y = Math.PI; g.add(wn); r.decor(walls.front, wn); }
+  bench(7.0, D / 2 - 0.55, Math.PI, 2.6); r.seg(5.6, D / 2 - 0.5, 8.4, D / 2 - 0.5, 0.35);
+  for (const x of [-1.95, 1.95]) { const sp = snakePlant(1.2); sp.position.set(x, 0, D / 2 - 0.5); g.add(sp); r.solid(x, D / 2 - 0.5, 0.32); }
+  { const wc = waterCooler(); wc.position.set(W / 2 - 0.45, 0, 4.0); wc.rotation.y = -Math.PI / 2; g.add(wc); r.solid(W / 2 - 0.45, 4.0, 0.42); }
+  { const pl = pottedPlant(1.3); pl.position.set(W / 2 - 0.6, 0, 1.6); g.add(pl); r.solid(W / 2 - 0.6, 1.6, 0.4); }
   const note = printed(1.4, 0.9, 1400, (c, W2, H2) => {
-    c.fillStyle = '#fffaf0'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#c8323a'; c.lineWidth = H2 * 0.025; c.strokeRect(H2 * 0.03, H2 * 0.03, W2 - H2 * 0.06, H2 * 0.94);
-    c.fillStyle = '#c8323a'; c.fillRect(H2 * 0.03, H2 * 0.03, W2 - H2 * 0.06, H2 * 0.2); c.fillStyle = '#ffffff'; c.font = `900 ${H2 * 0.12}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('小雞證券　公告', W2 / 2, H2 * 0.13);
+    c.fillStyle = '#fffaf0'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#8a5a32'; c.lineWidth = H2 * 0.025; c.strokeRect(H2 * 0.03, H2 * 0.03, W2 - H2 * 0.06, H2 * 0.94);
+    c.fillStyle = '#8a5a32'; c.fillRect(H2 * 0.03, H2 * 0.03, W2 - H2 * 0.06, H2 * 0.2); c.fillStyle = '#ffffff'; c.font = `900 ${H2 * 0.12}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('小雞證券　公告', W2 / 2, H2 * 0.13);
     c.fillStyle = '#3b2a20'; c.font = `700 ${H2 * 0.085}px ${FONT}`; c.textAlign = 'left';
     ['・股價用前一個交易日的真實行情模擬', '・只用遊戲幣「啾幣」，不能換成真錢', '・不是投資建議，投資要分散風險喔', '・交易時間：週一到週五 09:00–13:30'].forEach((l, k) => c.fillText(l, W2 * 0.06, H2 * (0.35 + k * 0.15), W2 * 0.9));
   });
-  const noteFrame = mesh(g, box(0.03, 0.94, 1.44), toon('#c9ced6'), W / 2 - 0.015, 1.55, D / 2 - 1.5); r.decor(walls.right, noteFrame);
-  note.position.set(W / 2 - 0.035, 1.55, D / 2 - 1.5); note.rotation.y = -Math.PI / 2; g.add(note); r.decor(walls.right, note);
+  const nf = mesh(g, box(0.03, 0.98, 1.48), woodD, W / 2 - 0.015, 1.9, 6.2); note.position.set(W / 2 - 0.035, 1.9, 6.2); note.rotation.y = -Math.PI / 2; g.add(note); r.decor(walls.right, nf, note);
+  sconce(walls.front, -2.4, 2.6, D / 2 - 0.03, Math.PI); sconce(walls.front, 2.4, 2.6, D / 2 - 0.03, Math.PI);
+  void cream; void white;
+}
+/** the sky through the hall's upper windows: day blue, deep blue at night (see hallSky) */
+const skyGlass = new THREE.MeshBasicMaterial({ color: '#bfe3ff' });
+export function hallSky(night: number) { skyGlass.color.set('#bfe3ff').lerp(new THREE.Color('#1d2c5a'), night); }
+/** an arched window seen from inside: the sky, glazing bars, a fanlight, a timber frame and sill */
+function archWindow(w: number, h: number, frameM: THREE.Material) {
+  const g = new THREE.Group();
+  mesh(g, new THREE.PlaneGeometry(w, h), skyGlass, 0, h / 2, 0.0);
+  mesh(g, new THREE.CircleGeometry(w / 2, 24, 0, Math.PI), skyGlass, 0, h, 0.0);
+  for (const f of [-1, 1]) mesh(g, box(0.1, h, 0.1), frameM, f * (w / 2 + 0.05), h / 2, 0.03);
+  mesh(g, new THREE.TorusGeometry(w / 2 + 0.05, 0.05, 6, 24, Math.PI), frameM, 0, h, 0.03);
+  for (const y of [h / 2, h]) mesh(g, box(w, 0.05, 0.05), frameM, 0, y, 0.03);
+  for (let k = 1; k < 3; k++) mesh(g, box(0.04, h, 0.04), frameM, -w / 2 + (k * w) / 3, h / 2, 0.03);
+  for (const a of [Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4]) { const b = mesh(g, box(0.03, w / 2, 0.035), frameM, (Math.cos(a) * w) / 4, h + (Math.sin(a) * w) / 4, 0.03); b.rotation.z = a - Math.PI / 2; }
+  mesh(g, box(w + 0.3, 0.07, 0.2), frameM, 0, -0.03, 0.08);
+  return g;
 }

@@ -118,7 +118,8 @@ export function decor(wall: THREE.Object3D, ...things: THREE.Object3D[]) { (wall
 /** A shop's inside: a roomy room far off the island, with a counter, a keeper, goods and the way out. */
 function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colliders) {
   const g = new THREE.Group(); g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g); roomGroups.set(r.id, g);
-  const id = r.id, W = r.w, D = r.d, H = 4.4;
+  const id = r.id, W = r.w, D = r.d, H = id === 'broker' ? 9 : 4.4; // (the exchange's hall is two storeys high, under a vault)
+  const hall = id === 'broker';
   const theme = { store: ['#ffffff', '#eef6fb', '#3fae5a'], breakfast: ['#ffffff', '#fdebd3', '#f2a541'], bakery: ['#fff8ee', '#f4e1c6', '#c08d58'], florist: ['#ffffff', '#ffe6ef', '#ff9bb8'], broker: ['#f4f6fa', '#dfe5ee', '#c8323a'] }[id]!;
   const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 0.4, D + 1), [toon('#e9e2d4'), toon('#e9e2d4'), new THREE.MeshToonMaterial({ map: tiles(theme[0], theme[1], W, D) }), toon('#e9e2d4'), toon('#e9e2d4'), toon('#e9e2d4')]);
   floor.position.y = -0.2; g.add(floor);
@@ -132,32 +133,33 @@ function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colli
   for (const w of walls) cutaway(w);
   const [backW, frontW] = walls;
   // a band of the shop colour round the walls, the ceiling and its lights
-  for (const [px, pz, rw, ry] of [[0, -D / 2, W, 0], [0, D / 2, W, Math.PI], [-W / 2, 0, D, Math.PI / 2], [W / 2, 0, D, -Math.PI / 2]] as const) {
+  if (!hall) for (const [px, pz, rw, ry] of [[0, -D / 2, W, 0], [0, D / 2, W, Math.PI], [-W / 2, 0, D, Math.PI / 2], [W / 2, 0, D, -Math.PI / 2]] as const) {
     const st = new THREE.Mesh(new THREE.PlaneGeometry(rw, 0.35), accent); st.rotation.y = ry;
     st.position.set(px, H - 0.5, pz).add(new THREE.Vector3(0, 0, 0.01).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry)); g.add(st);
     decor(walls[[0, 1, 2, 3][[0, Math.PI, Math.PI / 2, -Math.PI / 2].indexOf(ry)]], st);
   }
   // the ceiling and its lights only show from below, so the camera can look in from above
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), toon('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; g.add(ceil);
+  if (!hall) { const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), toon('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; g.add(ceil); }
   const lightM = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
-  for (let i = -1; i <= 1; i++) for (const lx of [-W / 4, W / 4]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), lightM); l.rotation.x = Math.PI / 2; l.position.set(lx, H - 0.058, i * D / 3.2); g.add(l); } // just below its fitting's frame (interiors.ts), not in the same plane
+  if (!hall) for (let i = -1; i <= 1; i++) for (const lx of [-W / 4, W / 4]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), lightM); l.rotation.x = Math.PI / 2; l.position.set(lx, H - 0.058, i * D / 3.2); g.add(l); } // just below its fitting's frame (interiors.ts), not in the same plane
   // the way out: glass double doors full of daylight, with the street showing through the windows
   const day = new THREE.MeshBasicMaterial({ color: 0xcdeeff });
   const exitDoor = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.7), day); exitDoor.position.set(0, 1.35, D / 2 - 0.01); exitDoor.rotation.y = Math.PI; g.add(exitDoor);
   const mid = new THREE.Mesh(box(0.06, 2.7, 0.06), INK); mid.position.set(0, 1.35, D / 2 - 0.03); g.add(mid);
   decor(frontW, exitDoor, mid);
-  for (const sx of [-1, 1]) { const win = new THREE.Mesh(new THREE.PlaneGeometry(W / 2 - 2.6, 1.6), day); win.position.set(sx * (W / 4 + 0.65), 1.9, D / 2 - 0.01); win.rotation.y = Math.PI; g.add(win); decor(frontW, win); }
+  if (!hall) for (const sx of [-1, 1]) { const win = new THREE.Mesh(new THREE.PlaneGeometry(W / 2 - 2.6, 1.6), day); win.position.set(sx * (W / 4 + 0.65), 1.9, D / 2 - 0.01); win.rotation.y = Math.PI; g.add(win); decor(frontW, win); }
   const exitSign = label('出口', 0.9, 0.4, '#3fae5a', '#ffffff', false, '#3fae5a'); exitSign.position.set(0, 3.0, D / 2 - 0.02); exitSign.rotation.y = Math.PI; g.add(exitSign); decor(frontW, exitSign);
   // the shop's name above the counter
   // (at the brokerage the name sits to the left, clear of the broker standing at the counter's right end)
-  const name = label(r.name, id === 'broker' ? 4.0 : 5.2, id === 'broker' ? 0.78 : 0.9, '#ffffff', theme[2] === '#ffffff' ? '#4a3426' : theme[2], false, theme[2]); name.position.set(id === 'broker' ? -4.3 : 0, id === 'broker' ? 3.1 : 3.3, -D / 2 + 0.01); g.add(name); decor(backW, name);
+  // (the exchange's hall has its own name boards, interiors.ts)
+  if (!hall) { const name = label(r.name, 5.2, 0.9, '#ffffff', theme[2] === '#ffffff' ? '#4a3426' : theme[2], false, theme[2]); name.position.set(0, 3.3, -D / 2 + 0.01); g.add(name); decor(backW, name); }
   // the counter at the back, the keeper behind it
   const cz = -D / 2 + 2.6;
-  col.segs.push({ ax: r.x - 2.1, az: r.z + cz, bx: r.x + 2.1, bz: r.z + cz, r: 0.5 });
+  if (!hall) col.segs.push({ ax: r.x - 2.1, az: r.z + cz, bx: r.x + 2.1, bz: r.z + cz, r: 0.5 });
   const kp = KEEPERS[id];
   const keeper = new Chick({ species: kp.species, style: kp.style, color: kp.color, acc: kp.acc, name: kp.name, npc: true });
   // (at the brokerage the broker stands up on the staff's raised floor)
-  keeper.root.position.set(id === 'broker' ? 0.45 : 0, id === 'broker' ? 0.38 : 0, cz - 1.0); g.add(keeper.root);
+  keeper.root.position.set(0, hall ? 0.38 : 0, cz - 1.0); g.add(keeper.root);
   keepers.push({ id, chick: keeper, greeted: -1e9 });
   const solid = (lx: number, lz: number, rr: number) => col.circles.push({ x: r.x + lx, z: r.z + lz, r: rr });
   // everything else in the shop (interiors.ts)

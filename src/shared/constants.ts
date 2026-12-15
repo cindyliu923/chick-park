@@ -257,15 +257,21 @@ export const SHOP_ROOMS = [
   { id: 'breakfast', name: '啾早餐', x: -30, z: -240, w: 14, d: 11 },
   { id: 'bakery', name: '雞仔麵包店', x: 0, z: -240, w: 14, d: 11 },
   { id: 'florist', name: '小花花店', x: 30, z: -240, w: 14, d: 11 },
-  { id: 'broker', name: '小雞證券', x: 64, z: -240, w: 16, d: 13 },
+  { id: 'broker', name: '小雞證券', x: 64, z: -240, w: 22, d: 18 },
 ];
 /** 小雞證券's hall (see SPOTS): the terminals' z along the right wall, the chairs' (x, z) facing the board */
-export const BROKER_TERMINALS = [-2.6, 0, 2.6];
-export const BROKER_CHAIRS: [number, number][] = [-4.6, -3.2].flatMap((x) => [-2.4, -0.8, 0.8, 2.4].map((z) => [x, z] as [number, number]));
+/** the hall's round trading desk in the middle (room frame), and the angles round it (from +z, the
+ *  way out) where its terminals face outward; staff come in through the gap at the back */
+export const BROKER_DESK = { x: 0, z: 0, r: 2.9 };
+export const BROKER_TERMINALS = [35, 80, 125, -35, -80, -125].map((d) => (d * Math.PI) / 180);
+/** the seats in the lounge (two benches facing over a coffee table) and on the bench by the way out: x, z, facing */
+export const BROKER_CHAIRS: [number, number, number][] = [
+  [-10.0, 4.2, Math.PI / 2], [-10.0, 5.8, Math.PI / 2], [-7.1, 4.2, -Math.PI / 2], [-7.1, 5.8, -Math.PI / 2], [6.2, 8.05, Math.PI], [7.8, 8.05, Math.PI],
+];
 export const brokerRoom = () => SHOP_ROOMS.find((r) => r.id === 'broker')!;
 /** 小雞證券交易所: its own building on the lawn beside the main road south of the gate, its door facing
  *  the road (west). The hall inside is the broker room above. */
-export const EXCH = { x: 14, z: 56, w: 12, d: 9, h: 10.5 };
+export const EXCH = { x: 14, z: 56, w: 16, d: 9, h: 10.5 };
 export const EXCH_RY = -Math.PI / 2;
 export const EXCH_DOOR = { x: EXCH.x - EXCH.d / 2 - 1.4, z: EXCH.z };
 /** `side` -1 is the north row; `street` is the shop's lot along the road; x/z/ry is where you order, at the counter inside */
@@ -761,11 +767,11 @@ export const SPOTS: Spot[] = [
   { id: 'waffle', kind: 'shop', x: WAFFLE_STAND.x - 2.1, z: WAFFLE_STAND.z, ry: Math.PI / 2 },
   ...STALLS.map((st) => ({ id: st.id, kind: 'shop' as const, x: st.x, z: st.z + (st.z < 0 ? 1.9 : -1.9), ry: st.ry + Math.PI })),
   ...TOWN_SHOPS.map((t) => ({ id: t.id, kind: 'shop' as const, x: t.x, z: t.z, ry: t.ry })),
-  // 小雞證券's hall: the counter at the back, three trading terminals along the right wall, and two rows of chairs facing the
-  // quote board on the left wall (in the room's own frame, the way out at +z)
+  // 小雞證券's hall: the counter at the back, the terminals round the trading desk in the middle, the lounge's
+  // benches (in the room's own frame, the way out at +z)
   { id: 'broker', kind: 'shop' as const, x: brokerRoom().x, z: brokerRoom().z - brokerRoom().d / 2 + 4.2, ry: Math.PI },
-  ...BROKER_TERMINALS.map((z, k) => ({ id: `brokerT${k}`, kind: 'shop' as const, x: brokerRoom().x + brokerRoom().w / 2 - 1.75, z: brokerRoom().z + z, ry: Math.PI / 2 })),
-  ...BROKER_CHAIRS.map(([x, z], k) => ({ id: `brk${k}`, kind: 'sit' as const, x: brokerRoom().x + x, z: brokerRoom().z + z, ry: -Math.PI / 2 })),
+  ...BROKER_TERMINALS.map((a, k) => ({ id: `brokerT${k}`, kind: 'shop' as const, x: brokerRoom().x + BROKER_DESK.x + Math.sin(a) * 3.45, z: brokerRoom().z + BROKER_DESK.z + Math.cos(a) * 3.45, ry: a + Math.PI })),
+  ...BROKER_CHAIRS.map(([x, z, ry], k) => ({ id: `brk${k}`, kind: 'sit' as const, x: brokerRoom().x + x, z: brokerRoom().z + z, ry })),
   // inside the convenience store: in front of the drinks fridges, and in the snack aisle
   { id: 'storefridge', kind: 'shop' as const, x: -60 - 18 / 2 + 2.0, z: -240 + 0.3, ry: -Math.PI / 2 },
   { id: 'storeshelf', kind: 'shop' as const, x: -60 + 3.8, z: -240 + 1.5, ry: Math.PI / 2 },
@@ -937,7 +943,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
  */
 // the exchange's forecourt and the short path to it from the main road: added after the trees are
 // planted (so every other tree stays where it was); the few standing there make way
-ZONES.push({ id: 'exchange', name: '小雞證券交易所', x: EXCH.x - 1, z: EXCH.z, r: 9.5, floor: '#e9e4dc' });
+ZONES.push({ id: 'exchange', name: '小雞證券交易所', x: EXCH.x - 1, z: EXCH.z, r: 11.5, floor: '#e9e4dc' });
 PATHS.push([1.6, EXCH.z, EXCH.x - EXCH.d / 2 - 2.5, EXCH.z, 3.2]);
 for (let i = TREES.length - 1; i >= 0; i--) { const t = TREES[i]; if (inZone(t.x, t.z, 2) || onPath(t.x, t.z, 2)) TREES.splice(i, 1); }
 

@@ -162,7 +162,7 @@ export class Exchange {
         const text = qs.map((q) => `${q.code} ${q.name} ${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`);
         g.font = `800 ${Math.round(H * 0.72)}px ${FONT}`;
         const widths = text.map((t) => g.measureText(t).width + H * 1.6), total = Math.ceil(widths.reduce((a, w) => a + w, 0));
-        if (b.canvas.width !== total) { b.canvas.width = total; b.tex.repeat.x = Math.min(1, (b.mesh.geometry as THREE.PlaneGeometry).parameters.width * 200 / total); }
+        if (b.canvas.width !== total) { b.canvas.width = total; b.tex.repeat.x = Math.min(1, ((b.mesh.userData.w as number | undefined) ?? (b.mesh.geometry as THREE.PlaneGeometry).parameters.width) * 200 / total); }
         const g2 = b.canvas.getContext('2d')!; g2.fillStyle = '#05070a'; g2.fillRect(0, 0, b.canvas.width, H);
         g2.font = `800 ${Math.round(H * 0.72)}px ${FONT}`; g2.textBaseline = 'middle'; g2.textAlign = 'left';
         let x = 10; qs.forEach((q, i) => { g2.fillStyle = '#ffcf4a'; g2.fillText(`${q.code} ${q.name}`, x, H / 2); const w1 = g2.measureText(`${q.code} ${q.name} `).width; g2.fillStyle = col(q.d); g2.fillText(`${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`, x + w1, H / 2); x += widths[i]; });
@@ -173,6 +173,7 @@ export class Exchange {
   }
   private paintClock(now: number) {
     for (const b of quoteBoards) {
+      if (b.kind === 'promo') { this.paintPromo(b, now); continue; }
       if (b.kind !== 'index') continue;
       const g = b.canvas.getContext('2d')!, W = b.canvas.width, H = b.canvas.height, ix = indexAt(this.day, now), tw = twTime(now);
       g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle';
@@ -188,6 +189,32 @@ export class Exchange {
       }
       b.tex.needsUpdate = true;
     }
+  }
+  /** the big screen on the exchange's front: the mascot on a sky-blue panel beside the index */
+  private paintPromo(b: (typeof quoteBoards)[number], now: number) {
+    const g = b.canvas.getContext('2d')!, W = b.canvas.width, H = b.canvas.height, ix = indexAt(this.day, now), L = W * 0.42;
+    g.fillStyle = '#0c1a2c'; g.fillRect(0, 0, W, H);
+    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#8fd8ff'); sky.addColorStop(1, '#3aa0e0'); g.fillStyle = sky; g.fillRect(0, 0, L, H);
+    g.fillStyle = 'rgba(255,255,255,.18)'; for (let y = 0; y < H; y += 4) g.fillRect(0, y, L, 1); // the LED rows
+    const r = Math.min(L, H) * 0.3, cx = L / 2, cy = H * 0.56;
+    g.fillStyle = '#e8473f'; for (const [dx, dy, rr] of [[-0.2, -0.98, 0.2], [0.04, -1.06, 0.25], [0.27, -0.97, 0.18]]) { g.beginPath(); g.arc(cx + dx * r, cy + dy * r, rr * r, 0, 7); g.fill(); }
+    g.fillStyle = '#ffd84a'; g.beginPath(); g.ellipse(cx, cy, r * 1.1, r, 0, 0, 7); g.fill(); g.strokeStyle = '#6b4a2a'; g.lineWidth = r * 0.07; g.stroke();
+    g.fillStyle = '#3b2a20'; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * r * 0.38, cy - r * 0.08, r * 0.11, 0, 7); g.fill(); }
+    g.fillStyle = '#ff9a4a'; g.beginPath(); g.moveTo(cx - r * 0.16, cy + r * 0.12); g.lineTo(cx + r * 0.16, cy + r * 0.12); g.lineTo(cx, cy + r * 0.34); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,140,160,.7)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * r * 0.62, cy + r * 0.2, r * 0.15, r * 0.09, 0, 0, 7); g.fill(); }
+    g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillStyle = '#ffffff'; g.font = `900 ${Math.round(H * 0.15)}px ${FONT}`; g.fillText('小雞證券', L + W * 0.05, H * 0.15, W - L - W * 0.08);
+    g.fillStyle = '#9fd3f0'; g.font = `700 ${Math.round(H * 0.09)}px ${FONT}`; g.fillText('加權指數', L + W * 0.05, H * 0.31, W - L - W * 0.08);
+    if (ix) {
+      const d = ix.value - ix.prev, c = d > 0 ? '#ff4a4a' : d < 0 ? '#2fe06f' : '#f2f2f2';
+      g.fillStyle = c; g.font = `900 ${Math.round(H * 0.19)}px ${FONT}`; g.fillText(fmt(ix.value, 0), L + W * 0.05, H * 0.5, W - L - W * 0.08);
+      // a little trend line, up or down with the day
+      g.strokeStyle = c; g.lineWidth = H * 0.025; g.lineJoin = 'round'; g.beginPath();
+      const x0 = L + W * 0.06, x1 = W - W * 0.06, yb = H * 0.74, amp = H * 0.08 * Math.sign(d || 0.0001);
+      [0, 0.3, 0.2, 0.55, 0.45, 1].forEach((v, i) => { const x = x0 + ((x1 - x0) * i) / 5, y = yb - amp * v + (d ? 0 : 0); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
+      g.font = `800 ${Math.round(H * 0.1)}px ${FONT}`; g.fillText(`${arrow(d)}${fmt(Math.abs(d), 0)}（${(d / ix.prev * 100).toFixed(2)}%）`, L + W * 0.05, H * 0.9, W - L - W * 0.08);
+    }
+    b.tex.needsUpdate = true;
   }
   /** a day's price line against the close before (dashed), filled under it */
   private chart(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, path: number[], prev: number, q?: { h: number; l: number }) {
