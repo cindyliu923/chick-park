@@ -11,6 +11,7 @@ import {
   type Accessory, type Activity, type Species, type Spot, type Style,
   SWIM_R, swimmable, swanSpot, swanSeat, onJetty, jettyAt, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
   LIB, GYM, CONF, MUAY, STAGE,
+  EXCH, EXCH_RY, EXCH_DOOR, brokerRoom,
   STALLS, GATE, MUAY_RING, MUAY_DOOR, MUAY_RY, muayEntry, muayExit, LIB_DOOR, LIB_RY, libEntry, libExit, SWIMWEAR, SLIDE, WATERFUN, inPool, inReef, reefEntry, REEF_ROPE, DIVE_POINT, DOCK, dockAt,
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
@@ -54,6 +55,7 @@ import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { Clovers } from './clover';
 import { Exchange } from './exchange';
+import { buildExchange } from './exchangebldg';
 import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
 import { FIGHTERS, MuayThai, buildMuayThai, inRing, loadRecord } from './muaythai';
@@ -121,7 +123,8 @@ const waterfun = new WaterFun(scene, world.colliders);
 // camera must never swing into one, where you'd see the walls' backs and trim hanging in the air.
 // Each gets an invisible box of its footprint that the camera stops in front of (not in the scene:
 // nothing draws it, nothing else sees it).
-for (const [b, ry] of [[LIB, LIB_RY], [GYM, GYM_RY], [CONF, 0], [MUAY, MUAY_RY]] as const) {
+buildExchange(scene, world.colliders, world.glowPoints);
+for (const [b, ry] of [[LIB, LIB_RY], [GYM, GYM_RY], [CONF, 0], [MUAY, MUAY_RY], [EXCH, EXCH_RY]] as const) {
   const box = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h + 2, b.d), new THREE.MeshBasicMaterial());
   box.position.set(b.x, (b.h + 2) / 2, b.z); box.rotation.y = ry; box.updateMatrixWorld(true);
   cameraBlockers.push(box);
@@ -1579,6 +1582,7 @@ minimap.onTravel = (zn) => {
     plaza: { x: 0, z: 7, ry: Math.PI }, gate: { x: 0, z: 31, ry: Math.PI }, castle: { x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 2.5, ry: Math.PI },
     town: { x: -42, z: 0, ry: -Math.PI / 2 }, nightmarket: { x: 43, z: 0, ry: Math.PI / 2 },
     gym: { x: GYM_DOOR.x + Math.sin(GYM_RY) * 1.5, z: GYM_DOOR.z + Math.cos(GYM_RY) * 1.5, ry: GYM_RY + Math.PI },
+    exchange: { x: EXCH_DOOR.x - 2.5, z: EXCH_DOOR.z, ry: Math.PI / 2 }, // on the path, facing the doors
     // in front of the beer garden's sign on the path in, facing it (the garden behind it); on the path
     // up to the pavilion, facing its way in
     beer: { ...beerAt(-7.0, -6.0), ry: BEER.ry + Math.PI / 4 },
@@ -1702,6 +1706,8 @@ function updateActionButton() {
   else if (Math.hypot(GYM_LOBBY_DOOR.exit.x - me.x, GYM_LOBBY_DOOR.exit.z - me.z) < 2.0) { nearPortal = { shop: '', to: { x: GYM_DOOR.x + Math.sin(GYM_RY) * 1.2, z: GYM_DOOR.z + Math.cos(GYM_RY) * 1.2, ry: GYM_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開運動中心'; }
   else if (Math.hypot(MUAY_DOOR.x - me.x, MUAY_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: muayEntry, msg: '歡迎來到啾啾泰拳館 🥊 走進紅色角就能挑戰對手！' }; nearDoor = 'gym'; label = '進入泰拳館'; }
   else if (Math.hypot(muayExit.x - me.x, muayExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: MUAY_DOOR.x + Math.sin(MUAY_RY) * 1.4, z: MUAY_DOOR.z + Math.cos(MUAY_RY) * 1.4, ry: MUAY_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開泰拳館'; }
+  else if (Math.hypot(EXCH_DOOR.x - me.x, EXCH_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: shopEntry(brokerRoom()), msg: '歡迎來到小雞證券交易所 📈 到交易電腦或櫃台就能看盤交易' }; nearDoor = 'gym'; label = '進入交易所'; }
+  else if (Math.hypot(shopExit(brokerRoom()).x - me.x, shopExit(brokerRoom()).z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: EXCH_DOOR.x + 0.6, z: EXCH_DOOR.z, ry: -Math.PI / 2 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開交易所'; } // (out a few steps onto the forecourt)
   else if (Math.hypot(LIB_DOOR.x - me.x, LIB_DOOR.z - me.z) < 2.6) { nearPortal = { shop: '', to: libEntry, msg: '歡迎來到啾啾圖書館 📚 跟松鼠館長借繪本，坐下來慢慢看' }; nearDoor = 'gym'; label = '進入圖書館'; }
   else if (Math.hypot(libExit.x - me.x, libExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: LIB_DOOR.x + Math.sin(LIB_RY) * 1.4, z: LIB_DOOR.z + Math.cos(LIB_RY) * 1.4, ry: LIB_RY }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開圖書館'; }
   else if (me.activity === 'idle' && library.nearShelf(me.x, me.z)) { nearDive = 'books'; label = '找繪本看'; }

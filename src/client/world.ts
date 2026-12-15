@@ -7,7 +7,7 @@ import { softCone } from './soft';
 import {
   BAND, BENCHES, VENDING, TRAM_STATIONS, groundHeight, VOLLEY, CAFE_TABLES, CAROUSEL, CINEMA, CINEMA_SEATS, PROJECTOR, CASTLE, CUSHIONS, DRINK_SHOP, GATE, ISLAND_RADIUS, LOUNGERS, SEA_Y, shelfY, MEETINGS, NESTS, PATHS, PLAZA,
   ROADS, SKATE, skateLocal, WALK_RADIUS,
-  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, SHOPS, TRAM, LIB_DOOR, CONF_DOOR, GYM_DOOR, inZone, onPath, ridePose,
+  SPOTS, SPOT_BY_ID, STAGE, TREES, WAFFLE_STAND, WHEEL, ZONES, OBSTACLES, SHOPS, TRAM, LIB_DOOR, CONF_DOOR, GYM_DOOR, EXCH_DOOR, inZone, onPath, ridePose,
 } from '../shared/constants';
 import { INK, outline, toon } from './chick';
 import { buildHedges, buildTrees } from './trees';
@@ -475,7 +475,7 @@ function carouselHorse(i: number) {
 }
 
 /** the doors of the buildings on the island, kept clear of hedges */
-const roomBlocked = (x: number, z: number) => [[LIB_DOOR.x, LIB_DOOR.z], [CONF_DOOR.x, CONF_DOOR.z], [GYM_DOOR.x, GYM_DOOR.z]].some(([dx, dz]) => Math.hypot(dx - x, dz - z) < 4.5);
+const roomBlocked = (x: number, z: number) => [[LIB_DOOR.x, LIB_DOOR.z], [CONF_DOOR.x, CONF_DOOR.z], [GYM_DOOR.x, GYM_DOOR.z], [EXCH_DOOR.x, EXCH_DOOR.z]].some(([dx, dz]) => Math.hypot(dx - x, dz - z) < 4.5);
 
 export function buildWorld(scene: THREE.Scene): World {
   const cinema = buildCinema(scene);
@@ -554,7 +554,7 @@ export function buildWorld(scene: THREE.Scene): World {
     const FLOOR: Record<string, [string, number, string]> = {
       plaza: ['ground-cobble', 3.2, '#ffffff'], gate: ['ground-cobble', 3.2, '#ffffff'], music: ['ground-cobble', 3.2, '#f2e6ff'],
       carousel: ['ground-cobble', 3.2, '#fff0f4'], wheel: ['ground-cobble', 3.2, '#eef6ff'], lib: ['ground-cobble', 3.2, '#fff6ea'],
-      conf: ['ground-cobble', 3.2, '#eef0f8'], gym: ['tex-sidewalk', 2.4, '#ffffff'],
+      conf: ['ground-cobble', 3.2, '#eef0f8'], gym: ['tex-sidewalk', 2.4, '#ffffff'], exchange: ['tex-sidewalk', 2.4, '#f4f1ec'],
       food: ['tex-wood', 3, '#ffe6ec'], spa: ['tex-wood', 3, '#fff0f0'], dock: ['tex-wood', 3, '#ffffff'],
       waterfun: ['ground-sand', 4, '#ffffff'], volley: ['ground-sand', 4, '#ffffff'], beach: ['ground-sand', 4, '#ffffff'],
       nap: ['ground-grass', 5, '#d8ecb8'], cinema: ['ground-grass', 5, '#d4e6b4'],
@@ -632,6 +632,8 @@ export function buildWorld(scene: THREE.Scene): World {
     for (let d = 5, k = 0; d < len - 3; d += 11, k++) {
       const side = (k + pi) % 2 ? 1 : -1, x = ax + ux * d + nx * side * (w / 2 + 0.7), z = az + uz * d + nz * side * (w / 2 + 0.7);
       if (inZone(x, z, 1) || tooClose(x, z) || Math.hypot(x, z) > ISLAND_RADIUS - 4) continue;
+      // not on another path (a lamp standing in the mouth of a path that joins this one)
+      if (PATHS.some((P, j) => j !== pi + 1 && distSeg(x, z, P[0], P[1], P[2], P[3]) < P[4] / 2 + 0.6)) continue;
       lamps.push([x, z]);
     }
   });

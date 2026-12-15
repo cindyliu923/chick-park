@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { markDynamic } from './bake';
 import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ledPanel } from './quoteboard';
 import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, live, lookAtVisitor, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -672,12 +671,6 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       const sign = label(SHOPS[shopId].name, W - 0.4, 0.75, '#fff6df', '#4a3426');
       sign.position.set(0, H1 - 0.35, 0.21); g.add(sign);
       if (shopId === 'store') add(g, new THREE.Mesh(box(W, 0.25, 0.1), toon('#3fae5a'))).position.set(0, H1 - 0.85, -A + 0.06);
-      if (shopId === 'broker') {
-        // 小雞證券: a red band under the name, and an LED ticker running along the front over the door
-        add(g, new THREE.Mesh(box(W, 0.12, 0.1), toon('#c8323a'))).position.set(0, H1 - 0.78, 0.22);
-        add(g, new THREE.Mesh(box(W - 0.4, 0.38, 0.06), INK)).position.set(0, 2.58, -A - 0.02);
-        const tk = ledPanel('ticker', W - 0.55, 0.28, 200); tk.position.set(0, 2.58, -A + 0.015); g.add(tk);
-      }
       g.traverse((o) => { o.castShadow = false; }); // keep the shop bright inside
     }
     return { g, W, D, A };
