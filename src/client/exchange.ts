@@ -18,6 +18,7 @@ const sign = (d: number) => (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
 const arrow = (d: number) => (d > 0 ? '▲' : d < 0 ? '▼' : '－');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+const MARKET_KEY = 'chick.market';
 export class Exchange {
   day: MarketDay | null = null;
   sample = false;
@@ -39,6 +40,8 @@ export class Exchange {
 
   constructor(private who: { guest: string; name: () => string; signedIn: () => boolean; toast: (s: string, ms?: number) => void; now: () => number }) {
     this.el.querySelectorAll<HTMLButtonElement>('.st-tabs button').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.tab as typeof this.tab; this.pick = null; this.render(); }));
+    // the day last read (kept on this device), so the panel opens at once; then the fresh one
+    try { const c = JSON.parse(localStorage.getItem(MARKET_KEY) ?? 'null') as { day: MarketDay; sample: boolean } | null; if (c?.day?.q) { this.day = c.day; this.sample = c.sample; } } catch { /* none kept */ }
     void this.load();
   }
 
@@ -47,7 +50,7 @@ export class Exchange {
     this.loaded = Date.now();
     try {
       const r = await fetch('/api/market').then((x) => (x.ok ? x.json() : null)) as { day: MarketDay; sample: boolean } | null;
-      if (r?.day) { this.day = r.day; this.sample = r.sample; this.lastTick = -1; }
+      if (r?.day) { this.day = r.day; this.sample = r.sample; this.lastTick = -1; try { localStorage.setItem(MARKET_KEY, JSON.stringify(r)); } catch { /* private mode */ } }
     } catch { /* offline: try again later */ }
   }
 
@@ -56,8 +59,9 @@ export class Exchange {
   /** show the panel (at the counter or a terminal) */
   async show() {
     this.pick = null; this.tab = 'list'; this.render();
-    if (!this.day) { await this.load(); this.render(); } // (the first try may have failed: try again now)
-    await this.refreshMe();
+    // both at once: the day (if there's none yet, or the one kept is an old one) and your account
+    const stale = !this.day || Date.now() - this.loaded > 10 * 60_000;
+    await Promise.all([stale ? this.load().then(() => this.render()) : null, this.refreshMe()]);
   }
   /** how many 啾幣 you have in hand (null until the account has been read) */
   get cash() { return this.acc ? this.acc.cash : null; }

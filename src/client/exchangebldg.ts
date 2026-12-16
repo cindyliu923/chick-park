@@ -52,6 +52,8 @@ const bulbM = live(new THREE.MeshBasicMaterial({ color: '#fff3c9' }));
 const lanternM = live(new THREE.MeshBasicMaterial({ color: '#fff1cf' }));
 const spotM = live(new THREE.MeshBasicMaterial({ color: '#fff6dc' }));
 const beams: THREE.MeshBasicMaterial[] = [];
+/** the golden bull: bright polished gold, glowing under its spotlights at night */
+const bullM = live(new THREE.MeshPhongMaterial({ color: '#f7c94c', shininess: 130, specular: '#fffbe6', emissive: '#6e4c08' }));
 /** the golden egg, floodlit at night */
 const eggM = live(new THREE.MeshPhongMaterial({ color: '#e6b53c', shininess: 120, specular: '#fff6d0', emissive: '#3a2600' }));
 let hands: { hr: THREE.Object3D; mn: THREE.Object3D } | null = null;
@@ -62,8 +64,9 @@ export function exchangeLights(night: number) {
   bulbM.color.set('#f6e6b8').lerp(new THREE.Color('#fff0a0'), night);
   lanternM.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), night);
   spotM.color.set('#e8e2d4').lerp(new THREE.Color('#fff6dc'), night);
-  for (const m of beams) m.opacity = night * 0.2;
+  for (const m of beams) m.opacity = night * 0.11; // (a soft haze, not a solid cone)
   eggM.emissive.set('#3a2600').lerp(new THREE.Color('#9a6c12'), night);
+  bullM.emissive.set('#6e4c08').lerp(new THREE.Color('#b8800e'), night);
 }
 /** the clock on the attic keeps Taiwan time */
 export function exchangeClock(now: number) {
@@ -443,21 +446,21 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
   const plaque = sign([['小雞牛', 0.6], ['CHICK BULL', 0.4]], 0.9, 0.36, '#2b2d33', '#f2c75c'); plaque.position.set(0, 0.6, 0.687); bull.add(plaque);
   bull.add(placed(new THREE.Mesh(box(0.98, 0.44, 0.02), gold), 0, 0.6, 0.675));
   const bg = new THREE.Group(); bg.position.y = 0.95; bull.add(bg);
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), gold); torso.scale.set(1.65, 0.85, 0.75); torso.position.set(0, 0.95, 0); bg.add(outline(torso, 1.03));
-  const hump = new THREE.Mesh(new THREE.SphereGeometry(0.4, 18, 12), gold); hump.scale.set(1, 0.8, 0.85); hump.position.set(0.45, 1.25, 0); bg.add(hump);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), gold); head.scale.set(1.15, 0.9, 0.85); head.position.set(1.05, 1.05, 0); head.rotation.z = -0.5; bg.add(outline(head, 1.04));
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), gold); muzzle.scale.set(0.9, 0.75, 0.9); muzzle.position.set(1.33, 0.86, 0); bg.add(muzzle);
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), bullM); torso.scale.set(1.65, 0.85, 0.75); torso.position.set(0, 0.95, 0); bg.add(outline(torso, 1.03));
+  const hump = new THREE.Mesh(new THREE.SphereGeometry(0.4, 18, 12), bullM); hump.scale.set(1, 0.8, 0.85); hump.position.set(0.45, 1.25, 0); bg.add(hump);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), bullM); head.scale.set(1.15, 0.9, 0.85); head.position.set(1.05, 1.05, 0); head.rotation.z = -0.5; bg.add(outline(head, 1.04));
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), bullM); muzzle.scale.set(0.9, 0.75, 0.9); muzzle.position.set(1.33, 0.86, 0); bg.add(muzzle);
   for (const s of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 8, 16, Math.PI * 0.7), gold); horn.position.set(1.0, 1.32, s * 0.16); horn.rotation.set(0, s * 0.4, Math.PI * 0.15); bg.add(horn);
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), gold); ear.scale.set(0.6, 0.4, 1.2); ear.position.set(0.92, 1.2, s * 0.3); bg.add(ear);
+    const horn = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 8, 16, Math.PI * 0.7), bullM); horn.position.set(1.0, 1.32, s * 0.16); horn.rotation.set(0, s * 0.4, Math.PI * 0.15); bg.add(horn);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), bullM); ear.scale.set(0.6, 0.4, 1.2); ear.position.set(0.92, 1.2, s * 0.3); bg.add(ear);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), INK); eye.position.set(1.22, 1.12, s * 0.17); bg.add(eye);
-    const nos = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), toon('#8a6a2a')); nos.position.set(1.5, 0.84, s * 0.07); bg.add(nos);
+    const nos = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), toon('#a8822e')); nos.position.set(1.5, 0.84, s * 0.07); bg.add(nos);
     for (const fx of [0.55, -0.55]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.62, 12), gold); leg.position.set(fx + (fx > 0 ? 0.05 : 0), 0.32, s * 0.24); leg.rotation.z = fx > 0 ? -0.15 : 0.12; bg.add(leg);
-      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.08, 12), toon('#8a6a2a')); hoof.position.set(leg.position.x + (fx > 0 ? 0.05 : -0.04), 0.04, s * 0.24); bg.add(hoof);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.62, 12), bullM); leg.position.set(fx + (fx > 0 ? 0.05 : 0), 0.32, s * 0.24); leg.rotation.z = fx > 0 ? -0.15 : 0.12; bg.add(leg);
+      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.08, 12), toon('#a8822e')); hoof.position.set(leg.position.x + (fx > 0 ? 0.05 : -0.04), 0.04, s * 0.24); bg.add(hoof);
     }
   }
-  const tail = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.03, 6, 14, Math.PI * 0.6), gold); tail.position.set(-0.95, 1.0, 0); tail.rotation.z = Math.PI * 0.55; bg.add(tail);
+  const tail = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.03, 6, 14, Math.PI * 0.6), bullM); tail.position.set(-0.95, 1.0, 0); tail.rotation.z = Math.PI * 0.55; bg.add(tail);
   b.updateMatrixWorld(true);
   for (const [sx, sz] of [[-1.75, 1.3], [1.75, 1.3], [0, -1.3]] as const) {
     bull.add(placed(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 16), toon('#5a5f68')), sx, 0.01, sz)); // the ring in the paving
