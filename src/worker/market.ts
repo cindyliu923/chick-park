@@ -49,7 +49,7 @@ export class Market extends DurableObject {
     const weekday = new Date(`${tw.date}T00:00:00Z`).getUTCDay() % 6 !== 0;
     // due: there's none; or it's a weekday afternoon and today's close isn't in yet; or the day we
     // have was for an earlier date (a fetch missed)
-    const due = !day || (weekday && tw.sec > 14.75 * 3600 && day.date < tw.date) || day.plays < tw.date;
+    const due = !day || (weekday && tw.sec > 14.75 * 3600 && day.date < tw.date) || day.plays < tw.date || Object.keys(day.q).length < STOCKS.length * 0.8;
     if (due && now - this.lastTry > 15 * 60_000) {
       this.lastTry = now;
       if (!day) await this.refresh().catch(() => null); else this.ctx.waitUntil(this.refresh().catch(() => null));
@@ -76,7 +76,8 @@ export class Market extends DurableObject {
     if (!/^\d{7}$/.test(roc)) return 'bad date';
     const date = `${Number(roc.slice(0, 3)) + 1911}-${roc.slice(3, 5)}-${roc.slice(5, 7)}`;
     const have = await this.load();
-    if (have && have.date >= date) return 'up to date';
+    if (have && have.date > date) return 'up to date';
+    if (have && have.date === date && Object.keys(have.q).length >= STOCKS.filter((x) => all.some((r) => String(r.Code) === x.code)).length) return 'up to date';
     const q: Record<string, Quote> = {};
     for (const row of all) {
       const def = STOCK_BY_CODE[String(row.Code)]; if (!def) continue;
@@ -84,10 +85,15 @@ export class Market extends DurableObject {
       if (![c, ch, o, h, l].every(Number.isFinite) || !(c > 0 && o > 0 && l > 0 && h >= l)) continue; // no trades that day (prices show --)
       q[def.code] = { p: Math.round((c - ch) * 100) / 100, o, h, l, c, v: v || 0 };
     }
-    if (Object.keys(q).length < STOCKS.length / 2) return 'too few';
+    if (Object.keys(q).length < 15) return 'too few'; // (a partial day is no use)
     const ix = Array.isArray(idx) ? idx.find((r) => r['指數'] === '發行量加權股價指數') : null;
     const ic = num(ix?.['收盤指數']), ip = num(ix?.['漲跌點數']), down = ix?.['漲跌'] === '-';
     // played on the next weekday that hasn't started yet
+    if (have && have.date === date) { // the same day again, with stocks it didn't have: add them, keep everything else
+      const merged: MarketDay = { ...have, q: { ...q, ...have.q } };
+      this.day = merged; await this.ctx.storage.put('day', merged);
+      return `added ${Object.keys(q).length - Object.keys(have.q).length} stocks to ${date}`;
+    }
     const tw = twTime(Date.now() / 1000);
     let plays = nextWeekday(date);
     while (plays < tw.date || (plays === tw.date && tw.sec >= 9 * 3600)) plays = nextWeekday(plays);

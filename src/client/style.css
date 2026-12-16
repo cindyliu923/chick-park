@@ -539,3 +539,44 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 @keyframes bootStripe { to { background-position: -72px 0; } }
 
 .start { z-index: 6; } /* above the loading sky */
+
+/* ---- 小雞財經報: newsprint, a broadsheet's masthead and rules, columns, tables ---- */
+.paper-wrap { position: fixed; inset: 0; z-index: 8; background: rgba(40, 28, 18, .45); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: calc(var(--safe-t) + 10px) 10px calc(var(--safe-b) + 10px); }
+.np { width: min(680px, 100%); max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 90px); overflow-y: auto; color: #2a2420; font-family: 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif;
+  background-color: #f1ebdd; background-image: radial-gradient(rgba(90,70,40,.06) 1px, transparent 1.2px), linear-gradient(180deg, transparent 49.6%, rgba(80,60,30,.10) 50%, transparent 50.4%);
+  background-size: 5px 5px, 100% 100%; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 40px rgba(120,90,40,.12); padding: 16px 18px 12px; transform: rotate(-.4deg); border-radius: 2px; }
+.np-mast { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border-bottom: 3px double #2a2420; padding-bottom: 6px; }
+.np-mast h1 { margin: 0; font-size: clamp(30px, 8vw, 52px); font-weight: 900; letter-spacing: .08em; font-family: var(--font); }
+.np-ear { font-size: 10px; line-height: 1.35; border: 1px solid #2a2420; padding: 3px 5px; justify-self: start; font-family: var(--font); }
+.np-ear.r { justify-self: end; text-align: right; }
+.np-date { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; border-bottom: 1px solid #2a2420; padding: 4px 0; margin-bottom: 10px; font-family: var(--font); flex-wrap: wrap; }
+.np-head { margin: 4px 0 2px; font-size: clamp(24px, 6.4vw, 38px); font-weight: 900; line-height: 1.15; font-family: var(--font); }
+.np-head small { display: block; font-size: 15px; font-weight: 700; color: #5a4e44; margin-top: 4px; }
+.np-head.small { font-size: 22px; border-bottom: 2px solid #2a2420; padding-bottom: 4px; }
+.np-head.up, .np .up { color: #c4232c; } .np-head.down, .np .down { color: #0f8a46; }
+.np-sub { margin: 0 0 8px; font-weight: 800; font-size: 15px; border-bottom: 1px solid #b8aa94; padding-bottom: 8px; font-family: var(--font); }
+.np-cols { column-count: 2; column-gap: 18px; column-rule: 1px solid #b8aa94; font-size: 13.5px; line-height: 1.7; }
+@media (max-width: 520px) { .np-cols { column-count: 1; } }
+.np-cols h3 { margin: 10px 0 2px; font-size: 16px; font-weight: 900; break-after: avoid; font-family: var(--font); }
+.np-cols p { margin: 0 0 8px; text-align: justify; }
+.np-box { break-inside: avoid; border: 1.5px solid #2a2420; padding: 6px 8px; margin: 4px 0 10px; background: rgba(255,255,255,.25); font-family: var(--font); }
+.np-box h4 { margin: 2px 0 4px; font-size: 13px; background: #2a2420; color: #f1ebdd; padding: 1px 6px; display: inline-block; }
+.np-box div { display: flex; justify-content: space-between; font-size: 13px; border-bottom: 1px dotted #b8aa94; padding: 1px 0; }
+.np-weather .w { display: flex; align-items: center; gap: 8px; font-size: 26px; border: 0; } .np-weather .w b { font-size: 15px; } .np-weather .w span { font-size: 15px; }
+.np-photo { break-inside: avoid; margin: 6px 0 10px; } .np-pic { height: 110px; display: grid; place-items: center; font-size: 48px; letter-spacing: 8px; background: linear-gradient(#cfc6b4, #b9af9b); filter: grayscale(.7) contrast(1.1); }
+.np-photo figcaption { font-size: 11px; color: #5a4e44; margin-top: 2px; }
+.np-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-family: var(--font); font-variant-numeric: tabular-nums; margin: 6px 0 10px; }
+.np-table th { border-top: 2px solid #2a2420; border-bottom: 1px solid #2a2420; padding: 3px 4px; text-align: right; font-weight: 800; }
+.np-table td { border-bottom: 1px dotted #b8aa94; padding: 3px 4px; text-align: right; } .np-table td:nth-child(2), .np-table th:nth-child(2) { text-align: left; }
+.np-by { display: block; text-align: right; font-size: 12px; color: #5a4e44; } .np-note { font-size: 11.5px; color: #5a4e44; }
+.np-comic { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 8px 0 12px; font-family: var(--font); }
+@media (max-width: 520px) { .np-comic { grid-template-columns: repeat(2, 1fr); } }
+.np-comic .cell { border: 1.5px solid #2a2420; padding: 4px; position: relative; background: rgba(255,255,255,.3); }
+.np-comic .n { position: absolute; top: 2px; left: 4px; font-size: 10px; font-weight: 900; } .np-comic .pic { font-size: 30px; text-align: center; padding: 6px 0 2px; filter: grayscale(.5); }
+.np-comic p { margin: 0; font-size: 12px; line-height: 1.4; }
+.np-ads { break-inside: avoid; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 10px; font-family: var(--font); }
+.np-ads .ad { border: 2px dashed; padding: 6px; display: flex; flex-direction: column; } .np-ads small { font-size: 11px; color: #5a4e44; }
+.np-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid #2a2420; margin-top: 8px; padding-top: 4px; font-size: 10.5px; color: #5a4e44; font-family: var(--font); }
+.np-tabs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.np-tabs button { font: inherit; font-weight: 800; padding: 7px 14px; border: 2.5px solid var(--ink); border-radius: 999px; background: #fff; box-shadow: 2px 2px 0 var(--ink); }
+.np-tabs button.on { background: var(--chick); } .np-tabs .paper-close { background: #f1ebdd; }

@@ -10,7 +10,7 @@
 
 /** `yld`: the yearly dividend, as a share of the price (paid a week's worth each Monday in the game) */
 export interface StockDef { code: string; name: string; etf?: boolean; tag: string; yld: number }
-/** the well-known ones: the big names, banks, food, shipping, and two ETFs */
+/** the well-known ones: the big names, banks, food, shipping, the old industries, and the popular ETFs */
 export const STOCKS: StockDef[] = [
   { code: '0050', name: '元大台灣50', etf: true, tag: 'ETF', yld: 0.03 },
   { code: '0056', name: '元大高股息', etf: true, tag: 'ETF', yld: 0.07 },
@@ -34,6 +34,44 @@ export const STOCKS: StockDef[] = [
   { code: '2603', name: '長榮', tag: '航運', yld: 0.08 },
   { code: '2609', name: '陽明', tag: '航運', yld: 0.08 },
   { code: '2207', name: '和泰車', tag: '汽車', yld: 0.03 },
+  // more of the well-known names: popular ETFs, chips and computers, telecom, banks, the old
+  // industries, shipping and airlines (all listed on the Taiwan Stock Exchange, so its daily data has them)
+  { code: '006208', name: '富邦台50', etf: true, tag: 'ETF', yld: 0.03 },
+  { code: '00878', name: '國泰永續高股息', etf: true, tag: 'ETF', yld: 0.065 },
+  { code: '00919', name: '群益台灣精選高息', etf: true, tag: 'ETF', yld: 0.08 },
+  { code: '00929', name: '復華台灣科技優息', etf: true, tag: 'ETF', yld: 0.07 },
+  { code: '00713', name: '元大台灣高息低波', etf: true, tag: 'ETF', yld: 0.06 },
+  { code: '3034', name: '聯詠', tag: '半導體', yld: 0.06 },
+  { code: '2379', name: '瑞昱', tag: '半導體', yld: 0.04 },
+  { code: '2408', name: '南亞科', tag: '半導體', yld: 0.01 },
+  { code: '3008', name: '大立光', tag: '光學', yld: 0.025 },
+  { code: '2327', name: '國巨', tag: '電子零件', yld: 0.03 },
+  { code: '2345', name: '智邦', tag: '網通', yld: 0.02 },
+  { code: '3231', name: '緯創', tag: '電腦', yld: 0.035 },
+  { code: '2356', name: '英業達', tag: '電腦', yld: 0.04 },
+  { code: '2376', name: '技嘉', tag: '電腦', yld: 0.04 },
+  { code: '4938', name: '和碩', tag: '電子', yld: 0.06 },
+  { code: '2353', name: '宏碁', tag: '電腦', yld: 0.04 },
+  { code: '2301', name: '光寶科', tag: '電子', yld: 0.045 },
+  { code: '2395', name: '研華', tag: '電腦', yld: 0.025 },
+  { code: '3045', name: '台灣大', tag: '電信', yld: 0.045 },
+  { code: '4904', name: '遠傳', tag: '電信', yld: 0.04 },
+  { code: '2884', name: '玉山金', tag: '金融', yld: 0.045 },
+  { code: '2885', name: '元大金', tag: '金融', yld: 0.045 },
+  { code: '2892', name: '第一金', tag: '金融', yld: 0.045 },
+  { code: '5880', name: '合庫金', tag: '金融', yld: 0.04 },
+  { code: '2880', name: '華南金', tag: '金融', yld: 0.045 },
+  { code: '1303', name: '南亞', tag: '塑膠', yld: 0.02 },
+  { code: '6505', name: '台塑化', tag: '油電', yld: 0.02 },
+  { code: '1101', name: '台泥', tag: '水泥', yld: 0.04 },
+  { code: '1402', name: '遠東新', tag: '紡織', yld: 0.04 },
+  { code: '1476', name: '儒鴻', tag: '紡織', yld: 0.03 },
+  { code: '9910', name: '豐泰', tag: '鞋業', yld: 0.03 },
+  { code: '2105', name: '正新', tag: '輪胎', yld: 0.035 },
+  { code: '2615', name: '萬海', tag: '航運', yld: 0.06 },
+  { code: '2618', name: '長榮航', tag: '航空', yld: 0.05 },
+  { code: '2610', name: '華航', tag: '航空', yld: 0.03 },
+  { code: '2633', name: '台灣高鐵', tag: '交通', yld: 0.03 },
 ];
 export const STOCK_BY_CODE: Record<string, StockDef> = Object.fromEntries(STOCKS.map((s) => [s.code, s]));
 

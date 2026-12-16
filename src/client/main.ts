@@ -57,6 +57,7 @@ import { Clovers } from './clover';
 import { Exchange } from './exchange';
 import { tickClocks, hallSky } from './interiors';
 import { buildExchange, exchangeClock, exchangeLights } from './exchangebldg';
+import { Newspaper } from './newspaper';
 import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
 import { FIGHTERS, MuayThai, buildMuayThai, inRing, loadRecord, muayLights } from './muaythai';
@@ -953,7 +954,7 @@ function setMat(id: string, mat: Mat | null | undefined) {
 }
 const onMat = () => !!me && me.activity === 'sit' && !!parseMatSeat(me.spot);
 /** sitting somewhere (a meeting table, a café, the cinema) with something to eat or drink */
-const seatedWithFood = () => !!me && me.activity === 'sit' && !!me.item && (ITEMS[me.item]?.kind !== 'keep' || me.item === 'book');
+const seatedWithFood = () => !!me && me.activity === 'sit' && !!me.item && (ITEMS[me.item]?.kind !== 'keep' || me.item === 'book' || me.item === 'paper');
 let matColor = store.get<number>('chick.matColor', -1);
 if (!(matColor >= 0 && matColor < MAT.colors.length)) { matColor = Math.floor(Math.random() * MAT.colors.length); store.set('chick.matColor', matColor); }
 $('btnMat').onclick = () => {
@@ -986,7 +987,8 @@ $('chatForm').addEventListener('submit', (e) => {
   inp.blur();
 });
 const USE_LABEL = { drink: '喝一口', food: '吃一口', keep: '揮一揮' } as const;
-const useLabel = (id: string | null) => (id === 'book' ? '翻開繪本' : USE_LABEL[ITEMS[id ?? '']?.kind ?? 'food']);
+const useLabel = (id: string | null) => (id === 'book' ? '翻開繪本' : id === 'paper' ? '看報紙 📰' : USE_LABEL[ITEMS[id ?? '']?.kind ?? 'food']);
+const paperReader = new Newspaper();
 function openShop(shopId: string) {
   const shop = SHOPS[shopId];
   if (!shop) return;
@@ -1055,7 +1057,7 @@ function openShop(shopId: string) {
         const p = me.chick.root.position;
         for (let i = 0; i < 8; i++) fx.spawn(['★', '✨', '♥'][i % 3], ['#ffd447', '#ff7aa8', '#7ec8ff'][i % 3], new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(i) * 1.2, 1.4, Math.sin(i) * 1.2), 1.4, 0.8);
         toast(id === 'balloon' ? '射中了！得到一顆氣球 🎈' : '撈到了！得到一隻小金魚 🐟');
-      } else toast(id === 'book' ? '借到一本繪本！找個位子坐下來，按「翻開繪本」' : `拿到「${it.label}」！按「${USE_LABEL[it.kind]}」`);
+      } else toast(id === 'book' ? '借到一本繪本！找個位子坐下來，按「翻開繪本」' : id === 'paper' ? '拿了一份《小雞財經報》📰 按「看報紙」打開，看完回到報架放回去' : `拿到「${it.label}」！按「${USE_LABEL[it.kind]}」`);
     });
     const i = document.createElement('i'); i.style.background = it.color;
     b.append(i, document.createTextNode(id === 'goldfish' ? '拿一支紙網開始撈 🐟' : game ? `玩一次（獎品：${it.label}）` : it.label));
@@ -1462,6 +1464,8 @@ function primaryAction() {
   if (nearPortal) {
     if (unpaid && me.item === unpaid && shopRoomAt(me.x, me.z) === 'store') return toast('還沒結帳喔！先拿到櫃台結帳 🛒', 2500);
     if (nearPortal.shop === 'exchange') setTimeout(() => void exchange.checkIn(), 1200); // the day's first visit: a gift
+    // the exchange's newspapers stay in the exchange: leaving with one, you put it back on the rack
+    if (me.item === 'paper' && roomAt(me.x, me.z)?.id === 'broker') { me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null }); toast('報紙是交易所的，放回報架囉 📰', 2200); }
     return goTo(nearPortal.to, nearPortal.msg);
   }
   if (nearDoor === 'lift') return openSheet('liftPanel');
@@ -1490,6 +1494,10 @@ function primaryAction() {
   if (!nearSpot && nearNpc) return npcs.talk(nearNpc, t, fx);
   if (nearSpot) {
     if (nearSpot.kind === 'shop' && nearSpot.id.startsWith('broker')) { openSheet('stockPanel'); void exchange.show(); return; }
+    if (nearSpot.id === 'paperrack' && me.item === 'paper') { // fold it and clip it back on its bar
+      me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null }); paperReader.close();
+      return toast('把報紙摺好，放回報架了 📰', 2000);
+    }
     if (nearSpot.kind === 'shop') return openShop(nearSpot.id);
     if (occupied(nearSpot)) return toast('有小雞在用了，等一下喔');
     if (nearSpot.pool === 'tram' && !tramHere(nearSpot)) return toast('電車還沒到站，等一下喔 🚃');
@@ -1520,6 +1528,7 @@ function useItem() {
     if (unpaid && me.item === unpaid) return toast('要先到櫃台結帳才能吃喔 🛒', 2200);
     const kind = ITEMS[me.item]?.kind ?? 'food';
     if (me.item === 'book') return openBooks();
+    if (me.item === 'paper') { doEmote('wave'); return paperReader.show(exchange.day); }
     if (kind === 'keep') return doEmote(me.item === 'racket' || me.item === 'paddle' ? 'swing' : 'wave');
     doEmote('sip');
     if (++sips >= 5) {
@@ -1756,7 +1765,7 @@ function updateActionButton() {
         if (d < best && !occupied(s)) { best = d; nearSpot = s; }
       });
     }
-    if (nearSpot) label = RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('skate') ? '踩上滑板 🛹' : nearSpot.id.startsWith('boulder') ? '開始攀爬 🧗' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id === 'ringmt' ? '紅角：挑戰對手 🥊' : nearSpot.id === 'ringmt2' ? '藍角：等玩家挑戰' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb ?? (nearSpot.id.startsWith('broker') ? SHOPS.broker.verb : undefined) : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = (nearSpot.id === 'paperrack' && me.item === 'paper' ? '把報紙放回報架' : undefined) ?? RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('skate') ? '踩上滑板 🛹' : nearSpot.id.startsWith('boulder') ? '開始攀爬 🧗' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id === 'ringmt' ? '紅角：挑戰對手 🥊' : nearSpot.id === 'ringmt2' ? '藍角：等玩家挑戰' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb ?? (nearSpot.id.startsWith('broker') ? SHOPS.broker.verb : undefined) : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (!nearSpot && me.item) label = useLabel(me.item);

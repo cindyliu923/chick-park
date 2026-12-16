@@ -143,7 +143,8 @@ export class Exchange {
         // each terminal shows one stock (the next one every 15 s), like a broker's trading screen: a
         // title bar, the stock and its price, the day's line with volume under it, and the five best
         // bids and asks beside it
-        const k = (quoteBoards.indexOf(b) + Math.max(0, this.lastTick)) % STOCKS.length, s = STOCKS[k], path = pathSoFar(this.day, s.code, now), p = priceAt(this.day, s.code, now), q = this.day?.q[s.code];
+        const listed = STOCKS.filter((x) => this.day?.q[x.code]); if (!listed.length) continue;
+        const k = (quoteBoards.indexOf(b) + Math.max(0, this.lastTick)) % listed.length, s = listed[k], path = pathSoFar(this.day, s.code, now), p = priceAt(this.day, s.code, now), q = this.day?.q[s.code];
         g.fillStyle = '#0b1220'; g.fillRect(0, 0, W, H);
         if (!p || !q) continue;
         const u = H / 100, d = p.price - p.prev, tw = twTime(now);

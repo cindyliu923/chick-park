@@ -621,7 +621,7 @@ export class Island extends DurableObject<Env> {
       case 'give': {
         // hand what you're holding to someone right next to you (not borrowed things)
         if (!a.item || now - (a.lastGive ?? 0) < 2000) return;
-        if (['book', 'racket', 'paddle'].includes(a.item)) return this.send(ws, { t: 'deny', what: 'give', msg: '借來的東西要還回去，不能送人喔' });
+        if (['book', 'racket', 'paddle', 'paper'].includes(a.item)) return this.send(ws, { t: 'deny', what: 'give', msg: '借來的東西要還回去，不能送人喔' });
         const to = this.joined(ws).find(([, p]) => p.id === String(msg.to));
         if (!to) return;
         const [tws, tp] = to;

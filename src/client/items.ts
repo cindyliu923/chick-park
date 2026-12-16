@@ -673,6 +673,27 @@ function book() {
   return g;
 }
 
+/** a newspaper folded in half, its front page out: the masthead, a headline, columns of print */
+let paperTex: THREE.CanvasTexture | null = null;
+function newspaper() {
+  if (!paperTex) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 340; const x = c.getContext('2d')!;
+    x.fillStyle = '#f1ebdd'; x.fillRect(0, 0, 256, 340);
+    x.fillStyle = '#2a2420'; x.font = '900 34px "Noto Sans TC", sans-serif'; x.textAlign = 'center'; x.fillText('小雞財經報', 128, 42);
+    x.fillRect(12, 52, 232, 3); x.fillRect(12, 58, 232, 1);
+    x.font = '900 26px "Noto Sans TC", sans-serif'; x.fillStyle = '#c4232c'; x.fillText('台股收盤', 128, 92);
+    x.fillStyle = 'rgba(42,36,32,.55)'; for (let col = 0; col < 2; col++) for (let l = 0; l < 16; l++) x.fillRect(16 + col * 118, 112 + l * 13, l % 5 === 4 ? 60 : 104, 5);
+    x.fillStyle = '#b9af9b'; x.fillRect(134, 230, 106, 70);
+    paperTex = new THREE.CanvasTexture(c); paperTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const g = new THREE.Group();
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), new THREE.MeshLambertMaterial({ map: paperTex, side: THREE.DoubleSide })); front.position.set(0, 0.17, 0.012); g.add(front);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), toon('#e8e1d0', { side: THREE.DoubleSide })); back.position.set(0, 0.17, -0.004); g.add(back);
+  const fold = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 6), toon('#e8e1d0')); fold.rotation.z = Math.PI / 2; fold.position.set(0, 0.37, 0.004); g.add(fold);
+  g.rotation.set(-0.25, 0, 0.05);
+  return g;
+}
+
 export function buildItem(id: string): THREE.Object3D {
   const kind = ITEMS[id]?.kind;
   switch (id) {
@@ -702,6 +723,7 @@ export function buildItem(id: string): THREE.Object3D {
     case 'bouquet': return bouquet();
     case 'sandwich': return sandwich();
     case 'book': return book();
+    case 'paper': return newspaper();
     case 'bunnyapple': return bunnyApple();
     case 'lemonade': return lemonade();
     case 'racket': return racket();

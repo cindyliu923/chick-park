@@ -180,8 +180,11 @@ function common(r: Room) {
   const plaster = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, map: tex('tex-plaster', 3, 1.2), color: id === 'florist' ? '#fff1f4' : id === 'bakery' ? '#fff1dc' : id === 'breakfast' ? '#fffaf0' : id === 'broker' ? '#f7e8cc' : '#fbfbf8' });
   const skirtM = toon(id === 'store' ? '#9aa3ad' : '#8a5f3c');
   const faces: [Wall, number, number, number, number][] = [[walls.back, 0, -D / 2 + 0.01, W, 0], [walls.front, 0, D / 2 - 0.01, W, Math.PI], [walls.left, -W / 2 + 0.01, 0, D, Math.PI / 2], [walls.right, W / 2 - 0.01, 0, D, -Math.PI / 2]];
+  // (the exchange's tall hall: one even warm plaster on every wall, its grain the same size on each,
+  // so the walls don't change colour with which way they face the light)
+  const hallPlaster = (len: number) => new THREE.MeshBasicMaterial({ map: tex('tex-plaster', len / 5, H / 5), color: '#f0dcb8' });
   for (const [wall, x, z, len, ry] of faces) {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(len, H), plaster); p.position.set(x, H / 2, z); p.rotation.y = ry; g.add(p);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(len, H), id === 'broker' ? hallPlaster(len) : plaster); p.position.set(x, H / 2, z); p.rotation.y = ry; g.add(p);
     const sk = new THREE.Mesh(box(len, 0.14, 0.03), skirtM); sk.position.set(x, 0.07, z); sk.rotation.y = ry; sk.translateZ(0.015); g.add(sk);
     r.decor(wall, p, sk);
   }
@@ -688,7 +691,8 @@ function broker(r: Room) {
     const lun = new THREE.Shape(); lun.moveTo(-W / 2, H);
     for (let k = 0; k <= 24; k++) { const a = -AV + (k * 2 * AV) / 24; lun.lineTo(RV * Math.sin(a), YC + RV * Math.cos(a)); }
     lun.lineTo(W / 2, H); lun.lineTo(-W / 2, H);
-    const lg = new THREE.ShapeGeometry(lun, 4), plasterM = new THREE.MeshLambertMaterial({ color: '#f7e8cc' });
+    const lg = new THREE.ShapeGeometry(lun, 4), plasterM = new THREE.MeshBasicMaterial({ map: tex('tex-plaster', W / 5, (crown - H) / 5), color: '#f0dcb8' });
+    { const uv = lg.attributes.uv, pos = lg.attributes.position; for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + W / 2) / W, (pos.getY(i) - H) / (crown - H)); }
     const lb = mesh(g, lg, plasterM, 0, 0, -D / 2 + 0.02); r.decor(walls.back, lb);
     const lf = mesh(g, lg, plasterM, 0, 0, D / 2 - 0.02); lf.rotation.y = Math.PI; r.decor(walls.front, lf);
     // the name in gilt letters on the back lunette, a fan window in the front one
@@ -981,7 +985,31 @@ function broker(r: Room) {
     for (const f of [-1, 1]) { mesh(bl, new THREE.TorusGeometry(0.06, 0.012, 6, 12, Math.PI * 0.7), gold, 0.28, 0.38, f * 0.05).rotation.set(0, f * 0.4, 0.4);
       for (const lx of [0.15, -0.15]) mesh(bl, new THREE.CylinderGeometry(0.03, 0.025, 0.18, 10), gold, lx, 0.09, f * 0.07); }
     r.solid(-10.3, 1.4, 0.45);
-    for (const [x, z] of [[-10.3, 7.7], [-5.6, 7.9]]) { const pl = pottedPlant(1.3); pl.position.set(x, 0, z); g.add(pl); r.solid(x, z, 0.4); }
+    for (const [x, z] of [[-5.6, 7.9]]) { const pl = pottedPlant(1.3); pl.position.set(x, 0, z); g.add(pl); r.solid(x, z, 0.4); }
+    // the newspaper rack (報架) in the corner: a timber floor stand, its bars stepped back like a
+    // ladder, each paper clamped in a long wooden clip and hanging folded over its bar
+    { const rk = new THREE.Group(); rk.position.set(-10.4, 0, 7.4); rk.rotation.y = Math.PI / 2; g.add(rk);
+      for (const sx of [-0.5, 0.5]) {
+        rod(rk, V(sx, 0.04, -0.28), V(sx, 1.45, 0.02), 0.025, woodD); rod(rk, V(sx, 0.04, 0.28), V(sx, 1.05, -0.06), 0.022, woodD);
+        mesh(rk, new RoundedBoxGeometry(0.08, 0.04, 0.66, 2, 0.015), woodD, sx, 0.02, 0);
+      }
+      const papers: [string, string, string][] = [['小雞財經報', '台股收盤', '#c4232c'], ['啾啾日報', '遊樂園新設施', '#2a2420'], ['小雞財經報', '預約單教學', '#1d2a6b'], ['島民晚報', '夜市大排長龍', '#2a2420']];
+      papers.forEach(([name, head, hc], k) => {
+        const y = 0.62 + k * 0.24, z = -0.28 + ((y - 0.04) / 1.41) * 0.3 + 0.03; // on the slope of the front legs
+        rod(rk, V(-0.5, y, z), V(0.5, y, z), 0.014, woodL); // the bar
+        const pt = printed(0.38, 0.44, 600, (c, W2, H2) => { c.fillStyle = '#f1ebdd'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#2a2420'; c.font = `900 ${H2 * 0.1}px ${FONT}`; c.textAlign = 'center'; c.fillText(name, W2 / 2, H2 * 0.13);
+          c.fillRect(W2 * 0.05, H2 * 0.16, W2 * 0.9, H2 * 0.008); c.fillStyle = hc; c.font = `900 ${H2 * 0.08}px ${FONT}`; c.fillText(head, W2 / 2, H2 * 0.27);
+          c.fillStyle = 'rgba(42,36,32,.5)'; for (let col = 0; col < 2; col++) for (let l = 0; l < 12; l++) c.fillRect(W2 * (0.06 + col * 0.46), H2 * (0.33 + l * 0.05), W2 * (l % 4 === 3 ? 0.22 : 0.4), H2 * 0.016);
+          c.fillStyle = '#bdb3a0'; c.fillRect(W2 * 0.52, H2 * 0.68, W2 * 0.42, H2 * 0.22); });
+        (pt.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
+        pt.position.set(0, y - 0.21, z + 0.012); pt.rotation.x = -0.12; rk.add(pt);
+        const bk = mesh(rk, new THREE.PlaneGeometry(0.38, 0.3), toon('#e6dfcd', { side: THREE.DoubleSide }), 0, y - 0.14, z - 0.02); bk.rotation.x = 0.18; // folded back over the bar
+        mesh(rk, new RoundedBoxGeometry(0.46, 0.035, 0.03, 2, 0.01), woodD, 0, y + 0.005, z + 0.022); // its clip
+      });
+      mesh(rk, new RoundedBoxGeometry(1.1, 0.04, 0.05, 2, 0.015), woodD, 0, 1.43, 0.02);
+      const tag = printed(0.5, 0.12, 900, (c, W2, H2) => { c.fillStyle = '#5e3a1e'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#f6dc8a'; c.font = `900 ${H2 * 0.6}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('報紙・看完請放回', W2 / 2, H2 / 2, W2 - 10); });
+      tag.position.set(0, 1.52, 0.03); rk.add(tag);
+      r.solid(-10.4, 7.4, 0.5); }
   }
   // ---- by the way out: an arched frame round the doors, a bench, plants, a water cooler, the notice ----
   { const fr = new THREE.Group(); fr.position.set(0, 0, D / 2 - 0.04); fr.rotation.y = Math.PI; g.add(fr); r.decor(walls.front, fr);

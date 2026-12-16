@@ -126,6 +126,7 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   edamame: { label: '鹽烤毛豆', kind: 'food', color: '#7fbf4a' },
   oolong: { label: '熱烏龍茶', kind: 'drink', color: '#c9883a' },
   seeds: { label: '一盤瓜子', kind: 'food', color: '#3a3a40' },
+  paper: { label: '小雞財經報', kind: 'keep', color: '#efe9dc' },
 };
 /** drinks with alcohol in them (the game's own: a rosy face and a little sway, nothing more) */
 export const ALCOHOL: readonly string[] = ['beer', 'cocktail', 'plumwine'];
@@ -658,6 +659,7 @@ export const SHOPS: Record<string, Shop> = {
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
   coachpanda: { name: '貓熊教練', verb: '跟貓熊教練借球拍', items: ['paddle'] },
   libdesk: { name: '借書櫃台', verb: '借書', items: ['book'] },
+  paperrack: { name: '報架', verb: '拿一份報紙 📰', items: ['paper'] },
   confcafe: { name: '咖啡吧', verb: '買咖啡點心', items: ['coffee', 'water', 'cookies', 'chips'] },
   beer: { name: '海景啤酒花園・吧台', verb: '點飲料', items: ['beer', 'cocktail', 'plumwine', 'nabeer', 'lemonade', 'edamame'] },
   gossip: { name: '八卦涼亭・阿姨的茶', verb: '喝茶嗑瓜子', items: ['oolong', 'seeds'] },
@@ -776,6 +778,8 @@ export const SPOTS: Spot[] = [
   // (at each teller window you stand in its lane, facing the clerk)
   ...BROKER_WINDOWS.map(([sw, z], k) => ({ id: `brokerW${k}`, kind: 'shop' as const, x: brokerRoom().x + sw * (brokerRoom().w / 2 - 2.4), z: brokerRoom().z + z, ry: sw * Math.PI / 2 })),
   ...BROKER_CHAIRS.map(([x, z, ry], k) => ({ id: `brk${k}`, kind: 'sit' as const, x: brokerRoom().x + x, z: brokerRoom().z + z, ry })),
+  // the newspaper rack in the lounge's corner: take a paper, read it, put it back
+  { id: 'paperrack', kind: 'shop' as const, x: brokerRoom().x - 9.3, z: brokerRoom().z + 7.4, ry: -Math.PI / 2 },
   // inside the convenience store: in front of the drinks fridges, and in the snack aisle
   { id: 'storefridge', kind: 'shop' as const, x: -60 - 18 / 2 + 2.0, z: -240 + 0.3, ry: -Math.PI / 2 },
   { id: 'storeshelf', kind: 'shop' as const, x: -60 + 3.8, z: -240 + 1.5, ry: Math.PI / 2 },
