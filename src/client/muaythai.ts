@@ -657,7 +657,8 @@ export class MuayThai {
     FIGHTERS.slice(0, 3).forEach((f, k) => {
       const c = new Chick({ species: f.species, style: 'mochi', color: f.color, acc: f.acc, name: f.name, npc: true });
       const seat = [[W / 2 - 1.0, 2.9, -Math.PI / 2], [W / 2 - 1.0, 5.1, -Math.PI / 2], [6.6, 8.3, Math.PI]][k]; // on the benches by the right wall
-      c.root.position.set(r.x + seat[0], 0.45, r.z + seat[1]); c.root.rotation.y = seat[2]; c.activity = 'sit'; scene.add(c.root); this.crowd.push(c);
+      // (sitting already puts them at a bench's height, so they stay on the floor)
+      c.root.position.set(r.x + seat[0], 0, r.z + seat[1]); c.root.rotation.y = seat[2]; c.activity = 'sit'; scene.add(c.root); this.crowd.push(c);
     });
   }
 

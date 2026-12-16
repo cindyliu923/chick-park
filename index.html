@@ -15,6 +15,28 @@
 <body>
   <canvas id="stage"></canvas>
 
+  <!-- while the island loads: a sky, clouds drifting, a chick hopping, and a bar -->
+  <div id="boot" class="boot" aria-live="polite">
+    <div class="boot-cloud c1"></div><div class="boot-cloud c2"></div><div class="boot-cloud c3"></div>
+    <div class="boot-mid">
+      <svg class="boot-chick" viewBox="0 -26 120 146" aria-hidden="true">
+        <ellipse cx="60" cy="112" rx="30" ry="5" fill="rgba(60,40,20,.18)"/>
+        <g class="hop">
+          <path d="M52 22c-6-10 4-14 8-6 2-9 13-7 9 3 8-3 10 7 2 9" fill="#e8473f"/>
+          <ellipse cx="60" cy="66" rx="40" ry="38" fill="#ffd84a" stroke="#6b4a2a" stroke-width="3"/>
+          <ellipse cx="23" cy="70" rx="7" ry="13" fill="#f2c43a" stroke="#6b4a2a" stroke-width="2.5" transform="rotate(20 23 70)"/>
+          <ellipse cx="97" cy="70" rx="7" ry="13" fill="#f2c43a" stroke="#6b4a2a" stroke-width="2.5" transform="rotate(-20 97 70)"/>
+          <circle cx="46" cy="58" r="4.5" fill="#3b2a20"/><circle cx="74" cy="58" r="4.5" fill="#3b2a20"/>
+          <circle cx="47.5" cy="56.5" r="1.4" fill="#fff"/><circle cx="75.5" cy="56.5" r="1.4" fill="#fff"/>
+          <path d="M54 66h12l-6 8z" fill="#ff9a4a" stroke="#c86a2a" stroke-width="1.5" stroke-linejoin="round"/>
+          <ellipse cx="36" cy="70" rx="6" ry="3.5" fill="#ff9bb0" opacity=".7"/><ellipse cx="84" cy="70" rx="6" ry="3.5" fill="#ff9bb0" opacity=".7"/>
+        </g>
+      </svg>
+      <p class="boot-text">小雞們正在布置遊樂園<span class="dots"><i>.</i><i>.</i><i>.</i></span></p>
+      <div class="boot-bar"><i></i></div>
+    </div>
+  </div>
+
   <!-- character creator -->
   <section id="start" class="card start" aria-labelledby="start-title">
     <h1 id="start-title">小雞遊樂園</h1>

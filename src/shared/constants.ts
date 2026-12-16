@@ -264,6 +264,8 @@ export const SHOP_ROOMS = [
  *  way out) where its terminals face outward; staff come in through the gap at the back */
 export const BROKER_DESK = { x: 0, z: 0, r: 2.9 };
 export const BROKER_TERMINALS = [35, 80, 125, -35, -80, -125].map((d) => (d * Math.PI) / 180);
+/** the teller windows down the hall's sides: which wall (-1 left, 1 right), z, the sign, the clerk */
+export const BROKER_WINDOWS: [number, number, string, string][] = [[-1, -5.6, '開戶櫃檯', '開戶專員'], [-1, -2.4, '股票買賣', '交易櫃員'], [1, -5.6, '股票買賣', '交易櫃員'], [1, -2.4, '小雞理財', '理財專員']];
 /** the seats in the lounge (two benches facing over a coffee table) and on the bench by the way out: x, z, facing */
 export const BROKER_CHAIRS: [number, number, number][] = [
   [-10.0, 4.2, Math.PI / 2], [-10.0, 5.8, Math.PI / 2], [-7.1, 4.2, -Math.PI / 2], [-7.1, 5.8, -Math.PI / 2], [6.2, 8.05, Math.PI], [7.8, 8.05, Math.PI],
@@ -771,6 +773,8 @@ export const SPOTS: Spot[] = [
   // benches (in the room's own frame, the way out at +z)
   { id: 'broker', kind: 'shop' as const, x: brokerRoom().x, z: brokerRoom().z - brokerRoom().d / 2 + 4.2, ry: Math.PI },
   ...BROKER_TERMINALS.map((a, k) => ({ id: `brokerT${k}`, kind: 'shop' as const, x: brokerRoom().x + BROKER_DESK.x + Math.sin(a) * 3.45, z: brokerRoom().z + BROKER_DESK.z + Math.cos(a) * 3.45, ry: a + Math.PI })),
+  // (at each teller window you stand in its lane, facing the clerk)
+  ...BROKER_WINDOWS.map(([sw, z], k) => ({ id: `brokerW${k}`, kind: 'shop' as const, x: brokerRoom().x + sw * (brokerRoom().w / 2 - 2.4), z: brokerRoom().z + z, ry: sw * Math.PI / 2 })),
   ...BROKER_CHAIRS.map(([x, z, ry], k) => ({ id: `brk${k}`, kind: 'sit' as const, x: brokerRoom().x + x, z: brokerRoom().z + z, ry })),
   // inside the convenience store: in front of the drinks fridges, and in the snack aisle
   { id: 'storefridge', kind: 'shop' as const, x: -60 - 18 / 2 + 2.0, z: -240 + 0.3, ry: -Math.PI / 2 },

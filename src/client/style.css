@@ -437,7 +437,12 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 @keyframes rhroll { from { transform: scale(1); } to { transform: scale(1.07); } }
 
 /* 小雞證券: Taiwan's colours (red up, green down) */
-.stock { width: min(460px, calc(100% - 16px)); max-height: min(86vh, 760px); display: flex; flex-direction: column; }
+.stock { width: min(460px, calc(100% - 16px)); max-height: min(86vh, 760px); display: flex; flex-direction: column; overflow: hidden; }
+/* (on a phone the browser's own bars take part of 100vh: measure against what's really visible, so the
+   title and its close button never end up above the top of the screen; only the body scrolls) */
+@supports (height: 100dvh) { .stock { max-height: min(calc(100dvh - var(--safe-b) - env(safe-area-inset-top, 0px) - 40px), 760px); } }
+.stock > * { flex-shrink: 0; }
+.stock > .st-body { flex: 1 1 auto; min-height: 80px; }
 .stock .up { color: #e8303a; } .stock .down { color: #18a556; } .stock .flat { color: #6b5a4c; }
 .st-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 13px; padding: 2px 2px 6px; }
 .st-top b { font-size: 15px; }
@@ -493,3 +498,33 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 /* the 啾幣 you have, top right */
 .chip.wallet { background: #fff4c2; border-color: #c89a3a; }
 .chip.wallet b { font-variant-numeric: tabular-nums; }
+
+/* ---- loading: the sky with clouds drifting by, a chick hopping, a bar sliding ---- */
+.boot { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: none;
+  background: linear-gradient(180deg, #8fd0ff 0%, #c4e8ff 55%, #fff1d2 100%); transition: opacity .6s ease; }
+.boot.gone { opacity: 0; }
+.boot-cloud { position: absolute; width: 180px; height: 56px; border-radius: 40px; background: #fff; opacity: .92; animation: bootDrift 26s linear infinite; }
+.boot-cloud::before, .boot-cloud::after { content: ''; position: absolute; background: #fff; border-radius: 50%; }
+.boot-cloud::before { width: 80px; height: 80px; left: 26px; top: -40px; }
+.boot-cloud::after { width: 60px; height: 60px; left: 88px; top: -26px; }
+.boot-cloud.c1 { top: 12%; left: -200px; }
+.boot-cloud.c2 { top: 26%; left: -200px; transform: scale(.7); animation-duration: 34s; animation-delay: -12s; }
+.boot-cloud.c3 { top: 6%; left: -200px; transform: scale(.5); animation-duration: 42s; animation-delay: -25s; }
+@keyframes bootDrift { from { translate: 0 0; } to { translate: calc(100vw + 400px) 0; } }
+.boot-mid { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.boot-chick { width: 120px; height: 146px; }
+.boot-chick .hop { animation: bootHop .9s cubic-bezier(.3, 0, .4, 1) infinite; transform-origin: 60px 104px; }
+@keyframes bootHop { 0%, 100% { transform: translateY(0) scale(1.06, .94); } 40% { transform: translateY(-18px) scale(.96, 1.05); } 70% { transform: translateY(0) scale(1.04, .96); } }
+.boot-text { margin: 0; font-weight: 900; font-size: 18px; color: #4a3426; text-shadow: 0 2px 0 rgba(255,255,255,.7); }
+.boot-text .dots i { font-style: normal; animation: bootDot 1.2s infinite; opacity: .2; }
+.boot-text .dots i:nth-child(2) { animation-delay: .2s; } .boot-text .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes bootDot { 50% { opacity: 1; } }
+.boot-bar { width: 180px; height: 10px; border-radius: 6px; background: rgba(255,255,255,.7); border: 2px solid #4a3426; overflow: hidden; }
+.boot-bar i { display: block; width: 40%; height: 100%; border-radius: 4px; background: #ffd447; animation: bootBar 1.3s ease-in-out infinite; }
+@keyframes bootBar { 0% { translate: -110% 0; } 100% { translate: 260% 0; } }
+/* the creator's pickers are filled in by the game: until then, only the name shows */
+.start .field:has(> .pills:empty), .start .field:has(> .swatches:empty) { display: none; }
+.start #enter:disabled { background: repeating-linear-gradient(110deg, #ffe58a 0 18px, #fff0b8 18px 36px); background-size: 200% 100%; animation: bootStripe 1.2s linear infinite; }
+@keyframes bootStripe { to { background-position: -72px 0; } }
+
+.start { z-index: 6; } /* above the loading sky */

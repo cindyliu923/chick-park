@@ -662,6 +662,8 @@ $('enter').addEventListener('click', () => {
 nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter').click(); });
 // the island is built and the button does something now: let them in
 { const b = $('enter') as HTMLButtonElement; if (b.textContent === '載入中…') { b.textContent = '進入遊樂園'; b.disabled = false; } }
+// and lift the loading sky away once the island has drawn (two frames, so it's there behind it)
+requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.getElementById('boot'); if (bt) { bt.classList.add('gone'); setTimeout(() => bt.remove(), 700); } }));
 
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)

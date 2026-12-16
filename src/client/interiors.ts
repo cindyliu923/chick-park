@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { INK, toon } from './chick';
 import { FONT } from './fx';
 import { ledPanel } from './quoteboard';
-import { BROKER_DESK, BROKER_TERMINALS } from '../shared/constants';
+import { BROKER_DESK, BROKER_TERMINALS, BROKER_WINDOWS } from '../shared/constants';
 import { Chick } from './chick';
 
 // What's inside the old-street shops, furnished like the real ones: a Taiwanese convenience
@@ -650,9 +650,9 @@ function broker(r: Room) {
     c.fillStyle = fg; c.font = `900 ${H2 * 0.5}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, W2 / 2, H2 * 0.54, W2 * 0.84);
   });
   /** a person-sized chick at work, its name tag hidden (they're staff, not players) */
-  const staff = (x: number, y: number, z: number, ry: number, acc: 'none' | 'glasses' | 'headphones' = 'none') => {
-    const c = new Chick({ species: 'chick', style: 'mochi', color: '#ffd84a', acc, name: '交易員', npc: true });
-    c.root.traverse((o) => { if (o instanceof THREE.Sprite) o.visible = false; });
+  const staff = (x: number, y: number, z: number, ry: number, acc: 'none' | 'glasses' | 'headphones' = 'none', role = '') => {
+    const c = new Chick({ species: 'chick', style: 'mochi', color: '#ffd84a', acc, name: role || '交易員', npc: true });
+    if (!role) c.root.traverse((o) => { if (o instanceof THREE.Sprite) o.visible = false; }); // (a clerk with a job to tell you about wears a name tag)
     c.root.position.set(x, y, z); c.root.rotation.y = ry; g.add(c.root); return c;
   };
 
@@ -856,7 +856,7 @@ function broker(r: Room) {
       rod(bell, V(0, 0.06, 0), V(0, 0.075, 0), 0.006, steel); }
     { const pen = new THREE.Group(); pen.position.set(1.6, 1.16, 0.3); cg.add(pen);
       mesh(pen, new THREE.CylinderGeometry(0.035, 0.04, 0.015, 16), brass, 0, 0.008, 0); rod(pen, V(0, 0.015, 0), V(0, 0.13, -0.04), 0.006, toon('#2f5fbf')); }
-    staff(-3.4, 0.38, cz - 1.0, 0, 'glasses'); staff(3.4, 0.38, cz - 1.0, 0); // (in the room's frame, behind the counter)
+    staff(-3.4, 0.38, cz - 1.0, 0, 'glasses', '開戶專員'); staff(3.4, 0.38, cz - 1.0, 0, 'none', '理財專員'); // (in the room's frame, behind the counter)
     r.seg(-CL / 2, cz, CL / 2, cz, 0.5); r.seg(-CL / 2 - 0.3, cz - 0.3, -CL / 2 - 0.3, -D / 2, 0.3); r.seg(CL / 2 + 0.3, cz - 0.3, CL / 2 + 0.3, -D / 2, 0.3);
   }
   // the screens: three big boards high on the back wall (prices, the index's day, more prices), and a
@@ -873,7 +873,7 @@ function broker(r: Room) {
     const ck = clock(); ck.position.set(5.0, 3.0, -D / 2 + 0.03); g.add(ck); r.decor(walls.back, ck); }
 
   // ---- the arched teller windows down both sides, under the galleries, with queue ropes ----
-  const teller = (s: number, z: number, text: string) => {
+  const teller = (s: number, z: number, text: string, role: string) => {
     const tg = new THREE.Group(); tg.position.set(s * (W / 2), 0, z); tg.rotation.y = -s * Math.PI / 2; g.add(tg); r.decor(walls[s < 0 ? 'left' : 'right'], tg);
     // (in the group's frame +z points into the hall, the wall at z = 0)
     const AW = 2.0, AH = 2.5;
@@ -891,16 +891,16 @@ function broker(r: Room) {
     mesh(tg, box(AW - 0.1, 0.03, 0.03), brass, 0, 1.83, CZ - 0.1); mesh(tg, box(0.4, 0.03, 0.03), brass, 0, 1.17, CZ - 0.1);
     for (const f of [-1, 1]) mesh(tg, box(0.1, 1.06, CZ - 0.27), wood, f * (AW / 2 - 0.05), 0.53, (CZ - 0.27) / 2); // its ends, back to the wall
     // the hanging sign under the arch, on two chains
-    const sb = signBoard(text, 1.2, 0.36); sb.position.set(0, AH + 0.25, 0.2); tg.add(sb);
-    for (const f of [-1, 1]) rod(tg, V(f * 0.45, AH + 0.43, 0.2), V(f * 0.45, AH + 0.75, 0.12), 0.006, brass);
+    const sb = signBoard(text, 1.2, 0.36); sb.position.set(0, AH + 0.6, 0.12); tg.add(sb); // up in the arch, clear of the clerk's head
+    for (const f of [-1, 1]) rod(tg, V(f * 0.45, AH + 0.78, 0.12), V(f * 0.4, AH + 0.92, 0.06), 0.006, brass);
     // the clerk behind, on a step, with a screen and a stamp pad
     const st = new THREE.Group(); st.position.set(0.5, 1.1, CZ - 0.02); tg.add(st);
     mesh(st, new RoundedBoxGeometry(0.42, 0.26, 0.03, 2, 0.008), frameM, 0, 0.2, -0.1); rod(st, V(0, 0, -0.12), V(0, 0.08, -0.11), 0.012, frameM);
     mesh(tg, new RoundedBoxGeometry(0.12, 0.02, 0.08, 2, 0.006), red, -0.5, 1.115, CZ + 0.15);
     mesh(tg, box(AW, 0.36, CZ - 0.27), toon('#a07850'), 0, 0.18, (CZ - 0.27) / 2);
-    const c = staff(0, 0.36, 0, 0, Math.abs(z) > 4 ? 'glasses' : 'none'); tg.add(c.root); c.root.position.set(0, 0.36, 0.55);
+    const c = staff(0, 0.36, 0, 0, Math.abs(z) > 4 ? 'glasses' : 'none', role); tg.add(c.root); c.root.position.set(0, 0.36, 0.55);
   };
-  teller(-1, -5.6, '開戶櫃檯'); teller(-1, -2.4, '股票買賣'); teller(1, -5.6, '股票買賣'); teller(1, -2.4, '小雞理財');
+  for (const [s2, z, t, role] of BROKER_WINDOWS) teller(s2, z, t, role);
   for (const s of [-1, 1]) r.seg(s * (W / 2 - 1.62), -6.8, s * (W / 2 - 1.62), -1.2, 0.35);
   // brass posts with red ropes, a lane to the windows on each side
   const ropeM = toon('#a8202a');

@@ -1,7 +1,24 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { resolve } from 'node:path';
 
+/** the game itself (a big chunk the start-up script imports once signing in is sorted) starts
+ *  downloading with the page, not after: a preload hint for it in the page's head */
+function preloadGame(): Plugin {
+  return {
+    name: 'preload-game',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        if (!ctx.bundle || !ctx.filename.endsWith('/index.html') || ctx.filename.includes('/admin/')) return html;
+        const game = Object.values(ctx.bundle).find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith('/src/client/main.ts'));
+        return game ? html.replace('</head>', `  <link rel="modulepreload" crossorigin href="/${game.fileName}">\n</head>`) : html;
+      },
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [preloadGame()],
   build: {
     outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 900,
     // the game, and the owner's dashboard (its data needs the ADMIN_KEY; the page itself holds nothing secret)
