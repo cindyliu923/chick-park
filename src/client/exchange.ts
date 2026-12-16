@@ -56,8 +56,13 @@ export class Exchange {
   /** show the panel (at the counter or a terminal) */
   async show() {
     this.pick = null; this.tab = 'list'; this.render();
+    if (!this.day) { await this.load(); this.render(); } // (the first try may have failed: try again now)
     await this.refreshMe();
   }
+  /** how many 啾幣 you have in hand (null until the account has been read) */
+  get cash() { return this.acc ? this.acc.cash : null; }
+  /** read your account without opening the panel (for the 啾幣 shown top right) */
+  async refreshWallet() { await this.refreshMe(); }
   private async refreshMe() {
     try {
       const r = await fetch('/api/stock/me', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
@@ -248,7 +253,7 @@ export class Exchange {
     this.el.querySelectorAll<HTMLButtonElement>('.st-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
     const d = this.day;
     (this.el.querySelector('.st-foot') as HTMLElement).textContent = d ? `${this.sample ? '示範資料・' : ''}以 ${d.date.slice(5).replace('-', '/')} 的真實行情模擬（每 15 秒一跳）・資料來源：臺灣證券交易所・遊戲幣，不是投資建議` : '';
-    if (!d) { this.body.innerHTML = '<p class="muted">交易所資料讀取中…</p>'; return; }
+    if (!d) { this.body.innerHTML = '<p class="muted">交易所資料讀取中…</p>'; if (Date.now() - this.loaded > 8000) void this.load().then(() => this.render()); return; }
     if (this.pick) return this.renderDetail(this.pick, now, ph);
     if (this.tab === 'list') {
       this.body.innerHTML = `<div class="st-list">${this.quotes(now).map((q) => `<button class="st-row" data-code="${q.code}"><span class="nm"><b>${esc(q.name)}</b><small>${q.code}・${esc(q.tag)}</small></span><span class="px ${sign(q.d)}">${priceText(q.price)}</span><span class="ch ${sign(q.d)}">${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}<small>${(q.d / q.prev * 100).toFixed(2)}%</small></span></button>`).join('')}</div>`;

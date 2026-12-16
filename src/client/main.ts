@@ -283,6 +283,13 @@ const guest = store.get<string>('chick.guest', '') || crypto.randomUUID();
 store.set('chick.guest', guest);
 // 小雞證券: the market and your account there (play money only)
 const exchange = new Exchange({ guest, name: () => profile.name, signedIn: () => account.signedIn, toast: (t, ms) => toast(t, ms), now: () => sharedNow() });
+// the 啾幣 chip top right: kept to the account the exchange last read (tap it to hear how to earn more)
+setInterval(() => {
+  const c = exchange.cash, b = $('btnWallet');
+  if (c === null) return;
+  b.hidden = false; const t = Math.round(c).toLocaleString('en-US'); if ($('walletAmt').textContent !== t) $('walletAmt').textContent = t;
+}, 1000);
+$('btnWallet').addEventListener('click', () => toast('🪙 啾幣：在小雞證券交易所買賣股票用。每天第一次進交易所會送 10,000 啾幣，持股每週一發股利', 5000));
 // blocking is done by the island (both ways, by player code): whoever you've blocked isn't sent to you
 
 // signing in keeps your chick and progress on your account (see account.ts); playing works without
@@ -636,6 +643,7 @@ $('enter').addEventListener('click', () => {
   ($('enter') as HTMLButtonElement).disabled = true;
   $('start').hidden = true;
   $('hud').hidden = false;
+  void exchange.refreshWallet(); // the 啾幣 you have, shown top right
   controls.enabled = true;
   camera.clearViewOffset();
   // tell the server where we were so we carry on from there: after a dropped connection, or

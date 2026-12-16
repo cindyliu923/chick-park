@@ -780,7 +780,12 @@ function broker(r: Room) {
       mesh(t, new RoundedBoxGeometry(0.5, 0.32, 0.03, 2, 0.008), caseM, 0, 0.32, 0.0);
       const ss = ledPanel('terminal', 0.47, 0.28, 900); ss.position.set(0, 0.32, 0.016); t.add(ss);
       rod(t, V(0, 0.0, -0.02), V(0, 0.17, -0.01), 0.015, caseM);
-      staff(Math.sin(a) * 1.45, 0.34, Math.cos(a) * 1.45, a, a > 0 ? 'headphones' : 'glasses'); // facing out over the desk
+      // (a trader's chair, pushed in: the desk is too tight for a chick our size to stand in it)
+      const ch = new THREE.Group(); ch.position.set(Math.sin(a) * 1.65, 0.34, Math.cos(a) * 1.65); ch.rotation.y = a; dk.add(ch);
+      mesh(ch, new THREE.CylinderGeometry(0.03, 0.03, 0.42, 8), steel, 0, 0.21, 0);
+      for (let k = 0; k < 5; k++) { const la = (k / 5) * Math.PI * 2; rod(ch, V(0, 0.04, 0), V(Math.cos(la) * 0.26, 0.03, Math.sin(la) * 0.26), 0.015, steel); mesh(ch, new THREE.SphereGeometry(0.03, 8, 6), toon('#1c1f25'), Math.cos(la) * 0.26, 0.03, Math.sin(la) * 0.26); }
+      mesh(ch, new RoundedBoxGeometry(0.46, 0.08, 0.44, 2, 0.03), toon('#2b2d33'), 0, 0.46, 0);
+      const bk2 = mesh(ch, new RoundedBoxGeometry(0.44, 0.5, 0.07, 2, 0.03), toon('#2b2d33'), 0, 0.78, -0.22); bk2.rotation.x = -0.08;
     }
     // the desk's little BUY / SELL signs, as traders hold up
     for (const [a, t, c] of [[0.3, 'BUY', '#2f9e4a'], [-0.32, 'SELL', '#c8323a'], [Math.PI * 0.5, 'BUY', '#2f7fd3']] as const) {
@@ -878,23 +883,25 @@ function broker(r: Room) {
     mesh(tg, new THREE.TorusGeometry(AW / 2 + 0.1, 0.1, 8, 28, Math.PI), wood, 0, AH, 0.08).scale.set(1, 1, 0.8);
     mesh(tg, box(0.26, 0.32, 0.18), woodD, 0, AH + AW / 2 + 0.12, 0.1); // the keystone
     // the counter in the arch, a glass screen on it with a slot to pass papers, a brass rail
-    mesh(tg, box(AW, 1.0, 0.55), panelWood(AW, 1.0, 1.0), 0, 0.5 + 0.06, 0.4);
-    mesh(tg, new RoundedBoxGeometry(AW + 0.1, 0.05, 0.66, 2, 0.015), toon('#e9dcc2'), 0, 1.08, 0.42);
-    mesh(tg, box(AW - 0.1, 0.7, 0.012), new THREE.MeshPhongMaterial({ color: '#e6f2f8', transparent: true, opacity: 0.28, shininess: 100 }), 0, 1.47, 0.3);
-    for (const f of [-1, 0, 1]) mesh(tg, box(0.03, 0.72, 0.03), brass, f * (AW / 2 - 0.06), 1.47, 0.3);
-    mesh(tg, box(AW - 0.1, 0.03, 0.03), brass, 0, 1.83, 0.3); mesh(tg, box(0.4, 0.03, 0.03), brass, 0, 1.17, 0.3);
+    const CZ = 1.35; // the counter stands out from the wall, the clerk between it and the wall
+    mesh(tg, box(AW, 1.0, 0.55), panelWood(AW, 1.0, 1.0), 0, 0.5 + 0.06, CZ);
+    mesh(tg, new RoundedBoxGeometry(AW + 0.1, 0.05, 0.66, 2, 0.015), toon('#e9dcc2'), 0, 1.08, CZ + 0.02);
+    mesh(tg, box(AW - 0.1, 0.7, 0.012), new THREE.MeshPhongMaterial({ color: '#e6f2f8', transparent: true, opacity: 0.28, shininess: 100 }), 0, 1.47, CZ - 0.1);
+    for (const f of [-1, 0, 1]) mesh(tg, box(0.03, 0.72, 0.03), brass, f * (AW / 2 - 0.06), 1.47, CZ - 0.1);
+    mesh(tg, box(AW - 0.1, 0.03, 0.03), brass, 0, 1.83, CZ - 0.1); mesh(tg, box(0.4, 0.03, 0.03), brass, 0, 1.17, CZ - 0.1);
+    for (const f of [-1, 1]) mesh(tg, box(0.1, 1.06, CZ - 0.27), wood, f * (AW / 2 - 0.05), 0.53, (CZ - 0.27) / 2); // its ends, back to the wall
     // the hanging sign under the arch, on two chains
     const sb = signBoard(text, 1.2, 0.36); sb.position.set(0, AH + 0.25, 0.2); tg.add(sb);
     for (const f of [-1, 1]) rod(tg, V(f * 0.45, AH + 0.43, 0.2), V(f * 0.45, AH + 0.75, 0.12), 0.006, brass);
     // the clerk behind, on a step, with a screen and a stamp pad
-    const st = new THREE.Group(); st.position.set(0.5, 1.1, 0.38); tg.add(st);
+    const st = new THREE.Group(); st.position.set(0.5, 1.1, CZ - 0.02); tg.add(st);
     mesh(st, new RoundedBoxGeometry(0.42, 0.26, 0.03, 2, 0.008), frameM, 0, 0.2, -0.1); rod(st, V(0, 0, -0.12), V(0, 0.08, -0.11), 0.012, frameM);
-    mesh(tg, new RoundedBoxGeometry(0.12, 0.02, 0.08, 2, 0.006), red, -0.5, 1.115, 0.55);
-    mesh(tg, box(AW, 0.36, 0.5), toon('#a07850'), 0, 0.18, 0.0 + 0.1);
-    const c = staff(0, 0.36, -0.05, 0, Math.abs(z) > 4 ? 'glasses' : 'none'); tg.add(c.root); c.root.position.set(0, 0.36, 0.08);
+    mesh(tg, new RoundedBoxGeometry(0.12, 0.02, 0.08, 2, 0.006), red, -0.5, 1.115, CZ + 0.15);
+    mesh(tg, box(AW, 0.36, CZ - 0.27), toon('#a07850'), 0, 0.18, (CZ - 0.27) / 2);
+    const c = staff(0, 0.36, 0, 0, Math.abs(z) > 4 ? 'glasses' : 'none'); tg.add(c.root); c.root.position.set(0, 0.36, 0.55);
   };
   teller(-1, -5.6, '開戶櫃檯'); teller(-1, -2.4, '股票買賣'); teller(1, -5.6, '股票買賣'); teller(1, -2.4, '小雞理財');
-  for (const s of [-1, 1]) r.seg(s * (W / 2 - 0.65), -6.8, s * (W / 2 - 0.65), -1.2, 0.35);
+  for (const s of [-1, 1]) r.seg(s * (W / 2 - 1.62), -6.8, s * (W / 2 - 1.62), -1.2, 0.35);
   // brass posts with red ropes, a lane to the windows on each side
   const ropeM = toon('#a8202a');
   for (const s of [-1, 1]) {
