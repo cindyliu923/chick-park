@@ -935,7 +935,8 @@ function broker(r: Room) {
     return b;
   };
   bench(-10.15, 5.0, Math.PI / 2, 2.6); bench(-6.95, 5.0, -Math.PI / 2, 2.6);
-  r.seg(-10.3, 3.6, -10.3, 6.4, 0.35); r.seg(-6.8, 3.6, -6.8, 6.4, 0.35);
+  // (each bench solid along its back, so you stand up off the front of it, not into the wall)
+  r.seg(-10.45, 3.6, -10.45, 6.4, 0.2); r.seg(-6.65, 3.6, -6.65, 6.4, 0.2);
   { const tb = new THREE.Group(); tb.position.set(-8.55, 0, 5.0); g.add(tb); // a coffee table with the paper on it, cups and a plant
     mesh(tb, new RoundedBoxGeometry(0.7, 0.05, 1.3, 2, 0.02), woodD, 0, 0.45, 0);
     for (const [lx, lz] of [[-0.28, -0.58], [0.28, -0.58], [-0.28, 0.58], [0.28, 0.58]]) mesh(tb, box(0.05, 0.43, 0.05), woodD, lx, 0.215, lz);

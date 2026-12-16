@@ -135,13 +135,20 @@ async function stock(req: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === '/api/market' && req.method === 'GET') return at ? json(await market.market(at)) : cached(() => market.market());
   if (url.pathname === '/api/stock/top' && req.method === 'GET') return cached(() => market.top());
   if (req.method !== 'POST') return new Response('Not found', { status: 404 });
-  const body = (await req.json().catch(() => null)) as { guest?: unknown; name?: unknown; code?: unknown; side?: unknown; qty?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { guest?: unknown; name?: unknown; code?: unknown; side?: unknown; qty?: unknown; limit?: unknown; id?: unknown } | null;
   const uid = await sessionUid(req, env).catch(() => null), guest = String(body?.guest ?? '');
   if (!uid && !/^[0-9a-f-]{20,40}$/i.test(guest)) return json({ error: 'who' }, 400);
   const key = uid ? `u:${uid}` : `g:${await hashId(guest)}`, name = cleanName(String(body?.name ?? '')) ?? '小雞';
   if (url.pathname === '/api/stock/me') return json(await market.me(key, name, !!uid, at));
   if (url.pathname === '/api/stock/checkin') return json(await market.checkIn(key, name, !!uid, at));
   if (url.pathname === '/api/stock/rescue') return json(await market.rescue(key, at));
+  if (url.pathname === '/api/stock/order') {
+    const side = body?.side === 'sell' ? 'sell' : body?.side === 'buy' ? 'buy' : null;
+    if (!side) return json({ error: 'side' }, 400);
+    const limit = body?.limit === null || body?.limit === undefined ? null : Number(body.limit);
+    return json(await market.order(key, name, !!uid, String(body?.code ?? ''), side, Number(body?.qty), limit, at));
+  }
+  if (url.pathname === '/api/stock/cancel') return json(await market.cancel(key, String(body?.id ?? '').slice(0, 12), at));
   if (url.pathname === '/api/stock/trade') {
     const side = body?.side === 'sell' ? 'sell' : body?.side === 'buy' ? 'buy' : null;
     if (!side) return json({ error: 'side' }, 400);

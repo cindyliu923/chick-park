@@ -69,3 +69,31 @@ test('the exchange: in session only, at the path price, fees and tax, and the ch
   // the rescue is only for those nearly out of money
   assert.match((await post('/api/stock/rescue', { guest, name: '股神雞' }, later)).error, /低於/);
 });
+
+test('reserved orders: placed before the open, filled at the opening price (at the limit or better)', { skip }, async () => {
+  const m = await fetch(BASE + '/api/market', { headers: { 'x-market-at': String(Date.now()) } }).then((r) => r.json());
+  const day = m.day, at = (hhmm) => Date.parse(`${day.plays}T${hhmm}:00+08:00`), guest = crypto.randomUUID(), who = { guest, name: '預約雞' };
+  const q = day.q['2330'], open = q.o;
+  // in session you just trade
+  assert.match((await post('/api/stock/order', { ...who, code: '2330', side: 'buy', qty: 10, limit: null }, at('10:00'))).error, /開盤中/);
+  // before the open: one at the opening price, one with a limit below it (won't fill), one to cancel
+  const a = await post('/api/stock/order', { ...who, code: '2330', side: 'buy', qty: 10, limit: null }, at('08:00'));
+  assert.ok(a.ok, JSON.stringify(a)); assert.equal(a.order.for, day.plays);
+  const low = S.roundTick(Math.max(S.limitDown(q.p), open * 0.97), false, 'down');
+  const b = await post('/api/stock/order', { ...who, code: '2330', side: 'buy', qty: 5, limit: low < open ? low : S.limitDown(q.p) }, at('08:01'));
+  assert.ok(b.ok, JSON.stringify(b));
+  assert.match((await post('/api/stock/order', { ...who, code: '2330', side: 'buy', qty: 1, limit: q.p * 2 }, at('08:02'))).error, /漲停/);
+  assert.match((await post('/api/stock/order', { ...who, code: '2317', side: 'sell', qty: 1, limit: null }, at('08:03'))).error, /沒有那麼多/);
+  const c = await post('/api/stock/order', { ...who, code: '0050', side: 'buy', qty: 1, limit: null }, at('08:04'));
+  assert.ok((await post('/api/stock/cancel', { ...who, id: c.order.id }, at('08:05'))).ok);
+  assert.equal((await post('/api/stock/me', who, at('08:30'))).acc.orders.length, 2, 'still waiting before nine');
+  // after the open: the first filled at the open, the limit one not (if the open was above it)
+  const me = await post('/api/stock/me', who, at('09:05'));
+  assert.equal(me.acc.orders.length, 0);
+  assert.equal(me.acc.pos['2330'].q, 10 + (b.order.limit >= open ? 5 : 0));
+  const fill = me.news.find((n) => n.qty === 10);
+  assert.ok(fill.ok); assert.equal(fill.price, open);
+  if (b.order.limit < open) assert.equal(me.news.find((n) => n.qty === 5).ok, false);
+  // told once
+  assert.equal((await post('/api/stock/me', who, at('09:10'))).news.length, 0);
+});

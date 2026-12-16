@@ -1955,6 +1955,9 @@ function collide(x: number, z: number) {
     if (d < min && d > 1e-4) { x = cx + (dx / d) * min; z = cz + (dz / d) * min; if (body) bumped = true; }
   };
   bumped = false;
+  // indoors (the rooms are far out over the sea), a step never takes you out through a wall: whatever
+  // pushes you, you stay in the room until you use its door
+  const inRoomNow = me ? roomAt(me.x, me.z, 0.5) : null;
   for (let pass = 0; pass < 2; pass++) {
     for (const o of OBSTACLES) push(o.x, o.z, o.r);
     for (const o of world.colliders.circles) push(o.x, o.z, o.r);
@@ -1973,6 +1976,10 @@ function collide(x: number, z: number) {
       const k = l2 ? Math.max(0, Math.min(1, ((x - sg.ax) * vx + (z - sg.az) * vz) / l2)) : 0;
       push(sg.ax + vx * k, sg.az + vz * k, sg.r);
     }
+  }
+  if (inRoomNow && me) {
+    const r = inRoomNow, m = 0.6; // keep a body's width inside its walls
+    x = Math.max(r.x - r.w / 2 + m, Math.min(r.x + r.w / 2 - m, x)); z = Math.max(r.z - r.d / 2 + m, Math.min(r.z + r.d / 2 - m, z));
   }
   const d = Math.hypot(x, z);
   // the pier and the jetties have ropes along their sides: in the water you swim round them, not under

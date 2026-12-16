@@ -476,7 +476,8 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .st-est, .st-held { font-size: 12px; color: #6b5a4c; text-align: center; }
 .st-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .st-btns button { font: inherit; font-size: 18px; font-weight: 900; color: #fff; padding: 10px; border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
-.st-btns .buy { background: #e8303a; } .st-btns .sell { background: #18a556; }
+.st-btns .buy, .st-btns .pbuy { background: #e8303a; } .st-btns .sell, .st-btns .psell { background: #18a556; }
+.st-pre { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .st-btns button:disabled { opacity: .4; cursor: default; }
 .stock h4 { margin: 10px 0 4px; font-size: 13px; }
 .st-log div { font-size: 12px; padding: 3px 0; border-bottom: 1px dashed #eee3d4; display: flex; gap: 6px; }

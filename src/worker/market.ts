@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  DAILY_GIFT, RESCUE_BELOW, RESCUE_TO, weekOf, LOT, START_CASH, STOCKS, STOCK_BY_CODE, nextWeekday, phaseOf, priceAt, tradeCost, twTime,
+  DAILY_GIFT, RESCUE_BELOW, RESCUE_TO, weekOf, LOT, START_CASH, STOCKS, STOCK_BY_CODE, nextWeekday, phaseOf, priceAt, tradeCost, twTime, limitUp, limitDown, roundTick, MAX_ORDERS,
   type MarketDay, type Quote,
 } from '../shared/stocks';
 import { SAMPLE_DAY } from '../shared/stocks-sample';
@@ -18,11 +18,17 @@ const MAX_QTY = 100 * LOT; // 100 lots a trade at most
 const LB_SIZE = 50;
 
 export interface Holding { q: number; cost: number }
-export interface Fill { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number }
+export interface Fill { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number; pre?: boolean }
+/** a reserved order (預約單), placed outside the session for the next one: filled at that session's
+ *  opening price (at the limit or better, if it has one) when the account is next looked at */
+export interface Order { id: string; code: string; side: 'buy' | 'sell'; qty: number; limit: number | null; for: string; at: number }
+/** what became of a reserved order, told to you once */
+export interface OrderNews { code: string; side: 'buy' | 'sell'; qty: number; ok: boolean; price?: number; why?: string }
 export interface Account {
   name: string; member: boolean; cash: number; pos: Record<string, Holding>; pl: number; n: number; day: string; dn: number; last: number; log: Fill[];
   /** the last day the daily gift was taken; the last week dividends were paid, and how much; the last week of a rescue */
   gift?: string; divWeek?: number; div?: number; divTotal?: number; rescueWeek?: number;
+  orders?: Order[]; news?: OrderNews[];
 }
 interface Board { k: string; name: string; total: number; at: number }
 
@@ -118,10 +124,13 @@ export class Market extends DurableObject {
     const { day, sample } = await this.market(now);
     const had = await this.account(key), acc = had ?? this.fresh(name, member, now);
     const paid = had && !sample ? this.dividends(acc, day, now) : 0;
-    if (paid) await this.ctx.storage.put(`pf:${key}`, acc);
+    const filled = had && !sample ? this.settle(acc, day, now) : 0;
+    const news = acc.news ?? []; if (news.length) delete acc.news;
+    if (paid || filled || news.length) await this.ctx.storage.put(`pf:${key}`, acc);
+    if (filled && member) await this.place(key, acc, day, now);
     const today = twTime(now / 1000).date, week = weekOf(today);
     return {
-      acc, rank: member ? (await this.board()).findIndex((b) => b.k === key) + 1 : 0, sample, date: day.date, paid,
+      acc, rank: member ? (await this.board()).findIndex((b) => b.k === key) + 1 : 0, sample, date: day.date, paid, news,
       gift: acc.gift !== today, rescue: this.worthNow(acc, day, now) < RESCUE_BELOW && acc.rescueWeek !== week,
     };
   }
@@ -160,7 +169,7 @@ export class Market extends DurableObject {
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return { error: '數量不對' };
     if (phaseOf(day, now / 1000) !== 'open') return { error: '現在沒有開盤（交易時間 09:00–13:30）' };
     const acc = (await this.account(key)) ?? this.fresh(name, member, now);
-    this.dividends(acc, day, now);
+    this.dividends(acc, day, now); this.settle(acc, day, now);
     const today = twTime(now / 1000).date;
     if (acc.day !== today) { acc.day = today; acc.dn = 0; }
     if (now - acc.last < TRADE_GAP) return { error: '下單太快了，等一下下' };
@@ -183,6 +192,81 @@ export class Market extends DurableObject {
     await this.count(today, acc.n === 1);
     if (member) await this.place(key, acc, day, now);
     return { ok: true, fill, cost, acc };
+  }
+
+  // ---- reserved orders (預約單) ----
+  /** place one, outside the session, for the next session's open */
+  async order(key: string, name: string, member: boolean, code: string, side: 'buy' | 'sell', qty: number, limit: number | null, now = Date.now()) {
+    const { day, sample } = await this.market(now);
+    if (sample) return { error: '交易所還在準備資料，晚點再來喔' };
+    const def = STOCK_BY_CODE[code], q = day.q[code];
+    if (!def || !q) return { error: '沒有這支股票' };
+    if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return { error: '數量不對' };
+    const ph = phaseOf(day, now / 1000), tw = twTime(now / 1000);
+    if (ph === 'open') return { error: '現在開盤中，直接下單就可以了' };
+    // the next session: the one this day will be played in (before it opens), or the next weekday's
+    const forDate = ph === 'pre' ? day.plays : nextWeekday(tw.date);
+    // a limit must be a real price within the next session's limits (from the close it'll start at)
+    const ref = ph === 'pre' ? q.p : q.c;
+    if (limit !== null) {
+      if (!Number.isFinite(limit) || limit <= 0) return { error: '價格不對' };
+      limit = roundTick(limit, def.etf);
+      if (limit > limitUp(ref, def.etf) || limit < limitDown(ref, def.etf)) return { error: `價格要在跌停 ${limitDown(ref, def.etf)} 和漲停 ${limitUp(ref, def.etf)} 之間` };
+    }
+    const acc = (await this.account(key)) ?? this.fresh(name, member, now);
+    this.dividends(acc, day, now); this.settle(acc, day, now);
+    if (now - acc.last < TRADE_GAP) return { error: '下單太快了，等一下下' };
+    const orders = acc.orders ?? [];
+    if (orders.length >= MAX_ORDERS) return { error: `預約單最多 ${MAX_ORDERS} 筆，先取消一筆吧` };
+    if (side === 'sell') { const pending = orders.filter((o) => o.code === code && o.side === 'sell').reduce((a, o) => a + o.qty, 0); if (qty + pending > (acc.pos[code]?.q ?? 0)) return { error: '你沒有那麼多股可以賣' }; }
+    const o: Order = { id: crypto.randomUUID().slice(0, 8), code, side, qty, limit, for: forDate, at: now };
+    acc.orders = [...orders, o]; acc.name = name || acc.name; acc.member = member; acc.last = now;
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    return { ok: true, order: o, acc };
+  }
+  /** take a reserved order back, before it's filled */
+  async cancel(key: string, id: string, now = Date.now()) {
+    const { day } = await this.market(now);
+    const acc = await this.account(key);
+    if (!acc) return { error: '沒有這筆預約單' };
+    this.settle(acc, day, now);
+    const before = acc.orders?.length ?? 0;
+    acc.orders = (acc.orders ?? []).filter((o) => o.id !== id);
+    if (acc.orders.length === before) return { error: '這筆已經成交或取消了' };
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    return { ok: true, acc };
+  }
+  /** fill (or drop) the reserved orders whose session has opened: at its opening price, if the limit
+   *  allows and there's the money or the shares for it then. Returns how many were filled. */
+  private settle(acc: Account, day: MarketDay, now: number) {
+    if (!acc.orders?.length) return 0;
+    const ph = phaseOf(day, now / 1000), keep: Order[] = [], news: OrderNews[] = acc.news ?? [];
+    let filled = 0;
+    for (const o of acc.orders) {
+      if (o.for > day.plays || (o.for === day.plays && ph === 'pre')) { keep.push(o); continue; } // not yet
+      const base = { code: o.code, side: o.side, qty: o.qty };
+      if (o.for < day.plays) { news.push({ ...base, ok: false, why: '那天沒有開盤，已取消' }); continue; }
+      const def = STOCK_BY_CODE[o.code], q = day.q[o.code];
+      if (!def || !q) { news.push({ ...base, ok: false, why: '這支股票那天沒有交易' }); continue; }
+      const price = q.o;
+      if (o.limit !== null && (o.side === 'buy' ? price > o.limit : price < o.limit)) { news.push({ ...base, ok: false, price, why: `開盤價 ${price} 不到你的限價 ${o.limit}，沒有成交` }); continue; }
+      const cost = tradeCost(o.side, price, o.qty, def.etf), h = acc.pos[o.code] ?? { q: 0, cost: 0 };
+      if (o.side === 'buy') {
+        if (cost.total > acc.cash) { news.push({ ...base, ok: false, price, why: '啾幣不夠，沒有成交' }); continue; }
+        acc.cash -= cost.total; h.q += o.qty; h.cost += cost.total;
+      } else {
+        if (o.qty > h.q) { news.push({ ...base, ok: false, price, why: '持股不夠，沒有成交' }); continue; }
+        const basis = Math.round(h.cost * (o.qty / h.q));
+        acc.cash += cost.total; acc.pl += cost.total - basis; h.q -= o.qty; h.cost -= basis;
+      }
+      if (h.q > 0) acc.pos[o.code] = h; else delete acc.pos[o.code];
+      const t = Date.parse(`${o.for}T09:00:00+08:00`);
+      acc.log = [{ t, code: o.code, side: o.side, qty: o.qty, price, total: cost.total, pre: true } as Fill, ...acc.log].slice(0, 20);
+      acc.n++; filled++;
+      news.push({ ...base, ok: true, price });
+    }
+    acc.orders = keep; if (news.length) acc.news = news.slice(-10);
+    return filled;
   }
 
   // ---- the leaderboard: signed-in players, by what they have (cash and shares at today's price) ----

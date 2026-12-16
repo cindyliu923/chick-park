@@ -46,6 +46,8 @@ export const LOT = 1000;
 export const FEE = 0.001425, FEE_MIN = 20, TAX = 0.003, TAX_ETF = 0.001;
 export const START_CASH = 1_000_000;
 /** the day's first visit to the exchange; the floor and the top-up of the weekly rescue */
+/** reserved orders (預約單) one account may have waiting at once */
+export const MAX_ORDERS = 5;
 export const DAILY_GIFT = 10_000, RESCUE_BELOW = 100_000, RESCUE_TO = 300_000;
 /** the game's weeks, Monday to Sunday (Taiwan dates), numbered from 1970 */
 export const weekOf = (twDate: string) => Math.floor((Date.parse(`${twDate}T00:00:00Z`) / 86_400_000 + 3) / 7);
