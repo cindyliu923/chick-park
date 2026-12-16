@@ -69,14 +69,24 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outli
   box-shadow: 3px 3px 0 var(--ink); white-space: nowrap;
 }
 .top-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.top-left { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
+.top-actions .chip, .top-left .chip { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 720px) { .top-left { flex-direction: column; align-items: flex-start; gap: 6px; } }
 #minimap {
-  position: fixed; top: calc(var(--safe-t) + 58px); right: max(12px, var(--safe-r));
+  position: fixed; top: var(--map-top, calc(var(--safe-t) + 58px)); right: max(12px, var(--safe-r));
   width: 132px; height: 132px; border-radius: 50%; cursor: pointer;
   box-shadow: 3px 3px 0 var(--ink); background: #8fd3f0; transition: width .2s, height .2s;
 }
 #minimap.big { width: min(620px, 92vw, 80vh); height: min(620px, 92vw, 80vh); z-index: 5; }
+/* 音樂・音效・說明: in the row on a wide screen; on a phone folded into a ⋯ menu so the row stays one line */
+.top-actions .more { display: none; }
+.top-actions .more-items { display: contents; }
 @media (max-width: 720px) {
-  #minimap { width: 92px; height: 92px; top: calc(var(--safe-t) + 104px); }
+  .top-actions { position: relative; flex-wrap: nowrap; }
+  .top-actions .more { display: inline-block; }
+  .top-actions .more-items { display: none; position: absolute; top: calc(100% + 6px); right: 0; flex-direction: column; align-items: stretch; gap: 6px; z-index: 6; }
+  .top-actions.open .more-items { display: flex; }
+  #minimap { width: 92px; height: 92px; }
   .chip { font-size: 12px; padding: 5px 10px; }
 }
 .chip {

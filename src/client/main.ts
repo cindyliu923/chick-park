@@ -1111,6 +1111,13 @@ unwear.classList.add('unwear');
 $('btnEmote').onclick = () => { unwear.hidden = !me?.chick.wear; openSheet($('emotePanel').hidden ? 'emotePanel' : null); };
 $('btnChat').onclick = () => { openSheet($('chatPanel').hidden ? 'chatPanel' : null); };
 $('btnHelp').onclick = () => openSheet($('helpPanel').hidden ? 'helpPanel' : null);
+// the ⋯ menu on a phone (音樂・音效・說明), closing again when you pick one or tap elsewhere
+{ const bar = document.querySelector('.top-actions') as HTMLElement, more = $('btnMore');
+  more.onclick = (e) => { e.stopPropagation(); const open = bar.classList.toggle('open'); more.setAttribute('aria-expanded', String(open)); };
+  addEventListener('pointerdown', (e) => { if (!bar.contains(e.target as Node)) { bar.classList.remove('open'); more.setAttribute('aria-expanded', 'false'); } });
+  // the minimap sits just under the row of buttons, however many lines they take
+  const place = () => { const r = bar.getBoundingClientRect(); if (r.height) document.documentElement.style.setProperty('--map-top', `${Math.round(r.bottom + 10)}px`); };
+  new ResizeObserver(place).observe(bar); addEventListener('resize', place); setTimeout(place, 500); }
 $('openBlocks').onclick = () => { $('blockList').innerHTML = '<p class="muted">讀取中…</p>'; openSheet('blockPanel'); net?.send({ t: 'blocks' }); if (!net) $('blockList').innerHTML = '<p class="muted">進入遊樂園後才看得到</p>'; };
 $('btnSound').onclick = () => {
   drums.enabled = !drums.enabled; drums.unlock();
