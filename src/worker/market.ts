@@ -29,6 +29,8 @@ export interface Account {
   /** the last day the daily gift was taken; the last week dividends were paid, and how much; the last week of a rescue */
   gift?: string; divWeek?: number; div?: number; divTotal?: number; rescueWeek?: number;
   orders?: Order[]; news?: OrderNews[];
+  /** 啾幣 given rather than earned (the daily gifts, rescue money), kept apart from profit and loss */
+  bonus?: number;
 }
 interface Board { k: string; name: string; total: number; at: number }
 
@@ -123,6 +125,7 @@ export class Market extends DurableObject {
     acc.divWeek = week; acc.div = paid; acc.divTotal = (acc.divTotal ?? 0) + paid; acc.cash += paid;
     return paid;
   }
+  private bonusOf(acc: Account) { return acc.bonus ?? (acc.n === 0 && !Object.keys(acc.pos).length ? Math.max(0, acc.cash - START_CASH) : 0); }
   private worthNow(acc: Account, day: MarketDay, now: number) { return this.worth(acc, day, now / 1000); }
 
   /** your account (a new one with the starting money, if you've never traded) */
@@ -132,6 +135,7 @@ export class Market extends DurableObject {
     const paid = had && !sample ? this.dividends(acc, day, now) : 0;
     const filled = had && !sample ? this.settle(acc, day, now) : 0;
     const news = acc.news ?? []; if (news.length) delete acc.news;
+    if (acc.bonus === undefined) acc.bonus = this.bonusOf(acc); // (told to the client; saved with the next change)
     if (paid || filled || news.length) await this.ctx.storage.put(`pf:${key}`, acc);
     if (filled && member) await this.place(key, acc, day, now);
     const today = twTime(now / 1000).date, week = weekOf(today);
@@ -145,7 +149,7 @@ export class Market extends DurableObject {
   async checkIn(key: string, name: string, member: boolean, now = Date.now()) {
     const acc = (await this.account(key)) ?? this.fresh(name, member, now), today = twTime(now / 1000).date;
     if (acc.gift === today) return { got: 0, acc };
-    acc.gift = today; acc.cash += DAILY_GIFT; acc.name = name || acc.name;
+    acc.bonus = this.bonusOf(acc) + DAILY_GIFT; acc.gift = today; acc.cash += DAILY_GIFT; acc.name = name || acc.name;
     await this.ctx.storage.put(`pf:${key}`, acc);
     await this.count(today, false, 'gifts');
     return { got: DAILY_GIFT, acc };
@@ -160,7 +164,7 @@ export class Market extends DurableObject {
     const w = this.worthNow(acc, day, now);
     if (w >= RESCUE_BELOW) return { error: `總資產還有 ${w.toLocaleString()}，低於 ${RESCUE_BELOW.toLocaleString()} 才能申請` };
     const got = RESCUE_TO - w;
-    acc.cash += got; acc.rescueWeek = week;
+    acc.bonus = this.bonusOf(acc) + got; acc.cash += got; acc.rescueWeek = week;
     await this.ctx.storage.put(`pf:${key}`, acc);
     await this.count(twTime(now / 1000).date, false, 'rescues');
     return { got, acc };

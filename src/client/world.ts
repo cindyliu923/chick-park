@@ -1143,9 +1143,11 @@ export async function buildWorld(scene: THREE.Scene): Promise<World> {
 
   // vending machines: a lit front of drinks and snacks, a coin slot and a pick-up flap
   {
+    const vendCache: THREE.Object3D[] = [];
     VENDING.forEach((v, i) => {
       const g = new THREE.Group(); g.position.set(v.x, 0, v.z); g.rotation.y = v.ry; scene.add(g);
-      g.add(vendingModel(['#e8473f', '#3b5bb5', '#3fae5a'][i % 3], i));
+      // three looks (red, blue, green), each built once and copied: the copies share its shapes and paint
+      g.add((vendCache[i % 3] ??= vendingModel(['#e8473f', '#3b5bb5', '#3fae5a'][i % 3], i % 3)).clone());
       glowPoints.push(new THREE.Vector3(v.x + Math.sin(v.ry) * 0.5, 1.5, v.z + Math.cos(v.ry) * 0.5));
     });
   }

@@ -154,7 +154,15 @@ export function bikeModel(color: string, basket = true, riding = false) {
 /** vehicles are built life-size for a chick: a touch bigger than for a person, so the rider sits
  *  on the seat with the bars and mirrors showing either side of them */
 export const VEHICLE_SCALE = 1.35;
+/** each look is built (and merged) once; every vehicle of that look is a copy sharing its shapes */
+const modelCache = new Map<string, THREE.Object3D>();
 export function vehicleModel(v: { kind: 'scooter' | 'bike' | 'skate'; color: string; id: string }, riding = false) {
+  const key = `${v.kind}|${v.color}|${v.kind === 'bike' && v.id !== 'bike1'}|${riding}`;
+  let m = modelCache.get(key);
+  if (!m) { m = buildVehicle(v, riding); modelCache.set(key, m); }
+  return m.clone();
+}
+function buildVehicle(v: { kind: 'scooter' | 'bike' | 'skate'; color: string; id: string }, riding: boolean) {
   if (v.kind === 'skate') return mergeGroup(skateboardModel(v.color)); // made to a chick's size already
   const g = v.kind === 'bike' ? bikeModel(v.color, v.id !== 'bike1', riding) : scooterModel(v.color, riding);
   g.scale.setScalar(VEHICLE_SCALE);
