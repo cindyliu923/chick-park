@@ -49,7 +49,9 @@ export class Juice {
   hitStop(ms: number) { this.freezeUntil = Math.max(this.freezeUntil, performance.now() + ms); }
   /** everything runs slow for a while (a knockout, a winning shot) */
   slowmo(k: number, ms: number) { this.slowK = k; this.slowUntil = Math.max(this.slowUntil, performance.now() + ms); }
-  shake(k: number) { this.shakeK = Math.max(this.shakeK, k); }
+  /** no screen shake at all (comfort mode, for anyone it makes queasy) */
+  calm = false;
+  shake(k: number) { if (!this.calm) this.shakeK = Math.max(this.shakeK, k); }
 
   /** a bright star burst where something hit */
   spark(at: THREE.Vector3, size = 1, color = '#ffffff') {

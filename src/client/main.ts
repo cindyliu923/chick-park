@@ -284,11 +284,13 @@ band.onNote = (part, inSec, lane) => {
 const input = new Input($('joy'), $('knob'));
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'));
 
+/** comfort mode (see 防暈 below), read early: the lens depends on it */
+let comfort = store.get<boolean>('chick.comfort', matchMedia('(pointer: coarse)').matches);
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  baseFov = w < h ? 58 : 45;
+  baseFov = (w < h ? 58 : 45) + (comfort ? 6 : 0); // (a wider view is easier on the stomach)
   camera.fov = baseFov; // the main loop widens it indoors
   camera.updateProjectionMatrix();
 }
@@ -797,7 +799,7 @@ function fightHud(on: boolean) {
     });
   });
 }
-muay.onShake = (k) => juice.shake(k);
+muay.onShake = (k) => { if (!comfort) juice.shake(k); };
 // the hit feel: freeze on impact, the one hit flashes white, a star burst, the swing's arc;
 // the knockout gets a longer freeze and a stretch of slow motion
 muay.onHit = (target, at, power, by, ko, blocked) => {
@@ -1241,6 +1243,16 @@ $('btnHelp').onclick = () => openSheet($('helpPanel').hidden ? 'helpPanel' : nul
   const place = () => { const r = bar.getBoundingClientRect(); if (r.height) document.documentElement.style.setProperty('--map-top', `${Math.round(r.bottom + 10)}px`); };
   new ResizeObserver(place).observe(bar); addEventListener('resize', place); setTimeout(place, 500); }
 $('openBlocks').onclick = () => { $('blockList').innerHTML = '<p class="muted">讀取中…</p>'; openSheet('blockPanel'); net?.send({ t: 'blocks' }); if (!net) $('blockList').innerHTML = '<p class="muted">進入遊樂園後才看得到</p>'; };
+// 防暈 (comfort): for people a moving 3D view makes queasy on a phone. No screen shake, the camera
+// never swings round on its own, dragging turns it slower and it settles softly, and a wider lens.
+// On by default on touch screens; remembered either way.
+function applyComfort() {
+  $('btnComfort').textContent = `防暈：${comfort ? '開' : '關'}`; $('btnComfort').setAttribute('aria-pressed', String(comfort));
+  controls.rotateSpeed = comfort ? 0.55 : 1; controls.dampingFactor = comfort ? 0.12 : 0.05; juice.calm = comfort;
+  resize();
+}
+$('btnComfort').onclick = () => { comfort = !comfort; store.set('chick.comfort', comfort); applyComfort(); toast(comfort ? '防暈模式開啟：畫面不晃、鏡頭不會自己轉，轉動也比較慢 🙂' : '防暈模式關閉', 2600); };
+applyComfort();
 $('btnSound').onclick = () => {
   drums.enabled = !drums.enabled; drums.unlock();
   $('btnSound').textContent = `音效：${drums.enabled ? '開' : '關'}`;
@@ -1956,7 +1968,8 @@ function updateActionButton() {
     }
   } else vbJoin = null;
   nearClover = null;
-  if (me.activity === 'idle' && !nearSpot && !nearNpc && !vbJoin && clovers) { const c = clovers.near(me.x, me.z); if (c) { nearClover = c.i; label = '摘幸運草 🍀'; } }
+  // a four-leaf clover right at your feet comes before a chat with someone strolling past (they'll still be there a step away)
+  if (me.activity === 'idle' && !nearSpot && !vbJoin && clovers) { const c = clovers.near(me.x, me.z); if (c) { nearClover = c.i; nearNpc = null; label = '摘幸運草 🍀'; } }
   if (atFishPool()) { label = "放生金魚 🐟"; nearSpot = null; }
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
@@ -2384,6 +2397,7 @@ function frame(frameAt = performance.now()) {
     camera.position.add(nt.clone().sub(controls.target));
     controls.target.copy(nt);
     lastTarget.copy(target);
+    if (camTurn && comfort) camTurn = null; // in comfort mode the camera only moves when you move it
     if (camTurn) {
       camTurn.t -= dt;
       const off = camera.position.clone().sub(controls.target);
