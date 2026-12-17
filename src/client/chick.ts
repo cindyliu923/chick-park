@@ -535,7 +535,7 @@ export class Chick {
       this.cup.scale.setScalar(1.3);
       this.cup.visible = false;
       this.bodyG.add(this.cup);
-      this.hug.position.set(0, -0.12, 1.02); this.hug.visible = false;
+      this.hug.position.set(0, 0.02, 1.25); this.hug.scale.setScalar(2.1); this.hug.visible = false;
       this.bodyG.add(this.hug);
     }
 
@@ -879,7 +879,7 @@ export class Chick {
   /** hold this in both wings against the chest (null: put it away) */
   holdCatch(obj: THREE.Object3D | null) {
     this.hug.clear(); this.hug.visible = !!obj;
-    if (obj) this.hug.add(obj);
+    if (obj) { this.hug.add(obj); this.held.scale.setScalar(0.001); this.held.visible = false; } // the rod's put down to take it in both wings
   }
 
   playEmote(id: string) {

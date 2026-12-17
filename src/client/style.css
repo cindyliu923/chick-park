@@ -580,3 +580,24 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .np-tabs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .np-tabs button { font: inherit; font-weight: 800; padding: 7px 14px; border: 2.5px solid var(--ink); border-radius: 999px; background: #fff; box-shadow: 2px 2px 0 var(--ink); }
 .np-tabs button.on { background: var(--chick); } .np-tabs .paper-close { background: #f1ebdd; }
+
+/* a catch on the line: film bars top and bottom, and a big card of what came up */
+.cine::before, .cine::after { content: ''; position: fixed; left: 0; right: 0; height: 9vh; background: #120c08; z-index: 4; pointer-events: none; transition: transform .45s ease; }
+.cine::before { top: 0; transform: translateY(-100%); }
+.cine::after { bottom: 0; transform: translateY(100%); }
+.cine.on::before, .cine.on::after { transform: none; }
+.catch-card { position: fixed; left: max(16px, 5vw); top: calc(9vh + 14px); z-index: 7; width: min(260px, 40vw); padding: 12px 12px 14px; text-align: center; cursor: pointer;
+  background: #fffaf0; border: 4px solid #4a3426; border-radius: 20px; box-shadow: 0 6px 0 #4a3426, 0 14px 30px rgba(0,0,0,.3); color: #4a3426; }
+.catch-card.pop { animation: ccPop .55s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes ccPop { from { transform: scale(.3) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.cc-head { font-weight: 900; font-size: 1.35em; color: #e8473f; letter-spacing: .08em; margin-bottom: 6px; }
+.cc-pic { display: block; width: 100%; height: auto; border-radius: 12px; border: 3px solid #4a3426; }
+.cc-name { display: block; margin-top: 8px; font-size: 1.5em; font-weight: 900; }
+.cc-info { font-weight: 800; color: #3b5bb5; margin-top: 2px; }
+.catch-card .cc-new { position: absolute; top: -14px; right: -12px; background: #ffd447; border: 3px solid #4a3426; border-radius: 12px; padding: 3px 9px; font-weight: 900; transform: rotate(8deg); }
+/* a tall phone: the card across the top, the chick below it */
+@media (max-aspect-ratio: 4/5) {
+  .catch-card { left: 50%; translate: -50% 0; width: min(300px, 72vw); padding: 8px 10px 10px; }
+  .catch-card .cc-pic { width: 70%; margin: 0 auto; }
+  .catch-card .cc-name { font-size: 1.25em; margin-top: 4px; }
+}

@@ -30,7 +30,7 @@ export type ClientMsg =
   /** hand what you're holding to someone standing next to you */
   | { t: 'give'; to: string }
   | { t: 'mt'; m: 'jab' | 'knee' | 'kick' | 'block' | 'unblock' }
-  | { t: 'emote'; e: string }
+  | { t: 'emote'; e: string; k?: string } // (k: what a catch was)
   /** the band rhythm game: which notes of one bar you hit (a bit per eighth note), sent once a bar */
   | { t: 'rh'; bar: number; m: number }
   /** start a song on the band stage (for everyone there), and your result at its end */
@@ -66,7 +66,7 @@ export type ServerMsg =
   | { t: 'gift'; from: string; to: string; item: string }
   /** 泰拳 between two players: who did what to whom, and both health bars after it (attacker first) */
   | { t: 'mt'; id: string; to: string; m: string; dmg?: number; blocked?: boolean; miss?: boolean; hp?: [number, number]; ko?: boolean }
-  | { t: 'e'; id: string; e: string }
+  | { t: 'e'; id: string; e: string; k?: string }
   | { t: 'rh'; id: string; bar: number; m: number }
   | { t: 'rhs'; song: string; start: number; by?: string }
   | { t: 'rhx'; by: string }

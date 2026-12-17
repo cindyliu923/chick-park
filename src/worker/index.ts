@@ -778,7 +778,9 @@ export class Island extends DurableObject<Env> {
         a.lastEmote = now;
         ws.serializeAttachment(a);
         this.bump('emote');
-        this.broadcast({ t: 'e', id: a.id, e });
+        // a catch says what came up (one of the fish book's ids), so everyone sees it hugged
+        const k = e === 'catch' && typeof msg.k === 'string' && /^[a-z]{2,12}$/.test(msg.k) ? msg.k : undefined;
+        this.broadcast({ t: 'e', id: a.id, e, ...(k ? { k } : {}) });
         return;
       }
       case 'chat':

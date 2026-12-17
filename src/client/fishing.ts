@@ -188,7 +188,7 @@ export class Fishing {
       this.dex[f.id] = { n: (had?.n ?? 0) + 1, best: Math.max(had?.best ?? 0, size) };
       saveDex(this.dex);
       this.onCatch(f, size, !had);
-      this.phase = 'done'; this.timer = 1.8;
+      this.phase = 'done'; this.timer = 4.2; // (time to hold it up and show it off)
     } else if (this.phase === 'waiting') {
       this.onMiss('early');
       this.timer += 2; // you scared them off a little
@@ -203,6 +203,9 @@ export class Fishing {
   }
 
   /** where a float sits for someone at a spot */
+  floatAt(spotId: string | null) { return this.bobberAt(spotId); }
+  /** my catch is up out of the water and in my wings: my line and float are reeled in */
+  reeling = false;
   private bobberAt(spotId: string | null) {
     const s = FISH_SPOTS.find((f) => f.id === spotId);
     if (!s) return null;
@@ -241,6 +244,7 @@ export class Fishing {
       bob.lerpVectors(tip.clone().setY(tip.y - 0.5), bob, Math.min(1, cast));
       bob.y += biting ? -0.18 + Math.sin(t * 30) * 0.06 : Math.sin(t * 2 + f.id.length) * 0.04;
       l.bob.position.copy(bob);
+      l.line.visible = l.bob.visible = !(f.me && this.reeling) && !f.chick.hug.visible;
       const pos = l.line.geometry.attributes.position as THREE.BufferAttribute;
       const mid = tip.clone().lerp(bob, 0.5); mid.y -= 0.35;
       pos.setXYZ(0, tip.x, tip.y, tip.z); pos.setXYZ(1, mid.x, mid.y, mid.z); pos.setXYZ(2, bob.x, bob.y, bob.z); pos.needsUpdate = true;
