@@ -58,6 +58,7 @@ import { Exchange } from './exchange';
 import { tickClocks, hallSky } from './interiors';
 import { buildExchange, exchangeClock, exchangeLights } from './exchangebldg';
 import { Newspaper } from './newspaper';
+import { ensureAt, needsBuild } from './lazy';
 import { SEA_SLIDE, WaterFun, parkGlow, seaSlideCurve, slideCurve, slideRings } from './waterfun';
 import { Library, libraryGlass } from './library';
 import { FIGHTERS, MuayThai, buildMuayThai, inRing, loadRecord, muayLights } from './muaythai';
@@ -1583,6 +1584,12 @@ function returnGear() {
 /** fade to black and step somewhere else (through a door, or out of the lift) */
 function goTo(to: { x: number; z: number; ry: number; cam?: number }, msg: string) {
   if (!me) return;
+  // a room nobody has been in yet is built now, behind the fade: let the dark show first, then build
+  if (needsBuild(to.x, to.z)) {
+    const fl = $('flash'); fl.classList.add('dark'); fl.hidden = false; fl.style.animation = 'none';
+    requestAnimationFrame(() => requestAnimationFrame(() => { ensureAt(to.x, to.z); goTo(to, msg); }));
+    return;
+  }
   if (myCourt()) net?.send({ t: 'vb', k: 'leave' });
   const fl = $('flash'); fl.classList.add('dark'); fl.hidden = false; fl.style.animation = 'none'; void fl.offsetWidth; fl.style.animation = '';
   setTimeout(() => { fl.hidden = true; fl.classList.remove('dark'); }, 800);
@@ -2059,6 +2066,7 @@ function separate(dt: number) {
 
 let lastFrameAt = 0;
 function frame(frameAt = performance.now()) {
+  if (me) ensureAt(me.x, me.z); // (however you got into a room, it's there: lazy.ts)
   // On a phone, 30 frames a second is smooth for walking about and roughly halves the work (and so
   // the heat and the battery): a phone screen asks for 60 or even 120. The band and the mini-games,
   // where timing matters, get every frame.
@@ -2436,7 +2444,9 @@ function frame(frameAt = performance.now()) {
   cutAway.length = 0;
   requestAnimationFrame(frame);
 }
-frame();
+// the shaders compile off the main thread where the browser can (so the page doesn't freeze before
+// the first picture), then the first frame
+void renderer.compileAsync(scene, camera).catch(() => {}).then(() => frame());
 
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {

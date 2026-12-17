@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lazyRoom } from './lazy';
 import { DIVE_POINT, DIVE_SHOP, DOCK, REEF, REEF_CHESTS, REEF_ROPE, REEF_SURFACE, dockAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
 import { buildDiveShop } from './diveshop';
@@ -55,18 +56,25 @@ export class Reef {
   readonly group = new THREE.Group();
   private kelp: { m: THREE.Object3D; ph: number }[] = [];
   private schools: { fish: THREE.Object3D[]; cx: number; cz: number; r: number; y: number; speed: number; ph: number }[] = [];
-  private turtle: THREE.Group;
-  private surface: THREE.Mesh;
+  private turtle!: THREE.Group;
+  private surface!: THREE.Mesh;
   private surfaceGlints: THREE.Texture | null = null;
   private rays: THREE.Mesh[] = [];
   private lids = new Map<string, { lid: THREE.Object3D; open: number; until: number }>();
   private vents: THREE.Vector3[] = [];
   private ventT = 0;
   private caustics: THREE.Texture | null = null;
-  diveKeeper: Chick;
+  diveKeeper!: Chick;
 
+  private built = false;
   constructor(scene: THREE.Scene, col: Colliders) {
     const g = this.group; g.position.set(REEF.x, 0, REEF.z); scene.add(g);
+    lazyRoom(REEF, () => this.buildReef(col));
+    this.buildIsland(scene, col);
+  }
+  /** the reef itself, down under the sea: built the first time someone dives (lazy.ts) */
+  private buildReef(col: Colliders) {
+    const g = this.group; this.built = true;
     const W = REEF.w, D = REEF.d;
     // the water all around: no walls, just open water. A great dome seen from inside, bright toward
     // the surface and deep blue below, the same blue as the fog at eye level, so the sand and the
@@ -237,6 +245,8 @@ export class Reef {
     // bubble vents in the sand
     for (let k = 0; k < 5; k++) this.vents.push(V(REEF.x + (rnd() - 0.5) * (W - 12), 0.1, REEF.z + (rnd() - 0.5) * (D - 12)));
 
+  }
+  private buildIsland(scene: THREE.Scene, col: Colliders) {
     // ---- on the island: a diving board at the end of the pier, and the dive shop ----
     const ry = Math.atan2(DOCK.dir.x, DOCK.dir.z);
     // a springboard bolted to the end of the pier: a hinge block on the planks, the board resting
@@ -324,7 +334,7 @@ export class Reef {
   update(t: number, dt: number, here: boolean, fx: FX, camDir: THREE.Vector3) {
     this.diveKeeper.update(dt, t, fx, camDir);
     this.group.visible = here;
-    if (!here) return;
+    if (!here || !this.built) return;
     for (const k of this.kelp) k.m.rotation.z = Math.sin(t * 1.1 + k.ph) * 0.12, k.m.rotation.x = Math.cos(t * 0.8 + k.ph) * 0.08;
     for (const s of this.schools) {
       for (const f of s.fish) {

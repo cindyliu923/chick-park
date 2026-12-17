@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lazyRoom } from './lazy';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { softCone } from './soft';
 import { GYM, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_LENDERS, GYM_RY, HOOPS, HOOP_RIMS, POOL, SPOT_BY_ID, SWIMWEAR, gymFloor, liftOf, type Room } from '../shared/constants';
@@ -176,11 +177,11 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
     col.circles.push({ x: p.x, z: p.z, r: 0.7 });
     staff.push({ floor: pf.id, chick: c, lines: p.lines, greeted: -1e9 });
   }
-  GYM_FLOORS.forEach((room, i) => {
+  GYM_FLOORS.forEach((room, i) => lazyRoom(room, () => { // (each floor built on first visit, lazy.ts)
     const g = buildFloor(room, i, col);
     if (room.id === 'gym5') buildBouldering(g, room, col);
     g.visible = false; scene.add(g); floors.set(room.id, g);
-  });
+  }));
   // the bouldering coach, by the mats
   {
     const bf = gymFloor('gym5');

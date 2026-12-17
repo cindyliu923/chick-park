@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lazyRoom } from './lazy';
 import { markDynamic } from './bake';
 import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -788,7 +789,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     scene.add(pole); spin.push(pole); solid(pole.position.x, pole.position.z, 0.2);
   }
 
-  for (const r of SHOP_ROOMS) shopRoom(scene, r, col);
+  for (const r of SHOP_ROOMS) lazyRoom(r, () => shopRoom(scene, r, col)); // (built on first entry, lazy.ts)
 
   return {
     update(t: number, night: number, dt: number, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null) {

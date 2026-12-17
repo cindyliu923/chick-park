@@ -175,8 +175,11 @@ function settleOnce(fights: Fight[], gap: number, moved: Map<number, THREE.Vecto
 export function settleLater(root: THREE.Object3D) {
   const later: THREE.Object3D[] = [];
   settleFights(root, 0.008, 5, later);
+  // rooms built later (lazy.ts) are added to the scene as hidden groups: settle each when first shown
+  const seen = new Set(root.children);
   return {
     tick() {
+      if (root.children.length !== seen.size) for (const c of root.children) if (!seen.has(c)) { seen.add(c); later.push(c); }
       for (let i = later.length - 1; i >= 0; i--) {
         const o = later[i]; let shown = true;
         for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { shown = false; break; }

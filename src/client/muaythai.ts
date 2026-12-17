@@ -4,6 +4,7 @@ import { Chick, INK, lookAtVisitor, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { cutaway, decor } from './town';
 import { pottedPlant } from './interiors';
+import { lazyRoom } from './lazy';
 import type { Colliders } from './world';
 
 // 啾啾泰拳館: a Thai boxing gym just outside the gate. On the island: a teak house up on a deck with
@@ -358,7 +359,7 @@ export class MuayThai {
   private opp: Chick | null = null;
   private crowd: Chick[] = [];
   private bags: THREE.Object3D[] = [];
-  private coach: Chick;
+  private coach!: Chick;
   private coachHome = new THREE.Vector3(); private coachRy = 0; private pendingEnd: (() => void) | null = null;
   /** after a knockout: the coach climbs in and raises the winner's wing */
   private ceremony: { t: number; win: Chick; lose: Chick; name: string; announced: boolean } | null = null;
@@ -377,6 +378,11 @@ export class MuayThai {
 
   constructor(scene: THREE.Scene, col: Colliders) {
     const r = MUAY_HALL, g = this.hall; g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g);
+    lazyRoom(MUAY_HALL, () => this.buildHall(col)); // (the hall itself is built on first entry, lazy.ts)
+    this.makePeople(scene, col);
+  }
+  private buildHall(col: Colliders) {
+    const r = MUAY_HALL, g = this.hall;
     const W = r.w, D = r.d, H = 4.4; // the walls' height; the roof rises to a ridge over the middle
     // ---- the floor: warm teak boards, blue foam mats where you train ----
     const floorM = texPlanks('#a87148', W / 1.6, 1); (floorM.map as THREE.Texture).rotation = Math.PI / 2;
@@ -649,6 +655,9 @@ export class MuayThai {
       { ax: r.x - W / 2, az: r.z - D / 2, bx: r.x - W / 2, bz: r.z + D / 2, r: 0.4 },
       { ax: r.x + W / 2, az: r.z - D / 2, bx: r.x + W / 2, bz: r.z + D / 2, r: 0.4 },
     );
+  }
+  private makePeople(scene: THREE.Scene, col: Colliders) {
+    const r = MUAY_HALL, W = r.w, R = { x: MUAY_RING.x - r.x, z: MUAY_RING.z - r.z }, half = MUAY_RING.size / 2;
     // the trainer, and a few fighters watching from the bench
     this.coach = new Chick({ species: 'bear', style: 'mochi', color: '#c98e5a', acc: 'headphones', name: '泰拳教練', npc: true });
     this.coach.root.position.set(r.x + R.x - half - 2.4, 0, r.z + R.z + 2.2); this.coach.root.rotation.y = Math.PI / 2; scene.add(this.coach.root);
