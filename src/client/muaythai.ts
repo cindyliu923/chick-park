@@ -371,6 +371,8 @@ export class MuayThai {
   onEnd: (won: boolean, f: Fighter) => void = () => {};
   /** effects the game provides: camera shake, a sound, a big word across the screen */
   onShake: (k: number) => void = () => {};
+  /** a blow landed on `target` at `at` (power 0..1; ko: it was the last one): the game's hit feel */
+  onHit: (target: Chick, at: THREE.Vector3, power: number, by: Chick, ko: boolean, blocked?: boolean) => void = () => {};
   onSound: (s: 'punch' | 'kick' | 'block' | 'bell' | 'cheer') => void = () => {};
   onAnnounce: (text: string, kind?: 'big' | 'combo' | 'ko') => void = () => {};
   /** how far each fighter has stepped from their corner mark (+ toward the other), for footwork */
@@ -709,7 +711,7 @@ export class MuayThai {
       if (!this.fight || this.fight.over || !this.opp) return;
       if (blocked) {
         this.opp.fight = { move: 'block', t: 0 }; this.onSound('block'); this.oppKnock = 0.15; F.combo = 0;
-        fx.spawn('擋！', '#9fb4d8', V(p.x, 2.4, p.z), V(0, 0.8, 0), 1.2, 0.7); return;
+        fx.spawn('擋！', '#9fb4d8', V(p.x, 2.4, p.z), V(0, 0.8, 0), 1.2, 0.7); this.onHit(this.opp, V(p.x - 0.4, 1.5, p.z), 0.25, me, false, true); return;
       }
       const counter = F.move === 'windup';
       const dmg = Math.round(d.dmg * (counter ? 1.5 : 1) * (0.9 + Math.random() * 0.2)); // a counter as they wind up hits harder
@@ -722,6 +724,7 @@ export class MuayThai {
       fx.spawn(move === 'kick' ? '💥' : '👊', '#ff8a3c', hp, V(0, 1, 0), move === 'kick' ? 1.8 : 1.3, 0.6);
       fx.spawn(`-${dmg}`, counter ? '#ffd447' : '#ffffff', hp.clone().add(V(0, 0.5, 0)), V(0.3, 1.3, 0), 1.2, 0.9);
       for (let k = 0; k < 5; k++) fx.spawn(k % 2 ? '✦' : '💦', '#ffffff', hp, V((Math.random() - 0.2) * 2, 0.6 + Math.random(), (Math.random() - 0.5) * 2), 0.6, 0.45);
+      this.onHit(this.opp, hp, move === 'kick' ? 1 : move === 'knee' ? 0.75 : 0.5, me, this.fight.them <= 0);
       if (this.fight.them <= 0) this.finish(true, me);
     }, d.hitAt * 1000);
     return blocked ? '被擋下了！' : '';
@@ -829,12 +832,13 @@ export class MuayThai {
         if (Math.hypot(p.x - this.opp.root.position.x, p.z - this.opp.root.position.z) > REACH + 0.25) {
           // you stepped back out of reach as it came
           fx.spawn('閃開了！', '#7ee7a0', V(p.x, 2.4, p.z), V(0, 0.8, 0), 1.3, 0.7); F.combo = 0;
-        } else if (F.blocking) { fx.spawn('擋住！', '#7ec8ff', V(p.x, 2.4, p.z), V(0, 0.8, 0), 1.3, 0.7); F.you = Math.max(0, F.you - Math.round(F.f.power * 0.15)); this.onSound('block'); this.meKnock = 0.2; this.onShake(0.1); }
+        } else if (F.blocking) { fx.spawn('擋住！', '#7ec8ff', V(p.x, 2.4, p.z), V(0, 0.8, 0), 1.3, 0.7); F.you = Math.max(0, F.you - Math.round(F.f.power * 0.15)); this.onSound('block'); this.meKnock = 0.2; this.onShake(0.1); this.onHit(me.chick, V(p.x + 0.3, 1.5, p.z), 0.25, this.opp, false, true); }
         else {
           const dmg = Math.round(F.f.power * (0.85 + Math.random() * 0.3)); F.you = Math.max(0, F.you - dmg); F.combo = 0;
           me.chick.fight = { move: 'hit', t: 0 }; this.meKnock = 0.55; this.onShake(0.45); this.onSound(this.opp.fight?.move === 'kick' ? 'kick' : 'punch');
           fx.spawn('💢', '#ff5a4f', V(p.x + 0.3, 1.8, p.z), V(0, 0.8, 0), 1.6, 0.6);
           fx.spawn(`-${dmg}`, '#ff5a4f', V(p.x + 0.3, 2.3, p.z), V(-0.3, 1.3, 0), 1.2, 0.9);
+          this.onHit(me.chick, V(p.x + 0.3, 1.5, p.z), 0.7, this.opp, F.you <= 0);
         }
         if (F.you <= 0) this.finish(false, me.chick);
         F.move = ''; F.next = (0.8 + Math.random() * 1.4) / F.f.speed;

@@ -413,8 +413,10 @@ export function buildExchange(scene: THREE.Scene, col: Colliders, glow: THREE.Ve
       M(box(cw, y - (y === P0 * 0.33 ? 0 : y === P0 * 0.66 ? P0 * 0.33 : P0 * 0.66), 0.012), red, 0, (y + (y === P0 * 0.33 ? 0 : y === P0 * 0.66 ? P0 * 0.33 : P0 * 0.66)) / 2, z1 + 0.006);
       M(new THREE.CylinderGeometry(0.012, 0.012, cw + 0.1, 8), gold, 0, y + 0.02, z1 - 0.03).rotation.z = Math.PI / 2;
     }
-    M(box(cw, 0.012, 2.2), red, 0, 0.008, R + ZC + 0.85 + 1.1);
-    for (const s of [-1, 1]) M(box(0.05, 0.014, 2.2), toon('#e8c25a'), s * (cw / 2 - 0.08), 0.009, R + ZC + 0.85 + 1.1); // its gold border
+    // out on the paving it lies on top of the flagstones (a centimetre thick), drawn over them
+    const over = (k: number) => ({ polygonOffset: true, polygonOffsetFactor: -2 - k * 0.1, polygonOffsetUnits: -30 - k * 2 });
+    M(box(cw, 0.012, 2.2), toon('#c0322e', over(0)), 0, 0.019, R + ZC + 0.85 + 1.1);
+    for (const s of [-1, 1]) M(box(0.05, 0.014, 2.2), toon('#e8c25a', over(1)), s * (cw / 2 - 0.08), 0.02, R + ZC + 0.85 + 1.1); // its gold border
   }
 
   // ---- the forecourt: square paving across the whole front, wider than the building, framed by a
