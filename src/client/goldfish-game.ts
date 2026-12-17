@@ -27,6 +27,8 @@ export function playGoldfish(onDone: (caught: number) => void) {
   let paper = 100, dipped = false, torn = false, caught = 0, done = false, last = performance.now();
   const poi = { x: W / 2, y: H / 2, px: W / 2, py: H / 2 };
   const ripples: { x: number; y: number; r: number }[] = [];
+  // a catch pops: a splash of drops, a white flash on the paper, and +1 (a big one, more)
+  const pops: { x: number; y: number; life: number; text: string; big: boolean }[] = [], drops: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
 
   const toCanvas = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }; };
   cv.addEventListener('pointerdown', (e) => { if (torn || done) return; cv.setPointerCapture(e.pointerId); const p = toCanvas(e); poi.x = p.x; poi.y = p.y; dipped = true; ripples.push({ x: p.x, y: p.y, r: 10 }); });
@@ -40,6 +42,9 @@ export function playGoldfish(onDone: (caught: number) => void) {
     const cost = f.big ? 38 : 16;
     if (paper - cost <= 0) { paper = 0; tear('撈起來的時候紙網破了！金魚溜走了～'); return; }
     paper -= cost; f.caught = true; caught++; bowlN.textContent = String(caught);
+    pops.push({ x: poi.x, y: poi.y, life: 0.9, text: f.big ? '大黑金魚！+1' : '+1', big: f.big });
+    for (let k = 0; k < 12; k++) drops.push({ x: poi.x, y: poi.y, vx: Math.cos(k * 0.52) * (60 + Math.random() * 90), vy: Math.sin(k * 0.52) * (60 + Math.random() * 60) - 90, life: 0.6 });
+    navigator.vibrate?.(f.big ? [30, 40, 30] : 25);
     tip.textContent = f.big ? '哇！撈到一隻大黑金魚 🎉' : '撈到了！再試試看下一隻';
   };
   cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
@@ -102,6 +107,15 @@ export function playGoldfish(onDone: (caught: number) => void) {
     if (torn) { x.fillStyle = 'rgba(47,127,214,0.6)'; x.beginPath(); for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2, rr = R * (0.55 + (k % 2) * 0.25); x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.fill(); }
     x.strokeStyle = '#ff5a8a'; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, R, 0, Math.PI * 2); x.stroke();
     x.restore();
+    for (const d of [...drops]) { d.life -= dt; if (d.life <= 0) { drops.splice(drops.indexOf(d), 1); continue; } d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 320 * dt; x.fillStyle = `rgba(220,245,255,${d.life / 0.6})`; x.beginPath(); x.arc(d.x, d.y, 3.5, 0, Math.PI * 2); x.fill(); }
+    for (const p of [...pops]) {
+      p.life -= dt; if (p.life <= 0) { pops.splice(pops.indexOf(p), 1); continue; }
+      const u = 1 - p.life / 0.9;
+      if (u < 0.3) { x.fillStyle = `rgba(255,255,255,${0.8 * (1 - u / 0.3)})`; x.beginPath(); x.arc(p.x, p.y, R * (1 + u * 2), 0, Math.PI * 2); x.fill(); }
+      const sz = (p.big ? 38 : 30) * (u < 0.15 ? 0.6 + u * 4 : 1.2 - u * 0.2);
+      x.globalAlpha = Math.min(1, p.life * 2.5); x.font = `900 ${sz}px sans-serif`; x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = '#ffffff';
+      x.strokeText(p.text, p.x, p.y - 40 - u * 40); x.fillStyle = p.big ? '#e8473f' : '#ff8a3c'; x.fillText(p.text, p.x, p.y - 40 - u * 40); x.globalAlpha = 1;
+    }
     // the bowl in the corner, with what you've caught
     x.fillStyle = 'rgba(255,255,255,0.85)'; x.beginPath(); x.ellipse(W - 70, H - 55, 50, 32, 0, 0, Math.PI * 2); x.fill();
     x.fillStyle = '#9fd8f5'; x.beginPath(); x.ellipse(W - 70, H - 52, 42, 24, 0, 0, Math.PI * 2); x.fill();

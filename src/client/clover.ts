@@ -142,12 +142,22 @@ export class Clovers {
       const sv = load(); this.got = new Set(sv.day === day ? sv.got : []);
       this.place();
     }
+    // the ones not yet found catch the light: a sparkle every second or two, seen from across the lawn
     if (me && t > this.glint) {
-      this.glint = t + 4 + Math.random() * 3;
-      const c = this.lucky.find((l) => !this.got.has(l.i) && Math.hypot(l.x - me.x, l.z - me.z) < 14);
-      if (c) fx.spawn('✦', '#fffbe0', new THREE.Vector3(c.x, groundHeight(c.x, c.z) + 0.42, c.z), new THREE.Vector3(0, 0.25, 0), 0.7, 0.35);
+      this.glint = t + 1.2 + Math.random() * 0.8;
+      for (const c of this.lucky) {
+        if (this.got.has(c.i) || Math.hypot(c.x - me.x, c.z - me.z) > 28) continue;
+        const y = groundHeight(c.x, c.z);
+        fx.spawn('✦', '#fff6a0', new THREE.Vector3(c.x, y + 0.45, c.z), new THREE.Vector3(0, 0.5, 0), 0.9, 0.6);
+        if (Math.random() < 0.5) fx.spawn('✧', '#e8ffd0', new THREE.Vector3(c.x + (Math.random() - 0.5) * 0.5, y + 0.8, c.z + (Math.random() - 0.5) * 0.5), new THREE.Vector3(0, 0.4, 0), 0.8, 0.4);
+      }
     }
   }
+
+  /** how many of today's are found, and how many there are */
+  progress() { return { got: this.got.size, of: this.lucky.length }; }
+  /** how far the nearest one still to find is (Infinity if none left) */
+  nearest(x: number, z: number) { let d = Infinity; for (const l of this.lucky) if (!this.got.has(l.i)) d = Math.min(d, Math.hypot(l.x - x, l.z - z)); return d; }
 
   /** today's, for testing (window.__chick.clovers) */
   today() { return { patches: this.spots.length, lucky: this.lucky.map((l) => ({ ...l, got: this.got.has(l.i) })) }; }

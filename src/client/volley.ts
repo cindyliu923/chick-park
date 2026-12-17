@@ -53,6 +53,8 @@ export class Volley {
   onPoint: (side: Side, s: VbState) => void = () => {};
   onWin: (side: Side, s: VbState) => void = () => {};
   onHitSound: () => void = () => {};
+  /** a hit, where the ball was struck (and whether it was you who hit it): for the hit feel */
+  onHit: (at: THREE.Vector3, mine: boolean) => void = () => {};
 
   private ball: THREE.Object3D;
   private shadow: THREE.Mesh;
@@ -286,6 +288,7 @@ export class Volley {
         if (tr.by === 'npc') this.nearestNpc(tr.x0, tr.z0)?.playEmote(move);
         else if (tr.by !== myId) chickOf(tr.by)?.playEmote(move);
         fx.spawn('✦', '#ffd447', V(tr.x0, tr.y0 + 0.4, tr.z0), V(0, 1, 0), 0.6, 0.6);
+        this.onHit(V(tr.x0, tr.y0, tr.z0), tr.by === myId);
       }
     }
     // where it will come down, on a side someone is playing

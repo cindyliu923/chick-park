@@ -56,7 +56,7 @@ function bellyGeo(base: THREE.Color, pale: THREE.Color, face: boolean) {
 }
 
 const bodyGeo = (() => {
-  const g = new THREE.SphereGeometry(1, 48, 36), P = g.attributes.position, v = new THREE.Vector3();
+  const g = new THREE.SphereGeometry(1, 32, 24), P = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < P.count; i++) {
     v.fromBufferAttribute(P, i);
     const k = 1 - 0.07 * v.y;
@@ -259,6 +259,9 @@ export class Chick {
   private rig = new THREE.Group(); // bob / squash / emote motion
   private bodyG = new THREE.Group();
   private body!: THREE.Mesh;
+  /** a white shell over the body that flashes when it's hit */
+  private flashMesh: THREE.Mesh | null = null;
+  private flashT = 0;
   private eyes: THREE.Object3D[] = [];
   private combG = new THREE.Group();
   private wings: THREE.Group[] = [];
@@ -648,7 +651,7 @@ export class Chick {
         const ear = new THREE.Group();
         ear.position.copy(at).add(V(-s * 0.12, -0.02, 0)); ear.rotation.set(-0.08, 0, -s * 0.1);
         this.combG.add(ear);
-        const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 8, 16), earM); lower.scale.z = 0.55; lower.position.y = 0.38; ear.add(outline(lower, 1.08));
+        const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 5, 12), earM); lower.scale.z = 0.55; lower.position.y = 0.38; ear.add(outline(lower, 1.08));
         const pink = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.45, 6, 12), inner); pink.scale.z = 0.3; pink.position.set(0, 0.38, 0.06); ear.add(pink);
         if (s > 0) { ear.rotation.z -= 0.25; lower.rotation.z = 0; const tip = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), earM); tip.scale.set(1, 0.9, 0.55); tip.position.set(0.12, 0.78, 0); ear.add(outline(tip, 1.08)); }
       } else if (look === 'squirrel') {
@@ -755,7 +758,7 @@ export class Chick {
     const g = new THREE.Group(); g.position.copy(at); this.bodyG.add(g);
     if (look === 'cat') {
       const pts = [V(0, 0, 0), V(0, 0.15, -0.25), V(0.05, 0.5, -0.35), V(0.2, 0.75, -0.25), V(0.3, 0.8, -0.05)];
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.07, 10), body));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.07, 8), body));
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), body); tip.position.copy(pts[4]); g.add(tip);
     } else if (look === 'dog') {
       const m = leaf(0.42, 0.22, 0.6, dark); m.rotation.x = -0.7; g.add(m);
@@ -844,7 +847,7 @@ export class Chick {
     }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     const shell = (t0: number, t1: number, grow: number) => {
-      const g = new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, t0, t1 - t0), P = g.attributes.position, v = new THREE.Vector3();
+      const g = new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, t0, t1 - t0), P = g.attributes.position, v = new THREE.Vector3();
       for (let i = 0; i < P.count; i++) { // the body's own egg shape, a touch bigger
         v.fromBufferAttribute(P, i);
         const k = 1 - 0.07 * v.y;
@@ -859,17 +862,17 @@ export class Chick {
     this.wearG.add(suit);
     // its top edge: a rolled band round the body right where the suit ends
     const hy = Math.cos(top), hr = Math.sin(top) * (1 - 0.07 * hy) * 1.03 - 0.03;
-    const hem = new THREE.Mesh(new THREE.TorusGeometry(hr, 0.025, 6, 48), toon(w.stripe)); hem.rotation.x = Math.PI / 2; hem.position.y = hy * 0.86 * 1.03; hem.scale.set(1, 0.94, 1); this.wearG.add(hem);
+    const hem = new THREE.Mesh(new THREE.TorusGeometry(hr, 0.025, 6, 32), toon(w.stripe)); hem.rotation.x = Math.PI / 2; hem.position.y = hy * 0.86 * 1.03; hem.scale.set(1, 0.94, 1); this.wearG.add(hem);
     // the cap: a smooth dome over the crown of the head, its rim a darker band
     const cap = new THREE.Mesh(shell(0, Math.PI * 0.3, 1.035), toon(w.color)); this.wearG.add(cap);
-    const capRim = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.03, 6, 40), toon(new THREE.Color(w.color).multiplyScalar(0.8).getStyle())); capRim.rotation.x = Math.PI / 2; capRim.position.y = 0.53; capRim.scale.set(1.02, 0.96, 1); this.wearG.add(capRim);
+    const capRim = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.03, 6, 28), toon(new THREE.Color(w.color).multiplyScalar(0.8).getStyle())); capRim.rotation.x = Math.PI / 2; capRim.position.y = 0.53; capRim.scale.set(1.02, 0.96, 1); this.wearG.add(capRim);
     // goggles on the cap: two lenses joined by a nose bridge, the strap round the cap
     for (const s of [-1, 1]) {
       const lens = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), toon('#7ec8ff')), 1.12);
       lens.rotation.x = Math.PI / 2 - 0.5; lens.position.set(s * 0.22, 0.66, 0.74); this.wearG.add(lens);
     }
     const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 6), toon('#2b2d33')); bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 0.68, 0.78); this.wearG.add(bridge);
-    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.03, 6, 36), toon('#2b2d33')); strap.rotation.x = Math.PI / 2 - 0.45; strap.position.y = 0.6; this.wearG.add(strap);
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.03, 6, 28), toon('#2b2d33')); strap.rotation.x = Math.PI / 2 - 0.45; strap.position.y = 0.6; this.wearG.add(strap);
   }
 
   setItem(item: string | null) {
@@ -879,6 +882,15 @@ export class Chick {
     this.cup.clear();
     this.bites = 0; this.eat = null;
     if (d && item) { const it = buildItem(item); this.cup.add(it); if (d.kind !== 'keep') this.eat = eatPlan(it, item); }
+  }
+
+  /** flash white for an instant (a hit lands on it) */
+  flash(ms = 110) {
+    if (!this.flashMesh) {
+      this.flashMesh = new THREE.Mesh(this.body.geometry, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
+      this.flashMesh.scale.setScalar(1.025); this.flashMesh.renderOrder = 3; this.flashMesh.visible = false; this.body.add(this.flashMesh);
+    }
+    this.flashT = ms / 1000;
   }
 
   /** hold this in both wings against the chest (null: put it away) */
@@ -908,6 +920,7 @@ export class Chick {
   }
 
   update(dt: number, t: number, fx: FX, camDir: THREE.Vector3) {
+    if (this.flashMesh) { this.flashT -= dt; this.flashMesh.visible = this.flashT > 0; (this.flashMesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, this.flashT / 0.06) * 0.9; }
     // in a swan boat you sit on the bench and pedal, whether at the stick or beside the friend who is
     const act = this.boat ? 'sit' : this.activity;
     this.spawnT += dt; this.strikeAge += dt;

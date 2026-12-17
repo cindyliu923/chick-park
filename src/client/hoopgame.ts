@@ -29,7 +29,7 @@ export class HoopGame {
   private ui = document.createElement('div');
   private rushed = false;
   /** a shot: in or not, clean or not */
-  onShot: (made: boolean, swish: boolean) => void = () => {};
+  onShot: (made: boolean, swish: boolean, pts: number) => void = () => {};
   /** the round is over */
   onEnd: (score: number, rank: string) => void = () => {};
 
@@ -74,16 +74,16 @@ export class HoopGame {
     const now = performance.now(), S = SETTINGS[this.diff], p = this.power(now), a = this.aim(now) / 2; // aim as a fraction of the bar either side
     const dp = Math.abs(p - this.target), da = Math.abs(a);
     const made = dp <= S.tolP && da <= S.tolA / 2, swish = made && dp <= S.tolP / 2 && da <= S.tolA / 4;
-    this.tries++; this.waitUntil = now + 650;
+    this.tries++; this.waitUntil = now + 650; let pts = 0;
     if (made) {
       this.made++; this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak);
       if (swish) this.swishes++;
       const rush = this.endAt - now < 10_000 ? 2 : 1;
-      this.score += ((swish ? 3 : 2) + Math.min(3, Math.max(0, this.streak - 2))) * rush;
+      pts = ((swish ? 3 : 2) + Math.min(3, Math.max(0, this.streak - 2))) * rush; this.score += pts;
       if (this.streak === 3 || this.streak === 5 || this.streak % 10 === 0) this.mg.shout(`${this.streak} 連進！🔥`);
       else if (swish) this.mg.shout('空心！', '#7ee7ff');
     } else { this.streak = 0; this.mg.shout(dp > S.tolP ? (p < this.target ? '太輕了' : '太大力了') : '偏掉了', '#ffffff'); }
-    this.onShot(made, swish);
+    this.onShot(made, swish, pts);
   }
 
   /** each frame: the meters, the clock, the end */
