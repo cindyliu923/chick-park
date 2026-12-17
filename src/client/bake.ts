@@ -59,6 +59,21 @@ export class Baker {
     walk(this.scene);
   }
 
+  /** the merged patches of little things, each with how far off it stops being worth drawing */
+  private details: THREE.Mesh[] = [];
+  /** (testing) draw every little thing however far, to compare */
+  farAll(on = true) { for (const d of this.details) { d.userData.far0 ??= d.userData.far; d.userData.far = on ? Infinity : d.userData.far0; } this.cullAt = 0; }
+  private cullAt = 0;
+  /** call every frame: little things far from the camera aren't drawn (a few checks a second) */
+  cull(cam: THREE.Vector3, t: number) {
+    if (!this.done || t - this.cullAt < 0.25) return;
+    this.cullAt = t;
+    for (const d of this.details) {
+      const sp = d.geometry.boundingSphere!;
+      d.visible = cam.distanceTo(sp.center) - sp.radius < (d.userData.far as number);
+    }
+  }
+
   private merge() {
     const groups = new Map<string, THREE.Mesh[]>();
     const p = new THREE.Vector3();
@@ -68,7 +83,9 @@ export class Baker {
       const mat = m.material as THREE.Material;
       const vc = paintable(mat);
       const sig = Object.keys(m.geometry.attributes).filter((a) => !vc || (a !== 'uv' && a !== 'uv1' && a !== 'uv2' && a !== 'color')).sort().join(',');
-      const key = `${vc ? vc : look(mat)}|${sig}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)},${m.renderOrder}`;
+      const tier = detailTier(m);
+      const cell = tier ? TIERS[tier - 1].cell : CELL;
+      const key = `${vc ? vc : look(mat)}|${sig}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${Math.floor(p.x / cell)},${Math.floor(p.z / cell)},${m.renderOrder}|${tier}`;
       let list = groups.get(key); if (!list) groups.set(key, (list = []));
       list.push(m);
     }
@@ -102,6 +119,8 @@ export class Baker {
       out.castShadow = first.castShadow; out.receiveShadow = first.receiveShadow; out.renderOrder = first.renderOrder;
       out.matrixAutoUpdate = false; out.updateMatrix();
       this.scene.add(out); added++;
+      const tier = detailTier(first);
+      if (tier) { out.userData.far = TIERS[tier - 1].far; this.details.push(out); }
       // take the originals off the drawing layer (only that mesh, not its children, unlike
       // hiding it), but keep them in the tree: code may still hold them
       for (const m of list) { m.layers.set(31); m.userData.baked = true; removed++; }
@@ -110,6 +129,20 @@ export class Baker {
     console.info('movers', JSON.stringify(Object.entries(this.movers).sort((a, b) => b[1] - a[1]).slice(0, 25)));
     console.info(`baked ${removed} meshes into ${added}; ${single} had nothing to merge with; skipped ${JSON.stringify(this.why)}`);
   }
+}
+
+// Far off, little things aren't worth drawing: a bolt is under a pixel at 25 m, a cup at 50 m.
+// They're merged in smaller patches of their own so each patch can be left out on its own;
+// buildings, walls, trees and anything that glows (a lamp you see from across the park) always draw.
+const TIERS = [{ size: 0.08, cell: 12, far: 25 }, { size: 0.25, cell: 24, far: 50 }];
+function detailTier(m: THREE.Mesh) {
+  const mat = m.material as THREE.MeshLambertMaterial;
+  // (a material that changes as it runs, like a lantern lighting up at night, counts as glowing)
+  if (mat.userData.plain === false || (mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial || (mat.emissive && mat.emissive.getHex() !== 0 && (mat.emissiveIntensity ?? 1) > 0)) return 0;
+  if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+  const r = m.geometry.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis();
+  for (let i = 0; i < TIERS.length; i++) if (r < TIERS[i].size) return i + 1;
+  return 0;
 }
 
 /** reverse the winding of a non-indexed geometry */

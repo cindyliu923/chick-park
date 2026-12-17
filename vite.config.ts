@@ -19,6 +19,8 @@ function preloadGame(): Plugin {
 
 export default defineConfig({
   plugins: [preloadGame()],
+  // round shapes get only as many sides as their size needs (see src/client/three-lod.ts)
+  resolve: { alias: [{ find: /^three-real$/, replacement: resolve(__dirname, 'node_modules/three/build/three.module.js') }, { find: /^three$/, replacement: resolve(__dirname, 'src/client/three-lod.ts') }] },
   build: {
     outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 900, target: 'es2022', // (the game builds in steps with top-level await)
     // the game, and the owner's dashboard (its data needs the ADMIN_KEY; the page itself holds nothing secret)

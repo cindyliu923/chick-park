@@ -14,8 +14,8 @@ function rod(g: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, r: number, m
 /** a side profile (points as [forward z, height y]) extruded across to width w, edges rounded */
 function profile(pts: [number, number][], w: number, m: THREE.Material, bevel = 0.04) {
   const curve = new THREE.SplineCurve(pts.map(([z, y]) => new THREE.Vector2(z, y)));
-  const sh = new THREE.Shape(curve.getPoints(pts.length * 8));
-  const geo = new THREE.ExtrudeGeometry(sh, { depth: w - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 12 });
+  const sh = new THREE.Shape(curve.getPoints(pts.length * 5));
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: w - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 12 });
   geo.rotateY(-Math.PI / 2); geo.translate((w - bevel * 2) / 2, 0, 0);
   return new THREE.Mesh(geo, m);
 }

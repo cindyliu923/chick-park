@@ -58,10 +58,10 @@ export class Clovers {
       this.spots.push({ x, z });
     }
 
-    const leafG = new THREE.ShapeGeometry(leafletShape(), 6); leafG.rotateX(-Math.PI / 2);
+    const leafG = new THREE.ShapeGeometry(leafletShape(), 3); leafG.rotateX(-Math.PI / 2);
     const markG = new THREE.ShapeGeometry(chevronShape(), 1); markG.translate(0, 0, 0.035); markG.rotateX(-Math.PI / 2);
     const stemG = new THREE.CylinderGeometry(0.012, 0.016, 1, 5).translate(0, 0.5, 0);
-    const headG = new THREE.SphereGeometry(1, 10, 8);
+    const headG = new THREE.SphereGeometry(1, 8, 6);
     const leafM = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
     const markM = new THREE.MeshLambertMaterial({ color: '#7fb05e', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     const stemM = new THREE.MeshLambertMaterial({ color: '#6fa64a' });

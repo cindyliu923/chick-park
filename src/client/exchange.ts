@@ -36,6 +36,7 @@ export class Exchange {
   private lastTick = -1;
   private lastSec = -1;
   private loaded = 0;
+  private tickerFrom = 0;
   private tickerShift = 0;
   private el = document.getElementById('stockPanel')!;
   private body = this.el.querySelector('.st-body') as HTMLElement;
@@ -174,13 +175,19 @@ export class Exchange {
         g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx + 2 * u, 62 * u, bw - 4 * u, Math.max(1, 0.4 * u));
         g.textAlign = 'center'; g.fillStyle = '#9fb3cc'; g.fillText('委買', bx + bw / 2, 65.8 * u);
       } else if (b.kind === 'ticker') {
-        const text = qs.map((q) => `${q.code} ${q.name} ${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`);
+        // a strip no wider than a phone's graphics can hold (4096 px): the stocks take turns on it,
+        // a stretch of them each time the prices move, and the strip repeats round the band
         g.font = `800 ${Math.round(H * 0.72)}px ${FONT}`;
-        const widths = text.map((t) => g.measureText(t).width + H * 1.6), total = Math.ceil(widths.reduce((a, w) => a + w, 0));
-        if (b.canvas.width !== total) { b.canvas.width = total; b.tex.repeat.x = Math.min(1, ((b.mesh.userData.w as number | undefined) ?? (b.mesh.geometry as THREE.PlaneGeometry).parameters.width) * 200 / total); }
+        const all = qs.map((q) => ({ q, w: g.measureText(`${q.code} ${q.name} ${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`).width + H * 1.6 }));
+        const pick: typeof all = []; let total = 10;
+        for (let k = 0; k < all.length; k++) { const e = all[(this.tickerFrom + k) % all.length]; if (total + e.w > 4096 && pick.length) break; pick.push(e); total += e.w; }
+        if (b === quoteBoards.filter((x) => x.kind === 'ticker').at(-1)) this.tickerFrom = (this.tickerFrom + pick.length) % Math.max(1, all.length);
+        total = Math.ceil(total);
+        if (b.canvas.width !== total) { b.canvas.width = total; b.tex.repeat.x = Math.max(0.05, ((b.mesh.userData.w as number | undefined) ?? (b.mesh.geometry as THREE.PlaneGeometry).parameters.width) * 200 / total); }
+        const tq = pick.map((e) => e.q);
         const g2 = b.canvas.getContext('2d')!; g2.fillStyle = '#05070a'; g2.fillRect(0, 0, b.canvas.width, H);
         g2.font = `800 ${Math.round(H * 0.72)}px ${FONT}`; g2.textBaseline = 'middle'; g2.textAlign = 'left';
-        let x = 10; qs.forEach((q, i) => { g2.fillStyle = '#ffcf4a'; g2.fillText(`${q.code} ${q.name}`, x, H / 2); const w1 = g2.measureText(`${q.code} ${q.name} `).width; g2.fillStyle = col(q.d); g2.fillText(`${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`, x + w1, H / 2); x += widths[i]; });
+        let x = 10; tq.forEach((q, i) => { g2.fillStyle = '#ffcf4a'; g2.fillText(`${q.code} ${q.name}`, x, H / 2); const w1 = g2.measureText(`${q.code} ${q.name} `).width; g2.fillStyle = col(q.d); g2.fillText(`${priceText(q.price)} ${arrow(q.d)}${q.d ? priceText(Math.abs(q.d)) : ''}`, x + w1, H / 2); x += pick[i].w; });
       }
       b.tex.needsUpdate = true;
     }

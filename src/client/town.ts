@@ -839,11 +839,11 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
       // traffic lights cycle green → yellow → red
       const phase = Math.floor(t / 4) % 3;
       for (const ls of lamps) ls.forEach((m, k) => ((m.material as THREE.MeshBasicMaterial).color.set(k === 2 - phase ? ['#3fdc6a', '#ffd447', '#ff4d3d'][phase] : '#555560')));
-      for (const m of lanternMats) m.emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05));
+      for (const m of lanternMats) { m.userData.plain = false; m.emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05)); }
       stallBulb.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), night);
       charcoal.color.set('#5a2a1a').lerp(new THREE.Color('#ff6a2a'), 0.45 + Math.sin(t * 3) * 0.15);
       // upstairs windows light up after dark
-      winM.color.set('#5b7fb8').lerp(new THREE.Color('#ffd98a'), night * 0.85); winM.emissive.set('#ffb547').multiplyScalar(night * 0.55);
+      winM.color.set('#5b7fb8').lerp(new THREE.Color('#ffd98a'), night * 0.85); winM.userData.plain = false; winM.emissive.set('#ffb547').multiplyScalar(night * 0.55);
     },
   };
 }

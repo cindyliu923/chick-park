@@ -287,6 +287,8 @@ export class Chick {
   private beak: THREE.Mesh | null = null;
   private biteT = 0;
   private cup = new THREE.Group();
+  /** something hugged to the chest in both wings (a fish just caught) */
+  readonly hug = new THREE.Group();
   private tag: THREE.Sprite;
   private bubble: THREE.Sprite | null = null;
   private bubbleT = 0;
@@ -533,6 +535,8 @@ export class Chick {
       this.cup.scale.setScalar(1.3);
       this.cup.visible = false;
       this.bodyG.add(this.cup);
+      this.hug.position.set(0, -0.12, 1.02); this.hug.visible = false;
+      this.bodyG.add(this.hug);
     }
 
     // accessories
@@ -667,7 +671,7 @@ export class Chick {
           }
           return sh;
         };
-        const ext = (sh: THREE.Shape, d: number, bev: number) => { const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 4, curveSegments: 8 }); g.translate(0, 0, -d / 2); return g; };
+        const ext = (sh: THREE.Shape, d: number, bev: number) => { const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 5 }); g.translate(0, 0, -d / 2); return g; };
         const outer = new THREE.Mesh(ext(tri(0.56, 0.66, 0.07), 0.08, 0.04), earM);
         ear.add(outline(outer, 1.06));
         // dark tip: the same triangle, cut to its top third
@@ -872,6 +876,12 @@ export class Chick {
     if (d && item) this.cup.add(buildItem(item));
   }
 
+  /** hold this in both wings against the chest (null: put it away) */
+  holdCatch(obj: THREE.Object3D | null) {
+    this.hug.clear(); this.hug.visible = !!obj;
+    if (obj) this.hug.add(obj);
+  }
+
   playEmote(id: string) {
     this.emote = { id, t: 0, fired: false };
     if (id === 'sip' && this.item && ALCOHOL.includes(this.item)) this.tipsy = Math.min(90, this.tipsy + 22); // each sip, a little rosier
@@ -1037,6 +1047,8 @@ export class Chick {
       if (g > 0.4 && Math.random() < dt * 0.08) fx.spawn('♪', '#ff8fa3', this.worldPoint(0.3, 1.3, 0.3), V(0.1, 0.5, 0), 1.0, 0.6);
     }
     if (this.flush) this.flush.opacity = Math.min(0.6, this.tipsy / 40);
+    // hugging a catch: both wings forward round it, chin up, a happy little bounce
+    if (this.hug.visible) { wingFwd = -1.2; wingL = wingR = 0.55; eyeY = 0.9; combRot = 0.25; bob += Math.abs(Math.sin(t * 5)) * 0.05; }
     // carrying something: bring the right wing forward so it holds it out in front
     if (this.item && this.cup.visible && (act === 'idle' || act === 'sit' || act === 'lie')) { wingFwd = Math.min(wingFwd, -0.5); wingR = Math.max(wingR, 0.3); }
     // Thai boxing moves, on top of whatever else
@@ -1174,7 +1186,7 @@ export class Chick {
       o.scale.setScalar(v * s); o.visible = v > 0.01;
     };
     for (const p of this.sticks) show(p, act === 'drum');
-    show(this.held, (act === 'play' || act === 'fish') && !!this.held.children.length);
+    show(this.held, (act === 'play' || act === 'fish') && !!this.held.children.length && !this.hug.visible);
     const boxingNow = !!this.fight || (act === 'play' && !!this.instrument && (this.instrument.startsWith('bag') || this.instrument.startsWith('ring')));
     for (const g of this.gloves) g.visible = boxingNow;
     if (this.tail) this.tail.rotation.z = Math.sin(t * (this.moving || this.emote ? 14 : 5)) * 0.4;
