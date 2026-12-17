@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lazyRoom } from './lazy';
 import { softCone } from './soft';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { HALL, HALL_DOOR, SPOT_BY_ID, THRONE_DAIS, THRONE_SEAT } from '../shared/constants';
@@ -47,7 +48,14 @@ function portrait(title: string, face: string, ear: 'round' | 'cat' | 'panda' | 
   return g;
 }
 
+/** the castle's great hall, out over the sea: an empty group to show and hide now, its insides built
+ *  the first time someone walks in (lazy.ts) */
 export function buildHall(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]) {
+  const holder = new THREE.Group(); holder.visible = false; scene.add(holder);
+  lazyRoom({ id: 'hall', ...HALL }, () => buildHallInside(holder, col, glow));
+  return holder;
+}
+function buildHallInside(scene: THREE.Object3D, col: Colliders, glow: THREE.Vector3[]) {
   const g = new THREE.Group();
   const { w: W, d: D } = HALL, H = 9;
   // floor: polished marble in two colours, each slab veined, with a darker border round the room
@@ -233,8 +241,7 @@ export function buildHall(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   }
 
   g.position.set(HALL.x, 0, HALL.z);
-  g.visible = false; // only drawn while you are inside (it sits out over the sea)
-  scene.add(g);
+  scene.add(g); // (into the holder, which is only shown while you are inside)
 
   // walls you bump into (with the doorway gap)
   const L = HALL.x - W / 2, R = HALL.x + W / 2, F = HALL.z + D / 2, B = HALL.z - D / 2;

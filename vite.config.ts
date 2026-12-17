@@ -20,7 +20,7 @@ function preloadGame(): Plugin {
 export default defineConfig({
   plugins: [preloadGame()],
   build: {
-    outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 900,
+    outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 900, target: 'es2022', // (the game builds in steps with top-level await)
     // the game, and the owner's dashboard (its data needs the ADMIN_KEY; the page itself holds nothing secret)
     rollupOptions: { input: { main: resolve(__dirname, 'index.html'), admin: resolve(__dirname, 'admin/index.html') } },
   },

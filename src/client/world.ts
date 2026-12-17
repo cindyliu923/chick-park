@@ -477,7 +477,9 @@ function carouselHorse(i: number) {
 /** the doors of the buildings on the island, kept clear of hedges */
 const roomBlocked = (x: number, z: number) => [[LIB_DOOR.x, LIB_DOOR.z], [CONF_DOOR.x, CONF_DOOR.z], [GYM_DOOR.x, GYM_DOOR.z], [EXCH_DOOR.x, EXCH_DOOR.z]].some(([dx, dz]) => Math.hypot(dx - x, dz - z) < 4.5);
 
-export function buildWorld(scene: THREE.Scene): World {
+/** let a frame be drawn and taps be handled before going on */
+const pause = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+export async function buildWorld(scene: THREE.Scene): Promise<World> {
   const cinema = buildCinema(scene);
   const conf = buildConference(scene, colliders, glowPoints);
   // sea, island, beach
@@ -502,6 +504,7 @@ export function buildWorld(scene: THREE.Scene): World {
   ground.position.y = -0.6; ground.receiveShadow = true; scene.add(ground); // no ink outline: on something this big it shows as a dark band at the shore
   const sandRing = new THREE.Mesh(new THREE.RingGeometry(ISLAND_RADIUS - 5.5, ISLAND_RADIUS, 160), new THREE.MeshLambertMaterial({ map: groundTex('sand', (ISLAND_RADIUS * 2) / 7), color: '#f6d9a2' }));
   sandRing.rotation.x = -Math.PI / 2; sandRing.position.y = 0.004; sandRing.receiveShadow = true; scene.add(sandRing);
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // the sand doesn't stop on a perfect circle: an uneven band of sand fades into the lawn,
   // and the sand by the water is darker and wet
   {
@@ -542,6 +545,7 @@ export function buildWorld(scene: THREE.Scene): World {
     shelf.receiveShadow = true; scene.add(shelf);
   }
 
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // zone floors and walkways. Flat layers on the ground lie a few millimetres apart, which from far
   // off is too little for the depth buffer: each layer also draws a set amount in front of the one
   // below it (paths over the grass, each area's floor over the paths and over its neighbours, the
@@ -571,6 +575,7 @@ export function buildWorld(scene: THREE.Scene): World {
       ring.rotation.x = -Math.PI / 2; ring.position.set(zn.x, 0.011, zn.z); ring.receiveShadow = true; scene.add(ring);
     }
   }
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // the paths: each one a strip with rounded ends, all in one surface whose gravel is laid by where
   // it is on the ground (not along each strip), so where two paths meet or turn a corner it's one
   // stretch of the same path, not two pieces lying on top of each other and flickering
@@ -591,6 +596,7 @@ export function buildWorld(scene: THREE.Scene): World {
     p.position.y = 0.006; p.receiveShadow = true; scene.add(p);
   }
   // round the fountain: a band of darker granite setts laid flush in the cobbles, between two
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // lines of pale kerb stone (it's paving you walk across, not a painted stripe)
   {
     const band = new THREE.Mesh(new THREE.RingGeometry(PLAZA.r - 2.2, PLAZA.r - 1.4, 96, 1),
@@ -615,6 +621,7 @@ export function buildWorld(scene: THREE.Scene): World {
     && !roomBlocked(x, z))) solid(p.x, p.z, 0.75);
 
   // lamp posts: dark iron posts with square glass lanterns, along the main street, round the
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // plaza and every so often beside the other paths. At night the glass glows and a warm
   // pool of light spreads on the ground under each one.
   const lamps: [number, number][] = [];
@@ -662,6 +669,7 @@ export function buildWorld(scene: THREE.Scene): World {
 
   // wooden edging along both sides of the paths: laid in short steps, stopping where the side
   // meets another path or road, an area's paving or the skate park's slab, so at a junction the
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // edging opens neatly instead of running across; each run ends at a little stake
   const edges: THREE.Matrix4[] = [], stakes: THREE.Matrix4[] = [];
   const ROADSIDE = [...PATHS, ...ROADS];
@@ -727,6 +735,7 @@ export function buildWorld(scene: THREE.Scene): World {
   const edgeI = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.12, 1), edgeM, edges.length);
   edges.forEach((e, i) => edgeI.setMatrixAt(i, e));
   edgeI.receiveShadow = true; scene.add(edgeI);
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // the stakes: a squared post a touch proud of the board, its top rounded off
   const stakeI = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.085, 0.095, 0.18, 8), new THREE.MeshLambertMaterial({ color: '#7d5436' }), stakes.length);
   stakes.forEach((e, i) => stakeI.setMatrixAt(i, e));
@@ -744,6 +753,7 @@ export function buildWorld(scene: THREE.Scene): World {
     const a = (k / 16) * Math.PI * 2, blk = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.14, 0.34), stoneTop);
     blk.position.set(Math.sin(a) * 1.8, 0.68, Math.cos(a) * 1.8); blk.rotation.y = a; blk.castShadow = true; fountain.add(blk);
   }
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // rippling water (a little glow under the surface at night)
   const pool = new THREE.Mesh(new THREE.CircleGeometry(1.66, 48).rotateX(-Math.PI / 2), fountainWater); pool.position.y = 0.55; fountain.add(pool);
   // fluted column and the middle bowl with a scalloped rim
@@ -758,6 +768,7 @@ export function buildWorld(scene: THREE.Scene): World {
   // a thin sheet of water spilling over the bowl's rim into the pool
   const sheet = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 1.42, 40, 1, true), fountainFall); sheet.position.y = 1.29; fountain.add(sheet);
   // the top: a carved stone sculpture — a cracked egg in a ring of stone leaves, a little chick
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // peeking out with a gold beak and a gold crown, the water rising from the crown
   add(fountain, new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.2, 0.22, 24), stoneM)).position.y = 2.35;
   {
@@ -801,6 +812,7 @@ export function buildWorld(scene: THREE.Scene): World {
     for (const sx of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), toon('#5c5448')); eye.position.set(sx * 0.07, 0.05, 0.08); head.add(eye); }
     for (const sx of [-1, 1]) { const fin = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), stoneTop); fin.scale.set(0.3, 0.9, 1.2); fin.position.set(sx * 0.08, 0.05, -0.02); fin.rotation.z = sx * 0.5; head.add(fin); }
   }
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // the drops each stream sheds, and the splash where it lands
   const jetDropGeo = new THREE.BufferGeometry(); jetDropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * JET_DROPS * 3), 3));
   const jetDrops = new THREE.Points(jetDropGeo, new THREE.PointsMaterial({ color: 0xf2fbff, size: 0.06, transparent: true, opacity: 0.9, depthWrite: false })); fountain.add(jetDrops);
@@ -880,6 +892,7 @@ export function buildWorld(scene: THREE.Scene): World {
     scene.add(g);
   }
 
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // egg castle (north), the big landmark
   {
     const g = new THREE.Group();
@@ -1092,6 +1105,7 @@ export function buildWorld(scene: THREE.Scene): World {
 
   // stools for every "sit" spot (beach loungers are built below)
   const stumpTop = toon('#e8c48f'), stumpBark = toon('#8a5a3b'), gardenChair = toon('#ffffff');
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // park benches along the paths: wooden slats on curly iron legs
   {
     const slat = toon('#c08d58'), iron = toon('#3a3f4a');
@@ -1136,6 +1150,7 @@ export function buildWorld(scene: THREE.Scene): World {
     });
   }
 
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // meeting spots, each with a table and its own whiteboard, dressed for where they are
   const whiteboards: Record<string, THREE.Mesh> = {};
   // every meeting seat (mushroom stools, garden chairs…) is solid to walk into; you sit by pressing
@@ -1316,6 +1331,7 @@ export function buildWorld(scene: THREE.Scene): World {
     placeSign(scene, '小雞 SPA', 16.5, 15.5, 2.2);
   }
 
+  await pause(); // (a breath between parts, so the page stays alive while the island is built)
   // beach loungers + umbrellas
   {
     const lounge = toon('#ffffff'), stripe = toon('#7ec8ff');

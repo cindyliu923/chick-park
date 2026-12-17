@@ -4,5 +4,10 @@
 import './style.css';
 import { initAccount } from './account';
 
+import { prepick } from './prepick';
+
+// the creator's choices at once, from this device's save (and again once an account's save is in)
+prepick();
 await initAccount();
+prepick(true);
 await import('./main');

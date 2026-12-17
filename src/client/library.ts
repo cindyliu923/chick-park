@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lazyRoom } from './lazy';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { LIB, LIB_BEANBAGS, LIB_DESK, LIB_HALL, LIB_RY, LIB_TABLES } from '../shared/constants';
 import { BOOKS } from './books';
@@ -63,7 +64,7 @@ export const libraryGlass = new THREE.MeshBasicMaterial({ color: '#f3ead8' });
 
 export class Library {
   private hall = new THREE.Group();
-  private librarian: Chick;
+  private librarian?: Chick;
   private pages: THREE.Object3D[] = [];
   private greeted = -1e9;
 
@@ -249,9 +250,15 @@ export class Library {
     for (const s of [-1, 1]) { const pp = corner(s * 3.0, D / 2 + 0.55); col.circles.push({ x: pp.x, z: pp.z, r: 0.4 }); const cp = corner(s * 2.2, D / 2 + 1.6); col.circles.push({ x: cp.x, z: cp.z, r: 0.35 }); }
     glow.push(corner(0, D / 2 + 0.3).setY(H - 1.35), corner(-4.4, D / 2 + 0.3).setY(2.4), corner(4.4, D / 2 + 0.3).setY(2.4), corner(-1.55, D / 2 + 0.4).setY(2.36), corner(1.55, D / 2 + 0.4).setY(2.36));
 
+    // the reading room is far off the island: it's built the first time someone goes in (lazy.ts)
+    this.hall.position.set(LIB_HALL.x, 0, LIB_HALL.z); this.hall.visible = false; scene.add(this.hall);
+    lazyRoom(LIB_HALL, () => this.buildRoom(col));
+  }
+
+  private buildRoom(col: Colliders) {
     // ---- the reading room (off the island, shown only while you're inside) ----
     const r = LIB_HALL, HH = 6.4, RW = r.w, RD = r.d;
-    const g = this.hall; g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g);
+    const g = this.hall;
     const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fx = fc.getContext('2d')!;
     fx.fillStyle = '#c99a6b'; fx.fillRect(0, 0, 64, 64); fx.strokeStyle = '#b58457'; fx.lineWidth = 2;
     for (let k = 0; k < 64; k += 16) { fx.beginPath(); fx.moveTo(0, k); fx.lineTo(64, k); fx.stroke(); fx.beginPath(); fx.moveTo((k * 3) % 64, k); fx.lineTo((k * 3) % 64, k + 16); fx.stroke(); }
@@ -490,7 +497,7 @@ export class Library {
       { ax: r.x - RW / 2, az: r.z - RD / 2 + 0.7, bx: r.x + RW / 2, bz: r.z - RD / 2 + 0.7, r: 0.4 }, // the back shelves
       { ax: r.x + RW / 2 - 0.7, az: r.z - RD / 2, bx: r.x + RW / 2 - 0.7, bz: r.z + 3, r: 0.4 },
     );
-  }
+    }
 
   /** near the shelves of picture books (to pick one to read without borrowing) */
   nearShelf(x: number, z: number) {
@@ -500,8 +507,8 @@ export class Library {
 
   update(t: number, dt: number, roomId: string | null, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null) {
     const inside = roomId === LIB_HALL.id;
-    this.hall.visible = inside; this.librarian.root.visible = inside;
-    if (!inside) return;
+    this.hall.visible = inside; if (this.librarian) this.librarian.root.visible = inside;
+    if (!inside || !this.librarian) return;
     lookAtVisitor(this.librarian, me, dt);
     this.librarian.update(dt, t, fx, camDir);
     // now and then a page turns: lifted at the gutter, over, and laid down on the left

@@ -225,7 +225,9 @@ function bigStore(scene: THREE.Scene, cx: number, line: number, col: Colliders) 
 
 export interface Town { update(t: number, night: number, dt: number, fx: FX, camDir: THREE.Vector3, me: { x: number; z: number } | null): void }
 
-export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]): Town {
+/** let a frame be drawn and taps be handled before going on */
+const pause = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3[]): Promise<Town> {
   const wall = (cx: number, cz: number, ry: number, half: number, r: number, lz = 0) => {
     const c = Math.cos(ry), s = Math.sin(ry);
     const at = (lx: number) => ({ x: cx + lx * c + lz * s, z: cz - lx * s + lz * c });
@@ -313,6 +315,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       solid(x, s * 5.2, 0.15);
     }
   }
+  await pause(); // (a breath between parts, so the page stays alive while the town is built)
   // little red plastic stools out front of the stalls (decoration you can walk past)
   {
     const stool = mergeGeometries([
@@ -491,6 +494,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
       scene.add(dash);
     }
   }
+  await pause(); // (a breath between parts, so the page stays alive while the town is built)
   // arcade floor strips along the main road
   for (const s of [-1, 1]) {
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(TOWN.x0 - TOWN.x1, TOWN.front + TOWN.arcade - TOWN.road / 2), tile);
@@ -530,6 +534,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
     z1.rotation.x = -Math.PI / 2; z1.position.set(TOWN.crossX + s * 4.6, 0.021, i * 0.95); scene.add(z1);
   }
 
+  await pause(); // (a breath between parts, so the page stays alive while the town is built)
   // shophouses: local +z is the street side, the arcade runs behind the front pillars
   const facades = ['#bfe3d0', '#fff0d6', '#ffd6dc', '#cfe3ff', '#ffe0c2', '#e6d8ff', '#fff6b8'];
   const vSigns = ['啾啾冰果室', '小雞理髮', '蛋黃補習班', '啾啾茶行', '黃金眼鏡行', '羽毛旅社', '啾啾牙醫', '玉米當鋪', '雞仔書局'];
@@ -750,6 +755,7 @@ export function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.Vector
   }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
   scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x3b2a20 })));
+  await pause(); // (a breath between parts, so the page stays alive while the town is built)
   // traffic lights at the crossing
   const lamps: THREE.Mesh[][] = [];
   for (const [sx, sz] of [[1, 1], [-1, -1]]) {

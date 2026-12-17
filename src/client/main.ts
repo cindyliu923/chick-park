@@ -109,8 +109,14 @@ sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
 scene.add(sun, sun.target);
 
-const world = buildWorld(scene);
-const town = buildTown(scene, world.colliders, world.glowPoints);
+// the island is built a piece at a time, letting the page breathe in between (the creator answers
+// your taps, the loading chick keeps hopping) instead of freezing until it's all done
+const breathe = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0))); // (a frame drawn and your taps handled, then on)
+await breathe();
+const world = await buildWorld(scene);
+await breathe();
+const town = await buildTown(scene, world.colliders, world.glowPoints);
+await breathe();
 townEvents.onEnter = (id) => { if (id === 'store') drums.chime(); };
 buildShrine(scene, world.colliders, world.glowPoints);
 const hallRoom = buildHall(scene, world.colliders, world.glowPoints);
@@ -119,25 +125,31 @@ const festival = currentFestival();
 setFestiveWear(festival?.wear ?? null);
 const festDeco = buildFestival(scene, festival, world.colliders, world.glowPoints);
 const gym = buildGym(scene, world.colliders, world.glowPoints);
+await breathe();
 const fishing = new Fishing(scene, world.colliders, world.glowPoints);
 const reef = new Reef(scene, world.colliders);
 const waterfun = new WaterFun(scene, world.colliders);
+await breathe();
 // The island's big buildings are shells seen from outside (their insides are rooms elsewhere): the
 // camera must never swing into one, where you'd see the walls' backs and trim hanging in the air.
 // Each gets an invisible box of its footprint that the camera stops in front of (not in the scene:
 // nothing draws it, nothing else sees it).
 buildExchange(scene, world.colliders, world.glowPoints);
+await breathe();
 for (const [b, ry] of [[LIB, LIB_RY], [GYM, GYM_RY], [CONF, 0], [MUAY, MUAY_RY], [EXCH, EXCH_RY]] as const) {
   const box = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h + 2, b.d), new THREE.MeshBasicMaterial());
   box.position.set(b.x, (b.h + 2) / 2, b.z); box.rotation.y = ry; box.updateMatrixWorld(true);
   cameraBlockers.push(box);
 }
 const hangouts = new Hangouts(scene, world.colliders, world.glowPoints);
+await breathe();
 const skatePark = new SkatePark(scene, world.colliders, world.glowPoints);
 const library = new Library(scene, world.colliders, world.glowPoints);
+await breathe();
 buildMuayThai(scene, world.colliders, world.glowPoints);
 const muay = new MuayThai(scene, world.colliders);
 const scenery = new Scenery(scene);
+await breathe();
 const fireflies = new Fireflies(scene);
 /** sliding down the pool's water slide (just on this device; others see you whoosh along) */
 let slideT = -1;
@@ -2436,7 +2448,8 @@ function frame(frameAt = performance.now()) {
   renderer.render(scene, camera);
   // once everything is built: lift every decal (window, light panel, sign, trim) off the surface
   // it sits on, so the two don't flicker (debug ?nofix leaves them, to inspect)
-  if (!settled) { settled = true; if (!(store.get('chick.debug', false) && new URLSearchParams(location.search).has('nofix'))) { const t0 = performance.now(); settler = settleLater(scene); (window as unknown as { __settleMs: number }).__settleMs = Math.round(performance.now() - t0); } }
+  // (a moment after the first picture, not before it: the first frame comes sooner)
+  if (!settled) { settled = true; if (!(store.get('chick.debug', false) && new URLSearchParams(location.search).has('nofix'))) setTimeout(() => { const t0 = performance.now(); settler = settleLater(scene); (window as unknown as { __settleMs: number }).__settleMs = Math.round(performance.now() - t0); }, 200); }
   settler?.tick();
   if (!noBake) baker.tick(performance.now() / 1000);
   camera.position.copy(saved); camera.lookAt(controls.target); // hand the orbit camera back untouched
