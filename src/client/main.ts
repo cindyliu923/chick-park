@@ -1406,11 +1406,13 @@ let clovers: Clovers | null = null;
 // near one that's still hidden says so (not too often)
 const CLOVER_HOW = '🍀 每天草地上藏著幾片四葉幸運草，會一閃一閃發光✨ 在草地上走走看，靠近閃光的地方，按「摘幸運草」就能收集！每天會換地方長新的';
 $('btnClover').addEventListener('click', () => toast(CLOVER_HOW, 6000));
-let cloverHintAt = -1e9, cloverShown = '';
+let cloverHintAt = -1e9, cloverShown = '', cloverTipAt = 0;
 function cloverHint(t: number) {
   if (!clovers || !me) return;
   const p = clovers.progress(), txt = `${p.got}/${p.of}`, b = $('btnClover');
-  if (b.hidden && p.of) { b.hidden = false; if (!store.get('chick.cloverTip', false)) { store.set('chick.cloverTip', true); setTimeout(() => toast(CLOVER_HOW, 6500), 9000); } }
+  if (b.hidden && p.of) { b.hidden = false; cloverTipAt = t + 9; }
+  // the first time, once you're out walking about (not mid-song or mid-game), say how it works
+  if (cloverTipAt && t > cloverTipAt && me.activity === 'idle' && !me.spot && !store.get('chick.cloverTip', false)) { store.set('chick.cloverTip', true); cloverTipAt = 0; toast(CLOVER_HOW, 6500); }
   if (txt !== cloverShown) { $('cloverAmt').textContent = txt; b.classList.toggle('done', p.got >= p.of && p.of > 0); if (cloverShown) { b.classList.remove('gain'); void b.offsetWidth; b.classList.add('gain'); } cloverShown = txt; }
   if (me.activity !== 'idle' || t - cloverHintAt < 45) return;
   const d = clovers.nearest(me.x, me.z);
