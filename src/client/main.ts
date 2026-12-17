@@ -36,6 +36,7 @@ import { vehicleModel } from './vehicles';
 import { Baker, markDynamic } from './bake';
 import { catchModel } from './catchmodels';
 import { BITES, eatPlan, setLeft } from './eating';
+import { SONGS } from '../shared/songs';
 import { Juice } from './juice';
 import { findFights, settleLater } from './zfight';
 import { Hangouts } from './hangouts';
@@ -708,7 +709,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.ge
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
@@ -959,6 +960,43 @@ function onRingMsg(m: Extract<ServerMsg, { t: 'mt' }>) {
     }
   }, hitAt);
 }
+/** 收集冊: everything you've collected or won, any time (not only where it's done): the fish book,
+ *  the clovers, the Muay Thai record, the best scores */
+function openAlbum() {
+  const body = $('albumBody'); body.innerHTML = '';
+  const card = (icon: string, title: string, sub: string) => {
+    const c = document.createElement('section'); c.className = 'al-card';
+    c.innerHTML = `<h3><span>${icon}</span>${title}<small>${sub}</small></h3>`; body.append(c); return c;
+  };
+  const bar = (got: number, of: number) => `<i class="fish-bar"><em style="width:${of ? Math.round((got / of) * 100) : 0}%"></em></i>`;
+  // the fish book: every species, a dark outline until you've caught one
+  const gotFish = FISH.filter((f) => fishing.dex[f.id]).length;
+  const fc = card('🐟', '魚圖鑑', `${gotFish} / ${FISH.length} 種`);
+  fc.insertAdjacentHTML('beforeend', bar(gotFish, FISH.length));
+  const thumbs = document.createElement('div'); thumbs.className = 'al-fish';
+  for (const f of FISH) { const d = fishing.dex[f.id], pic = drawFish(f.id, f.color, !!d); pic.title = d ? `${f.name}・最大 ${d.best} cm` : '？？？'; thumbs.append(pic); }
+  fc.append(thumbs);
+  const openFish = document.createElement('button'); openFish.className = 'al-go'; openFish.textContent = '打開魚圖鑑 →'; openFish.onclick = () => openFishBook(); fc.append(openFish);
+  if (!gotFish) fc.insertAdjacentHTML('beforeend', '<p class="al-how">到碼頭邊坐下就能釣魚：浮標往下沉的時候按「收竿」！</p>');
+  // clovers: today's and all of them
+  const cs = (() => { try { return JSON.parse(localStorage.getItem('chick.clover') ?? 'null') as { total: number } | null; } catch { return null; } })();
+  const cp = clovers?.progress() ?? { got: 0, of: 5 };
+  const cc = card('🍀', '幸運草', `總共 ${cs?.total ?? 0} 片`);
+  cc.insertAdjacentHTML('beforeend', `<p class="al-line">今天找到 <b>${cp.got} / ${cp.of}</b> ${bar(cp.got, cp.of)}</p><p class="al-how">${CLOVER_HOW.replace('🍀 ', '')}</p>`);
+  // Muay Thai: wins and losses against each fighter
+  const rec = loadRecord(), wins = Object.values(rec).reduce((a, e) => a + e.w, 0);
+  const mc = card('🥊', '泰拳戰績', `贏了 ${wins} 場`);
+  mc.insertAdjacentHTML('beforeend', `<div class="al-rows">${FIGHTERS.map((f) => { const e = rec[f.id]; return `<div><span>${e?.w ? '🏆' : '　'} ${f.name}</span><b>${e ? `${e.w} 勝 ${e.l} 敗` : '還沒挑戰'}</b></div>`; }).join('')}</div>`);
+  // the best scores
+  const rh = (() => { try { return JSON.parse(localStorage.getItem('chick.rhythm') || '{}') as Record<string, number>; } catch { return {}; } })();
+  const best = (id: string) => Math.max(0, ...Object.entries(rh).filter(([k]) => k.startsWith(id + '/')).map(([, v]) => v));
+  const mgBest = (() => { try { return JSON.parse(localStorage.getItem('chick.mgBest') || '{}') as Record<string, number>; } catch { return {}; } })();
+  const hoopTop = Math.max(0, ...Object.entries(mgBest).filter(([k]) => k.startsWith('hoop/')).map(([, v]) => v));
+  const sc = card('🏅', '最佳紀錄', '');
+  sc.insertAdjacentHTML('beforeend', `<div class="al-rows"><div><span>🏀 投籃挑戰</span><b>${hoopTop || '—'}</b></div>${SONGS.map((g) => `<div><span>🥁 ${g.name}</span><b>${best(g.id) || '—'}</b></div>`).join('')}</div>`);
+  openSheet('albumPanel');
+}
+$('btnAlbum').onclick = () => { $('btnMore').setAttribute('aria-expanded', 'false'); $('btnMore').closest('.open')?.classList.remove('open'); openAlbum(); };
 function openFishBook() {
   const grid = $('fishGrid'); grid.innerHTML = '';
   let got = 0;
@@ -1417,7 +1455,7 @@ let clovers: Clovers | null = null;
 // how to find them: the 🍀 chip top left shows today's count (tap it to hear how), and walking
 // near one that's still hidden says so (not too often)
 const CLOVER_HOW = '🍀 每天草地上藏著幾片四葉幸運草，會一閃一閃發光✨ 在草地上走走看，靠近閃光的地方，按「摘幸運草」就能收集！每天會換地方長新的';
-$('btnClover').addEventListener('click', () => toast(CLOVER_HOW, 6000));
+$('btnClover').addEventListener('click', () => openAlbum());
 let cloverHintAt = -1e9, cloverShown = '', cloverTipAt = 0;
 function cloverHint(t: number) {
   if (!clovers || !me) return;

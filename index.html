@@ -67,6 +67,7 @@
         <button id="btnInvite" class="chip">邀請朋友</button>
         <button id="btnMore" class="chip more" aria-label="更多：音樂、音效、說明" aria-expanded="false">⋯</button>
         <span class="more-items">
+          <button id="btnAlbum" class="chip" aria-label="我的收集冊">📖 收集冊</button>
           <button id="btnMusic" class="chip" aria-pressed="true">音樂：開</button>
           <button id="btnSound" class="chip" aria-pressed="true">音效：開</button>
           <button id="btnComfort" class="chip" aria-pressed="false" title="減少 3D 暈眩">防暈：關</button>
@@ -121,6 +122,10 @@
         <button id="boardClear" type="button" class="chip">全部擦掉</button>
       </div>
       <p class="note">島上的大家都看得到這塊白板，請畫友善的內容喔。</p>
+    </div>
+    <div id="albumPanel" class="card sheet" hidden>
+      <div class="sheet-head"><h2>📖 我的收集冊</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div class="album" id="albumBody"></div>
     </div>
     <div id="fishPanel" class="card sheet" hidden>
       <div class="sheet-head"><h2>我的魚圖鑑</h2><button class="close" data-close aria-label="關閉">×</button></div>
