@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
 import { ALCOHOL, BOULDER, ITEMS, SWIMWEAR } from '../shared/constants';
-import { BITES, eatPlan, setLeft, type EatPlan } from './eating';
+import { BITES, eatPlan, eatTick, setLeft, type EatPlan } from './eating';
 import { buildItem, mouthPoint } from './items';
 import { heldModel } from './instruments';
 import { gloveModel } from './boxing';
@@ -920,6 +920,7 @@ export class Chick {
   }
 
   update(dt: number, t: number, fx: FX, camDir: THREE.Vector3) {
+    if (this.eat) eatTick(this.eat); // (bite marks follow the food about in the hand)
     if (this.flashMesh) { this.flashT -= dt; this.flashMesh.visible = this.flashT > 0; (this.flashMesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, this.flashT / 0.06) * 0.9; }
     // in a swan boat you sit on the bench and pedal, whether at the stick or beside the friend who is
     const act = this.boat ? 'sit' : this.activity;

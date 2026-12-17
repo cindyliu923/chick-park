@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { mouthPoint } from './items';
 
 // Eating and drinking go down as you go. Each item is marked when it's built (items.ts):
 // containers stay, a drink's level drops (what floats on it rides down with it, ice and bubbles
 // show only below the surface), and food goes a piece at a time from the top (the top ball off
-// a skewer, a slice of 蛋餅, a pod from the bowl) or, if it's one thing (a bun, a burger), gets
-// smaller bite by bite.
+// a skewer, a slice of 蛋餅, a pod from the bowl) or, if it's one thing (a sandwich, a bun, a
+// burger), bitten into: each bite takes a round mouthful out of the side that's at your beak, a
+// scalloped edge of tooth marks, the inside showing (the soft white of the bread, the filling),
+// and the next bite goes in further.
 
 /** one big thing eaten down rather than piece by piece, even if built from several parts */
 const WHOLE = new Set(['porkburger', 'sandwich', 'toast', 'waffle', 'chocowaffle', 'pineapplebun', 'onigiri', 'purplerice', 'scallion', 'teaegg', 'bunnyapple', 'flan', 'grilledcorn']);
@@ -15,14 +18,32 @@ export interface EatPlan {
   liquids: Liquid[]; top: number; bottom: number;
   floats: { o: THREE.Object3D; y0: number }[]; insides: THREE.Object3D[];
   pieces: THREE.Object3D[][]; // eaten in this order
-  whole: { o: THREE.Object3D; p0: THREE.Vector3; s0: THREE.Vector3 }[]; anchor: THREE.Vector3;
+  whole: THREE.Object3D[]; anchor: THREE.Vector3;
+  /** the bites, as balls (centre, radius) in the item's own space, three to a bite for the tooth marks */
+  bite: { item: THREE.Object3D; local: THREE.Vector4[]; world: { value: THREE.Vector4[] }; n: { value: number } } | null;
+}
+const MAX_BALLS = 15;
+
+/** a copy of the material that leaves out whatever is inside a bite, and paints the inside it opens up */
+function biteMaterial(mat: THREE.Material, U: NonNullable<EatPlan['bite']>, inner: THREE.Color) {
+  const m = mat.clone(), shell = m.side === THREE.BackSide; // (an ink outline: cut, but no inside to paint)
+  if (!shell) m.side = THREE.DoubleSide;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.biteS = U.world; sh.uniforms.biteN = U.n; sh.uniforms.biteInner = { value: inner };
+    sh.vertexShader = 'varying vec3 vBiteW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vBiteW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    let f = `varying vec3 vBiteW;\nuniform vec4 biteS[${MAX_BALLS}];\nuniform int biteN;\nuniform vec3 biteInner;\n` + sh.fragmentShader.replace('void main() {', `void main() {\n  for (int i = 0; i < ${MAX_BALLS}; i++) { if (i >= biteN) break; if (distance(vBiteW, biteS[i].xyz) < biteS[i].w) discard; }`);
+    if (!shell) f = f.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb = biteInner;');
+    sh.fragmentShader = f;
+  };
+  m.customProgramCacheKey = () => (shell ? 'bite-shell' : 'bite');
+  return m;
 }
 
 const _b = new THREE.Box3(), _inv = new THREE.Matrix4();
 
 export function eatPlan(item: THREE.Object3D, id: string): EatPlan {
   item.updateMatrixWorld(true);
-  const plan: EatPlan = { liquids: [], top: -Infinity, bottom: Infinity, floats: [], insides: [], pieces: [], whole: [], anchor: new THREE.Vector3() };
+  const plan: EatPlan = { liquids: [], top: -Infinity, bottom: Infinity, floats: [], insides: [], pieces: [], whole: [], anchor: new THREE.Vector3(), bite: null };
   // drinks: everything marked, wherever it is in the item
   item.traverse((o) => {
     if (o.userData.liquid) {
@@ -46,7 +67,26 @@ export function eatPlan(item: THREE.Object3D, id: string): EatPlan {
   plan.anchor.set((all.min.x + all.max.x) / 2, all.min.y, (all.min.z + all.max.z) / 2);
   const big = info.filter((i) => i.big);
   if (WHOLE.has(id) || big.length < 3) {
-    plan.whole = parts.map((o) => ({ o, p0: o.position.clone(), s0: o.scale.clone() }));
+    plan.whole = parts;
+    // where the bites go, in the item's own space: in from the beak's side, a little further each time
+    const toItem = new THREE.Matrix4().copy(item.matrixWorld).invert(), box = new THREE.Box3();
+    for (const o of parts) box.union(_b.setFromObject(o).applyMatrix4(toItem));
+    const C = box.getCenter(new THREE.Vector3()), S = box.getSize(new THREE.Vector3()).length();
+    const m = mouthPoint(id), d = C.clone().sub(m); if (d.lengthSq() < 1e-6) d.set(0, -1, 0); d.normalize();
+    const side = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+    const r = S * 0.2, local: THREE.Vector4[] = [];
+    for (let k = 0; k < BITES - 1; k++) {
+      const c = m.clone().addScaledVector(d, r * 0.35 + k * S * 0.17);
+      for (const [o, rr] of [[-0.62, 0.6], [0, 0.72], [0.62, 0.6]] as const) { const q = c.clone().addScaledVector(side, o * r); local.push(new THREE.Vector4(q.x, q.y, q.z, rr * r)); }
+    }
+    const U = (plan.bite = { item, local, world: { value: Array.from({ length: MAX_BALLS }, () => new THREE.Vector4()) }, n: { value: 0 } });
+    // each mesh gets its own copy of its material, cut by the bites; the inside is a paler, softer
+    // version of the outside (a crust's crumb, the rice of an onigiri)
+    for (const o of parts) o.traverse((q) => {
+      const mesh = q as THREE.Mesh; if (!mesh.isMesh) return;
+      const mat = mesh.material as THREE.MeshToonMaterial, inner = (mat.color ?? new THREE.Color('#ffffff')).clone().lerp(new THREE.Color('#fff6e4'), 0.55);
+      mesh.material = biteMaterial(mat, U, inner);
+    });
     return plan;
   }
   // a little thing (a beak, a crack, salt) goes with the big piece it's on
@@ -77,6 +117,19 @@ export function setLeft(p: EatPlan, left: number) {
     p.pieces.forEach((objs, i) => { for (const o of objs) o.visible = i >= gone; });
     return;
   }
-  const s = left <= 0 ? 0.001 : 0.35 + 0.65 * left;
-  for (const w of p.whole) { w.o.position.copy(w.p0).sub(p.anchor).multiplyScalar(s).add(p.anchor); w.o.scale.copy(w.s0).multiplyScalar(s); }
+  if (p.bite) {
+    const bites = Math.round((1 - left) * BITES);
+    for (const o of p.whole) o.visible = left > 0.001; // (the last bite: all gone)
+    p.bite.n.value = Math.min(bites, BITES - 1) * 3;
+    eatTick(p);
+  }
 }
+
+/** each frame, while it's held: the bites follow the item about (they're kept in world space for the shader) */
+export function eatTick(p: EatPlan) {
+  const b = p.bite; if (!b || !b.n.value) return;
+  b.item.updateWorldMatrix(true, false);
+  const sc = b.item.getWorldScale(_s).x;
+  for (let i = 0; i < b.n.value; i++) { const l = b.local[i]; _v.set(l.x, l.y, l.z).applyMatrix4(b.item.matrixWorld); b.world.value[i].set(_v.x, _v.y, _v.z, l.w * sc); }
+}
+const _v = new THREE.Vector3(), _s = new THREE.Vector3();
