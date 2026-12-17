@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
 import { ALCOHOL, BOULDER, ITEMS, SWIMWEAR } from '../shared/constants';
+import { BITES, eatPlan, setLeft, type EatPlan } from './eating';
 import { buildItem, mouthPoint } from './items';
 import { heldModel } from './instruments';
 import { gloveModel } from './boxing';
@@ -147,7 +148,7 @@ export function buildCup(id: string) {
   // the drink
   const fillTop = bottom + CUP_H * 0.82;
   const fill = new THREE.Mesh(new THREE.CylinderGeometry(radiusAt(fillTop) * 0.9, CUP_R0 * 0.88, fillTop - bottom - 0.01, 24), toon(look.tea));
-  fill.position.y = (bottom + fillTop) / 2;
+  fill.position.y = (bottom + fillTop) / 2; fill.userData.liquid = true; // (it goes down as you drink)
   g.add(fill);
   // toppings sit at the bottom and poke out of the drink so you see them through the cup
   const rnd = (i: number) => { const x = Math.sin(i * 91.7) * 43758.5; return x - Math.floor(x); };
@@ -287,6 +288,9 @@ export class Chick {
   private beak: THREE.Mesh | null = null;
   private biteT = 0;
   private cup = new THREE.Group();
+  /** how what's in the hand goes down as it's eaten, and how many bites so far */
+  private eat: EatPlan | null = null;
+  private bites = 0;
   /** something hugged to the chest in both wings (a fish just caught) */
   readonly hug = new THREE.Group();
   private tag: THREE.Sprite;
@@ -873,12 +877,14 @@ export class Chick {
     const d = item ? ITEMS[item] : undefined;
     this.cup.visible = !!d;
     this.cup.clear();
-    if (d && item) this.cup.add(buildItem(item));
+    this.bites = 0; this.eat = null;
+    if (d && item) { const it = buildItem(item); this.cup.add(it); if (d.kind !== 'keep') this.eat = eatPlan(it, item); }
   }
 
   /** hold this in both wings against the chest (null: put it away) */
   holdCatch(obj: THREE.Object3D | null) {
     this.hug.clear(); this.hug.visible = !!obj;
+    this.cup.visible = !obj && !!this.item; // (whatever was in the hand is put down a moment)
     if (obj) { this.hug.add(obj); this.held.scale.setScalar(0.001); this.held.visible = false; } // the rod's put down to take it in both wings
   }
 
@@ -1214,6 +1220,8 @@ export class Chick {
         this.biteT -= dt;
         if (bite > 0.95 && this.biteT <= 0) {
           this.biteT = 0.3;
+          // the first bite of each go takes some away (a sip lowers the drink)
+          if (!this.emote!.fired && this.eat) { this.emote!.fired = true; setLeft(this.eat, 1 - ++this.bites / BITES); }
           const drink = !!this.item && ITEMS[this.item]?.kind === 'drink';
           const at = this.bodyG.localToWorld(this.mouth.clone());
           for (let i = 0; i < 3; i++) fx.spawn(drink ? '°' : '✦', drink ? '#9fd8ff' : '#e0a95a', at, V((Math.random() - 0.5) * 0.6, drink ? 0.8 : -0.3, (Math.random() - 0.5) * 0.6), 0.7, 0.35);

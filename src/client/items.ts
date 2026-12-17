@@ -7,8 +7,14 @@ import { INK, buildCup, heartGeo, outline, toon } from './chick';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const sph = (r: number, c: string, ol = 0) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), toon(c)); return ol ? outline(m, ol) : m; };
-const stick = (len: number, c = '#e0b07a') => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, len, 6), toon(c)); return m; };
+const stick = (len: number, c = '#e0b07a') => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, len, 6), toon(c)); m.userData.keep = true; return m; };
 const box = (w: number, h: number, d: number, c: string, ol = 1.06) => outline(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(c)), ol);
+// what eating does to each part (see eating.ts): a container stays, a drink's level goes down,
+// what floats on it goes down with it, and what's inside shows only below the level
+const keep = <T extends THREE.Object3D>(o: T) => { o.userData.keep = true; return o; };
+const liquid = <T extends THREE.Object3D>(o: T, depth = 0) => { o.userData.liquid = true; if (depth) o.userData.depth = depth; return o; };
+const floats = <T extends THREE.Object3D>(o: T) => { o.userData.float = true; return o; };
+const inside = <T extends THREE.Object3D>(o: T) => { o.userData.inside = true; return o; };
 
 function waffle(choco: boolean) {
   const g = new THREE.Group();
@@ -25,7 +31,7 @@ function waffle(choco: boolean) {
 
 function chickCakes() {
   const g = new THREE.Group();
-  const bag = box(0.34, 0.3, 0.18, '#fff6df'); bag.position.y = -0.05; g.add(bag);
+  const bag = keep(box(0.34, 0.3, 0.18, '#fff6df')); bag.position.y = -0.05; g.add(bag);
   for (const x of [-0.09, 0.0, 0.09]) {
     const c = sph(0.075, '#ffd447', 1.08); c.position.set(x, 0.14 + (x === 0 ? 0.04 : 0), 0); g.add(c);
     const beak = sph(0.02, '#ff8a3d'); beak.position.set(x, 0.14 + (x === 0 ? 0.04 : 0), 0.075); g.add(beak);
@@ -35,7 +41,7 @@ function chickCakes() {
 
 function flan() {
   const g = new THREE.Group();
-  const cup = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.22, 20), toon('#ffffff')), 1.06); g.add(cup);
+  const cup = keep(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.22, 20), toon('#ffffff')), 1.06)); g.add(cup);
   const p = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.14, 20), toon('#ffd166')), 1.06); p.position.y = 0.17; g.add(p);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.03, 20), toon('#c97b2a')); top.position.y = 0.25; g.add(top);
   const spoon = stick(0.3, '#d7dde6'); spoon.position.set(0.08, 0.3, 0); spoon.rotation.z = -0.4; g.add(spoon);
@@ -46,22 +52,22 @@ function flan() {
 function qqBag() {
   const g = new THREE.Group();
   const bag = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.24, 14, 1, true), toon('#e9d3a6', { side: THREE.DoubleSide }));
-  bag.position.y = 0.12; g.add(outline(bag, 1.06));
-  g.add(new THREE.Mesh(new THREE.CircleGeometry(0.1, 14).rotateX(-Math.PI / 2).translate(0, 0.005, 0), toon('#e9d3a6')));
-  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.121, 0.115, 0.05, 14, 1, true), toon('#e8473f', { side: THREE.DoubleSide })); stripe.position.y = 0.1; g.add(stripe);
+  bag.position.y = 0.12; g.add(keep(outline(bag, 1.06)));
+  g.add(keep(new THREE.Mesh(new THREE.CircleGeometry(0.1, 14).rotateX(-Math.PI / 2).translate(0, 0.005, 0), toon('#e9d3a6'))));
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.121, 0.115, 0.05, 14, 1, true), toon('#e8473f', { side: THREE.DoubleSide })); stripe.position.y = 0.1; g.add(keep(stripe));
   const ball = toon('#f2a541'), ball2 = toon('#e8963a');
   for (let k = 0; k < 9; k++) {
     const a = k * 2.1, r = k < 6 ? 0.06 : 0.02, b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), k % 2 ? ball : ball2);
     b.position.set(Math.cos(a) * r, 0.25 + (k < 6 ? 0 : 0.05), Math.sin(a) * r); g.add(b);
   }
-  const pick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.22, 5), toon('#d9b77a')); pick.position.set(0.04, 0.33, 0.02); pick.rotation.z = -0.35; g.add(pick);
+  const pick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.22, 5), toon('#d9b77a')); pick.position.set(0.04, 0.33, 0.02); pick.rotation.z = -0.35; g.add(keep(pick));
   return g;
 }
 
 function skewer(balls: { r: number; c: string }[], cup?: string) {
   const g = new THREE.Group();
   if (cup) {
-    const c = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.22, 16), toon(cup)), 1.06); c.position.y = -0.1; g.add(c);
+    const c = keep(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.22, 16), toon(cup)), 1.06)); c.position.y = -0.1; g.add(c);
   }
   const s = stick(0.75); s.position.y = 0.15; g.add(s);
   let y = cup ? 0.08 : 0.05;
@@ -91,8 +97,8 @@ function cottonCandy() {
 
 function paperBag(fill: THREE.Object3D) {
   const g = new THREE.Group();
-  const bag = box(0.3, 0.3, 0.16, '#ffffff'); bag.position.y = -0.04; g.add(bag);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.05, 0.17), toon('#e8473f')); stripe.position.y = 0.02; g.add(stripe);
+  const bag = keep(box(0.3, 0.3, 0.16, '#ffffff')); bag.position.y = -0.04; g.add(bag);
+  const stripe = keep(new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.05, 0.17), toon('#e8473f'))); stripe.position.y = 0.02; g.add(stripe);
   fill.position.y = 0.14; g.add(fill);
   return g;
 }
@@ -242,7 +248,7 @@ function onigiri() {
 /** 蛋餅: a rolled egg crepe cut into slices, on a paper plate with a dab of soy paste */
 function danbing() {
   const g = new THREE.Group();
-  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.02, 20), toon('#ffffff')); g.add(plate);
+  const plate = keep(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.02, 20), toon('#ffffff'))); g.add(plate);
   for (let k = 0; k < 4; k++) {
     const sl = new THREE.Group(); sl.position.set(-0.13 + k * 0.088, 0.055, 0); sl.rotation.y = 0.15; g.add(sl);
     const roll = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 14), toon('#f2d08f')), 1.08); roll.rotation.z = Math.PI / 2; sl.add(roll);
@@ -255,14 +261,14 @@ function danbing() {
 /** 蘿蔔糕: pan-fried turnip cakes, golden on top, in a paper tray */
 function turnipCake() {
   const g = new THREE.Group();
-  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.2), toon('#f4efe6')); g.add(tray);
+  const tray = keep(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.2), toon('#f4efe6'))); g.add(tray);
   for (let k = 0; k < 3; k++) { const c = box(0.08, 0.05, 0.12, '#f1e6c8', 1.08); c.position.set(-0.09 + k * 0.09, 0.045, 0); c.rotation.y = (k - 1) * 0.1; g.add(c); const crust = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.006, 0.115), toon('#d9953f')); crust.position.set(-0.09 + k * 0.09, 0.072, 0); crust.rotation.y = (k - 1) * 0.1; g.add(crust); }
   return g;
 }
 /** 鐵板麵: noodles in black-pepper sauce with a sunny egg, in a takeaway box */
 function ironNoodle() {
   const g = new THREE.Group();
-  const bx = box(0.3, 0.08, 0.22, '#ffffff', 1.05); bx.position.y = 0.04; g.add(bx);
+  const bx = keep(box(0.3, 0.08, 0.22, '#ffffff', 1.05)); bx.position.y = 0.04; g.add(bx);
   const sauce = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.01, 0.19), toon('#7a4a2a')); sauce.position.y = 0.085; g.add(sauce);
   for (let k = 0; k < 10; k++) { const n = new THREE.Mesh(new THREE.TorusGeometry(0.03 + (k % 3) * 0.008, 0.006, 4, 10), toon('#e9c77a')); n.rotation.x = Math.PI / 2; n.position.set(-0.1 + (k % 5) * 0.05, 0.092, -0.05 + Math.floor(k / 5) * 0.08); g.add(n); }
   const white = new THREE.Mesh(new THREE.CircleGeometry(0.06, 14), toon('#ffffff')); white.rotation.x = -Math.PI / 2; white.position.set(0.06, 0.1, 0.03); g.add(white);
@@ -278,7 +284,7 @@ function porkBurger() {
   const tom = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 14), toon('#e8473f')); tom.position.y = 0.112; g.add(tom);
   const top = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon('#e0a95a')); top.scale.y = 0.6; top.position.y = 0.118; g.add(outline(top, 1.06));
   for (let k = 0; k < 8; k++) { const sd = new THREE.Mesh(new THREE.SphereGeometry(0.008, 4, 3), toon('#fff6df')); const a = k * 0.8; sd.position.set(Math.cos(a) * 0.06, 0.19 - (k % 2) * 0.01, Math.sin(a) * 0.06); g.add(sd); }
-  const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.08, 18, 1, true, Math.PI * 0.2, Math.PI * 1.1), toon('#fff6df', { side: THREE.DoubleSide })); wrap.position.y = 0.05; g.add(wrap);
+  const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.08, 18, 1, true, Math.PI * 0.2, Math.PI * 1.1), toon('#fff6df', { side: THREE.DoubleSide })); wrap.position.y = 0.05; g.add(wrap); // (the paper goes down with the burger)
   return g;
 }
 /** 紫米飯糰: a Taiwanese rice roll of purple rice with you tiao inside, in a plastic wrap */
@@ -413,11 +419,11 @@ function lemonade() {
   // a glass tumbler of honey lemonade: ice, a floating lemon wheel, mint and a striped straw
   const g = new THREE.Group(), H = 0.42, R1 = 0.15, R0 = 0.125, bottom = -H / 2;
   const drink = new THREE.Mesh(new THREE.CylinderGeometry(R1 * 0.93, R0 * 0.9, H * 0.8, 24), toon('#ffe27a', { transparent: true, opacity: 0.88 }));
-  drink.position.y = bottom + H * 0.4 + 0.01; g.add(drink);
-  const surface = new THREE.Mesh(new THREE.CircleGeometry(R1 * 0.93, 24), toon('#fff3b5')); surface.rotation.x = -Math.PI / 2; surface.position.y = bottom + H * 0.8 + 0.012; g.add(surface);
+  drink.position.y = bottom + H * 0.4 + 0.01; g.add(liquid(drink));
+  const surface = new THREE.Mesh(new THREE.CircleGeometry(R1 * 0.93, 24), toon('#fff3b5')); floats(surface); surface.rotation.x = -Math.PI / 2; surface.position.y = bottom + H * 0.8 + 0.012; g.add(surface);
   const iceM = toon('#f2fbff', { transparent: true, opacity: 0.75 });
   for (const [x, y, z, a] of [[-0.05, 0.1, 0.03, 0.4], [0.05, 0.12, -0.04, 1.1], [0.0, 0.04, 0.06, 0.8], [-0.04, 0.0, -0.05, 0.2]]) {
-    const ice = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.07, 0.075), iceM); ice.position.set(x, y, z); ice.rotation.set(a, a * 1.7, 0.3); g.add(ice);
+    const ice = inside(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.07, 0.075), iceM)); ice.position.set(x, y, z); ice.rotation.set(a, a * 1.7, 0.3); g.add(ice);
   }
   const wheel = painted(128, 128, (x) => {
     x.fillStyle = '#f5d000'; x.beginPath(); x.arc(64, 64, 64, 0, Math.PI * 2); x.fill();
@@ -428,10 +434,10 @@ function lemonade() {
   const lemonM = toon('#ffffff', { map: wheel });
   const rimSlice = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.022, 24), [toon('#f5d000'), lemonM, lemonM]), 1.06);
   rimSlice.rotation.x = Math.PI / 2; rimSlice.rotation.z = 0.25; rimSlice.position.set(-R1 * 0.75, H / 2 - 0.01, 0.05); g.add(rimSlice);
-  const floatSlice = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.016, 20), [toon('#f5d000'), lemonM, lemonM]);
+  const floatSlice = floats(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.016, 20), [toon('#f5d000'), lemonM, lemonM]));
   floatSlice.rotation.x = 0.5; floatSlice.position.set(0.03, bottom + H * 0.62, 0.05); g.add(floatSlice);
   for (const [x, z, a] of [[0.05, 0.05, 0.5], [0.08, -0.01, 2.2]]) {
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 6), toon('#3fae5a')); leaf.scale.set(1.3, 0.25, 0.6); leaf.rotation.y = a; leaf.position.set(x, bottom + H * 0.8 + 0.025, z); g.add(leaf);
+    const leaf = floats(new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 6), toon('#3fae5a'))); leaf.scale.set(1.3, 0.25, 0.6); leaf.rotation.y = a; leaf.position.set(x, bottom + H * 0.8 + 0.025, z); g.add(leaf);
   }
   const stripes = painted(32, 128, (x) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, 32, 128); x.fillStyle = '#ffcf3a'; for (let i = 0; i < 128; i += 16) x.fillRect(0, i, 32, 8); });
   const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 10), toon('#ffffff', { map: stripes }));
@@ -485,25 +491,25 @@ function milkCarton() {
 /** a cup of instant noodles with the foil lid peeled back and steam-ready noodles */
 function cupNoodleItem() {
   const g = new THREE.Group();
-  g.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.22, 20), toon('#e8473f')), 1.05));
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.122, 0.06, 20), toon('#ffffff')); band.position.y = 0.03; g.add(band);
-  const noodles = new THREE.Mesh(new THREE.CircleGeometry(0.12, 18), toon('#f2d08f')); noodles.rotation.x = -Math.PI / 2; noodles.position.y = 0.105; g.add(noodles);
-  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18, 0, Math.PI), toon('#d9dee4', { side: THREE.DoubleSide })); lid.rotation.x = -0.6; lid.position.set(0, 0.16, -0.06); g.add(lid);
-  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.2, 0.01), toon('#ffffff')); fork.position.set(0.04, 0.17, 0.02); fork.rotation.z = -0.3; g.add(fork);
+  g.add(keep(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.22, 20), toon('#e8473f')), 1.05)));
+  const band = keep(new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.122, 0.06, 20), toon('#ffffff'))); band.position.y = 0.03; g.add(band);
+  const noodles = new THREE.Mesh(new THREE.CircleGeometry(0.12, 18), toon('#f2d08f')); noodles.rotation.x = -Math.PI / 2; noodles.position.y = 0.105; g.add(liquid(noodles, 0.17));
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18, 0, Math.PI), toon('#d9dee4', { side: THREE.DoubleSide })); lid.rotation.x = -0.6; lid.position.set(0, 0.16, -0.06); g.add(keep(lid));
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.2, 0.01), toon('#ffffff')); fork.position.set(0.04, 0.17, 0.02); fork.rotation.z = -0.3; g.add(keep(fork));
   return g;
 }
 /** a tea egg in a little paper cup, its shell cracked into a marbled pattern */
 function teaEgg() {
   const g = new THREE.Group();
-  g.add(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.08, 16), toon('#f4efe6')), 1.06));
+  g.add(keep(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.08, 16), toon('#f4efe6')), 1.06)));
   const egg = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), toon('#8a5a3a')); egg.scale.y = 1.25; egg.position.y = 0.09; g.add(outline(egg, 1.08));
   for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.071, 0.004, 4, 16), toon('#5a3a22')); c.position.y = 0.09; c.scale.y = 1.25; c.rotation.set(k * 0.8, k * 0.6, 0); g.add(c); }
   return g;
 }
-function bottle(cap: string, liquid: string, labelCol: string) {
+function bottle(cap: string, liquidCol: string, labelCol: string) {
   // a plastic bottle: clear body showing the drink, a coloured label and a screw cap
   const g = new THREE.Group();
-  const drink = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.3, 16), toon(liquid, { transparent: true, opacity: 0.85 })); drink.position.y = -0.04; g.add(drink);
+  const drink = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.3, 16), toon(liquidCol, { transparent: true, opacity: 0.85 })); drink.position.y = -0.04; g.add(liquid(drink));
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.36, 18), toon('#ffffff', { transparent: true, opacity: 0.3, depthWrite: false })); g.add(body);
   const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.095, 0.1, 18), toon('#ffffff', { transparent: true, opacity: 0.35, depthWrite: false })); shoulder.position.y = 0.23; g.add(shoulder);
   const label = new THREE.Mesh(new THREE.CylinderGeometry(0.097, 0.097, 0.13, 18), toon(labelCol)); label.position.y = 0.0; g.add(label);
@@ -536,7 +542,7 @@ function juiceBox() {
 function chips() {
   // a puffy bag of crisps with a chick on it, some chips peeking out of the top
   const g = new THREE.Group();
-  const bag = outline(new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), toon('#ffd447')), 1.06); bag.scale.set(1, 1.25, 0.45); g.add(bag);
+  const bag = outline(new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), toon('#ffd447')), 1.06); bag.scale.set(1, 1.25, 0.45); g.add(bag); g.userData.bag = true; // (a bag: it goes slack as it empties)
   for (const y of [0.24, -0.24]) { const seal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.06), toon('#ff8a3c')); seal.position.y = y; g.add(seal); }
   const face = new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), toon('#ff8a3c')); face.position.set(0, 0, 0.092); g.add(face);
   for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.CircleGeometry(0.012, 8), INK); eye.position.set(s * 0.03, 0.01, 0.094); g.add(eye); }
@@ -569,9 +575,9 @@ function beerMug() {
   // a dimpled glass pint mug of lager: golden beer with bubbles rising, a thick head of foam
   // spilling a little over the rim, a chunky handle
   const g = new THREE.Group(), H = 0.38, R = 0.13, y0 = -H / 2;
-  const beer = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 0.9, H * 0.74, 24), toon('#f2b632', { transparent: true, opacity: 0.9 })); beer.position.y = y0 + 0.03 + H * 0.37; g.add(beer);
-  for (let k = 0; k < 9; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.008 + (k % 3) * 0.003, 6, 4), toon('#fff3c4')); b.position.set(Math.sin(k * 2.3) * R * 0.6, y0 + 0.06 + (k / 9) * H * 0.62, Math.cos(k * 2.3) * R * 0.6); g.add(b); }
-  const foam = new THREE.Group(); foam.position.y = y0 + 0.03 + H * 0.74; g.add(foam);
+  const beer = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 0.9, H * 0.74, 24), toon('#f2b632', { transparent: true, opacity: 0.9 })); beer.position.y = y0 + 0.03 + H * 0.37; g.add(liquid(beer));
+  for (let k = 0; k < 9; k++) { const b = inside(new THREE.Mesh(new THREE.SphereGeometry(0.008 + (k % 3) * 0.003, 6, 4), toon('#fff3c4'))); b.position.set(Math.sin(k * 2.3) * R * 0.6, y0 + 0.06 + (k / 9) * H * 0.62, Math.cos(k * 2.3) * R * 0.6); g.add(b); }
+  const foam = floats(new THREE.Group()); foam.position.y = y0 + 0.03 + H * 0.74; g.add(foam);
   foam.add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.97, R * 0.93, 0.07, 24).translate(0, 0.035, 0), toon('#fffaf0')));
   for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2, d = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), toon('#fffaf0')); d.scale.y = 0.6; d.position.set(Math.cos(a) * R * 0.62, 0.075, Math.sin(a) * R * 0.62); foam.add(d); }
   const drip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), toon('#fffaf0')); drip.scale.set(0.7, 1.5, 0.5); drip.position.set(R * 0.98, 0.03, 0); foam.add(drip); // foam running over the lip
@@ -588,9 +594,9 @@ function cocktail() {
   const prof = [[0.05, 0], [0.07, 0.02], [0.06, 0.1], [0.1, 0.2], [0.12, 0.3], [0.11, 0.4]].map(([x, y]) => new THREE.Vector2(x, y));
   const glass = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), toon('#ffffff', { transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide })); glass.position.y = y0; glass.renderOrder = 2; g.add(glass);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.009, 6, 28), INK); rim.rotation.x = Math.PI / 2; rim.position.y = y0 + 0.4; g.add(rim);
-  const low = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.058, 0.16, 20), toon('#ff9a3c', { transparent: true, opacity: 0.9 })); low.position.y = y0 + 0.11; g.add(low);
-  const high = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.095, 0.14, 20), toon('#ff6f91', { transparent: true, opacity: 0.88 })); high.position.y = y0 + 0.26; g.add(high);
-  for (let k = 0; k < 5; k++) { const ice = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.045), toon('#f2fbff', { transparent: true, opacity: 0.7 })); ice.position.set(Math.sin(k * 1.9) * 0.05, y0 + 0.3 + (k % 2) * 0.03, Math.cos(k * 1.9) * 0.05); ice.rotation.set(k, k * 0.7, 0); g.add(ice); }
+  const low = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.058, 0.16, 20), toon('#ff9a3c', { transparent: true, opacity: 0.9 })); low.position.y = y0 + 0.11; g.add(liquid(low));
+  const high = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.095, 0.14, 20), toon('#ff6f91', { transparent: true, opacity: 0.88 })); high.position.y = y0 + 0.26; g.add(liquid(high));
+  for (let k = 0; k < 5; k++) { const ice = floats(new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.045), toon('#f2fbff', { transparent: true, opacity: 0.7 }))); ice.position.set(Math.sin(k * 1.9) * 0.05, y0 + 0.3 + (k % 2) * 0.03, Math.cos(k * 1.9) * 0.05); ice.rotation.set(k, k * 0.7, 0); g.add(ice); }
   const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.014, 20), [toon('#ff9a3c'), toon('#ffc46b'), toon('#ffc46b')]); wheel.rotation.x = Math.PI / 2; wheel.rotation.z = 0.3; wheel.position.set(0.1, y0 + 0.4, 0.02); g.add(wheel);
   const pick = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.22, 6), toon('#e9d2a0')); pick.position.set(-0.03, y0 + 0.43, 0.02); pick.rotation.z = 0.35; g.add(pick);
   const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), toon('#d8262e')); cherry.position.set(-0.07, y0 + 0.52, 0.02); g.add(cherry);
@@ -601,7 +607,7 @@ function cocktail() {
 function plumWine() {
   // umeshu on the rocks: a short heavy glass, a big round ice ball, amber wine and a green plum
   const g = new THREE.Group(), H = 0.2, R = 0.12, y0 = -H / 2;
-  const wine = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 0.92, H * 0.62, 24), toon('#e8a33a', { transparent: true, opacity: 0.85 })); wine.position.y = y0 + 0.04 + H * 0.31; g.add(wine);
+  const wine = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 0.92, H * 0.62, 24), toon('#e8a33a', { transparent: true, opacity: 0.85 })); wine.position.y = y0 + 0.04 + H * 0.31; g.add(liquid(wine));
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), toon('#f4fbff', { transparent: true, opacity: 0.6 })); ball.position.y = y0 + 0.12; g.add(ball);
   const plum = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), toon('#9fbf4a')); plum.position.set(0.05, y0 + 0.07, 0.03); g.add(plum);
   glassShell(g, R, R, H, y0);
@@ -623,7 +629,7 @@ function naBeer() {
 function edamame() {
   // a little bowl of salted edamame: green pods heaped up, salt flakes on top
   const g = new THREE.Group();
-  const bowl = outline(new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon('#f4efe6', { side: THREE.DoubleSide })), 1.05); bowl.position.y = 0.05; g.add(bowl);
+  const bowl = outline(new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon('#f4efe6', { side: THREE.DoubleSide })), 1.05); keep(bowl); bowl.position.y = 0.05; g.add(bowl);
   for (let k = 0; k < 12; k++) {
     const pod = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 4, 8), toon(k % 3 ? '#7fbf4a' : '#6aa83d')); pod.rotation.set(Math.PI / 2, (k * 1.7) % Math.PI, 0.3 * (k % 2));
     pod.position.set(Math.sin(k * 2.4) * 0.07 * (k % 3) / 2, 0.06 + (k > 6 ? 0.03 : 0), Math.cos(k * 2.4) * 0.07 * (k % 3) / 2); g.add(pod);
@@ -637,15 +643,15 @@ function oolongTea() {
   const saucer = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.025, 24), toon('#f4efe6')), 1.05); saucer.position.y = -0.1; g.add(saucer);
   const prof = [[0.0, 0], [0.04, 0], [0.045, 0.01], [0.07, 0.05], [0.085, 0.12], [0.082, 0.125]].map(([x, y]) => new THREE.Vector2(x, y));
   const cup = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), toon('#e9f1ea', { side: THREE.DoubleSide })); cup.position.y = -0.088; g.add(outline(cup, 1.04));
-  const tea = new THREE.Mesh(new THREE.CircleGeometry(0.075, 20), toon('#c9883a')); tea.rotation.x = -Math.PI / 2; tea.position.y = -0.088 + 0.1; g.add(tea);
+  const tea = new THREE.Mesh(new THREE.CircleGeometry(0.075, 20), toon('#c9883a')); tea.rotation.x = -Math.PI / 2; tea.position.y = -0.088 + 0.1; g.add(liquid(tea, 0.08));
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.006, 4, 24), toon('#5bb8f0')); band.rotation.x = Math.PI / 2; band.position.y = -0.088 + 0.09; g.add(band);
   return g;
 }
 function seedPlate() {
   // a small plate of roasted melon seeds, with a little heap of cracked shells to one side
   const g = new THREE.Group();
-  const plate = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.025, 24), toon('#ffffff')), 1.05); g.add(plate);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.008, 4, 28), toon('#e8473f')); rim.rotation.x = Math.PI / 2; rim.position.y = 0.012; g.add(rim);
+  const plate = keep(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.025, 24), toon('#ffffff')), 1.05)); g.add(plate);
+  const rim = keep(new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.008, 4, 28), toon('#e8473f'))); rim.rotation.x = Math.PI / 2; rim.position.y = 0.012; g.add(rim);
   for (let k = 0; k < 26; k++) { const sd = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 4), toon(k < 20 ? '#2b2b30' : '#e9dcc0')); sd.scale.set(1, 0.35, 0.6); const a = k * 2.39, r = 0.02 + (k % 7) * 0.014; sd.position.set(Math.cos(a) * r + (k >= 20 ? 0.07 : -0.02), 0.022 + (k % 3) * 0.006, Math.sin(a) * r); sd.rotation.y = a; g.add(sd); }
   return g;
 }

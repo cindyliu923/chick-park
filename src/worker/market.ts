@@ -29,6 +29,8 @@ export interface Account {
   /** the last day the daily gift was taken; the last week dividends were paid, and how much; the last week of a rescue */
   gift?: string; divWeek?: number; div?: number; divTotal?: number; rescueWeek?: number;
   orders?: Order[]; news?: OrderNews[];
+  /** the last few reserved orders and what became of them, kept so you can look back */
+  done?: (OrderNews & { for: string; t: number })[];
   /** 啾幣 given rather than earned (the daily gifts, rescue money), kept apart from profit and loss */
   bonus?: number;
 }
@@ -252,20 +254,23 @@ export class Market extends DurableObject {
     if (!acc.orders?.length) return 0;
     const ph = phaseOf(day, now / 1000), keep: Order[] = [], news: OrderNews[] = acc.news ?? [];
     let filled = 0;
+    const done: NonNullable<Account['done']> = [];
+    /** tell them once, and keep it in the list of results */
+    const say = (o: Order, n: OrderNews) => { news.push(n); done.push({ ...n, for: o.for, t: now }); };
     for (const o of acc.orders) {
       if (o.for > day.plays || (o.for === day.plays && ph === 'pre')) { keep.push(o); continue; } // not yet
       const base = { code: o.code, side: o.side, qty: o.qty };
-      if (o.for < day.plays) { news.push({ ...base, ok: false, why: '那天沒有開盤，已取消' }); continue; }
+      if (o.for < day.plays) { say(o, { ...base, ok: false, why: '那天沒有開盤，已取消' }); continue; }
       const def = STOCK_BY_CODE[o.code], q = day.q[o.code];
-      if (!def || !q) { news.push({ ...base, ok: false, why: '這支股票那天沒有交易' }); continue; }
+      if (!def || !q) { say(o, { ...base, ok: false, why: '這支股票那天沒有交易' }); continue; }
       const price = q.o;
-      if (o.limit !== null && (o.side === 'buy' ? price > o.limit : price < o.limit)) { news.push({ ...base, ok: false, price, why: `開盤價 ${price} 不到你的限價 ${o.limit}，沒有成交` }); continue; }
+      if (o.limit !== null && (o.side === 'buy' ? price > o.limit : price < o.limit)) { say(o, { ...base, ok: false, price, why: `開盤價 ${price} 不到你的限價 ${o.limit}，沒有成交` }); continue; }
       const cost = tradeCost(o.side, price, o.qty, def.etf), h = acc.pos[o.code] ?? { q: 0, cost: 0 };
       if (o.side === 'buy') {
-        if (cost.total > acc.cash) { news.push({ ...base, ok: false, price, why: '啾幣不夠，沒有成交' }); continue; }
+        if (cost.total > acc.cash) { say(o, { ...base, ok: false, price, why: '啾幣不夠，沒有成交' }); continue; }
         acc.cash -= cost.total; h.q += o.qty; h.cost += cost.total;
       } else {
-        if (o.qty > h.q) { news.push({ ...base, ok: false, price, why: '持股不夠，沒有成交' }); continue; }
+        if (o.qty > h.q) { say(o, { ...base, ok: false, price, why: '持股不夠，沒有成交' }); continue; }
         const basis = Math.round(h.cost * (o.qty / h.q));
         acc.cash += cost.total; acc.pl += cost.total - basis; h.q -= o.qty; h.cost -= basis;
       }
@@ -273,9 +278,11 @@ export class Market extends DurableObject {
       const t = Date.parse(`${o.for}T09:00:00+08:00`);
       acc.log = [{ t, code: o.code, side: o.side, qty: o.qty, price, total: cost.total, pre: true } as Fill, ...acc.log].slice(0, 20);
       acc.n++; filled++;
-      news.push({ ...base, ok: true, price });
+      say(o, { ...base, ok: true, price });
     }
-    acc.orders = keep; if (news.length) acc.news = news.slice(-10);
+    acc.orders = keep;
+    if (done.length) acc.done = [...done.reverse(), ...(acc.done ?? [])].slice(0, 12);
+    if (news.length) acc.news = news.slice(-10);
     return filled;
   }
 

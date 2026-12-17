@@ -94,6 +94,9 @@ test('reserved orders: placed before the open, filled at the opening price (at t
   const fill = me.news.find((n) => n.qty === 10);
   assert.ok(fill.ok); assert.equal(fill.price, open);
   if (b.order.limit < open) assert.equal(me.news.find((n) => n.qty === 5).ok, false);
-  // told once
-  assert.equal((await post('/api/stock/me', who, at('09:10'))).news.length, 0);
+  // told once, but kept in the list of results, each saying how it went
+  const later = await post('/api/stock/me', who, at('09:10'));
+  assert.equal(later.news.length, 0);
+  assert.equal(later.acc.done.length, 2);
+  assert.ok(later.acc.done.some((n) => n.qty === 10 && n.ok && n.price === open && n.for === day.plays));
 });

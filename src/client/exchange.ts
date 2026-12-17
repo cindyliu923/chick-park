@@ -12,7 +12,8 @@ import { FONT } from './fx';
 // server, which checks it at its own price. Taiwan's colours: red is up, green is down.
 
 interface Order { id: string; code: string; side: 'buy' | 'sell'; qty: number; limit: number | null; for: string }
-interface Acc { bonus?: number; orders?: Order[]; div?: number; divTotal?: number; cash: number; pos: Record<string, { q: number; cost: number }>; pl: number; n: number; log: { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number; pre?: boolean }[] }
+interface OrderResult { code: string; side: 'buy' | 'sell'; qty: number; ok: boolean; price?: number; why?: string; for?: string }
+interface Acc { done?: OrderResult[]; bonus?: number; orders?: Order[]; div?: number; divTotal?: number; cash: number; pos: Record<string, { q: number; cost: number }>; pl: number; n: number; log: { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number; pre?: boolean }[] }
 const fmt = (n: number, d = 0) => n.toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
 const priceText = (p: number) => fmt(p, p < 100 ? 2 : p < 1000 ? 1 : 0).replace(/\.0$/, '');
 const sign = (d: number) => (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
@@ -41,7 +42,7 @@ export class Exchange {
   private el = document.getElementById('stockPanel')!;
   private body = this.el.querySelector('.st-body') as HTMLElement;
 
-  constructor(private who: { guest: string; name: () => string; signedIn: () => boolean; toast: (s: string, ms?: number) => void; now: () => number }) {
+  constructor(private who: { guest: string; name: () => string; signedIn: () => boolean; toast: (s: string, ms?: number) => void; now: () => number; cheer?: () => void }) {
     this.el.querySelectorAll<HTMLButtonElement>('.st-tabs button').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.tab as typeof this.tab; this.pick = null; this.render(); }));
     // the day last read (kept on this device), so the panel opens at once; then the fresh one
     try { const c = JSON.parse(localStorage.getItem(MARKET_KEY) ?? 'null') as { day: MarketDay; sample: boolean } | null; if (c?.day?.q) { this.day = c.day; this.sample = c.sample; } } catch { /* none kept */ }
@@ -77,8 +78,8 @@ export class Exchange {
         this.acc = r.acc; this.rank = r.rank ?? 0; this.accErr = false; this.canRescue = !!r.rescue;
         if (r.paid > 0) this.who.toast(`💰 股利入帳 ${fmt(r.paid)} 啾幣（持有的股票每週一發）`, 4000);
         // what became of your reserved orders since you last looked
-        const news = (r.news ?? []) as { code: string; side: 'buy' | 'sell'; qty: number; ok: boolean; price?: number; why?: string }[];
-        news.forEach((n, i) => setTimeout(() => this.who.toast(`📮 預約單：${n.side === 'buy' ? '買進' : '賣出'} ${STOCK_BY_CODE[n.code]?.name ?? n.code} ${fmt(n.qty)} 股${n.ok ? `，以開盤價 ${priceText(n.price!)} 成交了` : `：${n.why}`}`, 4500), 600 + i * 4800));
+        const news = (r.news ?? []) as OrderResult[];
+        if (news.length) this.showResults(news);
       } else this.accErr = true;
     } catch { this.accErr = true; }
     this.render();
@@ -98,6 +99,29 @@ export class Exchange {
       else this.who.toast(r.error ?? '現在不能申請', 3000);
     } catch { this.who.toast('連不上交易所，再試一次', 3000); }
     this.render();
+  }
+
+  /** what became of your reserved orders: a card for each, green for filled and red for not, so
+   *  you can't miss it (and they stay listed under 我的股票) */
+  private showResults(news: OrderResult[]) {
+    let box = document.querySelector<HTMLDivElement>('.order-results');
+    if (!box) { box = document.createElement('div'); box.className = 'order-results'; document.body.append(box); }
+    box.innerHTML = '';
+    const ok = news.filter((n) => n.ok).length;
+    const head = document.createElement('div'); head.className = 'or-head';
+    head.textContent = ok === news.length ? `📮 預約單全部成交！` : ok ? `📮 預約單：${ok} 筆成交、${news.length - ok} 筆沒成交` : '📮 預約單沒有成交';
+    box.append(head);
+    for (const n of news.slice(-4)) {
+      const c = document.createElement('div'); c.className = `or-card ${n.ok ? 'ok' : 'no'}`;
+      const name = STOCK_BY_CODE[n.code]?.name ?? n.code;
+      c.innerHTML = `<b class="or-mark">${n.ok ? '✅' : '❌'}</b><div><b>${n.ok ? '成交' : '沒有成交'}：${n.side === 'buy' ? '買進' : '賣出'} ${esc(name)} ${fmt(n.qty)} 股</b>`
+        + `<small>${n.ok ? `以開盤價 ${priceText(n.price!)} ${n.side === 'buy' ? '買到了，已放進庫存' : '賣掉了，啾幣入帳'}` : esc(n.why ?? '')}</small></div>`;
+      box.append(c);
+    }
+    const close = document.createElement('button'); close.className = 'or-close'; close.textContent = '知道了'; close.onclick = () => box!.remove(); box.append(close);
+    if (ok) this.who.cheer?.();
+    box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
+    setTimeout(() => box?.remove(), 12000);
   }
 
   /** each frame: the screens round the shop, the panel's prices, the ticker sliding along */
@@ -279,6 +303,7 @@ export class Exchange {
       const pos = Object.entries(this.acc?.pos ?? {});
       this.body.innerHTML = (pos.length ? `<div class="st-list">${pos.map(([code, h]) => { const p = priceAt(d, code, now)?.price ?? 0, v = h.q * p, pl = v - h.cost; return `<button class="st-row" data-code="${code}"><span class="nm"><b>${esc(STOCK_BY_CODE[code]?.name ?? code)}</b><small>${fmt(h.q)} 股・均價 ${priceText(h.cost / h.q)}・殖利率 ${((STOCK_BY_CODE[code]?.yld ?? 0) * 100).toFixed(1)}%</small></span><span class="px">${fmt(v)}</span><span class="ch ${sign(pl)}">${pl >= 0 ? '+' : ''}${fmt(pl)}<small>${(pl / h.cost * 100).toFixed(1)}%</small></span></button>`; }).join('')}</div>` : `<p class="muted">目前沒有持股：你的 <b>${fmt(this.acc?.cash ?? 0)}</b> 啾幣都是現金（排行榜算的是總資產，現金也算在內）。到「行情」點一支股票就能買。</p>`)
         + (this.acc?.orders?.length ? `<h4>📮 預約單（等開盤）</h4><div class="st-log">${this.acc.orders.map((o) => `<div><span class="${o.side === 'buy' ? 'up' : 'down'}">${o.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[o.code]?.name ?? o.code)} ${fmt(o.qty)} 股 ${o.limit === null ? '開盤價' : `限價 ${priceText(o.limit)}`}<small>${o.for.slice(5).replace('-', '/')} 09:00</small> <button class="st-cancel" data-id="${o.id}">取消</button></div>`).join('')}</div>` : '')
+        + (this.acc?.done?.length ? `<h4>📮 預約單結果</h4><div class="st-log st-done">${this.acc.done.slice(0, 6).map((n) => `<div class="${n.ok ? 'ok' : 'no'}"><b>${n.ok ? '✅ 成交' : '❌ 沒成交'}</b> ${n.side === 'buy' ? '買' : '賣'} ${esc(STOCK_BY_CODE[n.code]?.name ?? n.code)} ${fmt(n.qty)} 股${n.ok ? ` @ ${priceText(n.price!)}` : `<em>${esc(n.why ?? '')}</em>`}<small>${(n.for ?? '').slice(5).replace('-', '/')}</small></div>`).join('')}</div>` : '')
         + (this.acc?.log.length ? `<h4>最近成交</h4><div class="st-log">${this.acc.log.slice(0, 8).map((f) => `<div><span class="${f.side === 'buy' ? 'up' : 'down'}">${f.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[f.code]?.name ?? f.code)} ${fmt(f.qty)} 股 @ ${priceText(f.price)}${f.pre ? '（預約）' : ''}<small>${new Date(f.t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('')}</div>` : '')
         + (this.acc ? `<p class="muted">💰 股利每週一發：持有的股票依殖利率發一週的份（以昨收計）。照現在的持股，下週約 <b>${fmt(pos.reduce((a, [code, h]) => a + Math.floor(h.q * (d.q[code]?.p ?? 0) * ((STOCK_BY_CODE[code]?.yld ?? 0) / 52)), 0))}</b> 啾幣${this.acc.divTotal ? `・累計已領 ${fmt(this.acc.divTotal)}` : ''}</p>` : '')
         + (this.acc ? `<p class="muted">已實現損益 <b class="${sign(this.acc.pl)}">${this.acc.pl >= 0 ? '+' : ''}${fmt(this.acc.pl)}</b>・成交 ${this.acc.n} 筆</p>` : '');

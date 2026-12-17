@@ -54,7 +54,7 @@ export class Fishing {
   private fisherman: Chick;
   private greeted = -1e9;
   dex = loadDex();
-  onCatch: (f: FishKind, size: number, isNew: boolean) => void = () => {};
+  onCatch: (f: FishKind, size: number, isNew: boolean, record: boolean) => void = () => {};
   onMiss: (why: 'early' | 'late') => void = () => {};
   onBite: () => void = () => {};
 
@@ -187,7 +187,7 @@ export class Fishing {
       const had = this.dex[f.id];
       this.dex[f.id] = { n: (had?.n ?? 0) + 1, best: Math.max(had?.best ?? 0, size) };
       saveDex(this.dex);
-      this.onCatch(f, size, !had);
+      this.onCatch(f, size, !had, !!had && size > had.best);
       this.phase = 'done'; this.timer = 4.2; // (time to hold it up and show it off)
     } else if (this.phase === 'waiting') {
       this.onMiss('early');
