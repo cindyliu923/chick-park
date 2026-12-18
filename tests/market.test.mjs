@@ -100,3 +100,35 @@ test('reserved orders: placed before the open, filled at the opening price (at t
   assert.equal(later.acc.done.length, 2);
   assert.ok(later.acc.done.some((n) => n.qty === 10 && n.ok && n.price === open && n.for === day.plays));
 });
+
+test('bids in session (出價): filled when the price comes to them, cancelled at the close if it never does', { skip }, async () => {
+  const m = await fetch(BASE + '/api/market', { headers: { 'x-market-at': String(Date.now()) } }).then((r) => r.json());
+  const day = m.day, at = (hhmm) => Date.parse(`${day.plays}T${hhmm}:00+08:00`), guest = crypto.randomUUID(), who = { guest, name: '出價雞' };
+  const q = day.q['2330'], path = S.dayPath(day, '2330'), t0 = (3600) / S.TICK_SEC; // 10:00
+  // a price it really comes down to later today: the lowest after ten, which is under the price at ten
+  let lowK = t0 + 1; for (let k = t0 + 1; k < path.length; k++) if (path[k] < path[lowK]) lowK = k;
+  const bid = path[lowK];
+  // a bid needs a price; one that's already there is just a trade at today's price
+  assert.match((await post('/api/stock/order', { ...who, code: '2330', side: 'buy', qty: 1, limit: null }, at('10:00'))).error, /出一個價格/);
+  const now$ = path[t0], quick = await post('/api/stock/order', { ...who, code: '2330', side: 'buy', qty: 1, limit: S.limitUp(q.p) }, at('10:00'));
+  assert.ok(quick.ok && quick.fill, JSON.stringify(quick)); assert.equal(quick.fill.price, now$);
+  if (bid < now$) {
+    const b = await post('/api/stock/order', { ...who, code: '2330', side: 'buy', qty: 2, limit: bid }, at('10:01'));
+    assert.ok(b.ok && b.order.tick !== undefined, JSON.stringify(b));
+    // and one so low it never fills
+    const never = await post('/api/stock/order', { ...who, code: '2330', side: 'buy', qty: 3, limit: S.limitDown(q.p) }, at('10:02'));
+    assert.ok(never.ok, JSON.stringify(never));
+    // after the low: the bid has filled, at its price or better; the other still waits
+    const hitAt = Date.parse(`${day.plays}T09:00:00+08:00`) + (lowK + 1) * S.TICK_SEC * 1000;
+    const mid = await post('/api/stock/me', who, hitAt);
+    const got = mid.news.find((n) => n.qty === 2);
+    assert.ok(got?.ok && got.bid && got.price <= bid, JSON.stringify(mid.news));
+    assert.equal(mid.acc.pos['2330'].q, 3);
+    assert.equal(mid.acc.orders.length, 1, 'the low one still waits');
+    // at the close it never came down that far: cancelled, and said so
+    const end = await post('/api/stock/me', who, at('13:31'));
+    const gone = end.news.find((n) => n.qty === 3);
+    assert.ok(gone && !gone.ok && /收盤前/.test(gone.why), JSON.stringify(end.news));
+    assert.equal(end.acc.orders.length, 0);
+  }
+});

@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  DAILY_GIFT, RESCUE_BELOW, RESCUE_TO, weekOf, LOT, START_CASH, STOCKS, STOCK_BY_CODE, nextWeekday, phaseOf, priceAt, tradeCost, twTime, limitUp, limitDown, roundTick, MAX_ORDERS,
+  DAILY_GIFT, RESCUE_BELOW, RESCUE_TO, weekOf, LOT, START_CASH, STOCKS, STOCK_BY_CODE, nextWeekday, phaseOf, priceAt, tradeCost, twTime, limitUp, limitDown, roundTick, MAX_ORDERS, dayPath, tickOf, TICK_SEC,
   type MarketDay, type Quote,
 } from '../shared/stocks';
 import { SAMPLE_DAY } from '../shared/stocks-sample';
@@ -21,9 +21,9 @@ export interface Holding { q: number; cost: number }
 export interface Fill { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number; pre?: boolean }
 /** a reserved order (預約單), placed outside the session for the next one: filled at that session's
  *  opening price (at the limit or better, if it has one) when the account is next looked at */
-export interface Order { id: string; code: string; side: 'buy' | 'sell'; qty: number; limit: number | null; for: string; at: number }
+export interface Order { id: string; code: string; side: 'buy' | 'sell'; qty: number; limit: number | null; for: string; at: number; /** a bid during the session (出價): from this 15 s step on, filled when the price reaches it */ tick?: number }
 /** what became of a reserved order, told to you once */
-export interface OrderNews { code: string; side: 'buy' | 'sell'; qty: number; ok: boolean; price?: number; why?: string }
+export interface OrderNews { code: string; side: 'buy' | 'sell'; qty: number; ok: boolean; price?: number; why?: string; /** a bid during the session, not a reserved one */ bid?: boolean }
 export interface Account {
   name: string; member: boolean; cash: number; pos: Record<string, Holding>; pl: number; n: number; day: string; dn: number; last: number; log: Fill[];
   /** the last day the daily gift was taken; the last week dividends were paid, and how much; the last week of a rescue */
@@ -40,10 +40,12 @@ const num = (s: unknown) => { const v = Number(String(s ?? '').replace(/,/g, '')
 
 export class Market extends DurableObject {
   private day: MarketDay | null = null;
+  /** the day before this one, kept so a bid left open on it can still be settled */
+  private prev: MarketDay | null = null;
   private lastTry = 0;
 
   private async load() {
-    if (!this.day) this.day = (await this.ctx.storage.get<MarketDay>('day')) ?? null;
+    if (!this.day) { this.day = (await this.ctx.storage.get<MarketDay>('day')) ?? null; this.prev = (await this.ctx.storage.get<MarketDay>('prevDay')) ?? null; }
     return this.day;
   }
 
@@ -111,6 +113,7 @@ export class Market extends DurableObject {
     let plays = nextWeekday(date);
     while (plays < tw.date || (plays === tw.date && tw.sec >= 13 * 3600)) plays = nextWeekday(plays);
     const day: MarketDay = { date, plays, idx: ic > 0 && ip >= 0 ? { p: Math.round((down ? ic + ip : ic - ip) * 100) / 100, c: ic } : null, q };
+    if (have) { this.prev = have; await this.ctx.storage.put('prevDay', have); }
     this.day = day;
     await this.ctx.storage.put('day', day);
     await this.rebuildBoard(day);
@@ -224,11 +227,18 @@ export class Market extends DurableObject {
     if (!def || !q) return { error: '沒有這支股票' };
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return { error: '數量不對' };
     const ph = phaseOf(day, now / 1000), tw = twTime(now / 1000);
-    if (ph === 'open') return { error: '現在開盤中，直接下單就可以了' };
-    // the next session: the one this day will be played in (before it opens), or the next weekday's
-    const forDate = ph === 'pre' ? day.plays : nextWeekday(tw.date);
-    // a limit must be a real price within the next session's limits (from the close it'll start at)
-    const ref = ph === 'pre' ? q.p : q.c;
+    // during the session: a bid (出價) at your own price, waiting for the market to come to it
+    const live = ph === 'open';
+    if (live && limit === null) return { error: '開盤中要出一個價格；想用現在的價格就直接買賣' };
+    if (live && limit !== null) {
+      const now$ = priceAt(day, code, now / 1000)!.price;
+      // a price that's already there (or better) is just a trade at today's price
+      if (side === 'buy' ? limit >= now$ : limit <= now$) return this.trade(key, name, member, code, side, qty, now);
+    }
+    // the next session: the one this day will be played in (before it opens), or the next weekday's; or today's, for a bid
+    const forDate = live || ph === 'pre' ? day.plays : nextWeekday(tw.date);
+    // a limit must be a real price within the session's limits (from the close it starts at)
+    const ref = live || ph === 'pre' ? q.p : q.c;
     if (limit !== null) {
       if (!Number.isFinite(limit) || limit <= 0) return { error: '價格不對' };
       limit = roundTick(limit, def.etf);
@@ -240,7 +250,7 @@ export class Market extends DurableObject {
     const orders = acc.orders ?? [];
     if (orders.length >= MAX_ORDERS) return { error: `預約單最多 ${MAX_ORDERS} 筆，先取消一筆吧` };
     if (side === 'sell') { const pending = orders.filter((o) => o.code === code && o.side === 'sell').reduce((a, o) => a + o.qty, 0); if (qty + pending > (acc.pos[code]?.q ?? 0)) return { error: '你沒有那麼多股可以賣' }; }
-    const o: Order = { id: crypto.randomUUID().slice(0, 8), code, side, qty, limit, for: forDate, at: now };
+    const o: Order = { id: crypto.randomUUID().slice(0, 8), code, side, qty, limit, for: forDate, at: now, ...(live ? { tick: tickOf(now / 1000) } : {}) };
     acc.orders = [...orders, o]; acc.name = name || acc.name; acc.member = member; acc.last = now;
     await this.ctx.storage.put(`pf:${key}`, acc);
     return { ok: true, order: o, acc };
@@ -267,13 +277,31 @@ export class Market extends DurableObject {
     /** tell them once, and keep it in the list of results */
     const say = (o: Order, n: OrderNews) => { news.push(n); done.push({ ...n, for: o.for, t: now }); };
     for (const o of acc.orders) {
-      if (o.for > day.plays || (o.for === day.plays && ph === 'pre')) { keep.push(o); continue; } // not yet
-      const base = { code: o.code, side: o.side, qty: o.qty };
-      if (o.for < day.plays) { say(o, { ...base, ok: false, why: '那天沒有開盤，已取消' }); continue; }
-      const def = STOCK_BY_CODE[o.code], q = day.q[o.code];
-      if (!def || !q) { say(o, { ...base, ok: false, why: '這支股票那天沒有交易' }); continue; }
-      const price = q.o;
-      if (o.limit !== null && (o.side === 'buy' ? price > o.limit : price < o.limit)) { say(o, { ...base, ok: false, price, why: `開盤價 ${price} 不到你的限價 ${o.limit}，沒有成交` }); continue; }
+      const base = { code: o.code, side: o.side, qty: o.qty, ...(o.tick !== undefined ? { bid: true } : {}) };
+      let price: number, at: number;
+      if (o.tick !== undefined && o.limit !== null) {
+        // a bid: look along the day's prices since it was put in for the first one at the price or better
+        const d = o.for === day.plays ? day : this.prev?.plays === o.for ? this.prev : null;
+        if (!d || !d.q[o.code]) { say(o, { ...base, ok: false, why: '那天的行情找不到了，已取消' }); continue; }
+        const dph = phaseOf(d, now / 1000), upto = dph === 'open' ? tickOf(now / 1000) : dph === 'pre' ? -1 : 1080, path = dayPath(d, o.code);
+        let hit = -1;
+        for (let k = o.tick + 1; k <= Math.min(upto, path.length - 1); k++) if (o.side === 'buy' ? path[k] <= o.limit : path[k] >= o.limit) { hit = k; break; }
+        if (hit < 0) {
+          if (dph === 'open') { keep.push(o); continue; } // still waiting
+          say(o, { ...base, ok: false, why: `收盤前價格都沒到你出的 ${o.limit}，沒有成交` }); continue;
+        }
+        price = o.side === 'buy' ? Math.min(o.limit, path[hit]) : Math.max(o.limit, path[hit]);
+        at = Date.parse(`${o.for}T09:00:00+08:00`) + hit * TICK_SEC * 1000;
+      } else {
+        if (o.for > day.plays || (o.for === day.plays && ph === 'pre')) { keep.push(o); continue; } // not yet
+        if (o.for < day.plays) { say(o, { ...base, ok: false, why: '那天沒有開盤，已取消' }); continue; }
+        const q = day.q[o.code];
+        if (!q) { say(o, { ...base, ok: false, why: '這支股票那天沒有交易' }); continue; }
+        price = q.o; at = Date.parse(`${o.for}T09:00:00+08:00`);
+        if (o.limit !== null && (o.side === 'buy' ? price > o.limit : price < o.limit)) { say(o, { ...base, ok: false, price, why: `開盤價 ${price} 不到你的限價 ${o.limit}，沒有成交` }); continue; }
+      }
+      const def = STOCK_BY_CODE[o.code];
+      if (!def) { say(o, { ...base, ok: false, why: '這支股票那天沒有交易' }); continue; }
       const cost = tradeCost(o.side, price, o.qty, def.etf), h = acc.pos[o.code] ?? { q: 0, cost: 0 };
       if (o.side === 'buy') {
         if (cost.total > acc.cash) { say(o, { ...base, ok: false, price, why: '啾幣不夠，沒有成交' }); continue; }
@@ -284,8 +312,7 @@ export class Market extends DurableObject {
         acc.cash += cost.total; acc.pl += cost.total - basis; h.q -= o.qty; h.cost -= basis;
       }
       if (h.q > 0) acc.pos[o.code] = h; else delete acc.pos[o.code];
-      const t = Date.parse(`${o.for}T09:00:00+08:00`);
-      acc.log = [{ t, code: o.code, side: o.side, qty: o.qty, price, total: cost.total, pre: true } as Fill, ...acc.log].slice(0, 20);
+      acc.log = [{ t: at, code: o.code, side: o.side, qty: o.qty, price, total: cost.total, pre: true } as Fill, ...acc.log].slice(0, 20);
       acc.n++; filled++;
       say(o, { ...base, ok: true, price });
     }

@@ -11,8 +11,8 @@ import { FONT } from './fx';
 // is worked out here from the shared path, so watching the market sends nothing. A trade goes to the
 // server, which checks it at its own price. Taiwan's colours: red is up, green is down.
 
-interface Order { id: string; code: string; side: 'buy' | 'sell'; qty: number; limit: number | null; for: string }
-interface OrderResult { code: string; side: 'buy' | 'sell'; qty: number; ok: boolean; price?: number; why?: string; for?: string }
+interface Order { id: string; code: string; side: 'buy' | 'sell'; qty: number; limit: number | null; for: string; /** a bid during the session */ tick?: number }
+interface OrderResult { code: string; side: 'buy' | 'sell'; qty: number; ok: boolean; price?: number; why?: string; for?: string; bid?: boolean }
 interface Acc { done?: OrderResult[]; bonus?: number; orders?: Order[]; div?: number; divTotal?: number; cash: number; pos: Record<string, { q: number; cost: number }>; pl: number; n: number; log: { t: number; code: string; side: 'buy' | 'sell'; qty: number; price: number; total: number; pre?: boolean }[] }
 const fmt = (n: number, d = 0) => n.toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
 const priceText = (p: number) => fmt(p, p < 100 ? 2 : p < 1000 ? 1 : 0).replace(/\.0$/, '');
@@ -31,6 +31,8 @@ export class Exchange {
   private lotMode = true; // 張 (true) or 零股
   private qty = 1;
   private limitOn = false; private limitPx: number | null = null;
+  /** during the session: trading at today's price, or a bid (出價) at your own */
+  private bidOn = false; private lastMe = 0;
   private busy = false;
   private accErr = false;
   private canRescue = false;
@@ -42,7 +44,7 @@ export class Exchange {
   private el = document.getElementById('stockPanel')!;
   private body = this.el.querySelector('.st-body') as HTMLElement;
 
-  constructor(private who: { guest: string; name: () => string; signedIn: () => boolean; toast: (s: string, ms?: number) => void; now: () => number; cheer?: () => void }) {
+  constructor(private who: { guest: string; name: () => string; signedIn: () => boolean; toast: (s: string, ms?: number) => void; now: () => number; cheer?: () => void; /** (testing, on a local server only) the time to trade at */ at?: () => number | undefined }) {
     this.el.querySelectorAll<HTMLButtonElement>('.st-tabs button').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.tab as typeof this.tab; this.pick = null; this.render(); }));
     // the day last read (kept on this device), so the panel opens at once; then the fresh one
     try { const c = JSON.parse(localStorage.getItem(MARKET_KEY) ?? 'null') as { day: MarketDay; sample: boolean } | null; if (c?.day?.q) { this.day = c.day; this.sample = c.sample; } } catch { /* none kept */ }
@@ -69,11 +71,12 @@ export class Exchange {
   }
   /** how many 啾幣 you have in hand (null until the account has been read) */
   get cash() { return this.acc ? this.acc.cash : null; }
+  private hdrs(): Record<string, string> { const t = this.who.at?.(); return { 'content-type': 'application/json', ...(t ? { 'x-market-at': String(Math.round(t)) } : {}) }; }
   /** read your account without opening the panel (for the 啾幣 shown top right) */
   async refreshWallet() { await this.refreshMe(); }
   private async refreshMe() {
     try {
-      const r = await fetch('/api/stock/me', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
+      const r = await fetch('/api/stock/me', { method: 'POST', headers: this.hdrs(), credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
       if (r?.acc) {
         this.acc = r.acc; this.rank = r.rank ?? 0; this.accErr = false; this.canRescue = !!r.rescue;
         if (r.paid > 0) this.who.toast(`💰 股利入帳 ${fmt(r.paid)} 啾幣（持有的股票每週一發）`, 4000);
@@ -88,13 +91,13 @@ export class Exchange {
   /** walking into the exchange: the day's first visit brings a gift */
   async checkIn() {
     try {
-      const r = await fetch('/api/stock/checkin', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
+      const r = await fetch('/api/stock/checkin', { method: 'POST', headers: this.hdrs(), credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));
       if (r?.got > 0) { this.acc = r.acc; this.who.toast(`🎁 今天第一次來交易所，送你 ${fmt(r.got)} 啾幣！`, 4000); }
     } catch { /* offline */ }
   }
   private async askRescue() {
     try {
-      const r = await fetch('/api/stock/rescue', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => x.json());
+      const r = await fetch('/api/stock/rescue', { method: 'POST', headers: this.hdrs(), credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => x.json());
       if (r.got > 0) { this.acc = r.acc; this.canRescue = false; this.who.toast(`🆘 救濟金 ${fmt(r.got)} 啾幣入帳，總資產補到 ${fmt(RESCUE_TO)}，加油！`, 4000); }
       else this.who.toast(r.error ?? '現在不能申請', 3000);
     } catch { this.who.toast('連不上交易所，再試一次', 3000); }
@@ -109,13 +112,14 @@ export class Exchange {
     box.innerHTML = '';
     const ok = news.filter((n) => n.ok).length;
     const head = document.createElement('div'); head.className = 'or-head';
-    head.textContent = ok === news.length ? `📮 預約單全部成交！` : ok ? `📮 預約單：${ok} 筆成交、${news.length - ok} 筆沒成交` : '📮 預約單沒有成交';
+    const what = news.every((n) => n.bid) ? '出價' : news.some((n) => n.bid) ? '出價和預約單' : '預約單';
+    head.textContent = ok === news.length ? `📮 ${what}全部成交！` : ok ? `📮 ${what}：${ok} 筆成交、${news.length - ok} 筆沒成交` : `📮 ${what}沒有成交`;
     box.append(head);
     for (const n of news.slice(-4)) {
       const c = document.createElement('div'); c.className = `or-card ${n.ok ? 'ok' : 'no'}`;
       const name = STOCK_BY_CODE[n.code]?.name ?? n.code;
       c.innerHTML = `<b class="or-mark">${n.ok ? '✅' : '❌'}</b><div><b>${n.ok ? '成交' : '沒有成交'}：${n.side === 'buy' ? '買進' : '賣出'} ${esc(name)} ${fmt(n.qty)} 股</b>`
-        + `<small>${n.ok ? `以開盤價 ${priceText(n.price!)} ${n.side === 'buy' ? '買到了，已放進庫存' : '賣掉了，啾幣入帳'}` : esc(n.why ?? '')}</small></div>`;
+        + `<small>${n.ok ? `${n.bid ? '價格到了！以' : '以開盤價'} ${priceText(n.price!)} ${n.side === 'buy' ? '買到了，已放進庫存' : '賣掉了，啾幣入帳'}` : esc(n.why ?? '')}</small></div>`;
       box.append(c);
     }
     const close = document.createElement('button'); close.className = 'or-close'; close.textContent = '知道了'; close.onclick = () => box!.remove(); box.append(close);
@@ -127,6 +131,8 @@ export class Exchange {
   /** each frame: the screens round the shop, the panel's prices, the ticker sliding along */
   update(dt: number) {
     const now = this.who.now();
+    // a bid waiting while you watch: look in every 20 s to see if the price has come to it
+    if (this.open && this.acc?.orders?.some((o) => o.tick !== undefined) && Date.now() - this.lastMe > 20_000) { this.lastMe = Date.now(); void this.refreshMe().then(() => this.render()); }
     if (Date.now() - this.loaded > 10 * 60_000) void this.load();
     if (!this.day) return;
     const tick = phaseOf(this.day, now) === 'open' ? tickOf(now) : -2 - ['pre', 'closed'].indexOf(phaseOf(this.day, now));
@@ -263,14 +269,20 @@ export class Exchange {
     b.tex.needsUpdate = true;
   }
   /** a day's price line against the close before (dashed), filled under it */
-  private chart(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, path: number[], prev: number, q?: { h: number; l: number }) {
-    const hi = Math.max(q?.h ?? prev, prev, ...path) , lo = Math.min(q?.l ?? prev, prev, ...path), pad = (hi - lo) * 0.08 || prev * 0.005;
+  private chart(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, path: number[], prev: number, q?: { h: number; l: number }, bids: Order[] = []) {
+    const hi = Math.max(q?.h ?? prev, prev, ...path, ...bids.map((b) => b.limit!)), lo = Math.min(q?.l ?? prev, prev, ...path, ...bids.map((b) => b.limit!)), pad = (hi - lo) * 0.08 || prev * 0.005;
     const Y = (v: number) => y + h - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * h, X = (i: number) => x + (i / 1080) * w;
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(x, Y(prev)); g.lineTo(x + w, Y(prev)); g.stroke(); g.setLineDash([]);
     if (path.length < 2) return;
     const last = path[path.length - 1], c = last > prev ? '#ff4040' : last < prev ? '#2fe06f' : '#f2f2f2';
     g.beginPath(); path.forEach((v, i) => (i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)))); g.strokeStyle = c; g.lineWidth = 2; g.stroke();
     g.lineTo(X(path.length - 1), y + h); g.lineTo(x, y + h); g.closePath(); g.fillStyle = last >= prev ? 'rgba(255,64,64,.15)' : 'rgba(47,224,111,.15)'; g.fill();
+    // your bids: a dashed line at each price, labelled, waiting for the price to come to it
+    for (const b of bids) {
+      const yy = Y(b.limit!), col = b.side === 'buy' ? '#ffcf4a' : '#7ec8ff';
+      g.strokeStyle = col; g.setLineDash([6, 4]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, yy); g.lineTo(x + w, yy); g.stroke(); g.setLineDash([]);
+      g.fillStyle = col; g.font = '700 11px sans-serif'; g.textAlign = 'right'; g.fillText(`${b.side === 'buy' ? '出價買' : '出價賣'} ${priceText(b.limit!)}`, x + w - 2, yy - 3); g.textAlign = 'left';
+    }
   }
 
   // ---- the panel ----
@@ -302,9 +314,9 @@ export class Exchange {
     } else if (this.tab === 'mine') {
       const pos = Object.entries(this.acc?.pos ?? {});
       this.body.innerHTML = (pos.length ? `<div class="st-list">${pos.map(([code, h]) => { const p = priceAt(d, code, now)?.price ?? 0, v = h.q * p, pl = v - h.cost; return `<button class="st-row" data-code="${code}"><span class="nm"><b>${esc(STOCK_BY_CODE[code]?.name ?? code)}</b><small>${fmt(h.q)} 股・均價 ${priceText(h.cost / h.q)}・殖利率 ${((STOCK_BY_CODE[code]?.yld ?? 0) * 100).toFixed(1)}%</small></span><span class="px">${fmt(v)}</span><span class="ch ${sign(pl)}">${pl >= 0 ? '+' : ''}${fmt(pl)}<small>${(pl / h.cost * 100).toFixed(1)}%</small></span></button>`; }).join('')}</div>` : `<p class="muted">目前沒有持股：你的 <b>${fmt(this.acc?.cash ?? 0)}</b> 啾幣都是現金（排行榜算的是總資產，現金也算在內）。到「行情」點一支股票就能買。</p>`)
-        + (this.acc?.orders?.length ? `<h4>📮 預約單（等開盤）</h4><div class="st-log">${this.acc.orders.map((o) => `<div><span class="${o.side === 'buy' ? 'up' : 'down'}">${o.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[o.code]?.name ?? o.code)} ${fmt(o.qty)} 股 ${o.limit === null ? '開盤價' : `限價 ${priceText(o.limit)}`}<small>${o.for.slice(5).replace('-', '/')} 09:00</small> <button class="st-cancel" data-id="${o.id}">取消</button></div>`).join('')}</div>` : '')
-        + (this.acc?.done?.length ? `<h4>📮 預約單結果</h4><div class="st-log st-done">${this.acc.done.slice(0, 6).map((n) => `<div class="${n.ok ? 'ok' : 'no'}"><b>${n.ok ? '✅ 成交' : '❌ 沒成交'}</b> ${n.side === 'buy' ? '買' : '賣'} ${esc(STOCK_BY_CODE[n.code]?.name ?? n.code)} ${fmt(n.qty)} 股${n.ok ? ` @ ${priceText(n.price!)}` : `<em>${esc(n.why ?? '')}</em>`}<small>${(n.for ?? '').slice(5).replace('-', '/')}</small></div>`).join('')}</div>` : '')
-        + (this.acc?.log.length ? `<h4>最近成交</h4><div class="st-log">${this.acc.log.slice(0, 8).map((f) => `<div><span class="${f.side === 'buy' ? 'up' : 'down'}">${f.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[f.code]?.name ?? f.code)} ${fmt(f.qty)} 股 @ ${priceText(f.price)}${f.pre ? '（預約）' : ''}<small>${new Date(f.t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('')}</div>` : '')
+        + (this.acc?.orders?.length ? `<h4>📮 出價和預約單（等成交）</h4><div class="st-log">${this.acc.orders.map((o) => `<div><span class="${o.side === 'buy' ? 'up' : 'down'}">${o.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[o.code]?.name ?? o.code)} ${fmt(o.qty)} 股 ${o.tick !== undefined ? `出價 ${priceText(o.limit!)}` : o.limit === null ? '開盤價' : `限價 ${priceText(o.limit)}`}<small>${o.tick !== undefined ? '今天收盤前' : `${o.for.slice(5).replace('-', '/')} 09:00`}</small> <button class="st-cancel" data-id="${o.id}">取消</button></div>`).join('')}</div>` : '')
+        + (this.acc?.done?.length ? `<h4>📮 出價和預約單結果</h4><div class="st-log st-done">${this.acc.done.slice(0, 6).map((n) => `<div class="${n.ok ? 'ok' : 'no'}"><b>${n.ok ? '✅ 成交' : '❌ 沒成交'}</b> ${n.side === 'buy' ? '買' : '賣'} ${esc(STOCK_BY_CODE[n.code]?.name ?? n.code)} ${fmt(n.qty)} 股${n.ok ? ` @ ${priceText(n.price!)}` : `<em>${esc(n.why ?? '')}</em>`}<small>${(n.for ?? '').slice(5).replace('-', '/')}</small></div>`).join('')}</div>` : '')
+        + (this.acc?.log.length ? `<h4>最近成交</h4><div class="st-log">${this.acc.log.slice(0, 8).map((f) => `<div><span class="${f.side === 'buy' ? 'up' : 'down'}">${f.side === 'buy' ? '買' : '賣'}</span> ${esc(STOCK_BY_CODE[f.code]?.name ?? f.code)} ${fmt(f.qty)} 股 @ ${priceText(f.price)}${f.pre ? '（掛單）' : ''}<small>${new Date(f.t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('')}</div>` : '')
         + (this.acc ? `<p class="muted">💰 股利每週一發：持有的股票依殖利率發一週的份（以昨收計）。照現在的持股，下週約 <b>${fmt(pos.reduce((a, [code, h]) => a + Math.floor(h.q * (d.q[code]?.p ?? 0) * ((STOCK_BY_CODE[code]?.yld ?? 0) / 52)), 0))}</b> 啾幣${this.acc.divTotal ? `・累計已領 ${fmt(this.acc.divTotal)}` : ''}</p>` : '')
         + (this.acc ? `<p class="muted">已實現損益 <b class="${sign(this.acc.pl)}">${this.acc.pl >= 0 ? '+' : ''}${fmt(this.acc.pl)}</b>・成交 ${this.acc.n} 筆</p>` : '');
     } else if (this.tab === 'rules') {
@@ -314,6 +326,7 @@ export class Exchange {
         <h4>🕘 交易時間</h4><p>週一到週五 <b>${SESSION_TEXT}</b>（台灣時間）。開盤前和收盤後可以看盤，也可以下預約單。</p>
         <h4>📈 股價從哪來</h4><p>用<b>前一個交易日的真實行情</b>（臺灣證券交易所公開資料）：開盤價、最高價、最低價、收盤價都是真的，中間每 15 秒的跳動是模擬的。現在播放的是 ${dd} 的行情，所以價格會晚真實的台股一天。</p>
         <h4>🧾 怎麼買賣</h4><p>可以買<b>整張</b>（1 張 = 1,000 股）或<b>零股</b>（1～999 股）。用按下去那一刻的價格成交。手上有的股票才能賣，不能放空，也不能借錢買。</p>
+        <h4>🎯 出價（限價）</h4><p>開盤中可以出自己想要的價格：買進要等價格<b>跌到</b>你出的價、賣出要等價格<b>漲到</b>你出的價，就會自動成交（價格比你出的還好也算）。當天收盤前沒成交就自動取消。出的價已經比現價好的話，會直接用現價成交。</p>
         <h4>📮 預約單</h4><p>沒開盤的時候（開盤前、收盤後、週末）也可以下<b>預約單</b>，等下一次開盤 09:00 用<b>開盤價</b>成交。可以選「開盤價」直接成交，或設<b>限價</b>：買進時開盤價要不高於限價、賣出時要不低於限價才會成交，不然就不成交。成交時才扣錢或股票，到時候不夠也不會成交。最多同時 ${MAX_ORDERS} 筆，開盤前都可以在「庫存」取消；結果下次打開交易畫面時告訴你。</p>
         <h4>💸 手續費和稅（照台股）</h4><p>買和賣都要付手續費 <b>0.1425%</b>，最少 20 啾幣；賣出時再付證交稅 <b>0.3%</b>（ETF 是 0.1%）。下單前畫面會先算給你看。</p>
         <h4>🔴🟢 顏色</h4><p>跟台股一樣：<span class="up">紅色是漲</span>、<span class="down">綠色是跌</span>。每天最多漲跌 10%（漲停、跌停）。</p>
@@ -357,7 +370,12 @@ export class Exchange {
         <div class="st-cash">可用啾幣 <b>${fmt(cash)}</b>・現價最多可買 <b>${fmt(canBuy)}</b> ${this.lotMode ? '張' : '股'}${!canBuy && this.lotMode ? '（一張太貴了，改買零股看看）' : ''}</div>
         <div class="st-held">${held ? `持有 ${fmt(held)} 股・可賣 ${fmt(canSell)} ${this.lotMode ? '張' : '股'}` : '還沒有持股'}</div>
         <div class="st-quick"><button data-set="max">最多可買</button>${canSell ? '<button data-set="all">全部可賣</button>' : ''}</div>
-        ${ph === 'open' ? `<div class="st-btns"><button class="buy" ${this.busy ? 'disabled' : ''}>買進</button><button class="sell" ${this.busy || held < shares ? 'disabled' : ''}>賣出</button></div>`
+        ${ph === 'open' ? `<div class="seg st-mode"><button data-bid="0" class="${this.bidOn ? '' : 'on'}">現價買賣</button><button data-bid="1" class="${this.bidOn ? 'on' : ''}">出價（限價）</button></div>`
+          + (this.bidOn
+            ? `<div class="st-qty st-limit"><button data-l="-">－</button><input type="number" step="any" value="${this.limitPx ?? p.price}"><span>元</span><button data-l="+">＋</button></div>
+               <p class="muted">出一個你想要的價格：買要等價格跌到這裡、賣要等漲到這裡才會成交（今天收盤前有效，沒成交就自動取消）。可出 ${priceText(limitDown(ref, s.etf))}～${priceText(limitUp(ref, s.etf))}</p>
+               <div class="st-btns"><button class="pbuy" ${this.busy ? 'disabled' : ''}>出價買進</button><button class="psell" ${this.busy || held < shares ? 'disabled' : ''}>出價賣出</button></div>`
+            : `<div class="st-btns"><button class="buy" ${this.busy ? 'disabled' : ''}>買進</button><button class="sell" ${this.busy || held < shares ? 'disabled' : ''}>賣出</button></div>`)
         : `<div class="st-pre"><p class="muted">${ph === 'pre' ? '還沒開盤' : '今天已收盤'}（交易時間 ${SESSION_TEXT}）・可以下<b>預約單</b>，下次開盤 09:00 用開盤價成交</p>
           <div class="seg"><button data-pt="open" class="${this.limitOn ? '' : 'on'}">開盤價</button><button data-pt="limit" class="${this.limitOn ? 'on' : ''}">限價</button></div>
           ${this.limitOn ? `<div class="st-qty st-limit"><button data-l="-">－</button><input type="number" step="any" value="${this.limitPx ?? ref}"><span>元</span><button data-l="+">＋</button></div><p class="muted">可設 ${priceText(limitDown(ref, s.etf))}～${priceText(limitUp(ref, s.etf))}（${ph === 'pre' ? '昨收' : '今天收盤'} ${priceText(ref)} 的跌停到漲停）</p>` : ''}
@@ -366,7 +384,7 @@ export class Exchange {
     const cv = this.body.querySelector('.st-chart') as HTMLCanvasElement, dpr = Math.min(devicePixelRatio, 2);
     cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
     const g = cv.getContext('2d')!; g.scale(dpr, dpr); g.fillStyle = '#0b1220'; g.fillRect(0, 0, cv.clientWidth, cv.clientHeight);
-    this.chart(g, 6, 8, cv.clientWidth - 12, cv.clientHeight - 16, path, p.prev, ph === 'closed' ? q : undefined);
+    this.chart(g, 6, 8, cv.clientWidth - 12, cv.clientHeight - 16, path, p.prev, ph === 'closed' ? q : undefined, (this.acc?.orders ?? []).filter((o) => o.code === code && o.tick !== undefined && o.limit !== null));
     (this.body.querySelector('.st-back') as HTMLElement).onclick = () => { this.pick = null; this.render(); };
     this.body.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => b.onclick = () => { this.lotMode = b.dataset.m === 'lot'; this.qty = 1; this.render(); });
     const input = this.body.querySelector('.st-qty input') as HTMLInputElement;
@@ -378,13 +396,17 @@ export class Exchange {
     if (sb) sb.onclick = () => void this.trade(code, 'sell', shares);
     // the reserved order form
     this.body.querySelectorAll<HTMLButtonElement>('[data-pt]').forEach((b) => b.onclick = () => { this.limitOn = b.dataset.pt === 'limit'; this.limitPx = this.limitOn ? this.limitPx ?? ref : null; this.render(); });
+    // during the session: today's price, or a bid (it starts at today's price, to move from)
+    this.body.querySelectorAll<HTMLButtonElement>('[data-bid]').forEach((b) => b.onclick = () => { this.bidOn = b.dataset.bid === '1'; this.limitPx = this.bidOn ? p.price : null; this.render(); });
+    const base = ph === 'open' ? p.price : ref;
     const li = this.body.querySelector('.st-limit input') as HTMLInputElement | null;
     const clampL = (v: number) => Math.max(limitDown(ref, s.etf), Math.min(limitUp(ref, s.etf), roundTick(v, s.etf)));
-    if (li) li.onchange = () => { this.limitPx = clampL(Number(li.value) || ref); this.render(); };
-    this.body.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => b.onclick = () => { const cur = this.limitPx ?? ref; this.limitPx = clampL(cur + (b.dataset.l === '+' ? 1 : -1) * tickSize(cur, s.etf)); this.render(); });
+    if (li) li.onchange = () => { this.limitPx = clampL(Number(li.value) || base); this.render(); };
+    this.body.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => b.onclick = () => { const cur = this.limitPx ?? base; this.limitPx = clampL(cur + (b.dataset.l === '+' ? 1 : -1) * tickSize(cur, s.etf)); this.render(); });
     const pb = this.body.querySelector('.pbuy') as HTMLButtonElement | null, ps = this.body.querySelector('.psell') as HTMLButtonElement | null;
-    if (pb) pb.onclick = () => void this.reserve(code, 'buy', shares, this.limitOn ? this.limitPx ?? ref : null);
-    if (ps) ps.onclick = () => void this.reserve(code, 'sell', shares, this.limitOn ? this.limitPx ?? ref : null);
+    const lim = () => (ph === 'open' ? this.limitPx ?? p.price : this.limitOn ? this.limitPx ?? ref : null);
+    if (pb) pb.onclick = () => void this.reserve(code, 'buy', shares, lim());
+    if (ps) ps.onclick = () => void this.reserve(code, 'sell', shares, lim());
   }
 
   /** a reserved order, for the next session's open */
@@ -392,15 +414,17 @@ export class Exchange {
     if (this.busy) return;
     this.busy = true; this.render();
     try {
-      const r = await fetch('/api/stock/order', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name(), code, side, qty, limit }) }).then((x) => x.json());
-      if (r.ok) { this.acc = r.acc; this.who.toast(`📮 已預約${side === 'buy' ? '買進' : '賣出'} ${STOCK_BY_CODE[code].name} ${fmt(qty)} 股（${limit === null ? '開盤價' : `限價 ${priceText(limit)}`}），${r.order.for.slice(5).replace('-', '/')} 09:00 開盤時成交。可以在「庫存」取消`, 4500); }
+      const r = await fetch('/api/stock/order', { method: 'POST', headers: this.hdrs(), credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name(), code, side, qty, limit }) }).then((x) => x.json());
+      if (r.ok && r.fill) { this.acc = r.acc; this.who.cheer?.(); this.who.toast(`✅ 價格已經到了！直接以 ${priceText(r.fill.price)} ${side === 'buy' ? '買進' : '賣出'} ${STOCK_BY_CODE[code].name} ${fmt(qty)} 股`, 4000); }
+      else if (r.ok && r.order.tick !== undefined) { this.acc = r.acc; this.who.toast(`📮 已出價${side === 'buy' ? '買進' : '賣出'} ${STOCK_BY_CODE[code].name} ${fmt(qty)} 股 ${priceText(limit!)} 元：價格${side === 'buy' ? '跌' : '漲'}到這裡就成交（今天收盤前）。可以在「庫存」取消`, 4500); }
+      else if (r.ok) { this.acc = r.acc; this.who.toast(`📮 已預約${side === 'buy' ? '買進' : '賣出'} ${STOCK_BY_CODE[code].name} ${fmt(qty)} 股（${limit === null ? '開盤價' : `限價 ${priceText(limit)}`}），${r.order.for.slice(5).replace('-', '/')} 09:00 開盤時成交。可以在「庫存」取消`, 4500); }
       else this.who.toast(r.error ?? '預約失敗，再試一次', 3000);
     } catch { this.who.toast('連不上交易所，再試一次', 3000); }
     this.busy = false; this.render();
   }
   private async cancelOrder(id: string) {
     try {
-      const r = await fetch('/api/stock/cancel', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name(), id }) }).then((x) => x.json());
+      const r = await fetch('/api/stock/cancel', { method: 'POST', headers: this.hdrs(), credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name(), id }) }).then((x) => x.json());
       if (r.ok) { this.acc = r.acc; this.who.toast('已取消這筆預約單', 2000); } else this.who.toast(r.error ?? '取消失敗', 2500);
     } catch { this.who.toast('連不上交易所，再試一次', 3000); }
     this.render();
@@ -410,7 +434,7 @@ export class Exchange {
     if (this.busy) return;
     this.busy = true; this.render();
     try {
-      const r = await fetch('/api/stock/trade', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name(), code, side, qty }) }).then((x) => x.json());
+      const r = await fetch('/api/stock/trade', { method: 'POST', headers: this.hdrs(), credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name(), code, side, qty }) }).then((x) => x.json());
       if (r.ok) {
         this.acc = r.acc;
         this.who.toast(`${side === 'buy' ? '買進' : '賣出'} ${STOCK_BY_CODE[code].name} ${fmt(qty)} 股，成交價 ${priceText(r.fill.price)}，${side === 'buy' ? '付出' : '收到'} ${fmt(r.fill.total)} 啾幣`, 3500);
