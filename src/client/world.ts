@@ -1025,7 +1025,10 @@ export async function buildWorld(scene: THREE.Scene): Promise<World> {
     for (const sz of [-1, 1]) solid(STAGE.x + 2.6, STAGE.z + sz * 3.3, 0.45); // the speakers
     g.position.set(STAGE.x, 0, STAGE.z);
     scene.add(g);
-    colliders.segs.push({ ax: STAGE.x - 3.6, az: STAGE.z - 4.8, bx: STAGE.x - 3.6, bz: STAGE.z + 4.8, r: 1.0 });
+    // the band shell is solid all round its curve (a straight wall left gaps at the sides and
+    // behind it to walk through): a chain of short walls along the arc, from one end to the other
+    { const N = 10, at = (t: number) => ({ x: STAGE.x - 2.9 - 0.5 * shellR * Math.cos(t), z: STAGE.z + shellR * Math.sin(t) });
+      for (let k = 0; k < N; k++) { const p = at(-Math.PI / 2 + (k / N) * Math.PI), q = at(-Math.PI / 2 + ((k + 1) / N) * Math.PI); colliders.segs.push({ ax: p.x, az: p.z, bx: q.x, bz: q.z, r: 0.35 }); } }
     const { kit, crash } = drumKitModel(); cymbal = crash; markDynamic(crash);
     const ds = SPOT_BY_ID.drum;
     // the drummer's spot is the throne: the kit stands in front of it, scaled to the chicks
