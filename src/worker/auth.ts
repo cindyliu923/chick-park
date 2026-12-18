@@ -164,6 +164,8 @@ interface Visits { last: number; visits: number; secs: number; name: string; isl
 interface BlockList { name: string; list: { k: string; n: string; at: number }[] }
 export const BLOCK_MAX = 30;
 
+/** a marriage, as each side keeps it: the other's code, their name then, and the day it was registered */
+interface Spouse { pk: string; name: string; since: number }
 export class Accounts extends DurableObject<AuthEnv> {
   private logins = new Map<string, number[]>();
   private lastSave = new Map<string, number>();
@@ -227,6 +229,25 @@ export class Accounts extends DurableObject<AuthEnv> {
     if (list.length) await this.ctx.storage.put(`blk:${pk}`, { name: (name || cur.name).slice(0, 12), list });
     else await this.ctx.storage.delete(`blk:${pk}`);
     return list;
+  }
+  // ---- marriage, registered at the 戶政事務所: kept by each player's code, both sides ----
+  /** who this player is married to, if anyone */
+  async spouse(pk: string) { return (await this.ctx.storage.get<Spouse>(`m:${pk}`)) ?? null; }
+  /** register a marriage: only if neither is married already (checked here, so two at once can't both win) */
+  async marry(a: { pk: string; name: string }, b: { pk: string; name: string }) {
+    if (a.pk === b.pk) return null;
+    const [ma, mb] = await Promise.all([this.spouse(a.pk), this.spouse(b.pk)]);
+    if (ma || mb) return null;
+    const since = Date.now();
+    await this.ctx.storage.put({ [`m:${a.pk}`]: { pk: b.pk, name: b.name.slice(0, 12), since }, [`m:${b.pk}`]: { pk: a.pk, name: a.name.slice(0, 12), since } });
+    return since;
+  }
+  /** register a divorce (or end it on a block): both sides cleared, if they really are married to each other */
+  async divorce(a: string, b: string) {
+    const ma = await this.spouse(a);
+    if (!ma || ma.pk !== b) return false;
+    await this.ctx.storage.delete([`m:${a}`, `m:${b}`]);
+    return true;
   }
   /** for the owner's dashboard: every block, newest first */
   async adminBlocks() {

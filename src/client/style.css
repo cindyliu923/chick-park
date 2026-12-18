@@ -645,3 +645,31 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .al-rows div:last-child { border-bottom: 0; }
 .al-rows b { color: #4a3426; }
 @media (max-width: 420px) { .al-fish { grid-template-columns: repeat(5, 1fr); } }
+
+/* 戶政事務所: the registration panel, the card asking you, and the certificate */
+.wed-intro { margin: 0 0 10px; line-height: 1.6; }
+.wed-intro small { color: #7a6a5e; }
+.wed-wait { color: #7a6a5e; font-weight: 700; text-align: center; padding: 12px 0; }
+.wed-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px dashed #e8dccb; }
+.wed-go { padding: 7px 14px; border-radius: 12px; border: 3px solid #4a3426; background: #ff8fab; font-weight: 900; }
+.wed-go.divorce { background: #e3e7ee; }
+.wed-go:disabled { opacity: .5; }
+.wed-ask { position: fixed; left: 50%; top: 30%; translate: -50% 0; z-index: 9; width: min(330px, calc(100vw - 32px)); text-align: center; padding: 16px; animation: ccPop .5s cubic-bezier(.2,1.6,.4,1) both; border-color: #d6336c; }
+.wed-ask.divorce { border-color: #6b7787; }
+.wed-ask .wa-icon { font-size: 2.4em; }
+.wed-ask b { display: block; font-size: 1.15em; margin: 4px 0; }
+.wed-ask p { margin: 4px 0 12px; color: #7a6a5e; }
+.wa-btns { display: flex; gap: 10px; justify-content: center; }
+.wa-btns button { padding: 8px 18px; border-radius: 14px; border: 3px solid #4a3426; font-weight: 900; }
+.wa-yes { background: #ff8fab; }
+.wa-no { background: #fff; }
+.wed-cert { left: 50%; top: 18vh; translate: -50% 0; width: min(340px, 86vw); background: #fffaf2; border-color: #c8323a; box-shadow: 0 0 0 6px #fffaf2, 0 0 0 9px #c8323a, 0 14px 30px rgba(0,0,0,.3); padding: 18px 16px 14px; position: fixed; }
+.wed-cert.divorce { border-color: #6b7787; box-shadow: 0 0 0 6px #fffaf2, 0 0 0 9px #6b7787, 0 14px 30px rgba(0,0,0,.3); }
+.wc-title { font-weight: 900; font-size: 1.4em; color: #c8323a; letter-spacing: .2em; }
+.wed-cert.divorce .wc-title { color: #4a4f57; }
+.wc-names { font-weight: 900; font-size: 1.3em; margin: 10px 0 6px; }
+.wc-names span { color: #ff5a7a; }
+.wed-cert p { margin: 0 0 8px; padding: 0 6px; line-height: 1.6; color: #5a4a40; font-size: .92em; }
+.wc-seal { position: absolute; right: 12px; bottom: 10px; width: 54px; height: 54px; border: 3px solid #d6336c; border-radius: 50%; color: #d6336c; font-weight: 900; font-size: .72em; line-height: 1.25; display: flex; align-items: center; justify-content: center; transform: rotate(-14deg); opacity: .85; }
+.wed-cert small { color: #b3446c; font-weight: 800; display: block; padding-right: 60px; min-height: 52px; }
+.wed-cert.divorce p { padding-bottom: 50px; }

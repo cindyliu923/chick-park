@@ -63,6 +63,7 @@ const KEEPERS: Record<string, { name: string; species: 'dog' | 'bear' | 'cat' | 
   store: { name: '狗狗店員', species: 'dog', style: 'mochi', color: '#fff6ea', acc: 'none', greet: ['歡迎光臨～叮咚！', '霜淇淋今天特別綿喔', '要不要加購一顆飯糰？'] },
   breakfast: { name: '熊熊老闆娘', species: 'bear', style: 'mochi', color: '#c98e5a', acc: 'none', greet: ['早安！今天要吃什麼？', '吐司幫你烤酥一點喔', '豆漿要冰的還是溫的？'] },
   bakery: { name: '貓咪麵包師', species: 'cat', style: 'fluffy', color: '#f6b26b', acc: 'hat', greet: ['剛出爐的喔，香不香？', '菠蘿麵包是招牌喵', '小雞蛋糕今天也很可愛'] },
+  household: { name: '戶政承辦員', species: 'bear', style: 'mochi', color: '#e8d6c0', acc: 'bow', greet: ['您好，請問今天要辦什麼？', '結婚登記要兩個人一起來喔', '恭喜恭喜！要記得在拍照區拍一張 📸'] },
   florist: { name: '小雞花店員', species: 'chick', style: 'mochi', color: '#ffc6d9', acc: 'bow', greet: ['要送給誰的花呢？', '今天的花開得特別好', '送花給自己也很棒喔'] },
   broker: { name: '狐狸營業員', species: 'fox', style: 'mochi', color: '#f28c3a', acc: 'none', greet: ['歡迎光臨小雞證券！', '九點開盤、一點半收盤喔', '投資要分散風險～', '漲停是紅的、跌停是綠的喔'] },
 };
@@ -121,7 +122,7 @@ function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colli
   const g = new THREE.Group(); g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g); roomGroups.set(r.id, g);
   const id = r.id, W = r.w, D = r.d, H = id === 'broker' ? 9 : 4.4; // (the exchange's hall is two storeys high, under a vault)
   const hall = id === 'broker';
-  const theme = { store: ['#ffffff', '#eef6fb', '#3fae5a'], breakfast: ['#ffffff', '#fdebd3', '#f2a541'], bakery: ['#fff8ee', '#f4e1c6', '#c08d58'], florist: ['#ffffff', '#ffe6ef', '#ff9bb8'], broker: ['#f4f6fa', '#dfe5ee', '#c8323a'] }[id]!;
+  const theme = { store: ['#ffffff', '#eef6fb', '#3fae5a'], breakfast: ['#ffffff', '#fdebd3', '#f2a541'], bakery: ['#fff8ee', '#f4e1c6', '#c08d58'], florist: ['#ffffff', '#ffe6ef', '#ff9bb8'], broker: ['#f4f6fa', '#dfe5ee', '#c8323a'], household: ['#ecebe6', '#dfddd6', '#3b6fb5'] }[id]!;
   const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 0.4, D + 1), [toon('#e9e2d4'), toon('#e9e2d4'), new THREE.MeshToonMaterial({ map: tiles(theme[0], theme[1], W, D) }), toon('#e9e2d4'), toon('#e9e2d4'), toon('#e9e2d4')]);
   floor.position.y = -0.2; g.add(floor);
   const wallM = toon(id === 'florist' ? '#fff3f7' : id === 'bakery' ? '#fff4e0' : '#fbfbf8'), accent = toon(theme[2]);

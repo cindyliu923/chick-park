@@ -20,6 +20,8 @@ export interface PublicPlayer {
   mat?: Mat | null;
   /** what you've put down, if anything */
   put?: Put | null;
+  /** who you're married to (their name), registered at the 戶政事務所 */
+  sp?: string | null;
   /** swimwear, if wearing any */
   wear?: string | null;
 }
@@ -54,6 +56,10 @@ export type ClientMsg =
   | { t: 'mat'; on: boolean; c?: number }
   /** put what you're holding down on the surface in front of you (y: its height; b: bites taken), or pick it back up */
   | { t: 'put'; on: boolean; y?: number; b?: number }
+  /** at the registration counter: ask the one beside you to register a marriage (or a divorce) together */
+  | { t: 'wed'; to: string; op: 'marry' | 'divorce' }
+  /** the answer to that, from the one asked */
+  | { t: 'wedAns'; from: string; yes: boolean }
   | { t: 'wear'; wear: string | null }
   /** something that happens only on your own device (a dive, a slide, a book read), counted for the stats */
   | { t: 'ev'; e: string }
@@ -79,11 +85,15 @@ export type ServerMsg =
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
   | { t: 'mat'; id: string; mat: Mat | null }
   | { t: 'put'; id: string; put: Put | null }
+  | { t: 'wedAsk'; from: string; name: string; op: 'marry' | 'divorce' }
+  | { t: 'wedNo'; name: string; op: 'marry' | 'divorce' }
+  /** registered: a and b are now married (or no longer); since: the day */
+  | { t: 'wed'; a: string; b: string; an: string; bn: string; op: 'marry' | 'divorce'; since: number }
   | { t: 'w'; id: string; wear: string | null }
   | { t: 'vb'; c: string; s: VbState };

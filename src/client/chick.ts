@@ -784,6 +784,13 @@ export class Chick {
     this.tail = g;
   }
 
+  /** the name tag's text (a ring beside the name once you're married) */
+  setTag(text: string) {
+    const was = this.tag; this.root.remove(was); (was.material as THREE.SpriteMaterial).map?.dispose(); was.material.dispose();
+    this.tag = nameTag(this.opts.npc ? `★ ${text}` : text, !!this.opts.isMe, !!this.opts.npc);
+    this.tag.center.set(0.5, 0); this.tag.position.copy(was.position); this.tag.visible = was.visible;
+    this.tag.userData.base = this.tag.scale.clone(); this.root.add(this.tag);
+  }
   /** Hide the name tag (e.g. while you look at the sky through your own eyes). */
   setTagVisible(v: boolean) { this.tag.visible = v; }
 

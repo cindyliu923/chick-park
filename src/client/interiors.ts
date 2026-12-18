@@ -174,6 +174,7 @@ function common(r: Room) {
     : id === 'breakfast' ? tileFloor(W, D, '#f3efe6', '#c9553f', '#b8b1a3', 0.3, true)
     : id === 'florist' ? tileFloor(W, D, '#c97a55', '#b86b48', '#e9ddc9', 0.3, true)
     : id === 'broker' ? tileFloor(W, D, '#f6ead6', '#dcc29a', '#cdb48c', 1.0, true)
+    : id === 'household' ? tileFloor(W, D, '#ecebe6', '#e2e0da', '#c9c6bd', 0.6, false)
     : new THREE.MeshLambertMaterial({ map: tex('tex-wood', W / 2.4, D / 2.4), color: '#e6c9a4' });
   const fl = mesh(g, new THREE.PlaneGeometry(W, D), floorM, 0, 0.005, 0); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true;
   // plaster on the walls (a thin skin on each wall's inner face) and a skirting board
@@ -531,6 +532,155 @@ function florist(r: Room) {
   cb.position.set(-1.6, 1.42, cz + 0.42); g.add(cb);
 }
 
+
+/** 小雞戶政事務所, like a real district household registration office: a long service counter of
+ *  numbered windows behind clear screens, a queue-number display, a ticket machine by the door,
+ *  rows of linked waiting seats, a form-filling desk with pens on chains, a notice board, a water
+ *  dispenser, and the photo corner where newly-weds have their picture taken */
+function household(r: Room) {
+  const { g, W, D, H, cz, walls } = r;
+  const white = toon('#f7f7f4'), grey = toon('#c9ccd1'), dark = toon('#4a4f57'), steel = toon('#b7bcc4'), blue = toon('#3b6fb5'), woodL = toon('#d8c3a2');
+  const glass = new THREE.MeshLambertMaterial({ color: '#e9f6ff', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+  const led = (text: string, w: number, h: number, col = '#ff3b30') => printed(w, h, 600, (c, W2, H2) => {
+    c.fillStyle = '#111316'; c.fillRect(0, 0, W2, H2); c.fillStyle = col; c.font = `900 ${H2 * 0.62}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.shadowColor = col; c.shadowBlur = H2 * 0.12; c.fillText(text, W2 / 2, H2 * 0.54, W2 * 0.92);
+  }, 'basic');
+  const plate = (text: string, sub: string, w: number, h: number, bg = '#3b6fb5') => printed(w, h, 600, (c, W2, H2) => {
+    c.fillStyle = bg; c.fillRect(0, 0, W2, H2); c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `900 ${H2 * 0.5}px ${FONT}`; c.fillText(text, W2 / 2, H2 * (sub ? 0.38 : 0.52), W2 * 0.9);
+    if (sub) { c.font = `700 ${H2 * 0.24}px ${FONT}`; c.fillText(sub, W2 / 2, H2 * 0.78, W2 * 0.9); }
+  });
+
+  // ---- the service counter across the back: laminate front, a stone-grey top, three windows ----
+  const CW = 14.4, CH = 1.05, top = toon('#e6e4df');
+  mesh(g, box(CW, CH, 0.7), woodL, 0, CH / 2, cz).castShadow = true;
+  mesh(g, box(CW, 0.1, 0.66), dark, 0, 0.05, cz + 0.03); // kick plinth
+  mesh(g, box(CW + 0.1, 0.05, 0.9), top, 0, CH + 0.025, cz + 0.08);
+  for (let k = -3; k <= 3; k++) mesh(g, box(0.03, CH - 0.2, 0.02), toon('#c4ad8a'), k * 2.05, CH / 2, cz + 0.36); // panel joints down the front
+  r.seg(-W / 2, cz, W / 2, cz, 0.55); // (the whole width: the staff side is behind it)
+  const WINDOWS: [number, string, string, string][] = [[-4.6, '1', '戶籍謄本', '0021'], [0, '2', '結婚・離婚登記', '0012'], [4.6, '3', '身分證・門牌', '0034']];
+  for (const [wx, num, job, now] of WINDOWS) {
+    // a clear screen with a slot to pass papers through, framed in aluminium
+    const sc = mesh(g, new THREE.PlaneGeometry(1.7, 0.72), glass, wx, CH + 0.05 + 0.42, cz - 0.05); sc.renderOrder = 2;
+    for (const sx of [-0.86, 0.86]) mesh(g, box(0.04, 0.8, 0.04), steel, wx + sx, CH + 0.45, cz - 0.05);
+    mesh(g, box(1.76, 0.04, 0.04), steel, wx, CH + 0.83, cz - 0.05);
+    // the window's number and what it does, hung above, and its own little now-serving display
+    const ps = plate(`${num} 號櫃台`, job, 1.6, 0.5); ps.position.set(wx, 2.75, cz + 0.02); g.add(ps);
+    for (const sx of [-0.6, 0.6]) rod(g, V(wx + sx, 3.0, cz + 0.02), V(wx + sx, H, cz + 0.02), 0.008, steel);
+    const nowServing = led(now, 0.62, 0.22); nowServing.position.set(wx, CH + 0.98, cz - 0.03); g.add(nowServing);
+    mesh(g, box(0.66, 0.26, 0.05), dark, wx, CH + 0.98, cz - 0.06);
+    // the clerk's side: a monitor, keyboard, an in-tray of forms, the stamp and its red ink pad
+    const mon = new THREE.Group(); mon.position.set(wx + 0.45, CH + 0.05, cz - 0.15); mon.rotation.y = Math.PI + 0.25; g.add(mon);
+    mesh(mon, box(0.5, 0.32, 0.03), dark, 0, 0.32, 0); mesh(mon, new THREE.PlaneGeometry(0.46, 0.28), new THREE.MeshBasicMaterial({ color: '#cfe6ff' }), 0, 0.32, -0.017).rotation.y = Math.PI;
+    mesh(mon, box(0.04, 0.16, 0.04), dark, 0, 0.1, 0.02); mesh(mon, box(0.2, 0.015, 0.14), dark, 0, 0.008, 0.02);
+    mesh(g, box(0.42, 0.02, 0.14), toon('#2f3338'), wx + 0.25, CH + 0.06, cz - 0.05);
+    mesh(g, box(0.3, 0.06, 0.24), grey, wx - 0.45, CH + 0.08, cz - 0.12); mesh(g, box(0.26, 0.012, 0.2), white, wx - 0.45, CH + 0.115, cz - 0.12);
+    mesh(g, new THREE.CylinderGeometry(0.035, 0.035, 0.03, 14), toon('#c8323a'), wx - 0.1, CH + 0.065, cz - 0.1);
+    const seal = new THREE.Group(); seal.position.set(wx - 0.18, CH + 0.05, cz - 0.08); g.add(seal);
+    mesh(seal, new THREE.CylinderGeometry(0.012, 0.014, 0.07, 10), toon('#e8dcc0'), 0, 0.035, 0); mesh(seal, new THREE.SphereGeometry(0.016, 10, 8), toon('#e8dcc0'), 0, 0.075, 0);
+    // a pen on a little chain on the customers' side, and two chairs (you come here together)
+    const pen = mesh(g, new THREE.CylinderGeometry(0.008, 0.008, 0.15, 6), blue, wx + 0.55, CH + 0.06, cz + 0.4); pen.rotation.z = Math.PI / 2; pen.rotation.y = 0.4;
+    for (const sx of [-0.42, 0.42]) {
+      const ch = new THREE.Group(); ch.position.set(wx + sx, 0, cz + 1.05); ch.rotation.y = Math.PI; g.add(ch);
+      mesh(ch, box(0.44, 0.06, 0.42), blue, 0, 0.46, 0); mesh(ch, box(0.44, 0.42, 0.05), blue, 0, 0.72, 0.2);
+      for (const lx of [-0.19, 0.19]) for (const lz of [-0.17, 0.17]) mesh(ch, new THREE.CylinderGeometry(0.015, 0.015, 0.45, 6), steel, lx, 0.22, lz);
+    }
+  }
+  // the clerks at windows 1 and 3 (the one at 2 is the office's own, town.ts), on their chairs
+  for (const [wx, acc] of [[-4.6, 'glasses'], [4.6, 'none']] as const) {
+    const c = new Chick({ species: 'chick', style: 'mochi', color: '#ffe48a', acc, name: '承辦員', npc: true });
+    c.root.traverse((o) => { if (o instanceof THREE.Sprite) o.visible = false; });
+    c.root.position.set(wx, 0, cz - 1.0); g.add(c.root);
+  }
+  // ---- the queue display high on the back wall: now serving, and which window ----
+  // (to the right of the office's name over the middle)
+  const call = led('請 0012 號 到 2 號櫃台', 3.3, 0.56); call.position.set(5.3, 3.5, -D / 2 + 0.07); g.add(call); r.decor(walls.back, call);
+  const callFrame = mesh(g, box(3.44, 0.7, 0.06), dark, 5.3, 3.5, -D / 2 + 0.02); r.decor(walls.back, callFrame);
+  // a wall clock beside it
+  const clock = printed(0.6, 0.6, 600, (c, W2) => {
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(W2 / 2, W2 / 2, W2 * 0.47, 0, Math.PI * 2); c.fill(); c.lineWidth = W2 * 0.04; c.strokeStyle = '#4a4f57'; c.stroke();
+    c.fillStyle = '#4a4f57'; for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; c.fillRect(W2 / 2 + Math.sin(a) * W2 * 0.38 - 3, W2 / 2 - Math.cos(a) * W2 * 0.38 - 3, 6, 6); }
+    c.lineCap = 'round'; c.lineWidth = W2 * 0.035; c.beginPath(); c.moveTo(W2 / 2, W2 / 2); c.lineTo(W2 / 2 + W2 * 0.16, W2 / 2 - W2 * 0.12); c.stroke();
+    c.lineWidth = W2 * 0.025; c.beginPath(); c.moveTo(W2 / 2, W2 / 2); c.lineTo(W2 / 2 - W2 * 0.05, W2 / 2 - W2 * 0.3); c.stroke();
+  }, 'basic');
+  (clock.material as THREE.MeshBasicMaterial).transparent = true; clock.position.set(-5.0, 3.5, -D / 2 + 0.05); g.add(clock); r.decor(walls.back, clock);
+
+  // ---- the ticket machine by the door: press a button, take a number ----
+  const tm = new THREE.Group(); tm.position.set(-W / 2 + 1.6, 0, D / 2 - 2.0); tm.rotation.y = Math.PI / 2; g.add(tm);
+  mesh(tm, box(0.5, 1.1, 0.42), white, 0, 0.55, 0); mesh(tm, box(0.54, 0.06, 0.46), grey, 0, 0.03, 0);
+  const head = mesh(tm, box(0.5, 0.36, 0.08), white, 0, 1.25, 0.08); head.rotation.x = -0.35;
+  const scr = printed(0.44, 0.3, 600, (c, W2, H2) => {
+    c.fillStyle = '#eaf3fb'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#3b6fb5'; c.font = `900 ${H2 * 0.16}px ${FONT}`; c.textAlign = 'center'; c.fillText('請按鈕抽號碼牌', W2 / 2, H2 * 0.2);
+    const bt = (y: number, col: string, t: string) => { c.fillStyle = col; c.beginPath(); c.roundRect(W2 * 0.1, y, W2 * 0.8, H2 * 0.26, H2 * 0.06); c.fill(); c.fillStyle = '#fff'; c.font = `800 ${H2 * 0.14}px ${FONT}`; c.fillText(t, W2 / 2, y + H2 * 0.17); };
+    bt(H2 * 0.32, '#e8473f', '結婚・離婚登記'); bt(H2 * 0.64, '#3b6fb5', '其他戶籍業務');
+  }, 'basic');
+  scr.position.set(0, 1.25, 0.125); scr.rotation.x = -0.35; tm.add(scr);
+  mesh(tm, box(0.16, 0.012, 0.05), dark, 0, 0.98, 0.215); // the slot
+  const tk = mesh(tm, box(0.09, 0.005, 0.07), white, 0.01, 0.975, 0.25); tk.rotation.x = 0.3; // a ticket half out
+  const sign = plate('抽號碼牌', '', 0.5, 0.16, '#e8473f'); sign.position.set(0, 0.82, 0.212); tm.add(sign);
+  r.solid(tm.position.x, tm.position.z, 0.4);
+
+  // ---- waiting seats: linked rows on a steel beam, facing the windows ----
+  const seatRow = (x0: number, z: number, n: number) => {
+    const row = new THREE.Group(); row.position.set(x0, 0, z); g.add(row);
+    const len = n * 0.56;
+    mesh(row, box(len, 0.06, 0.08), steel, len / 2 - 0.28, 0.36, 0);
+    for (const lx of [0, len - 0.56]) { mesh(row, box(0.06, 0.36, 0.06), steel, lx, 0.18, 0); mesh(row, box(0.5, 0.03, 0.08), steel, lx, 0.015, 0); }
+    for (let k = 0; k < n; k++) {
+      const seat = mesh(row, new RoundedBoxGeometry(0.5, 0.06, 0.46, 2, 0.02), blue, k * 0.56, 0.42, -0.02);
+      const back = mesh(row, new RoundedBoxGeometry(0.5, 0.42, 0.05, 2, 0.02), blue, k * 0.56, 0.68, 0.22); back.rotation.x = 0.12;
+      void seat;
+    }
+    r.seg(x0 - 0.3, z, x0 + len - 0.26, z, 0.35);
+  };
+  for (const z of [-0.6, 1.2]) { seatRow(-6.3, z, 5); seatRow(3.5, z, 5); }
+
+  // ---- the form desk along the left wall: a slanted top, forms in a rack, pens on chains ----
+  const fd = new THREE.Group(); fd.position.set(-W / 2 + 0.5, 0, -1.4); fd.rotation.y = Math.PI / 2; g.add(fd);
+  mesh(fd, box(2.2, 0.9, 0.5), woodL, 0, 0.45, 0); const slope = mesh(fd, box(2.2, 0.04, 0.56), top, 0, 0.94, 0.02); slope.rotation.x = 0.12;
+  const rack = mesh(fd, box(2.0, 0.42, 0.1), grey, 0, 1.18, -0.2);
+  for (let k = 0; k < 5; k++) { const f = printed(0.3, 0.36, 400, (c, W2, H2) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#c8323a'; c.font = `800 ${H2 * 0.1}px ${FONT}`; c.textAlign = 'center'; c.fillText(['結婚登記書', '離婚協議書', '戶籍謄本申請', '遷入登記', '身分證換發'][k], W2 / 2, H2 * 0.14); c.fillStyle = '#9aa3ad'; for (let l = 0; l < 8; l++) c.fillRect(W2 * 0.1, H2 * (0.26 + l * 0.08), W2 * 0.8, 2); }); f.position.set(-0.8 + k * 0.4, 1.2, -0.144); fd.add(f); }
+  void rack;
+  for (const px of [-0.5, 0.5]) { const p2 = mesh(fd, new THREE.CylinderGeometry(0.007, 0.007, 0.14, 6), blue, px, 0.97, 0.15); p2.rotation.z = Math.PI / 2; rod(fd, V(px - 0.07, 0.97, 0.15), V(px - 0.12, 0.96, -0.1), 0.003, steel, 4); }
+  const sample = plate('填寫範例', '請參考後再填寫', 0.7, 0.3, '#5a8a4a'); sample.position.set(0, 1.62, -0.24); fd.add(sample);
+  r.seg(-W / 2 + 0.5, -2.5, -W / 2 + 0.5, -0.3, 0.45);
+
+  // ---- a notice board on the left wall ----
+  const nb = board(['結婚登記：雙方本人親自到場', '離婚登記：本人到 2 號櫃台', '戶籍謄本：免費申請', '服務時間 08:00–17:00'], 1.8, 1.1, '#f4efe3', '#3a3f46', { title: '公告', border: '#8a5f3c' });
+  nb.position.set(-W / 2 + 0.04, 1.75, 2.6); nb.rotation.y = Math.PI / 2; g.add(nb); r.decor(walls.left, nb);
+
+  // ---- the photo corner on the right wall: a heart arch of flowers, the wall behind it ----
+  const pc = new THREE.Group(); pc.position.set(W / 2 - 0.15, 0, 2.2); pc.rotation.y = -Math.PI / 2; g.add(pc); r.decor(walls.right, pc);
+  const backdrop = printed(2.8, 2.4, 500, (c, W2, H2) => {
+    const gr = c.createLinearGradient(0, 0, 0, H2); gr.addColorStop(0, '#ffe3ec'); gr.addColorStop(1, '#ffc9d8'); c.fillStyle = gr; c.fillRect(0, 0, W2, H2);
+    c.fillStyle = 'rgba(255,255,255,.55)';
+    for (let k = 0; k < 40; k++) { const x = (k * 137) % W2, y = (k * 211) % H2, s = 10 + (k % 4) * 6; c.beginPath(); c.moveTo(x, y + s * 0.3); c.bezierCurveTo(x, y, x - s, y, x - s, y + s * 0.4); c.bezierCurveTo(x - s, y + s, x, y + s * 1.3, x, y + s * 1.6); c.bezierCurveTo(x, y + s * 1.3, x + s, y + s, x + s, y + s * 0.4); c.bezierCurveTo(x + s, y, x, y, x, y + s * 0.3); c.fill(); }
+    c.fillStyle = '#d6336c'; c.textAlign = 'center'; c.font = `900 ${H2 * 0.11}px ${FONT}`; c.fillText('我們結婚了', W2 / 2, H2 * 0.2);
+    c.font = `700 ${H2 * 0.055}px ${FONT}`; c.fillStyle = '#b3446c'; c.fillText('小雞戶政事務所 ・ 幸福從這裡開始 ♥', W2 / 2, H2 * 0.29);
+  });
+  backdrop.position.set(0, 1.3, 0.02); pc.add(backdrop);
+  // the arch: a heart traced in roses and leaves, standing on two weighted feet
+  const rose = [toon('#ff6f91'), toon('#ffffff'), toon('#ffb3c6')], leaf = toon('#6aa84f');
+  const heartPt = (t: number) => { const x = 16 * Math.sin(t) ** 3, y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t); return V(x * 0.06, 1.25 + y * 0.06, 0.35); };
+  for (let k = 0; k < 46; k++) {
+    const p = heartPt((k / 46) * Math.PI * 2);
+    if (p.y < 0.35) continue; // (open at the bottom: you stand inside it)
+    mesh(pc, new THREE.SphereGeometry(0.075, 10, 8), rose[k % 3], p.x, p.y, p.z);
+    if (k % 2) mesh(pc, new THREE.SphereGeometry(0.045, 8, 6), leaf, p.x * 1.06, p.y + 0.05, p.z - 0.04).scale.set(1.4, 0.6, 1);
+  }
+  for (const sx of [-0.72, 0.72]) { rod(pc, V(sx, 0, 0.35), V(sx, 0.5, 0.35), 0.02, toon('#e8dcc0')); mesh(pc, new THREE.CylinderGeometry(0.16, 0.18, 0.05, 16), toon('#e8dcc0'), sx, 0.025, 0.35); }
+  const mat = mesh(pc, new THREE.CircleGeometry(0.7, 24), toon('#ffd6e2'), 0, 0.012, 0.9); mat.rotation.x = -Math.PI / 2;
+  const hearts = plate('♥ 結婚登記拍照區 ♥', '', 1.1, 0.24, '#d6336c'); hearts.position.set(0, 2.62, 0.04); pc.add(hearts);
+
+  // ---- a water dispenser and plants ----
+  const wd = new THREE.Group(); wd.position.set(W / 2 - 0.5, 0, -1.6); wd.rotation.y = -Math.PI / 2; g.add(wd);
+  mesh(wd, box(0.36, 1.0, 0.36), white, 0, 0.5, 0); mesh(wd, new THREE.CylinderGeometry(0.15, 0.15, 0.42, 16), new THREE.MeshLambertMaterial({ color: '#bfe3ff', transparent: true, opacity: 0.7 }), 0, 1.21, 0);
+  for (const [sx, col] of [[-0.07, '#e8473f'], [0.07, '#3b6fb5']] as const) mesh(wd, box(0.05, 0.05, 0.05), toon(col), sx, 0.78, 0.2);
+  mesh(wd, box(0.26, 0.03, 0.12), grey, 0, 0.6, 0.17);
+  r.solid(W / 2 - 0.5, -1.6, 0.35);
+  for (const [px, pz] of [[-W / 2 + 0.6, D / 2 - 0.6], [W / 2 - 0.6, D / 2 - 0.6], [-W / 2 + 0.6, cz + 1.6]] as const) { const pl = snakePlant(1.1); pl.position.set(px, 0, pz); g.add(pl); r.solid(px, pz, 0.3); }
+}
+
 /** furnish one shop's room */
 export function furnish(r: Room) {
   common(r);
@@ -539,6 +689,7 @@ export function furnish(r: Room) {
   else if (r.id === 'bakery') bakery(r);
   else if (r.id === 'florist') florist(r);
   else if (r.id === 'broker') broker(r);
+  else if (r.id === 'household') household(r);
 }
 
 

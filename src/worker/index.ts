@@ -298,6 +298,11 @@ interface Att {
   lastMat?: number;
   put?: Put | null;
   lastPut?: number;
+  /** married to: their code and name */
+  sp?: { pk: string; name: string } | null;
+  /** a registration asked of someone at the counter, waiting for their answer */
+  wedAsk?: { to: string; op: 'marry' | 'divorce'; at: number } | null;
+  lastWed?: number;
   wear?: string | null;
   lastWear?: number;
   /** which net game you're playing, and on which side */
@@ -327,7 +332,7 @@ const num = (v: unknown, lo: number, hi: number) =>
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 function pub(a: Att): PublicPlayer {
-  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null, put: a.put ?? null, wear: a.wear ?? null };
+  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null, put: a.put ?? null, sp: a.sp?.name ?? null, wear: a.wear ?? null };
 }
 
 export class Island extends DurableObject<Env> {
@@ -491,6 +496,7 @@ export class Island extends DurableObject<Env> {
       }
       a.pk = (await hashId(a.uid ? `u:${a.uid}` : `g:${a.guest}`)).slice(0, 10);
       a.bk = (await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).blocks(a.pk).catch(() => [] as string[])).slice(-BLOCK_MAX);
+      { const m = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).spouse(a.pk).catch(() => null); a.sp = m ? { pk: m.pk, name: m.name } : null; }
       ws.serializeAttachment(a);
       this.bump('join'); this.bump(`dev:${a.dev ?? 'd'}`); this.bump(`cc:${a.cc ?? 'XX'}`);
       this.visitors.add(await hashId(a.guest));
@@ -722,6 +728,11 @@ export class Island extends DurableObject<Env> {
           other = this.joined(ws).find(([, p]) => p.id === String(msg.id));
           if (!other?.[1].pk) return;
           list = await accounts.setBlock(a.pk, a.name, other[1].pk, other[1].name, true);
+          // blocking the one you're married to ends the marriage (nobody is kept in one)
+          if (a.sp?.pk === other[1].pk && (await accounts.divorce(a.pk, other[1].pk).catch(() => false))) {
+            const [ows, o] = other; a.sp = null; o.sp = null; ows.serializeAttachment(o);
+            this.broadcast({ t: 'wed', a: a.id, b: o.id, an: a.name, bn: o.name, op: 'divorce', since: now });
+          }
         } else {
           const k = String(msg.k ?? '').slice(0, 12);
           list = await accounts.setBlock(a.pk, a.name, k, '', false);
@@ -846,6 +857,51 @@ export class Island extends DurableObject<Env> {
         this.bump('mat');
         ws.serializeAttachment(a);
         this.broadcast({ t: 'mat', id: a.id, mat: a.mat });
+        return;
+      }
+      case 'wed': case 'wedAns': {
+        // 戶政事務所: marriage and divorce are registered at the counter, the two of you there
+        // together, both saying yes; asked by one, answered by the other
+        const ctr = SPOT_BY_ID.household; if (!ctr) return;
+        const atCounter = (p: Att) => Math.hypot(p.x - ctr.x, p.z - ctr.z) < 3.2;
+        if (now - (a.lastWed ?? 0) < 1500) return;
+        a.lastWed = now;
+        const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'));
+        if (msg.t === 'wed') {
+          const op = msg.op === 'divorce' ? 'divorce' : 'marry';
+          const to = this.joined(ws).find(([, p]) => p.id === String(msg.to));
+          if (!to || apart(a, to[1]) || !a.pk || !to[1].pk) { ws.serializeAttachment(a); return; }
+          const [tws, tp] = to;
+          const no = (m: string) => { ws.serializeAttachment(a); this.send(ws, { t: 'deny', what: 'wed', msg: m }); };
+          if (!atCounter(a) || !atCounter(tp)) return no('要兩個人一起站到 2 號櫃台前才能登記喔');
+          if (op === 'marry' && a.sp) return no('你已經結婚了喔');
+          if (op === 'marry' && tp.sp) return no(`${tp.name}已經結婚了`);
+          if (op === 'divorce' && a.sp?.pk !== tp.pk) return no(`你和${tp.name}不是夫妻喔`);
+          a.wedAsk = { to: tp.id, op, at: now }; ws.serializeAttachment(a);
+          this.send(tws, { t: 'wedAsk', from: a.id, name: a.name, op });
+          return;
+        }
+        // the answer: from the one who was asked, while the asking is fresh and they're both still there
+        const from = this.joined(ws).find(([, p]) => p.id === String(msg.from) && p.wedAsk?.to === a.id && now - p.wedAsk.at < 90_000);
+        ws.serializeAttachment(a);
+        if (!from) return;
+        const [fws, fp] = from, op = fp.wedAsk!.op;
+        fp.wedAsk = null; fws.serializeAttachment(fp);
+        if (!msg.yes) return this.send(fws, { t: 'wedNo', name: a.name, op });
+        if (!atCounter(a) || !atCounter(fp) || !a.pk || !fp.pk) return this.send(ws, { t: 'deny', what: 'wed', msg: '要兩個人都在櫃台前才能登記喔' });
+        if (op === 'marry') {
+          const since = await accounts.marry({ pk: fp.pk, name: fp.name }, { pk: a.pk, name: a.name }).catch(() => null);
+          if (!since) return this.send(ws, { t: 'deny', what: 'wed', msg: '登記沒有成功：可能其中一位已經結婚了' });
+          fp.sp = { pk: a.pk, name: a.name }; a.sp = { pk: fp.pk, name: fp.name };
+          fws.serializeAttachment(fp); ws.serializeAttachment(a);
+          this.bump('marry');
+          this.broadcast({ t: 'wed', a: fp.id, b: a.id, an: fp.name, bn: a.name, op, since });
+          return;
+        }
+        if (!(await accounts.divorce(fp.pk, a.pk).catch(() => false))) return this.send(ws, { t: 'deny', what: 'wed', msg: '登記沒有成功，再試一次' });
+        fp.sp = null; a.sp = null; fws.serializeAttachment(fp); ws.serializeAttachment(a);
+        this.bump('divorce');
+        this.broadcast({ t: 'wed', a: fp.id, b: a.id, an: fp.name, bn: a.name, op, since: now });
         return;
       }
       case 'put': {

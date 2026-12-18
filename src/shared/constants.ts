@@ -259,6 +259,7 @@ export const SHOP_ROOMS = [
   { id: 'bakery', name: '雞仔麵包店', x: 0, z: -240, w: 14, d: 11 },
   { id: 'florist', name: '小花花店', x: 30, z: -240, w: 14, d: 11 },
   { id: 'broker', name: '小雞證券', x: 64, z: -240, w: 22, d: 18 },
+  { id: 'household', name: '小雞戶政事務所', x: 100, z: -240, w: 18, d: 14 },
 ];
 /** 小雞證券's hall (see SPOTS): the terminals' z along the right wall, the chairs' (x, z) facing the board */
 /** the hall's round trading desk in the middle (room frame), and the angles round it (from +z, the
@@ -281,6 +282,7 @@ export const EXCH_DOOR = { x: EXCH.x - EXCH.d / 2 - 1.4, z: EXCH.z };
 export const TOWN_SHOPS = [
   { id: 'store', side: -1, street: -45 }, { id: 'breakfast', side: 1, street: -47.5 },
   { id: 'bakery', side: -1, street: -63.5 }, { id: 'florist', side: 1, street: -68.5 },
+  { id: 'household', side: 1, street: -52.5 },
 ].map((t) => {
   const r = SHOP_ROOMS.find((s) => s.id === t.id)!;
   return { ...t, x: r.x, z: r.z - r.d / 2 + 4.2, ry: Math.PI };
@@ -654,6 +656,7 @@ export const SHOPS: Record<string, Shop> = {
   bakery: { name: '雞仔麵包店', verb: '買麵包', items: ['pineapplebun', 'chickcake'] },
   florist: { name: '小花花店', verb: '買花', items: ['bouquet'] },
   broker: { name: '小雞證券', verb: '看盤交易 📈', items: [] },
+  household: { name: '小雞戶政事務所', verb: '辦理結婚・離婚登記 💍', items: [] },
   picnic: { name: '野餐籃', verb: '打開野餐籃', items: ['sandwich', 'bunnyapple', 'onigiri', 'lemonade'] },
   gymdesk: { name: '運動中心櫃台', verb: '借球拍', items: ['racket', 'paddle'] },
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },

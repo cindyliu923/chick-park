@@ -479,6 +479,7 @@ function addRemote(p: PublicPlayer) {
   chick.setItem(p.item);
   chick.setWear(p.wear ?? null);
   chick.hitTarget.userData.playerId = p.id;
+  if (p.sp) chick.setTag(`${p.name} 💍`);
   scene.add(chick.root);
   remotes.set(p.id, { p, chick, tx: p.x, tz: p.z, try: p.ry, lastMove: 0 });
   updateBadge();
@@ -497,6 +498,7 @@ function onMessage(m: ServerMsg) {
         const chick = new Chick({ ...profile, isMe: true });
         scene.add(chick.root);
         me = { id: m.id, chick, x: self.x, z: self.z, ry: self.ry, activity: 'idle', spot: null, item: null };
+        mySpouse = self.sp ?? null; if (mySpouse) chick.setTag(`${profile.name} 💍`);
         // start just behind the chick so the castle is in view down the main street
         controls.target.set(self.x, 1.2, self.z);
         placeStartCamera(self.x, self.z, Math.atan2(self.x - GATE.x, self.z - GATE.z) + 0.15); // behind you, looking at the gate
@@ -526,6 +528,9 @@ function onMessage(m: ServerMsg) {
     }
     case 'vb': courts.get(m.c)?.setState(m.s); break;
     case 'join': addRemote(m.p); if (m.p.mat) setMat(m.p.id, m.p.mat); if (m.p.put) setPut(m.p.id, m.p.put); break;
+    case 'wedAsk': askWed(m.from, m.name, m.op); break;
+    case 'wedNo': toast(m.op === 'marry' ? `${m.name}說還想再想想……💭` : `${m.name}還不想辦離婚`, 3000); break;
+    case 'wed': wedded(m); break;
     case 'put': {
       const was = puts.get(m.id)?.put;
       setPut(m.id, m.put);
@@ -724,7 +729,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.ge
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
@@ -1002,6 +1007,9 @@ function openAlbum() {
   const rec = loadRecord(), wins = Object.values(rec).reduce((a, e) => a + e.w, 0);
   const mc = card('🥊', '泰拳戰績', `贏了 ${wins} 場`);
   mc.insertAdjacentHTML('beforeend', `<div class="al-rows">${FIGHTERS.map((f) => { const e = rec[f.id]; return `<div><span>${e?.w ? '🏆' : '　'} ${f.name}</span><b>${e ? `${e.w} 勝 ${e.l} 敗` : '還沒挑戰'}</b></div>`; }).join('')}</div>`);
+  // the one you're married to (registered at the 戶政事務所 on the old street)
+  const wc = card('💍', '婚姻', mySpouse ? '已婚' : '單身');
+  wc.insertAdjacentHTML('beforeend', mySpouse ? `<p class="al-line">和 <b>${esc(mySpouse)}</b> 是夫妻</p>` : '<p class="al-how">到老街的小雞戶政事務所，和另一半一起在 2 號櫃台登記結婚（雙方都要同意）。</p>');
   // the best scores
   const rh = (() => { try { return JSON.parse(localStorage.getItem('chick.rhythm') || '{}') as Record<string, number>; } catch { return {}; } })();
   const best = (id: string) => Math.max(0, ...Object.entries(rh).filter(([k]) => k.startsWith(id + '/')).map(([, v]) => v));
@@ -1122,6 +1130,74 @@ function updateCatch(dt: number, t: number) {
 // Picnic mats: one per player, anyone can sit on them and open the basket
 // ---------------------------------------------------------------------------
 const mats = new Map<string, { mat: Mat; obj: THREE.Object3D }>();
+// 戶政事務所: marriage (and divorce) registered at window 2, the two of you there together, the
+// one asked saying yes on their own screen. A ring beside your name once you're married.
+let mySpouse: string | null = null;
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const HH_COUNTER = SPOT_BY_ID.household;
+/** the others standing at window 2 with you */
+const atWindow = () => [...remotes.values()].filter((r) => HH_COUNTER && Math.hypot(r.chick.root.position.x - HH_COUNTER.x, r.chick.root.position.z - HH_COUNTER.z) < 3.2);
+function openWed() {
+  const body = $('wedBody'); body.innerHTML = '';
+  const intro = document.createElement('p'); intro.className = 'wed-intro';
+  intro.innerHTML = mySpouse
+    ? `你和 <b>${esc(mySpouse)}</b> 是夫妻 💍<br><small>要辦離婚，兩個人一起站在櫃台前，由一方申請、另一方同意。</small>`
+    : '結婚是<b>登記制</b>：兩個人一起站到櫃台前，一方提出申請、另一方在自己的畫面按「同意」，就完成登記了。';
+  body.append(intro);
+  const others = atWindow();
+  if (!others.length) body.insertAdjacentHTML('beforeend', '<p class="wed-wait">櫃台前只有你一個人喔，請另一半一起過來 👫</p>');
+  for (const r of others) {
+    const row = document.createElement('div'); row.className = 'wed-row';
+    const name = document.createElement('b'); name.textContent = r.p.name + (r.p.sp ? ' 💍' : '');
+    const btn = document.createElement('button'); btn.className = 'wed-go';
+    const spouse = mySpouse && r.p.sp === profile.name && mySpouse === r.p.name;
+    if (spouse) { btn.textContent = '申請兩願離婚'; btn.classList.add('divorce'); btn.onclick = () => { if (confirm(`確定要和 ${r.p.name} 辦離婚登記嗎？`)) { net?.send({ t: 'wed', to: r.p.id, op: 'divorce' }); toast(`已送出申請，等 ${r.p.name} 同意…`, 3000); openSheet(null); } }; }
+    else if (!mySpouse && !r.p.sp) { btn.textContent = '💍 申請結婚登記'; btn.onclick = () => { net?.send({ t: 'wed', to: r.p.id, op: 'marry' }); toast(`已送出申請，等 ${r.p.name} 同意…💓`, 3000); openSheet(null); }; }
+    else { btn.textContent = r.p.sp ? '對方已經結婚了' : '你已經結婚了'; btn.disabled = true; }
+    row.append(name, btn); body.append(row);
+  }
+  openSheet('wedPanel');
+}
+/** asked: a card to say yes or no to (only you can answer it) */
+function askWed(from: string, name: string, op: 'marry' | 'divorce') {
+  document.querySelector('.wed-ask')?.remove();
+  const c = document.createElement('div'); c.className = `card wed-ask${op === 'divorce' ? ' divorce' : ''}`;
+  c.innerHTML = op === 'marry'
+    ? `<div class="wa-icon">💍</div><b>${esc(name)} 想跟你登記結婚</b><p>在小雞戶政事務所 2 號櫃台，願意嗎？</p>`
+    : `<div class="wa-icon">📄</div><b>${esc(name)} 想跟你辦離婚登記</b><p>兩願離婚需要你也同意。</p>`;
+  const yes = document.createElement('button'); yes.className = 'wa-yes'; yes.textContent = op === 'marry' ? '我願意 💓' : '同意';
+  const no = document.createElement('button'); no.className = 'wa-no'; no.textContent = '再想想';
+  const done = (ok: boolean) => { net?.send({ t: 'wedAns', from, yes: ok }); c.remove(); };
+  yes.onclick = () => done(true); no.onclick = () => done(false);
+  const btns = document.createElement('div'); btns.className = 'wa-btns'; btns.append(no, yes); c.append(btns);
+  document.body.append(c); drums.chime();
+  setTimeout(() => { if (c.isConnected) done(false); }, 80_000);
+}
+/** registered: the rings (or not) beside the names, and for the two of them a certificate */
+function wedded(m: { a: string; b: string; an: string; bn: string; op: 'marry' | 'divorce'; since: number }) {
+  const marry = m.op === 'marry';
+  for (const [id, name, other] of [[m.a, m.an, m.bn], [m.b, m.bn, m.an]] as const) {
+    if (me && id === me.id) { mySpouse = marry ? other : null; me.chick.setTag(marry ? `${profile.name} 💍` : profile.name); continue; }
+    const r = remotes.get(id); if (!r) continue;
+    r.p.sp = marry ? other : null; r.chick.setTag(marry ? `${name} 💍` : name);
+    if (marry) { const p = r.chick.root.position; for (let k = 0; k < 6; k++) fx.spawn(['💗', '✨', '💍'][k % 3], '#ff6f91', new THREE.Vector3(p.x, 2.6, p.z), new THREE.Vector3(Math.cos(k) * 0.8, 1.2, Math.sin(k) * 0.8), 1.6, 0.9); }
+  }
+  if (!me || (m.a !== me.id && m.b !== me.id)) return;
+  openSheet(null);
+  const day = new Date(m.since).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: 'long', day: 'numeric' });
+  const card = document.createElement('div'); card.className = `catch-card wed-cert pop${marry ? '' : ' divorce'}`;
+  card.innerHTML = marry
+    ? `<div class="wc-title">結婚登記完成</div><div class="wc-names">${esc(m.an)} <span>♥</span> ${esc(m.bn)}</div><p>於 ${day} 在小雞戶政事務所完成結婚登記，<br>從今天起是夫妻了！</p><div class="wc-seal">小雞<br>戶政</div><small>記得到右邊的拍照區拍一張 📸</small>`
+    : `<div class="wc-title">離婚登記完成</div><div class="wc-names">${esc(m.an)} ・ ${esc(m.bn)}</div><p>於 ${day} 在小雞戶政事務所完成兩願離婚登記。<br>謝謝彼此一起走過的日子。</p><div class="wc-seal">小雞<br>戶政</div>`;
+  card.onclick = () => card.remove(); document.body.append(card); setTimeout(() => card.remove(), 9000);
+  if (marry) {
+    drums.chime(); juice.slowmo(0.5, 900);
+    const p = me.chick.root.position; juice.ring(new THREE.Vector3(p.x, 0.05, p.z), '#ff6f91', 3); juice.spark(new THREE.Vector3(p.x, 2.2, p.z), 1.8, '#ffd6e2');
+    for (let k = 0; k < 10; k++) fx.spawn(['💗', '✨', '💍', '🌸'][k % 4], '#ff6f91', new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(k * 0.63) * 1.3, 1.5, Math.sin(k * 0.63) * 1.3), 1.8, 1);
+    me.chick.playEmote('jump'); net?.send({ t: 'emote', e: 'jump' });
+  }
+}
+
 // Things put down: one each, on the ground or a table just in front of whoever put it there,
 // left there (half-eaten, if it was) until they pick it back up or go
 const puts = new Map<string, { put: Put; obj: THREE.Object3D }>();
@@ -1214,6 +1290,7 @@ const paperReader = new Newspaper();
 function openShop(shopId: string) {
   const shop = SHOPS[shopId];
   if (!shop) return;
+  if (shopId === 'household') return openWed();
   if (shopId === 'swimshop' || shopId === 'diveshop' || shopId === 'wfswim') return openSwimShop(shopId);
   $('shopTitle').textContent = shop.name;
   const grid = $('drinkGrid');
