@@ -23,6 +23,6 @@
     { "tag": "v4", "new_sqlite_classes": ["Market"] }
   ],
   // after the Taiwan market closes (13:30), on weekdays: 15:15 and again 16:05 Taiwan time, in UTC
-  "triggers": { "crons": ["15 7 * * 1-5", "5 8 * * 1-5"] },
+  "triggers": { "crons": ["15 7 * * 1-5", "5 8 * * 1-5", "5 13 * * 1-5", "35 0 * * 2-6"] }, // (Taiwan 15:15, 16:05, 21:05, and 08:35 the next morning before the open: the exchange publishes the day late)
   "observability": { "enabled": true }
 }

@@ -96,7 +96,7 @@ function meter(label: string, used: number, limit: number, note: string) {
 }
 
 interface Block { by: string; byName: string; k: string; n: string; at: number }
-interface MarketInfo { date: string; plays: string; sample: boolean; stocks: number; today: { trades: number; players: number }; accounts: number; top: { rank: number; name: string; total: number }[] }
+interface MarketInfo { lastRefresh?: { at: number; result: string } | null; date: string; plays: string; sample: boolean; stocks: number; today: { trades: number; players: number }; accounts: number; top: { rank: number; name: string; total: number }[] }
 function render(s: Summary, people: People | null, blocks: Block[] | null = null, market: MarketInfo | null = null) {
   const dash = $('dash'); dash.innerHTML = ''; dash.hidden = false;
   const today = twDay(s.now), T = s.days[today] ?? {};
@@ -133,6 +133,7 @@ function render(s: Summary, people: People | null, blocks: Block[] | null = null
       ${tile('播放的行情', market.sample ? '示範資料' : market.date.slice(5).replace('-', '/'), market.sample ? '還沒抓到證交所資料' : `真實行情，在 ${market.plays.slice(5).replace('-', '/')} 09:00–13:30 播放`)}
       ${tile('今天成交', fmt(market.today.trades), `今天第一次交易 ${fmt(market.today.players)} 人`)}
       ${tile('開過帳戶', fmt(market.accounts))}
+      ${market.lastRefresh ? tile('上次抓證交所', new Date(market.lastRefresh.at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), esc(market.lastRefresh.result)) : ''}
     </div>`);
     const tops = document.createElement('div'); tops.className = 'card blocks'; tops.style.marginTop = '12px';
     tops.innerHTML = `<h3>富豪排行榜（前 10 名，登入玩家）</h3><div class="sub">總資產＝啾幣＋股票市值；每天收盤資料進來後重新計算</div>` + (market.top.length

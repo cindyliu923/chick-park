@@ -66,11 +66,18 @@ export class Market extends DurableObject {
 
   /** take the latest real trading day from the exchange; a newer one is played on the next session */
   async refresh(): Promise<string> {
-    const [all, idx] = await Promise.all([
-      fetch(`${TWSE}/STOCK_DAY_ALL`, { headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)) as Promise<Record<string, string>[] | null>,
-      fetch(`${TWSE}/MI_INDEX`, { headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as Promise<Record<string, string>[] | null>,
-    ]);
-    return this.ingest(all, idx);
+    // (a plain request with no browser name is turned away by some servers: say who's asking)
+    const headers = { accept: 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; ChickParkMarket/1.0)' };
+    let status = 0;
+    const get = (path: string) => fetch(`${TWSE}/${path}`, { headers }).then((r) => { if (path === 'STOCK_DAY_ALL') status = r.status; return r.ok ? r.json() : null; });
+    let result: string;
+    try {
+      const [all, idx] = await Promise.all([get('STOCK_DAY_ALL') as Promise<Record<string, string>[] | null>, get('MI_INDEX').catch(() => null) as Promise<Record<string, string>[] | null>]);
+      result = all ? await this.ingest(all, idx) : `exchange answered ${status || 'nothing'}`;
+    } catch (e) { result = `fetch failed: ${String(e).slice(0, 80)}`; }
+    // kept for the owner's dashboard: when it last tried and how it went
+    await this.ctx.storage.put('lastRefresh', { at: Date.now(), result });
+    return result;
   }
   /** a day's rows as the exchange publishes them (STOCK_DAY_ALL, MI_INDEX): from the fetch above, or
    *  handed in by the owner from the dashboard if the exchange couldn't be reached */
@@ -99,8 +106,10 @@ export class Market extends DurableObject {
       return `added ${Object.keys(q).length - Object.keys(have.q).length} stocks to ${date}`;
     }
     const tw = twTime(Date.now() / 1000);
+    // played on the next weekday after it; if that's today and it came in late (after the open),
+    // it's still played today, as long as there's some of the session left
     let plays = nextWeekday(date);
-    while (plays < tw.date || (plays === tw.date && tw.sec >= 9 * 3600)) plays = nextWeekday(plays);
+    while (plays < tw.date || (plays === tw.date && tw.sec >= 13 * 3600)) plays = nextWeekday(plays);
     const day: MarketDay = { date, plays, idx: ic > 0 && ip >= 0 ? { p: Math.round((down ? ic + ip : ic - ip) * 100) / 100, c: ic } : null, q };
     this.day = day;
     await this.ctx.storage.put('day', day);
@@ -321,6 +330,7 @@ export class Market extends DurableObject {
     const { day, sample } = await this.market(), today = twTime(Date.now() / 1000).date;
     const cnt = (await this.ctx.storage.get<{ trades: number; players: number }>(`cnt:${today}`)) ?? { trades: 0, players: 0 };
     const accounts = (await this.ctx.storage.list({ prefix: 'pf:', limit: 5000 })).size;
-    return { date: day.date, plays: day.plays, sample, stocks: Object.keys(day.q).length, today: cnt, accounts, top: (await this.top()).slice(0, 10) };
+    const lastRefresh = (await this.ctx.storage.get<{ at: number; result: string }>('lastRefresh')) ?? null;
+    return { date: day.date, plays: day.plays, sample, stocks: Object.keys(day.q).length, today: cnt, accounts, top: (await this.top()).slice(0, 10), lastRefresh };
   }
 }
