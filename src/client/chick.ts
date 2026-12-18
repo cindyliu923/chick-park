@@ -884,6 +884,11 @@ export class Chick {
     if (d && item) { const it = buildItem(item); this.cup.add(it); if (d.kind !== 'keep') this.eat = eatPlan(it, item); }
   }
 
+  /** how big a held thing is out in the world (to put it down the same size) */
+  cupScale() { this.cup.updateWorldMatrix(true, false); return this.cup.getWorldScale(new THREE.Vector3()).x; }
+  /** how much of what's in the hand has been eaten (picking a half-eaten thing back up) */
+  setBites(n: number) { this.bites = n; if (this.eat) setLeft(this.eat, 1 - n / BITES); }
+
   /** flash white for an instant (a hit lands on it) */
   flash(ms = 110) {
     if (!this.flashMesh) {

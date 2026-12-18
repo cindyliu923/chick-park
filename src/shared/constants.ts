@@ -1032,6 +1032,10 @@ export function randomSpawn(): { x: number; z: number; ry: number } {
 // is folded away when they leave. Four friends can sit on it and share the basket.
 // ---------------------------------------------------------------------------
 export interface Mat { x: number; z: number; ry: number; c: number }
+/** something you've put down: what, where (y: the surface it's on), which way, and how much is eaten */
+export interface Put { item: string; x: number; z: number; y: number; ry: number; b: number }
+/** things that are only lent (they go back where they came from), so can't be left lying about */
+export const LENT = ['book', 'racket', 'paddle', 'paper'];
 export const MAT = { w: 3.6, d: 3.0, max: 12, colors: ['#ff6b6b', '#5b8def', '#4fbf6a', '#ff8fb1'], ahead: 2.4 };
 const MAT_SEATS = [[-0.85, -1.05], [0.85, -1.05], [-0.85, 1.05], [0.85, 1.05]];
 /** where the four sitters go, each facing the middle of the mat */

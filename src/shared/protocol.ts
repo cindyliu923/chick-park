@@ -1,4 +1,4 @@
-import type { Accessory, Activity, Mat, Species, Stroke, Style } from './constants';
+import type { Accessory, Activity, Mat, Put, Species, Stroke, Style } from './constants';
 import type { VbState } from './volley';
 
 /** where a scooter was last left */
@@ -18,6 +18,8 @@ export interface PublicPlayer {
   spot: string | null;
   item: string | null;
   mat?: Mat | null;
+  /** what you've put down, if anything */
+  put?: Put | null;
   /** swimwear, if wearing any */
   wear?: string | null;
 }
@@ -50,6 +52,8 @@ export type ClientMsg =
   | { t: 'stroke'; b?: string; c: number; w: number; p: number[] }
   | { t: 'clearboard'; b?: string }
   | { t: 'mat'; on: boolean; c?: number }
+  /** put what you're holding down on the surface in front of you (y: its height; b: bites taken), or pick it back up */
+  | { t: 'put'; on: boolean; y?: number; b?: number }
   | { t: 'wear'; wear: string | null }
   /** something that happens only on your own device (a dive, a slide, a book read), counted for the stats */
   | { t: 'ev'; e: string }
@@ -75,10 +79,11 @@ export type ServerMsg =
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
   | { t: 'mat'; id: string; mat: Mat | null }
+  | { t: 'put'; id: string; put: Put | null }
   | { t: 'w'; id: string; wear: string | null }
   | { t: 'vb'; c: string; s: VbState };

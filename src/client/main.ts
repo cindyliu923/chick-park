@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   CONF_DOOR, confEntry, confExit, SHOP_ROOMS, TOWN_SHOPS, shopDoor, shopEntry, shopExit, shopStreet,
-  BAND, MAT, matSeats, parseMatSeat, type Mat, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
+  BAND, MAT, matSeats, parseMatSeat, type Mat, type Put, LENT, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
@@ -51,7 +51,7 @@ import { Net } from './net';
 import { buildWorld, carouselBulbs, kioskBulb, signLamp, spaCandle, lampGlass, lampPool, phoneGlass, stageBulbs, standProps, windowGlass } from './world';
 import { nowShowing } from './films';
 import { matModel } from './picnic';
-import { buildItem } from './items';
+import { buildItem, placeOn } from './items';
 import { Volley } from './volley';
 import { buildFestival, currentFestival } from './festivals';
 import { basketball, buildGym, gymInside } from './gym';
@@ -512,6 +512,8 @@ function onMessage(m: ServerMsg) {
       for (const c of courts.values()) c.setState(emptyVb());
       m.players.filter((p) => p.id !== m.id).forEach(addRemote);
       for (const p of m.players) if (p.mat) setMat(p.id, p.mat);
+      for (const id of [...puts.keys()]) setPut(id, null);
+      for (const p of m.players) if (p.put) setPut(p.id, p.put);
       for (const [id, p] of Object.entries(m.parked ?? {})) parkScooter(id, p);
       boardLoaded.clear(); boardAsked.clear();
       const url = new URL(location.href);
@@ -521,7 +523,18 @@ function onMessage(m: ServerMsg) {
       break;
     }
     case 'vb': courts.get(m.c)?.setState(m.s); break;
-    case 'join': addRemote(m.p); if (m.p.mat) setMat(m.p.id, m.p.mat); break;
+    case 'join': addRemote(m.p); if (m.p.mat) setMat(m.p.id, m.p.mat); if (m.p.put) setPut(m.p.id, m.p.put); break;
+    case 'put': {
+      const was = puts.get(m.id)?.put;
+      setPut(m.id, m.put);
+      if (me && m.id === me.id) {
+        // put down: your hands are empty; picked back up: it's in your hand again, as eaten as it was
+        if (m.put) { me.item = null; me.chick.setItem(null); sips = 0; }
+        else if (was) { me.item = was.item; me.chick.setItem(was.item); sips = was.b; me.chick.setBites(was.b); }
+        updateActionButton();
+      }
+      break;
+    }
     case 'mat': {
       setMat(m.id, m.mat);
       if (m.id === me?.id) toast(m.mat ? '野餐墊鋪好了！朋友可以坐上來，一起分享野餐籃 🧺' : '野餐墊收起來了');
@@ -530,7 +543,7 @@ function onMessage(m: ServerMsg) {
     case 'leave': {
       const r = remotes.get(m.id);
       if (r) { r.chick.dispose(); remotes.delete(m.id); updateBadge(); }
-      setMat(m.id, null);
+      setMat(m.id, null); setPut(m.id, null);
       break;
     }
     case 'm': {
@@ -1107,6 +1120,53 @@ function updateCatch(dt: number, t: number) {
 // Picnic mats: one per player, anyone can sit on them and open the basket
 // ---------------------------------------------------------------------------
 const mats = new Map<string, { mat: Mat; obj: THREE.Object3D }>();
+// Things put down: one each, on the ground or a table just in front of whoever put it there,
+// left there (half-eaten, if it was) until they pick it back up or go
+const puts = new Map<string, { put: Put; obj: THREE.Object3D }>();
+/** how a thing lies when it's put down (it's held upright to face you): a waffle or a slice of toast
+ *  flat on its back, anything on a stick or a cone on its side rather than balanced on its tip */
+const LAY: Record<string, [number, number, number]> = {
+  waffle: [-Math.PI / 2, 0, 0], chocowaffle: [-Math.PI / 2, 0, 0], toast: [-Math.PI / 2, 0, 0], cookies: [-Math.PI / 2, 0, 0],
+  pineapplebun: [-(Math.PI / 2 - 0.2), 0, 0], sandwich: [-0.55, 0, 0],
+  icecream: [0, 0, Math.PI / 2], tanghulu: [0, 0, Math.PI / 2], grilledcorn: [0, 0, Math.PI / 2], cottoncandy: [0, 0, Math.PI / 2],
+  pinwheel: [0, 0, Math.PI / 2], bouquet: [0, 0, Math.PI / 2],
+};
+let heldScale = 0.5;
+function setPut(id: string, put: Put | null | undefined) {
+  const old = puts.get(id);
+  if (old) { old.obj.removeFromParent(); puts.delete(id); }
+  if (!put) return;
+  const inner = buildItem(put.item), lay = LAY[put.item]; if (lay) inner.rotation.set(...lay);
+  const obj = new THREE.Group(); obj.add(inner); obj.rotation.y = put.ry;
+  placeOn(obj, put.x, put.y, put.z, heldScale); scene.add(obj);
+  if (put.b && ITEMS[put.item]?.kind !== 'keep') { obj.updateMatrixWorld(true); const pl = eatPlan(inner, put.item); setLeft(pl, 1 - put.b / BITES); }
+  puts.set(id, { put, obj });
+}
+const _down = new THREE.Raycaster(), _dn = new THREE.Vector3();
+/** the height of whatever is just in front of you (a table, a counter, the floor), looking straight down */
+function surfaceAhead() {
+  if (!me) return 0;
+  const x = me.x + Math.sin(me.ry) * 0.75, z = me.z + Math.cos(me.ry) * 0.75, feet = me.chick.root.position.y;
+  _down.set(new THREE.Vector3(x, feet + 1.4, z), new THREE.Vector3(0, -1, 0)); _down.far = 2.0; _down.camera = camera; // (name tags and other sprites need it to be tested at all)
+  const chicks = new Set<THREE.Object3D>([me.chick.root, ...[...remotes.values()].map((r) => r.chick.root), ...[...puts.values()].map((p) => p.obj)]);
+  const hit = _down.intersectObjects(scene.children, true).find((h) => {
+    if (!h.object.visible || (h.object as THREE.Sprite).isSprite || !h.face) return false;
+    for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (chicks.has(o) || !o.visible) return false;
+    return _dn.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.6;
+  });
+  return hit ? Math.max(feet - 0.3, Math.min(feet + 1.3, hit.point.y)) : feet;
+}
+function putDown() {
+  if (!me || !me.item) return;
+  if (LENT.includes(me.item)) return toast('借來的東西要還回去，不能放在這裡喔', 2200);
+  if (unpaid && me.item === unpaid) return toast('要先到櫃台結帳喔 🛒', 2000);
+  if (puts.has(me.id)) return toast('你已經放了一樣東西，先把它拿回來', 2200);
+  heldScale = me.chick.cupScale();
+  net?.send({ t: 'put', on: true, y: Math.round(surfaceAhead() * 100) / 100, b: Math.min(BITES - 1, sips) });
+}
+$('btnPut').onclick = () => putDown();
+/** your own thing, close enough to pick up (and your hands free) */
+const nearMyPut = () => { const p = me && puts.get(me.id); return !!p && !me!.item && me!.activity === 'idle' && Math.hypot(p.put.x - me!.x, p.put.z - me!.z) < 1.6; };
 function setMat(id: string, mat: Mat | null | undefined) {
   const old = mats.get(id);
   if (old) { scene.remove(old.obj); mats.delete(id); }
@@ -1606,6 +1666,7 @@ function releaseGoldfish() {
 function primaryAction() {
   if (!me) return;
   drums.unlock();
+  if (nearMyPut() && $('btnAction').textContent?.startsWith('拿起')) { net?.send({ t: 'put', on: false }); return; }
   if (onMat()) return me.item ? useItem() : openShop('picnic');
   if (seatedWithFood()) return useItem();
   if (me.activity === 'fish') return fishing.press(sky.night > 0.5);
@@ -2009,6 +2070,7 @@ function updateActionButton() {
   // a four-leaf clover right at your feet comes before a chat with someone strolling past (they'll still be there a step away)
   if (me.activity === 'idle' && !nearSpot && !vbJoin && clovers) { const c = clovers.near(me.x, me.z); if (c) { nearClover = c.i; nearNpc = null; label = '摘幸運草 🍀'; } }
   if (atFishPool()) { label = "放生金魚 🐟"; nearSpot = null; }
+  if (!label && nearMyPut()) label = `拿起${ITEMS[puts.get(me.id)!.put.item]?.label ?? '東西'}`;
   if (btn.textContent !== label) btn.textContent = label;
   btn.hidden = !label;
   const fishingNow = me.activity === 'fish';
@@ -2021,6 +2083,7 @@ function updateActionButton() {
   const ml = onSkateboard() ? '跳 🛹' : steeringSwan ? (swanHome ? '停止自動划' : swans.fromJetty(swanSpot(me.spot)!.k) > 2.3 ? '自動划回碼頭 🦢' : '') : atPodium() ? '下台' : onMat() || atHoop() || seatedWithFood() || me.activity === 'fish' ? '起來' : myCourt() ? '離開球場' : me.activity !== 'idle' || indoors ? '' : mats.has(me.id) ? '收野餐墊' : '鋪野餐墊';
   if (mb.textContent !== ml) mb.textContent = ml;
   mb.hidden = !ml;
+  $('btnPut').hidden = !(me.item && me.activity === 'idle' && !LENT.includes(me.item) && !(unpaid && me.item === unpaid));
 }
 
 // ---------------------------------------------------------------------------
@@ -2669,7 +2732,7 @@ void renderer.compileAsync(scene, camera).catch(() => {}).then(() => frame());
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
   const chain = (o: THREE.Object3D) => { let s = '', q: THREE.Object3D | null = o; for (let i = 0; i < 6 && q && q !== scene; i++, q = q.parent) s += (q.name || q.type) + (q.visible ? '' : '(hidden)') + '<'; return s; };
-  Object.assign(window, { __chick: { card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), geoStats: () => { const g = new Map<THREE.BufferGeometry, { n: number; v: number; t: string; p: string }>(); const tex = new Map<THREE.Texture, string>(); let meshes = 0, tris = 0; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const geo = m.geometry; const v = geo.attributes.position?.count ?? 0; const e = g.get(geo) ?? { n: 0, v, t: geo.type, p: JSON.stringify((geo as unknown as { parameters?: unknown }).parameters ?? '').slice(0, 80) }; e.n++; g.set(geo, e); tris += (geo.index ? geo.index.count : v) / 3; for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number } | undefined; tex.set(val as THREE.Texture, `${im?.width}x${im?.height}`); } }); const all = [...g.values()]; const byType: Record<string, [number, number]> = {}; for (const e of all) { const b = (byType[e.t] ??= [0, 0]); b[0] += e.n; b[1] += e.v * e.n; } return { meshes, tris: Math.round(tris), geos: g.size, verts: all.reduce((a, e) => a + e.v * e.n, 0), byType, top: Object.entries(all.reduce((acc, e) => { if (!e.p || e.p === '""') return acc; const k = e.t + ' ' + e.p; const b = (acc[k] ??= { n: 0, v: e.v, u: 0 }); b.n += e.n; b.u++; return acc; }, {} as Record<string, { n: number; v: number; u: number }>)).sort((a, b) => b[1].v * b[1].n - a[1].v * a[1].n).slice(0, 40), tex: tex.size, texPx: [...tex.values()].reduce((a, s) => { const [w, h] = s.split('x').map(Number); return a + (w * h || 0); }, 0), bigTex: [...tex.values()].filter((s) => { const [w, h] = s.split('x').map(Number); return w * h >= 512 * 512; }) }; }, trisBy: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, [number, number]> = {}; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !o.layers.test(camera.layers)) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (o.frustumCulled && !fr.intersectsSphere(m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld))) return; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).isInstancedMesh ? (m as unknown as THREE.InstancedMesh).count : 1); let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + (o.name || g.type); const b = (by[k] ??= [0, 0]); b[0] += n; b[1]++; }); return Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, 45).map(([k, v]) => `${Math.round(v[0])} ${v[1]} ${k}`); }, tops: () => scene.children.filter((o) => (o as THREE.Mesh).isMesh).map((o) => { const m = o as THREE.Mesh; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).count ?? 1); if (!g.boundingSphere) g.computeBoundingSphere(); const mt = m.material as THREE.MeshLambertMaterial; return [n, `${Math.round(n)} ${g.type} ${o.name} ${mt.type} ${mt.color?.getHexString()} map=${!!mt.map} ${(mt.map?.image as HTMLImageElement | undefined)?.src?.split('/').pop() ?? ''} c=${g.boundingSphere!.center.toArray().map(Math.round)} r=${Math.round(g.boundingSphere!.radius)} inst=${(m as unknown as THREE.InstancedMesh).count ?? ''}`] as [number, string]; }).sort((a, b) => b[0] - a[0]).slice(0, 30).map((x) => x[1]), eatRow: (ids: string[], lefts: number[]) => { scene.getObjectByName('eatRow')?.removeFromParent(); const pl: [THREE.Object3D, string, number][] = []; const g = new THREE.Group(); g.name = 'eatRow'; ids.forEach((id, r) => lefts.forEach((l, c) => { const it = buildItem(id); it.scale.setScalar(2.2); it.position.set(c * 1.6, 0, -r * 1.6); g.add(it); pl.push([it, id, l]); })); g.position.set(PREVIEW_POS.x, 1.2, PREVIEW_POS.z); scene.add(g); g.updateMatrixWorld(true); for (const [it, id, l] of pl) { const p = eatPlan(it, id); setLeft(p, l); } return g.position.toArray(); }, fxTest: () => { if (!me) return; juice.lifeK = 15; const p = me.chick.root.position, at = new THREE.Vector3(p.x + 1.2, 1.5, p.z); juice.spark(at, 1.6); juice.swing(me.chick.root, 1, 1.35, 1.05); juice.ring(new THREE.Vector3(p.x, 0.7, p.z), '#ffd447', 2.2); me.chick.flash(400); }, orderCards: (news: unknown[]) => (exchange as unknown as { showResults: (n: unknown[]) => void }).showResults(news), giveItem: (id: string) => { if (me) { me.item = id; me.chick.setItem(id); sips = 0; } }, useItem: () => useItem(), remoteHug: () => [...remotes.values()].map((r) => r.chick.hug.children.length), hugDbg: () => me && { hug: me.chick.hug.visible, kids: me.chick.hug.children.length, held: (me.chick as unknown as { held: THREE.Object3D }).held.visible, heldS: (me.chick as unknown as { held: THREE.Object3D }).held.scale.x, act: me.chick.activity }, catchNow: (id: string) => { const f = FISH.find((x) => x.id === id); if (f) fishing.onCatch(f, 30, true, false); }, farAll: (on: boolean) => baker.farAll(on), geoWho: () => { const root = (o: THREE.Object3D) => { let r = o; while (r.parent && r.parent !== scene) r = r.parent; return (r.name || r.type) + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z); }; const big: string[] = []; const tex: Record<string, number> = {}; const byRoot: Record<string, [number, number]> = {}; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const v = m.geometry.attributes.position?.count ?? 0; const k = root(o); const b = (byRoot[k] ??= [0, 0]); b[0]++; b[1] += v; if (v > 30000) big.push(`${v} ${o.name || '-'} ${k} @${o.getWorldPosition(new THREE.Vector3()).toArray().map(Math.round)}`); for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number; src?: string } | undefined; if ((im?.width ?? 0) * (im?.height ?? 0) >= 512 * 512) { const kk = `${im?.width}x${im?.height} ${im?.src ? im.src.split('/').pop() : 'canvas'} ${k}`; tex[kk] = (tex[kk] ?? 0) + 1; } } }); return { big, tex: Object.entries(tex).sort((a, b) => b[1] - a[1]).slice(0, 40), roots: Object.entries(byRoot).sort((a, b) => b[1][1] - a[1][1]).slice(0, 30) }; }, meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, slide: () => ({ slideT, slideSea, wade: wade && wade.t }),
+  Object.assign(window, { __chick: { card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), geoStats: () => { const g = new Map<THREE.BufferGeometry, { n: number; v: number; t: string; p: string }>(); const tex = new Map<THREE.Texture, string>(); let meshes = 0, tris = 0; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const geo = m.geometry; const v = geo.attributes.position?.count ?? 0; const e = g.get(geo) ?? { n: 0, v, t: geo.type, p: JSON.stringify((geo as unknown as { parameters?: unknown }).parameters ?? '').slice(0, 80) }; e.n++; g.set(geo, e); tris += (geo.index ? geo.index.count : v) / 3; for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number } | undefined; tex.set(val as THREE.Texture, `${im?.width}x${im?.height}`); } }); const all = [...g.values()]; const byType: Record<string, [number, number]> = {}; for (const e of all) { const b = (byType[e.t] ??= [0, 0]); b[0] += e.n; b[1] += e.v * e.n; } return { meshes, tris: Math.round(tris), geos: g.size, verts: all.reduce((a, e) => a + e.v * e.n, 0), byType, top: Object.entries(all.reduce((acc, e) => { if (!e.p || e.p === '""') return acc; const k = e.t + ' ' + e.p; const b = (acc[k] ??= { n: 0, v: e.v, u: 0 }); b.n += e.n; b.u++; return acc; }, {} as Record<string, { n: number; v: number; u: number }>)).sort((a, b) => b[1].v * b[1].n - a[1].v * a[1].n).slice(0, 40), tex: tex.size, texPx: [...tex.values()].reduce((a, s) => { const [w, h] = s.split('x').map(Number); return a + (w * h || 0); }, 0), bigTex: [...tex.values()].filter((s) => { const [w, h] = s.split('x').map(Number); return w * h >= 512 * 512; }) }; }, trisBy: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, [number, number]> = {}; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !o.layers.test(camera.layers)) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (o.frustumCulled && !fr.intersectsSphere(m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld))) return; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).isInstancedMesh ? (m as unknown as THREE.InstancedMesh).count : 1); let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + (o.name || g.type); const b = (by[k] ??= [0, 0]); b[0] += n; b[1]++; }); return Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, 45).map(([k, v]) => `${Math.round(v[0])} ${v[1]} ${k}`); }, tops: () => scene.children.filter((o) => (o as THREE.Mesh).isMesh).map((o) => { const m = o as THREE.Mesh; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).count ?? 1); if (!g.boundingSphere) g.computeBoundingSphere(); const mt = m.material as THREE.MeshLambertMaterial; return [n, `${Math.round(n)} ${g.type} ${o.name} ${mt.type} ${mt.color?.getHexString()} map=${!!mt.map} ${(mt.map?.image as HTMLImageElement | undefined)?.src?.split('/').pop() ?? ''} c=${g.boundingSphere!.center.toArray().map(Math.round)} r=${Math.round(g.boundingSphere!.radius)} inst=${(m as unknown as THREE.InstancedMesh).count ?? ''}`] as [number, string]; }).sort((a, b) => b[0] - a[0]).slice(0, 30).map((x) => x[1]), eatRow: (ids: string[], lefts: number[]) => { scene.getObjectByName('eatRow')?.removeFromParent(); const pl: [THREE.Object3D, string, number][] = []; const g = new THREE.Group(); g.name = 'eatRow'; ids.forEach((id, r) => lefts.forEach((l, c) => { const it = buildItem(id); it.scale.setScalar(2.2); it.position.set(c * 1.6, 0, -r * 1.6); g.add(it); pl.push([it, id, l]); })); g.position.set(PREVIEW_POS.x, 1.2, PREVIEW_POS.z); scene.add(g); g.updateMatrixWorld(true); for (const [it, id, l] of pl) { const p = eatPlan(it, id); setLeft(p, l); } return g.position.toArray(); }, putState: () => ({ puts: [...puts.entries()].map(([id, p]) => ({ id, ...p.put })), item: me?.item ?? null, btn: $('btnPut').hidden ? null : $('btnPut').textContent, action: $('btnAction').textContent }), fxTest: () => { if (!me) return; juice.lifeK = 15; const p = me.chick.root.position, at = new THREE.Vector3(p.x + 1.2, 1.5, p.z); juice.spark(at, 1.6); juice.swing(me.chick.root, 1, 1.35, 1.05); juice.ring(new THREE.Vector3(p.x, 0.7, p.z), '#ffd447', 2.2); me.chick.flash(400); }, orderCards: (news: unknown[]) => (exchange as unknown as { showResults: (n: unknown[]) => void }).showResults(news), giveItem: (id: string) => { if (me) { me.item = id; me.chick.setItem(id); sips = 0; } }, useItem: () => useItem(), remoteHug: () => [...remotes.values()].map((r) => r.chick.hug.children.length), hugDbg: () => me && { hug: me.chick.hug.visible, kids: me.chick.hug.children.length, held: (me.chick as unknown as { held: THREE.Object3D }).held.visible, heldS: (me.chick as unknown as { held: THREE.Object3D }).held.scale.x, act: me.chick.activity }, catchNow: (id: string) => { const f = FISH.find((x) => x.id === id); if (f) fishing.onCatch(f, 30, true, false); }, farAll: (on: boolean) => baker.farAll(on), geoWho: () => { const root = (o: THREE.Object3D) => { let r = o; while (r.parent && r.parent !== scene) r = r.parent; return (r.name || r.type) + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z); }; const big: string[] = []; const tex: Record<string, number> = {}; const byRoot: Record<string, [number, number]> = {}; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const v = m.geometry.attributes.position?.count ?? 0; const k = root(o); const b = (byRoot[k] ??= [0, 0]); b[0]++; b[1] += v; if (v > 30000) big.push(`${v} ${o.name || '-'} ${k} @${o.getWorldPosition(new THREE.Vector3()).toArray().map(Math.round)}`); for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number; src?: string } | undefined; if ((im?.width ?? 0) * (im?.height ?? 0) >= 512 * 512) { const kk = `${im?.width}x${im?.height} ${im?.src ? im.src.split('/').pop() : 'canvas'} ${k}`; tex[kk] = (tex[kk] ?? 0) + 1; } } }); return { big, tex: Object.entries(tex).sort((a, b) => b[1] - a[1]).slice(0, 40), roots: Object.entries(byRoot).sort((a, b) => b[1][1] - a[1][1]).slice(0, 30) }; }, meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, slide: () => ({ slideT, slideSea, wade: wade && wade.t }),
     // debug: every solid-looking thing at body height you could walk into, and whether it keeps you out
     walk: (x0: number, z0: number, x1: number, z1: number) => { let x = x0, z = z0; for (let k = 0; k < 400; k++) { const dx = x1 - x, dz = z1 - z, d = Math.hypot(dx, dz); if (d < 0.05) break; const st = Math.min(0.1, d); const c = collide(x + (dx / d) * st, z + (dz / d) * st); if (Math.hypot(c.x - x, c.z - z) < 0.005) break; x = c.x; z = c.z; } return { x, z, reached: Math.hypot(x - x1, z - z1) < 0.3 }; },
     // debug: pairs of flat faces lying in the same plane, facing the same way and overlapping, in

@@ -4,7 +4,7 @@ import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock, isSwimwear,
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
-  MAT, matProblem, matSeats, parseMatSeat, type Mat,
+  MAT, matProblem, matSeats, parseMatSeat, type Mat, LENT, type Put,
   type Accessory, type Activity, type Species, type Style,
   MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
 } from '../shared/constants';
@@ -296,6 +296,8 @@ interface Att {
   lastBoard: number;
   mat?: Mat | null;
   lastMat?: number;
+  put?: Put | null;
+  lastPut?: number;
   wear?: string | null;
   lastWear?: number;
   /** which net game you're playing, and on which side */
@@ -325,7 +327,7 @@ const num = (v: unknown, lo: number, hi: number) =>
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 function pub(a: Att): PublicPlayer {
-  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null, wear: a.wear ?? null };
+  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null, put: a.put ?? null, wear: a.wear ?? null };
 }
 
 export class Island extends DurableObject<Env> {
@@ -846,6 +848,31 @@ export class Island extends DurableObject<Env> {
         this.broadcast({ t: 'mat', id: a.id, mat: a.mat });
         return;
       }
+      case 'put': {
+        // one thing each, put down just in front of you on whatever's there (the client says how
+        // high the surface is; kept to a sensible range), and only you can pick it back up
+        if (now - (a.lastPut ?? 0) < 1200) return;
+        a.lastPut = now;
+        if (msg.on) {
+          if (!a.item) { ws.serializeAttachment(a); return; }
+          if (LENT.includes(a.item)) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'put', msg: '借來的東西要還回去，不能放在這裡喔' }); }
+          if (a.put) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'put', msg: '你已經放了一樣東西，先把它拿回來' }); }
+          const y = Math.max(-0.5, Math.min(40, Number(msg.y) || 0));
+          a.put = { item: a.item, x: r2(a.x + Math.sin(a.ry) * 0.75), z: r2(a.z + Math.cos(a.ry) * 0.75), y: r2(y), ry: r2(a.ry), b: Math.max(0, Math.min(4, (msg.b ?? 0) | 0)) };
+          a.item = null;
+          ws.serializeAttachment(a);
+          this.bump('put');
+          this.broadcast({ t: 'i', id: a.id, item: null });
+          this.broadcast({ t: 'put', id: a.id, put: a.put });
+          return;
+        }
+        if (!a.put || a.item || Math.hypot(a.put.x - a.x, a.put.z - a.z) > 2.5) { ws.serializeAttachment(a); return; }
+        a.item = a.put.item; a.put = null;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'i', id: a.id, item: a.item });
+        this.broadcast({ t: 'put', id: a.id, put: null });
+        return;
+      }
       case 'board': {
         const bd = BOARD_BY_ID[String(msg.b ?? 'm0')];
         if (!bd || now - a.lastBoard < 1500) return;
@@ -1105,6 +1132,7 @@ export class Island extends DurableObject<Env> {
     }
     if (a.joined) {
       if (a.mat) this.foldMat(a.id, ws);
+      if (a.put) this.broadcast({ t: 'put', id: a.id, put: null }, ws);
       if (a.vb != null) this.vbLeave(ws, a, Date.now() / 1000, ws);
       this.broadcast({ t: 'leave', id: a.id }, ws);
       await this.reportCount(a.island, ws);
