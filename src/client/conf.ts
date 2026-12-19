@@ -5,6 +5,7 @@ import { CONF, CONF_HALL, CONF_PODIUM, CONF_SCREEN, CONF_SEATS, CONF_STAGE } fro
 import { Chick, INK, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { cutaway, decor } from './town';
+import { lazyRoom } from './lazy';
 import type { Colliders } from './world';
 
 // 小雞開發者大會: a programming conference. The building on the island, and inside it
@@ -147,6 +148,15 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
   const r = CONF_HALL, HH = 7;
   const g = new THREE.Group(); g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g);
   const RW = r.w, RD = r.d;
+  // the slide screen is there from the start (the shared whiteboard draws on it); the rest of the hall
+  // is built the first time someone goes in (lazy.ts), not while the game starts
+  const screen = add(g, new THREE.Mesh(box(10.2, 6.05, 0.1), toon('#ffffff')), 1.01);
+  screen.position.set(CONF_SCREEN.x - r.x, 3.9, CONF_SCREEN.z - r.z);
+  let drawCaption: (text: string) => void = () => {}, paintCode: (t: number) => void = () => {};
+  let speakers: { c: Chick; said: number; waved: number }[] = [];
+  let captionUntil = 0, lastPaint = 0, built = false;
+  lazyRoom(CONF_HALL, () => { built = true; buildHall(); });
+  function buildHall() {
   // carpet floor: conference carpet, navy with a small woven diamond and the odd gold fleck
   const carpet = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
@@ -228,8 +238,7 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
   })();
   const bd = new THREE.Mesh(box(SWd, HH - SH - 0.6, 0.06), [skirt, skirt, skirt, skirt, new THREE.MeshBasicMaterial({ map: backdrop }), skirt]); bd.position.set((sx0 + sx1) / 2, SH + (HH - SH - 0.6) / 2, -RD / 2 + 0.03); g.add(bd); decor(back, bd);
   // the slide screen in a black frame, hanging from the ceiling on two cables
-  const screen = add(g, new THREE.Mesh(box(10.2, 6.05, 0.1), toon('#ffffff')), 1.01);
-  screen.position.set(CONF_SCREEN.x - r.x, 3.9, CONF_SCREEN.z - r.z); decor(back, screen);
+  decor(back, screen);
   { const fm = toon('#15171d'), sx = CONF_SCREEN.x - r.x, sz = CONF_SCREEN.z - r.z, W = 10.2, Hs = 6.05, T = 0.16;
     for (const [w, h, x, y] of [[W + 2 * T, T, 0, Hs / 2 + T / 2], [W + 2 * T, T, 0, -Hs / 2 - T / 2], [T, Hs, -W / 2 - T / 2, 0], [T, Hs, W / 2 + T / 2, 0]]) { const f = new THREE.Mesh(new RoundedBoxGeometry(w, h, 0.16, 2, 0.03), fm); f.position.set(sx + x, 3.9 + y, sz); g.add(f); decor(back, f); }
     for (const s of [-1, 1]) { const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, HH - 3.9 - Hs / 2 - T), toon('#9aa1ab')); cb.position.set(sx + s * (W / 2 - 0.6), (HH + 3.9 + Hs / 2 + T) / 2, sz); g.add(cb); decor(back, cb); } }
@@ -264,7 +273,7 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
   const cap = capCanvas.getContext('2d')!, capTex = new THREE.CanvasTexture(capCanvas); capTex.colorSpace = THREE.SRGBColorSpace;
   const capMesh = new THREE.Mesh(new THREE.PlaneGeometry(10.2, 0.8), new THREE.MeshBasicMaterial({ map: capTex, transparent: true }));
   capMesh.position.set(CONF_SCREEN.x - r.x, SH + 0.5, CONF_SCREEN.z - r.z + 0.08); g.add(capMesh); decor(back, capMesh);
-  const drawCaption = (text: string) => {
+  drawCaption = (text: string) => {
     cap.clearRect(0, 0, 1024, 96);
     if (!text) { capTex.needsUpdate = true; return; }
     cap.fillStyle = 'rgba(20,24,40,0.85)'; cap.fillRect(0, 0, 1024, 96);
@@ -273,7 +282,6 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
     capTex.needsUpdate = true;
   };
   drawCaption('');
-  let captionUntil = 0;
   // the live-coding screen, angled toward the audience, on a floor stand at the stage's right
   const lcCanvas = document.createElement('canvas'); lcCanvas.width = 512; lcCanvas.height = 320;
   const lc = lcCanvas.getContext('2d')!, lcTex = new THREE.CanvasTexture(lcCanvas); lcTex.colorSpace = THREE.SRGBColorSpace;
@@ -309,7 +317,7 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
     const logo = label('</> ChickConf', 0.9, 0.36, '#3b5bb5', '#ffffff', 40); logo.position.set(0, 0.7, 0.306); pod.add(logo); }
   col.circles.push({ x: CONF_PODIUM.x, z: CONF_PODIUM.z - 0.9, r: 0.7 });
   // the guest speakers wait at the side of the stage until it's their turn
-  const speakers = SPEAKERS.map((sp, i) => {
+  speakers = SPEAKERS.map((sp, i) => {
     const c = new Chick({ species: sp.species, style: 'mochi', color: sp.color, acc: sp.acc, name: sp.name, npc: true });
     c.root.position.set(CONF_PODIUM.x - r.x - 4.2 - i * 1.1, SH, CONF_PODIUM.z - r.z - 1.2); g.add(c.root);
     return { c, said: -1, waved: -1 };
@@ -458,8 +466,7 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
   );
 
   // live coding: type a snippet line by line, pause, then the next one
-  let lastPaint = 0;
-  const paintCode = (t: number) => {
+  paintCode = (t: number) => {
     const cycle = 14, k = Math.floor(t / cycle) % SNIPPETS.length, u = (t % cycle) / cycle;
     const lines = SNIPPETS[k], total = lines.reduce((a, l) => a + l.length + 4, 0), shown = Math.floor(Math.min(1, u / 0.75) * total);
     lc.fillStyle = '#1d2433'; lc.fillRect(0, 0, 512, 320);
@@ -483,13 +490,14 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
     lcTex.needsUpdate = true;
   };
 
+  }
   return {
     screen,
     setCaption(name, text) { drawCaption(`${name}：${text}`); captionUntil = performance.now() / 1000 + 8 + [...text].length * 0.15; },
     update(t, roomId, dt, fx, camDir, now, podiumTaken) {
       const inside = roomId === r.id;
       g.visible = inside;
-      if (!inside) return;
+      if (!inside || !built) return;
       if (t - lastPaint > 1 / 15) { lastPaint = t; paintCode(t); }
       if (roomId === "conf") spinRubies(t);
       if (dt !== undefined && fx && camDir && now !== undefined) {

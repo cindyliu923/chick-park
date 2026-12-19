@@ -104,16 +104,24 @@ export class Village {
   private homeTitle = '';
   private root = new THREE.Group();
 
+  /** (nothing's built yet: the village is far from where you start, so it's put up a piece at a time
+   *  once the game is ready, by build(), instead of holding up the start) */
   constructor(private scene: THREE.Scene, private col: Colliders, private glow: THREE.Vector3[]) {
     scene.add(this.root);
-    this.ground();
-    this.bridge();
-    this.lane();
-    HOME_PLOTS.forEach((p, i) => this.houses.push(this.house(p, i)));
-    this.green();
     this.home = new THREE.Group(); this.home.position.set(HOME_ROOM.x, 0, HOME_ROOM.z); this.home.visible = false; scene.add(this.home);
     lazyRoom(HOME_ROOM, () => this.buildHome());
-    this.setOwners([], false);
+  }
+  private built = false;
+  private wanted: { list: (Owner | null)[]; signedIn: boolean } = { list: [], signedIn: false };
+  /** put the village up, letting a frame be drawn between the parts */
+  async build(breathe: () => Promise<void>) {
+    if (this.built) return; this.built = true;
+    this.ground(); await breathe();
+    this.bridge(); await breathe();
+    this.lane(); await breathe();
+    for (const [i, p] of HOME_PLOTS.entries()) { this.houses.push(this.house(p, i)); await breathe(); }
+    this.green();
+    this.setOwners(this.wanted.list, this.wanted.signedIn);
   }
 
   // ---------------------------------------------------------------- the islet
@@ -572,6 +580,7 @@ export class Village {
   // ---------------------------------------------------------------- who lives where
   /** the houses' owners, plot by plot: yours first (if you're signed in), then those you love */
   setOwners(list: (Owner | null)[], signedIn: boolean) {
+    this.wanted = { list, signedIn };
     this.owners = HOME_PLOTS.map((_, i) => list[i] ?? null);
     this.houses.forEach((h, i) => {
       const o = this.owners[i];

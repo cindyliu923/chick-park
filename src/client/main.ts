@@ -123,7 +123,7 @@ await breathe();
 const world = await buildWorld(scene);
 await breathe();
 const town = await buildTown(scene, world.colliders, world.glowPoints);
-const village = new Village(scene, world.colliders, world.glowPoints);
+const village = new Village(scene, world.colliders, world.glowPoints); // (put up once the game's ready, below)
 await breathe();
 townEvents.onEnter = (id) => { if (id === 'store') drums.chime(); };
 buildShrine(scene, world.colliders, world.glowPoints);
@@ -757,6 +757,8 @@ $('enter').addEventListener('click', () => {
 nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter').click(); });
 // the island is built and the button does something now: let them in
 { const b = $('enter') as HTMLButtonElement; if (b.textContent === '載入中…') { b.textContent = '進入遊樂園'; b.disabled = false; } }
+// far-off places you can't see from where you start are built after the game is ready, a piece a frame
+setTimeout(() => void village.build(breathe), 300);
 // and lift the loading sky away once the island has drawn (two frames, so it's there behind it)
 requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.getElementById('boot'); if (bt) { bt.classList.add('gone'); setTimeout(() => bt.remove(), 700); } }));
 
