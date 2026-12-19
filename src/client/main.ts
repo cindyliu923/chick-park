@@ -6,7 +6,7 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, type Put, LENT, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
-  FURNITURE, placeOk, footprint, type Placed, type FurnitureId,
+  FURNITURE, FURN_SHOW, placeOk, footprint, type Placed, type FurnitureId,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
@@ -541,7 +541,7 @@ function onMessage(m: ServerMsg) {
     case 'knockOk': net?.send({ t: 'homeIn', k: m.k, n: m.n || visitWant?.n }); break;
     case 'knockNo': toast(`${m.n}現在不方便開門，晚點再來吧`, 3500); visitWant = null; break;
     case 'homeF': if (homeNow) { homeNow.f = m.f; village.setHome(m.f, homeNow.title); if ($('decorPanel').hidden === false) drawDecor(); } break;
-    case 'homeOwn': if (homeNow) { homeNow.own = m.own; drawDecor(); } void exchange.refreshWallet(); toast('買好了，放在儲藏室裡 📦 按「擺出來」放到家裡', 3500); drums.chime(); break;
+    case 'homeOwn': if (homeNow) { homeNow.own = m.own; drawDecor(); } void exchange.refreshWallet(); toast('買好了！已經送到你在小雞村的家，放在儲藏室 📦', 3800); drums.chime(); break;
     case 'frNo': toast(`${m.name}現在還不想加好友`, 3000); break;
     case 'frNew': {
       toast(`🎉 你和 ${m.n} 成為好友了！到「⋯ → 👥 好友」就能私訊`, 4000); drums.chime();
@@ -1328,6 +1328,7 @@ function openShop(shopId: string) {
   const shop = SHOPS[shopId];
   if (!shop) return;
   if (shopId === 'household') return openWed();
+  if (shopId === 'furniture') return openFurnCatalog();
   if (shopId === 'swimshop' || shopId === 'diveshop' || shopId === 'wfswim') return openSwimShop(shopId);
   $('shopTitle').textContent = shop.name;
   const grid = $('drinkGrid');
@@ -1615,6 +1616,36 @@ function refreshVillage() {
   // a guest's first house waits for them to sign in
   village.setOwners(account.signedIn ? list : [null, ...list], account.signedIn);
 }
+// ---- 小雞家具行: walk up to a piece to buy it, or look through the catalogue at the counter ----
+const FURN_ROOM = SHOP_ROOMS.find((r) => r.id === 'furniture')!;
+function showroomPiece(): FurnitureId | null {
+  if (!me || roomAt(me.x, me.z)?.id !== 'furniture') return null;
+  let best: FurnitureId | null = null, bd = 0.85;
+  for (const p of FURN_SHOW) {
+    const { hw, hd } = footprint(p), lx = me.x - FURN_ROOM.x - p.x, lz = me.z - FURN_ROOM.z - p.z;
+    const d = Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(lz) - hd));
+    if (d < bd) { bd = d; best = p.t; }
+  }
+  return best;
+}
+function buyFurniture(t: FurnitureId) {
+  if (!account.signedIn) { toast('登入之後才能買家具，買的家具會送到你在小雞村的家 🏠', 4000); return; }
+  const f = FURNITURE[t];
+  if (confirm(`用 ${f.price.toLocaleString('en-US')} 啾幣買「${f.name}」？\n會送到你在小雞村的家，放在儲藏室裡。`)) net?.send({ t: 'homeBuy', f: t });
+}
+/** the catalogue at the counter: everything in the shop, with its price */
+function openFurnCatalog() {
+  const box = $('decorBody'); box.innerHTML = '';
+  $('decorPanel').querySelector('h2')!.textContent = '📖 小雞家具行・型錄';
+  box.insertAdjacentHTML('beforeend', `<p class="note">${account.signedIn ? '買的家具會送到你在小雞村的家，放在儲藏室；回家按「🛋️ 佈置」就能擺出來。' : '登入之後才能買家具（會送到你在小雞村的家）。'}</p>`);
+  for (const t of Object.keys(FURNITURE) as FurnitureId[]) {
+    const f = FURNITURE[t], d = document.createElement('div'); d.className = 'dc-row';
+    d.innerHTML = `<span>${esc(f.name)}<small>🪙 ${f.price.toLocaleString('en-US')}</small></span>`;
+    button(d, '買', () => buyFurniture(t), 'chip'); box.append(d);
+  }
+  openSheet('decorPanel');
+}
+
 // ---- in a home: going in, the door, arranging the furniture ----
 let visitWant: { k: string; n: string; plot: number } | null = null;
 let homeNow: { mine: boolean; k: string; title: string; hm: string; plot: number; f: Placed[]; own: Partial<Record<FurnitureId, number>>; open: boolean } | null = null;
@@ -1659,11 +1690,7 @@ function drawDecor() {
     box.insertAdjacentHTML('beforeend', '<div class="fr-sec"><b>儲藏室</b></div>');
     for (const t of stored) { const r = row(`<span>${esc(FURNITURE[t].name)} <small>×${ownedLeft(t)}</small></span>`); button(r, '擺出來', () => startPlace({ t, x: 0, z: 0, r: 0 }, null), 'chip dc-go'); }
   }
-  box.insertAdjacentHTML('beforeend', '<div class="fr-sec"><b>📖 家具型錄</b><small>用啾幣買，送到儲藏室</small></div>');
-  for (const t of Object.keys(FURNITURE) as FurnitureId[]) {
-    const f = FURNITURE[t], r = row(`<span>${esc(f.name)}<small>🪙 ${f.price.toLocaleString('en-US')}</small></span>`);
-    button(r, '買', () => { if (confirm(`用 ${f.price.toLocaleString('en-US')} 啾幣買「${f.name}」？`)) net?.send({ t: 'homeBuy', f: t }); }, 'chip');
-  }
+  box.insertAdjacentHTML('beforeend', '<p class="note">想要新家具？到老街底的「小雞家具行」逛逛，買了會送到這裡的儲藏室 📦</p>');
 }
 function saveHome() { if (!homeNow) return; village.setHome(homeNow.f, homeNow.title); net?.send({ t: 'homeSave', f: homeNow.f }); drawDecor(); }
 /** carrying a piece about: it sits on the floor in front of you, and goes down where it fits */
@@ -1691,7 +1718,7 @@ $('placeOk').onclick = () => {
   homeNow.f = [...f, p]; endPlace(); saveHome(); openSheet(null);
   drums.hit('kick', 0.3);
 };
-$('btnDecor').onclick = () => { drawDecor(); openSheet('decorPanel'); };
+$('btnDecor').onclick = () => { $('decorPanel').querySelector('h2')!.textContent = '🛋️ 佈置我的家'; drawDecor(); openSheet('decorPanel'); };
 
 function houseDoor() {
   const d = village.doorAt(me!.x, me!.z);
@@ -1950,6 +1977,8 @@ let nearShrine: 'pray' | 'omikuji' | null = null;
 let nearDoor: 'in' | 'out' | 'gym' | 'lift' | null = null;
 /** at a house door in 小雞村: whose (or nobody's) */
 let nearHouse: { owner: Owner | null; first: boolean; plot: number } | null = null;
+/** in 小雞家具行, beside a piece on show */
+let nearFurn: FurnitureId | null = null;
 /** a shop door: into the shop from the street, or back out */
 let nearDive: 'dive' | 'up' | string | null = null;
 let nearClover: number | null = null;
@@ -2110,6 +2139,7 @@ function primaryAction() {
   if (!me) return;
   drums.unlock();
   if (nearMyPut() && $('btnAction').textContent?.startsWith('拿起')) { net?.send({ t: 'put', on: false }); return; }
+  if (nearFurn) return buyFurniture(nearFurn);
   if (nearHouse && !nearPortal) {
     const o = nearHouse.owner;
     if (o?.kind === 'me') { visitWant = { k: '', n: profile.name, plot: nearHouse.plot }; net?.send({ t: 'homeIn' }); return; }
@@ -2445,6 +2475,7 @@ function updateActionButton() {
   nearPortal = null;
   nearDive = null;
   nearHouse = null;
+  nearFurn = null;
   // load a whiteboard's drawing once you're close enough to see it (asking again if the answer got lost)
   let dBoard = Infinity;
   for (const b of BOARDS) {
@@ -2473,6 +2504,7 @@ function updateActionButton() {
   else if (me.activity === 'idle' && library.nearShelf(me.x, me.z)) { nearDive = 'books'; label = '找繪本看'; }
   else if (Math.hypot(CONF_DOOR.x - me.x, CONF_DOOR.z - me.z) < 2.8) { nearPortal = { shop: '', to: confEntry, msg: '歡迎來到小雞開發者大會！上台可以分享，坐下來聽演講 💻' }; nearDoor = 'gym'; label = '進入大會'; }
   else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 0.6, ry: 0, cam: -0.65 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
+  else if (me.activity === 'idle' && (nearFurn = showroomPiece())) label = `買「${FURNITURE[nearFurn].name}」🪙 ${FURNITURE[nearFurn].price.toLocaleString('en-US')}`;
   else if (roomAt(me.x, me.z)?.id === 'home' && Math.hypot(homeExit.x - me.x, homeExit.z - me.z) < 2.2) { const p = HOME_PLOTS[homeNow?.plot ?? 0]; nearPortal = { shop: '', to: { x: p.step.x, z: p.step.z, ry: p.ry }, msg: homeNow?.mine === false ? `謝謝招待，下次再來玩！` : '出門囉！' }; nearDoor = 'gym'; label = '出門'; }
   else if (!roomAt(me.x, me.z) && (nearHouse = houseDoor())) {
     const o = nearHouse.owner;
@@ -2490,7 +2522,7 @@ function updateActionButton() {
   else if (inReef(me.x, me.z) && reef.chestNear(me.x, me.z)) { nearDive = reef.chestNear(me.x, me.z)!.id; label = '打開寶箱'; }
   else if (Math.hypot(SHRINE_PRAY.x - me.x, SHRINE_PRAY.z - me.z) < 2.6) { nearShrine = 'pray'; label = '參拜'; }
   else if (Math.hypot(SHRINE_OMIKUJI.x - me.x, SHRINE_OMIKUJI.z - me.z) < 2.6) { nearShrine = 'omikuji'; label = '抽籤'; }
-  if (me.activity === 'idle' && !nearBoard && !nearShrine && !nearDoor) {
+  if (me.activity === 'idle' && !nearBoard && !nearShrine && !nearDoor && !nearFurn) {
     let best = nearDive === 'dive' ? 0.8 : SPOT_REACH; // at the end of the pier diving wins, unless you're standing right on a fishing spot
     for (const s of SPOTS) {
       const d = Math.hypot(s.x - me.x, s.z - me.z);

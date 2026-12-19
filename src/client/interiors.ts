@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { INK, toon } from './chick';
 import { FONT } from './fx';
 import { ledPanel } from './quoteboard';
-import { BROKER_DESK, BROKER_TERMINALS, BROKER_WINDOWS } from '../shared/constants';
+import { BROKER_DESK, BROKER_TERMINALS, BROKER_WINDOWS, FURNITURE, FURN_SHOW, footprint, isFlat } from '../shared/constants';
+import { buildFurniture } from './furniture';
 import { Chick } from './chick';
 
 // What's inside the old-street shops, furnished like the real ones: a Taiwanese convenience
@@ -682,6 +683,56 @@ function household(r: Room) {
 }
 
 /** furnish one shop's room */
+/** 小雞家具行: the showroom set out as rooms (a bedroom, a living room, dining, a study corner), every
+ *  piece the real one you'd take home, each with a price card on a little stand; a sign over each
+ *  corner, catalogues on the counter. (All the cards share one printed sheet, so the room's
+ *  eighteen labels cost one texture.) */
+function furnitureShop(r: Room) {
+  const { g, D } = r;
+  for (const p of FURN_SHOW) {
+    const o = buildFurniture(p.t); o.position.set(p.x, 0, p.z); o.rotation.y = p.r * Math.PI / 2; g.add(o);
+    if (isFlat(p.t)) continue;
+    const { hw, hd } = footprint(p);
+    r.seg(p.x - hw, p.z - hd, p.x + hw, p.z - hd, 0.1); r.seg(p.x + hw, p.z - hd, p.x + hw, p.z + hd, 0.1);
+    r.seg(p.x + hw, p.z + hd, p.x - hw, p.z + hd, 0.1); r.seg(p.x - hw, p.z + hd, p.x - hw, p.z - hd, 0.1);
+  }
+  // the price cards: one sheet, a cell each
+  const cols = 4, rows = Math.ceil(FURN_SHOW.length / cols), CW = 256, CH = 150;
+  const cv = document.createElement('canvas'); cv.width = cols * CW; cv.height = rows * CH; const c = cv.getContext('2d')!;
+  FURN_SHOW.forEach((p, i) => {
+    const x = (i % cols) * CW, y = Math.floor(i / cols) * CH, f = FURNITURE[p.t];
+    c.fillStyle = '#fffaf0'; c.fillRect(x + 4, y + 4, CW - 8, CH - 8); c.strokeStyle = '#8a5a3a'; c.lineWidth = 6; c.strokeRect(x + 8, y + 8, CW - 16, CH - 16);
+    c.fillStyle = '#4a3426'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `900 40px ${FONT}`; c.fillText(f.name, x + CW / 2, y + 52, CW - 30);
+    c.fillStyle = '#c8553d'; c.font = `900 36px ${FONT}`; c.fillText(`🪙 ${f.price.toLocaleString('en-US')}`, x + CW / 2, y + 104, CW - 30);
+  });
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const cardM = new THREE.MeshLambertMaterial({ map: t }), stand = toon('#6b4a32'), brass = toon('#d9b45a');
+  FURN_SHOW.forEach((p, i) => {
+    const { hw, hd } = footprint(p), flat = isFlat(p.t);
+    // at the front corner of each piece, facing the way you'd come up to it (toward the door)
+    const cx = p.x + (p.x > 0 ? -1 : 1) * Math.min(hw, 0.9) * (flat ? 0.6 : 1), cz = Math.min(D / 2 - 0.5, p.z + hd + 0.28);
+    const sg = new THREE.Group(); sg.position.set(cx, 0, cz); g.add(sg);
+    mesh(sg, new THREE.CylinderGeometry(0.1, 0.12, 0.03, 12), stand, 0, 0.015, 0);
+    rod(sg, V(0, 0.03, 0), V(0, 0.62, 0), 0.012, brass);
+    const geo = new THREE.PlaneGeometry(0.42, 0.25), uv = geo.attributes.uv as THREE.BufferAttribute;
+    const u0 = (i % cols) / cols, v1 = 1 - Math.floor(i / cols) / rows, du = 1 / cols, dv = 1 / rows;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * du, v1 - dv + uv.getY(k) * dv);
+    const card = mesh(sg, geo, cardM, 0, 0.74, 0.012); card.rotation.x = -0.35;
+    mesh(sg, box(0.44, 0.27, 0.01), stand, 0, 0.74, 0.0).rotation.x = -0.35;
+  });
+  // a hanging sign over each corner of the showroom
+  for (const [x, text] of [[-7.4, '🛏️ 臥室'], [0, '🛋️ 客廳'], [7.2, '🍽️ 餐廳・書房']] as const) {
+    const s = board([text], 2.2, 0.55, '#8a5a3a', '#fff6df'); s.position.set(x, 3.35, -2.6); g.add(s);
+    for (const sx of [-0.9, 0.9]) rod(g, V(x + sx, 3.62, -2.6), V(x + sx, 4.4, -2.6), 0.008, toon('#9aa1ab'));
+  }
+  // the counter in timber, catalogues fanned on it and a tape measure beside the till
+  counter(r, '#b5835a', '#e9dcc0', true);
+  const cz = r.cz;
+  for (let k = 0; k < 3; k++) { const b = mesh(g, box(0.3, 0.02, 0.22), toon(['#c8553d', '#4f7fb0', '#6aa36a'][k]), -1.2 + k * 0.08, 1.07 + k * 0.02, cz + 0.05 + k * 0.01); b.rotation.y = -0.2 + k * 0.15; }
+  mesh(g, new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), toon('#ffd447'), 0.4, 1.08, cz + 0.12);
+}
+
 export function furnish(r: Room) {
   common(r);
   if (r.id === 'store') store(r);
@@ -690,6 +741,7 @@ export function furnish(r: Room) {
   else if (r.id === 'florist') florist(r);
   else if (r.id === 'broker') broker(r);
   else if (r.id === 'household') household(r);
+  else if (r.id === 'furniture') furnitureShop(r);
 }
 
 

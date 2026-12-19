@@ -1148,6 +1148,8 @@ export class Island extends DurableObject<Env> {
           for (const [w, p] of this.joined()) if (p.hm && p.hm === a.hm && p.hmK === a.pk) this.send(w, { t: 'homeF', f: r.home.f });
           return;
         }
+        // bought in person, at 小雞家具行
+        if (roomAt(a.x, a.z)?.id !== 'furniture') return no('要到老街的小雞家具行才能買家具喔');
         const t = String(msg.f) as FurnitureId, def = (FURNITURE as Record<string, { price: number; name: string }>)[t];
         if (!def) return no('沒有這件家具');
         if (!(await accounts.homeRoom(a.pk!).catch(() => false))) return no(`家裡最多 ${HOME_MAX_ITEMS} 件家具喔`);

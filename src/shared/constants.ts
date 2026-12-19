@@ -271,6 +271,7 @@ export const SHOP_ROOMS = [
   { id: 'florist', name: '小花花店', x: 30, z: -240, w: 14, d: 11 },
   { id: 'broker', name: '小雞證券', x: 64, z: -240, w: 22, d: 18 },
   { id: 'household', name: '小雞戶政事務所', x: 100, z: -240, w: 18, d: 14 },
+  { id: 'furniture', name: '小雞家具行', x: 140, z: -240, w: 20, d: 16 },
 ];
 /** 小雞證券's hall (see SPOTS): the terminals' z along the right wall, the chairs' (x, z) facing the board */
 /** the hall's round trading desk in the middle (room frame), and the angles round it (from +z, the
@@ -294,6 +295,7 @@ export const TOWN_SHOPS = [
   { id: 'store', side: -1, street: -45 }, { id: 'breakfast', side: 1, street: -47.5 },
   { id: 'bakery', side: -1, street: -63.5 }, { id: 'florist', side: 1, street: -68.5 },
   { id: 'household', side: 1, street: -52.5 },
+  { id: 'furniture', side: -1, street: -73.5 }, // (the last on the street, on the way to 小雞村's bridge)
 ].map((t) => {
   const r = SHOP_ROOMS.find((s) => s.id === t.id)!;
   return { ...t, x: r.x, z: r.z - r.d / 2 + 4.2, ry: Math.PI };
@@ -617,6 +619,19 @@ export type FurnitureId = keyof typeof FURNITURE;
 /** one piece of furniture where it stands in a home: what, where (room coordinates), which way (0–3 quarter turns) */
 export interface Placed { t: FurnitureId; x: number; z: number; r: number }
 export const HOME_MAX_ITEMS = 40;
+/** 小雞家具行's showroom (room coordinates, the way out at +z, the counter at the back): every piece
+ *  on show, set out as rooms would be, each with its price card; walk up to one to buy it */
+export const FURN_SHOW: Placed[] = [
+  // a bedroom on the left
+  { t: 'bed', x: -7.6, z: -1.4, r: 1 }, { t: 'nightstand', x: -9.4, z: 0.4, r: 1 }, { t: 'wardrobe', x: -9.5, z: 3.4, r: 1 }, { t: 'runner', x: -6.4, z: 1.9, r: 0 },
+  // a living room in the middle
+  { t: 'rug', x: 0, z: 0.4, r: 0 }, { t: 'tv', x: 0, z: -1.9, r: 0 }, { t: 'coffee', x: 0, z: 0.4, r: 0 }, { t: 'sofa', x: 0, z: 2.2, r: 2 },
+  { t: 'armchair', x: 2.3, z: 0.4, r: 3 }, { t: 'floorlamp', x: -1.6, z: 2.9, r: 0 }, { t: 'fig', x: 2.1, z: -1.9, r: 0 },
+  // dining, study and music on the right
+  { t: 'dining', x: 6.2, z: -1.6, r: 1 }, { t: 'fridge', x: 9.45, z: -3.9, r: 3 }, { t: 'piano', x: 9.55, z: 1.4, r: 3 }, { t: 'desk', x: 5.8, z: 3.2, r: 0 },
+  // along the back wall, either side of the counter
+  { t: 'bookcase', x: -6.0, z: -7.55, r: 0 }, { t: 'aquarium', x: 6.0, z: -7.5, r: 0 }, { t: 'plant', x: -3.6, z: -7.4, r: 0 },
+];
 /** every new home's furniture, where it starts */
 export const STARTER_HOME: Placed[] = [
   { t: 'bed', x: 4.35, z: -2.95, r: 0 }, { t: 'nightstand', x: 3.15, z: -3.8, r: 0 }, { t: 'dining', x: -2.9, z: -0.4, r: 1 },
@@ -756,6 +771,7 @@ export const SHOPS: Record<string, Shop> = {
   florist: { name: '小花花店', verb: '買花', items: ['bouquet'] },
   broker: { name: '小雞證券', verb: '看盤交易 📈', items: [] },
   household: { name: '小雞戶政事務所', verb: '辦理結婚・離婚登記 💍', items: [] },
+  furniture: { name: '小雞家具行', verb: '看家具型錄 📖', items: [] },
   picnic: { name: '野餐籃', verb: '打開野餐籃', items: ['sandwich', 'bunnyapple', 'onigiri', 'lemonade'] },
   gymdesk: { name: '運動中心櫃台', verb: '借球拍', items: ['racket', 'paddle'] },
   coachfox: { name: '狐狸教練', verb: '跟狐狸教練借球拍', items: ['racket'] },
