@@ -529,6 +529,18 @@ function onMessage(m: ServerMsg) {
     case 'vb': courts.get(m.c)?.setState(m.s); break;
     case 'join': addRemote(m.p); if (m.p.mat) setMat(m.p.id, m.p.mat); if (m.p.put) setPut(m.p.id, m.p.put); break;
     case 'wedAsk': askWed(m.from, m.name, m.op); break;
+    case 'frAsk': askFriend(m.from, m.name); break;
+    case 'frNo': toast(`${m.name}現在還不想加好友`, 3000); break;
+    case 'frNew': {
+      toast(`🎉 你和 ${m.n} 成為好友了！到「⋯ → 👥 好友」就能私訊`, 4000); drums.chime();
+      if (me) { const p = me.chick.root.position; juice.spark(new THREE.Vector3(p.x, 2.2, p.z), 1.2, '#ffe28a'); }
+      if (!$('friendPanel').hidden && !dmWith) net?.send({ t: 'frList' });
+      break;
+    }
+    case 'frList': friends = m.list; setUnread(m.list.reduce((n, f) => n + f.un, 0)); if (!$('friendPanel').hidden && !dmWith) drawFriends(); break;
+    case 'dm': gotDm(m); break;
+    case 'dmHist': if (dmWith?.k === m.k) { dmLog = m.list; drawDm(); } break;
+    case 'dmUnread': setUnread(m.n); toast(`💬 你有 ${m.n} 則新私訊，到「⋯ → 👥 好友」看看`, 4000); break;
     case 'wedNo': toast(m.op === 'marry' ? `${m.name}說還想再想想……💭` : `${m.name}還不想辦離婚`, 3000); break;
     case 'wed': wedded(m); break;
     case 'put': {
@@ -729,10 +741,11 @@ requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.ge
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['friendPanel', 'wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
-  input.enabled = id !== 'chatPanel' && id !== 'boardPanel';
+  input.enabled = id !== 'chatPanel' && id !== 'boardPanel' && id !== 'friendPanel';
+  if (id !== 'friendPanel') dmWith = null;
 }
 document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = () => openSheet(null)));
 addEventListener('keydown', (e) => {
@@ -1542,6 +1555,11 @@ function openPlayerCard(id: string) {
       openSheet(null);
     });
   }
+  button(body, '👥 加好友', () => {
+    net?.send({ t: 'fr', to: id });
+    toast(`已經問 ${r.p.name} 要不要當好友，等牠回答…`, 3000);
+    openSheet(null);
+  });
   button(body, '封鎖', () => {
     if (!confirm(`封鎖「${r.p.name}」？\n你們會互相看不到，也不能送東西或對打。之後可以在「？」→「封鎖名單」解除。`)) return;
     net?.send({ t: 'block', id });
@@ -1556,6 +1574,113 @@ function openPlayerCard(id: string) {
   });
   openSheet('playerCard');
 }
+
+// ---------------------------------------------------------------------------
+// Friends and private messages: asked face to face (both say yes), then chat from anywhere
+// ---------------------------------------------------------------------------
+let friends: { k: string; n: string; on: string | null; un: number }[] = [];
+let dmWith: { k: string; n: string } | null = null;
+let dmLog: { me: boolean; text: string; at: number }[] = [];
+let unreadAll = 0;
+function setUnread(n: number) {
+  unreadAll = Math.max(0, n);
+  for (const id of ['btnFriends', 'btnMore']) { const d = $(id).querySelector<HTMLElement>('.dot'); if (d) { d.hidden = !unreadAll; d.textContent = unreadAll > 9 ? '9+' : String(unreadAll); } }
+}
+function askFriend(from: string, name: string) {
+  document.querySelector('.fr-ask')?.remove();
+  const c = document.createElement('div'); c.className = 'card wed-ask fr-ask';
+  c.innerHTML = `<div class="wa-icon">👥</div><b>${esc(name)} 想跟你當好友</b><p>當了好友就能互相私訊，不在同一座島也收得到。</p>`;
+  const yes = document.createElement('button'); yes.className = 'wa-yes'; yes.textContent = '好呀 😊';
+  const no = document.createElement('button'); no.className = 'wa-no'; no.textContent = '先不要';
+  const done = (ok: boolean) => { net?.send({ t: 'frAns', from, yes: ok }); c.remove(); };
+  yes.onclick = () => done(true); no.onclick = () => done(false);
+  const btns = document.createElement('div'); btns.className = 'wa-btns'; btns.append(no, yes); c.append(btns);
+  document.body.append(c); drums.chime();
+  setTimeout(() => { if (c.isConnected) done(false); }, 100_000);
+}
+function openFriends() {
+  dmWith = null;
+  $('frTitle').textContent = '👥 我的好友'; $('frBack').hidden = true; $('dmForm').hidden = true;
+  $('frBody').innerHTML = '<p class="muted fr-empty">載入中…</p>';
+  openSheet('friendPanel');
+  net?.send({ t: 'frList' });
+}
+function drawFriends() {
+  const box = $('frBody'); box.innerHTML = '';
+  if (!friends.length) {
+    box.innerHTML = '<p class="fr-empty">還沒有好友喔。<br><small>點一下島上其他的小動物，按「👥 加好友」，對方同意就成為好友了。</small></p>';
+    return;
+  }
+  const sorted = [...friends].sort((a, b) => b.un - a.un || +!!b.on - +!!a.on);
+  for (const f of sorted) {
+    const row = document.createElement('button'); row.type = 'button'; row.className = 'fr-row';
+    const here = f.on && f.on === net?.island;
+    row.innerHTML = `<span class="fr-dot${f.on ? ' on' : ''}"></span><span class="fr-who"><b></b><small>${f.on ? (here ? '在這座島上' : `在${esc(islandLabel(f.on))}`) : '不在線上'}</small></span>${f.un ? `<i class="fr-un">${f.un > 9 ? '9+' : f.un}</i>` : ''}<span class="fr-go">💬</span>`;
+    row.querySelector('b')!.textContent = f.n;
+    row.onclick = () => openDm(f.k, f.n);
+    box.append(row);
+  }
+  box.insertAdjacentHTML('beforeend', '<p class="note">私訊只有你們兩個看得到，請友善聊天喔。</p>');
+}
+function openDm(k: string, n: string) {
+  dmWith = { k, n }; dmLog = [];
+  $('frTitle').textContent = `💬 ${n}`; $('frBack').hidden = false; $('dmForm').hidden = false;
+  $('frBody').innerHTML = '<p class="muted fr-empty">載入中…</p>';
+  const f = friends.find((x) => x.k === k);
+  if (f?.un) { setUnread(unreadAll - f.un); f.un = 0; }
+  net?.send({ t: 'dmLoad', k });
+  if (!matchMedia('(pointer: coarse)').matches) $('dmInput').focus();
+}
+function drawDm() {
+  const box = $('frBody'); box.innerHTML = '';
+  const log = document.createElement('div'); log.className = 'dm-log';
+  if (!dmLog.length) log.innerHTML = `<p class="fr-empty">跟 ${esc(dmWith?.n ?? '')} 打聲招呼吧 👋</p>`;
+  let lastDay = '';
+  for (const d of dmLog) {
+    const day = new Date(d.at).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' });
+    if (day !== lastDay) { log.insertAdjacentHTML('beforeend', `<div class="dm-day">${day}</div>`); lastDay = day; }
+    const b = document.createElement('div'); b.className = `dm-msg${d.me ? ' me' : ''}`;
+    const t = document.createElement('span'); t.textContent = d.text;
+    const tm = document.createElement('small'); tm.textContent = new Date(d.at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+    b.append(t, tm); log.append(b);
+  }
+  box.append(log);
+  const del = document.createElement('button'); del.type = 'button'; del.className = 'fr-del'; del.textContent = '解除好友';
+  del.onclick = () => {
+    if (!dmWith || !confirm(`解除和「${dmWith.n}」的好友關係？\n你們的私訊紀錄也會一起刪掉。`)) return;
+    net?.send({ t: 'frDel', k: dmWith.k }); toast(`已解除和 ${dmWith.n} 的好友關係`); openFriends();
+  };
+  box.append(del);
+  log.scrollTop = log.scrollHeight;
+}
+function gotDm(m: { k: string; me: boolean; text: string; at: number; n?: string }) {
+  if (dmWith?.k === m.k && !$('friendPanel').hidden) {
+    dmLog = [...dmLog, { me: m.me, text: m.text, at: m.at }].slice(-60); drawDm();
+    // reading it here: the store marks it read when the conversation's loaded next, so keep that in step
+    if (!m.me) net?.send({ t: 'dmLoad', k: m.k });
+    return;
+  }
+  if (m.me) return;
+  const f = friends.find((x) => x.k === m.k); if (f) f.un++;
+  setUnread(unreadAll + 1);
+  const t = document.createElement('div'); t.className = 'card dm-toast';
+  const who = document.createElement('b'); who.textContent = `💬 ${m.n ?? f?.n ?? '好友'}`;
+  const tx = document.createElement('span'); tx.textContent = m.text.length > 40 ? m.text.slice(0, 40) + '…' : m.text;
+  t.append(who, tx);
+  t.onclick = () => { t.remove(); openFriends(); openDm(m.k, m.n ?? f?.n ?? '好友'); };
+  document.querySelector('.dm-toast')?.remove();
+  document.body.append(t); drums.chime();
+  setTimeout(() => t.remove(), 8000);
+}
+$('btnFriends').onclick = () => { $('btnMore').setAttribute('aria-expanded', 'false'); $('btnMore').closest('.open')?.classList.remove('open'); openFriends(); };
+$('frBack').onclick = () => openFriends();
+($('dmForm') as HTMLFormElement).onsubmit = (e) => {
+  e.preventDefault();
+  const inp = $('dmInput') as HTMLInputElement, text = inp.value.trim();
+  if (!text || !dmWith) return;
+  net?.send({ t: 'dm', k: dmWith.k, text: text.slice(0, 200) });
+  inp.value = '';
+};
 
 // tap another chick to open its card
 let downAt = { x: 0, y: 0, t: 0 };

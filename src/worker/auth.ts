@@ -164,6 +164,13 @@ interface Visits { last: number; visits: number; secs: number; name: string; isl
 interface BlockList { name: string; list: { k: string; n: string; at: number }[] }
 export const BLOCK_MAX = 30;
 
+/** a friend, by their code and the name they had when you became friends */
+interface Friend { k: string; n: string }
+/** one private message: who from, the text, when */
+interface Dm { f: string; t: string; at: number }
+const FRIEND_MAX = 100, DM_PER_DAY = 300;
+/** the key of a conversation between two players, the same whichever of them asks */
+const pair = (a: string, b: string) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 /** a marriage, as each side keeps it: the other's code, their name then, and the day it was registered */
 interface Spouse { pk: string; name: string; since: number }
 export class Accounts extends DurableObject<AuthEnv> {
@@ -230,6 +237,64 @@ export class Accounts extends DurableObject<AuthEnv> {
     else await this.ctx.storage.delete(`blk:${pk}`);
     return list;
   }
+  // ---- friends (both said yes) and private messages between them ----
+  async friends(pk: string) { return (await this.ctx.storage.get<Friend[]>(`fr:${pk}`)) ?? []; }
+  /** both sides added, at most FRIEND_MAX each */
+  async befriend(a: { pk: string; name: string }, b: { pk: string; name: string }) {
+    if (a.pk === b.pk) return false;
+    const [fa, fb] = await Promise.all([this.friends(a.pk), this.friends(b.pk)]);
+    if (fa.length >= FRIEND_MAX || fb.length >= FRIEND_MAX) return false;
+    const add = (l: Friend[], f: Friend) => [...l.filter((x) => x.k !== f.k), f];
+    await this.ctx.storage.put({ [`fr:${a.pk}`]: add(fa, { k: b.pk, n: b.name.slice(0, 12) }), [`fr:${b.pk}`]: add(fb, { k: a.pk, n: a.name.slice(0, 12) }) });
+    return true;
+  }
+  async unfriend(a: string, b: string) {
+    const [fa, fb] = await Promise.all([this.friends(a), this.friends(b)]);
+    await this.ctx.storage.put({ [`fr:${a}`]: fa.filter((x) => x.k !== b), [`fr:${b}`]: fb.filter((x) => x.k !== a) });
+    await this.ctx.storage.delete(`dmc:${pair(a, b)}`);
+  }
+  /** which island someone is on right now, kept only for players with friends (one write as
+   *  they come, one as they go; a later connection isn't wiped by an earlier one closing) */
+  async setPres(pk: string, island: string, conn: string) { await this.ctx.storage.put(`pr:${pk}`, { i: island, c: conn, at: Date.now() }); }
+  async leftPres(pk: string, conn: string) {
+    const p = await this.ctx.storage.get<{ c: string }>(`pr:${pk}`);
+    if (p?.c === conn) await this.ctx.storage.delete(`pr:${pk}`);
+  }
+  /** on arriving: your friends' count, how many messages are waiting, and you're findable */
+  async arrive(pk: string, island: string, conn: string) {
+    const [fr, un] = await Promise.all([this.friends(pk), this.unread(pk)]);
+    if (fr.length) await this.setPres(pk, island, conn);
+    return { friends: fr.length, unread: Object.values(un).reduce((n, v) => n + v, 0) };
+  }
+  async presence(pks: string[]) {
+    const got = await this.ctx.storage.get<{ i: string; at: number }>(pks.slice(0, FRIEND_MAX).map((k) => `pr:${k}`));
+    const out: Record<string, string> = {};
+    for (const [key, v] of got) if (v && Date.now() - v.at < 12 * 3600_000) out[key.slice(3)] = v.i;
+    return out;
+  }
+  /** a private message, friends only; a day's worth each is capped, and only the last 60 of a conversation kept */
+  async dmSend(from: { pk: string; name: string }, to: string, text: string): Promise<{ error: string } | { at: number }> {
+    const fr = await this.friends(from.pk);
+    if (!fr.some((f) => f.k === to)) return { error: '只能私訊好友喔' };
+    const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10), dk = `dmd:${from.pk}:${day}`;
+    const sent = ((await this.ctx.storage.get<number>(dk)) ?? 0) + 1;
+    if (sent > DM_PER_DAY) return { error: '今天的私訊已經傳很多了，明天再聊吧' };
+    const at = Date.now(), ck = `dmc:${pair(from.pk, to)}`;
+    const conv = ((await this.ctx.storage.get<Dm[]>(ck)) ?? []).concat({ f: from.pk, t: text, at }).slice(-60);
+    const un = (await this.ctx.storage.get<Record<string, number>>(`dmu:${to}`)) ?? {};
+    un[from.pk] = Math.min(99, (un[from.pk] ?? 0) + 1);
+    await this.ctx.storage.put({ [dk]: sent, [ck]: conv, [`dmu:${to}`]: un });
+    return { at };
+  }
+  /** a conversation, and it's read now */
+  async dmHistory(pk: string, other: string) {
+    const conv = (await this.ctx.storage.get<Dm[]>(`dmc:${pair(pk, other)}`)) ?? [];
+    const un = (await this.ctx.storage.get<Record<string, number>>(`dmu:${pk}`)) ?? {};
+    if (un[other]) { delete un[other]; await this.ctx.storage.put(`dmu:${pk}`, un); }
+    return conv;
+  }
+  async unread(pk: string) { return (await this.ctx.storage.get<Record<string, number>>(`dmu:${pk}`)) ?? {}; }
+
   // ---- marriage, registered at the 戶政事務所: kept by each player's code, both sides ----
   /** who this player is married to, if anyone */
   async spouse(pk: string) { return (await this.ctx.storage.get<Spouse>(`m:${pk}`)) ?? null; }

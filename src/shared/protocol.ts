@@ -60,6 +60,13 @@ export type ClientMsg =
   | { t: 'wed'; to: string; op: 'marry' | 'divorce' }
   /** the answer to that, from the one asked */
   | { t: 'wedAns'; from: string; yes: boolean }
+  // friends: asked of someone on your island, both saying yes; then private messages, friends only
+  | { t: 'fr'; to: string }
+  | { t: 'frAns'; from: string; yes: boolean }
+  | { t: 'frDel'; k: string }
+  | { t: 'frList' }
+  | { t: 'dm'; k: string; text: string }
+  | { t: 'dmLoad'; k: string }
   | { t: 'wear'; wear: string | null }
   /** something that happens only on your own device (a dive, a slide, a book read), counted for the stats */
   | { t: 'ev'; e: string }
@@ -85,7 +92,7 @@ export type ServerMsg =
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
@@ -93,6 +100,17 @@ export type ServerMsg =
   | { t: 'put'; id: string; put: Put | null }
   | { t: 'wedAsk'; from: string; name: string; op: 'marry' | 'divorce' }
   | { t: 'wedNo'; name: string; op: 'marry' | 'divorce' }
+  | { t: 'frAsk'; from: string; name: string }
+  | { t: 'frNo'; name: string }
+  /** you're friends now (both sides get it) */
+  | { t: 'frNew'; k: string; n: string }
+  /** your friends: code, name, the island they're on if they're playing now, unread messages from them */
+  | { t: 'frList'; list: { k: string; n: string; on: string | null; un: number }[] }
+  /** a private message: the conversation (the other one's code), who wrote it, the text, when */
+  | { t: 'dm'; k: string; me: boolean; text: string; at: number; n?: string }
+  | { t: 'dmHist'; k: string; list: { me: boolean; text: string; at: number }[] }
+  /** on arriving: how many private messages are waiting */
+  | { t: 'dmUnread'; n: number }
   /** registered: a and b are now married (or no longer); since: the day */
   | { t: 'wed'; a: string; b: string; an: string; bn: string; op: 'marry' | 'divorce'; since: number }
   | { t: 'w'; id: string; wear: string | null }

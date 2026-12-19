@@ -65,8 +65,9 @@
       <div class="top-actions">
         <button id="btnPhoto" class="chip">📷 拍照</button>
         <button id="btnInvite" class="chip">邀請朋友</button>
-        <button id="btnMore" class="chip more" aria-label="更多：音樂、音效、說明" aria-expanded="false">⋯</button>
+        <button id="btnMore" class="chip more" aria-label="更多：好友、音樂、音效、說明" aria-expanded="false">⋯<i class="dot" hidden></i></button>
         <span class="more-items">
+          <button id="btnFriends" class="chip" aria-label="好友和私訊">👥 好友<i class="dot" hidden></i></button>
           <button id="btnAlbum" class="chip" aria-label="我的收集冊">📖 收集冊</button>
           <button id="btnMusic" class="chip" aria-pressed="true">音樂：開</button>
           <button id="btnSound" class="chip" aria-pressed="true">音效：開</button>
@@ -127,6 +128,11 @@
     <div id="albumPanel" class="card sheet" hidden>
       <div class="sheet-head"><h2>📖 我的收集冊</h2><button class="close" data-close aria-label="關閉">×</button></div>
       <div class="album" id="albumBody"></div>
+    </div>
+    <div id="friendPanel" class="card sheet" hidden>
+      <div class="sheet-head"><button class="fr-back" id="frBack" hidden aria-label="回好友名單">‹</button><h2 id="frTitle">👥 我的好友</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div id="frBody"></div>
+      <form id="dmForm" class="dm-form" hidden autocomplete="off"><input id="dmInput" maxlength="200" placeholder="傳私訊給好友…" enterkeyhint="send"><button type="submit">送出</button></form>
     </div>
     <div id="wedPanel" class="card sheet" hidden>
       <div class="sheet-head"><h2>💍 2 號櫃台・結婚離婚登記</h2><button class="close" data-close aria-label="關閉">×</button></div>

@@ -303,6 +303,14 @@ interface Att {
   /** a registration asked of someone at the counter, waiting for their answer */
   wedAsk?: { to: string; op: 'marry' | 'divorce'; at: number } | null;
   lastWed?: number;
+  /** a friend request waiting for an answer, and the rate windows for friends and private messages */
+  frAsk?: { to: string; at: number } | null;
+  lastFr?: number;
+  /** has friends, so the accounts store knows where they are */
+  hasFr?: boolean;
+  lastDm?: number;
+  dmWin?: number;
+  dmN?: number;
   wear?: string | null;
   lastWear?: number;
   /** which net game you're playing, and on which side */
@@ -394,6 +402,18 @@ export class Island extends DurableObject<Env> {
       this.send(ws, { t: 'err', code: 'elsewhere', msg: '你已經在另一台裝置登入了' });
       try { ws.close(4001, 'elsewhere'); } catch { /* already closing */ }
     }
+  }
+
+  /** a private message for someone who may be on this island: true if they got it */
+  dmIn(toPk: string, m: { k: string; text: string; at: number; n: string }) {
+    let got = false;
+    for (const ws of this.ctx.getWebSockets()) {
+      const p = this.att(ws);
+      if (!p.joined || p.pk !== toPk) continue;
+      this.send(ws, { t: 'dm', k: m.k, me: false, text: m.text, at: m.at, n: m.n });
+      got = true;
+    }
+    return got;
   }
 
   /** the band song playing (or counting in) on this island, if any */
@@ -497,11 +517,14 @@ export class Island extends DurableObject<Env> {
       a.pk = (await hashId(a.uid ? `u:${a.uid}` : `g:${a.guest}`)).slice(0, 10);
       a.bk = (await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).blocks(a.pk).catch(() => [] as string[])).slice(-BLOCK_MAX);
       { const m = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).spouse(a.pk).catch(() => null); a.sp = m ? { pk: m.pk, name: m.name } : null; }
+      const arr = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).arrive(a.pk, a.island, a.id).catch(() => null);
+      a.hasFr = !!arr?.friends;
       ws.serializeAttachment(a);
       this.bump('join'); this.bump(`dev:${a.dev ?? 'd'}`); this.bump(`cc:${a.cc ?? 'XX'}`);
       this.visitors.add(await hashId(a.guest));
       this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().filter(([, p]) => p.id === a.id || !apart(a, p)).map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now(), band: this.bandSong(now) ?? undefined });
       for (const [id, v] of Object.entries(this.courts)) if (v.cur) this.send(ws, { t: 'vb', c: id, s: v });
+      if (arr?.unread) this.send(ws, { t: 'dmUnread', n: arr.unread });
       this.broadcast({ t: 'join', p: pub(a) }, ws);
       await this.reportCount(a.island);
       return;
@@ -728,6 +751,8 @@ export class Island extends DurableObject<Env> {
           other = this.joined(ws).find(([, p]) => p.id === String(msg.id));
           if (!other?.[1].pk) return;
           list = await accounts.setBlock(a.pk, a.name, other[1].pk, other[1].name, true);
+          // blocking a friend ends the friendship (and the conversation)
+          await accounts.unfriend(a.pk, other[1].pk).catch(() => {});
           // blocking the one you're married to ends the marriage (nobody is kept in one)
           if (a.sp?.pk === other[1].pk && (await accounts.divorce(a.pk, other[1].pk).catch(() => false))) {
             const [ows, o] = other; a.sp = null; o.sp = null; ows.serializeAttachment(o);
@@ -902,6 +927,78 @@ export class Island extends DurableObject<Env> {
         fp.sp = null; a.sp = null; fws.serializeAttachment(fp); ws.serializeAttachment(a);
         this.bump('divorce');
         this.broadcast({ t: 'wed', a: fp.id, b: a.id, an: fp.name, bn: a.name, op, since: now });
+        return;
+      }
+      case 'fr': case 'frAns': case 'frDel': case 'frList': {
+        // friends: asked face to face on the same island, both saying yes
+        if (!a.pk) return;
+        if (now - (a.lastFr ?? 0) < (msg.t === 'frList' ? 800 : 1500)) return;
+        a.lastFr = now;
+        const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'));
+        if (msg.t === 'frList') {
+          ws.serializeAttachment(a);
+          const fr = await accounts.friends(a.pk).catch(() => []);
+          const [on, un] = await Promise.all([accounts.presence(fr.map((f) => f.k)).catch(() => ({} as Record<string, string>)), accounts.unread(a.pk).catch(() => ({} as Record<string, number>))]);
+          return this.send(ws, { t: 'frList', list: fr.map((f) => ({ k: f.k, n: f.n, on: on[f.k] ?? null, un: un[f.k] ?? 0 })) });
+        }
+        if (msg.t === 'frDel') {
+          ws.serializeAttachment(a);
+          await accounts.unfriend(a.pk, String(msg.k).slice(0, 12)).catch(() => {});
+          return this.send(ws, { t: 'frList', list: (await accounts.friends(a.pk).catch(() => [])).map((f) => ({ k: f.k, n: f.n, on: null, un: 0 })) });
+        }
+        if (msg.t === 'fr') {
+          const to = this.joined(ws).find(([, p]) => p.id === String(msg.to));
+          ws.serializeAttachment(a);
+          if (!to || apart(a, to[1]) || !to[1].pk || to[1].pk === a.pk) return;
+          if (to[1].bk?.includes(a.pk) || a.bk?.includes(to[1].pk)) return this.send(ws, { t: 'deny', what: 'fr', msg: '沒辦法加這位好友' });
+          if ((await accounts.friends(a.pk).catch(() => [])).some((f) => f.k === to[1].pk)) return this.send(ws, { t: 'deny', what: 'fr', msg: `你和${to[1].name}已經是好友了` });
+          a.frAsk = { to: to[1].id, at: now }; ws.serializeAttachment(a);
+          this.bump('fr:ask');
+          return this.send(to[0], { t: 'frAsk', from: a.id, name: a.name });
+        }
+        const from = this.joined(ws).find(([, p]) => p.id === String(msg.from) && p.frAsk?.to === a.id && now - p.frAsk.at < 120_000);
+        ws.serializeAttachment(a);
+        if (!from) return;
+        const [fws, fp] = from;
+        fp.frAsk = null; fws.serializeAttachment(fp);
+        if (!msg.yes) return this.send(fws, { t: 'frNo', name: a.name });
+        if (!fp.pk || !(await accounts.befriend({ pk: fp.pk, name: fp.name }, { pk: a.pk, name: a.name }).catch(() => false))) {
+          return this.send(ws, { t: 'deny', what: 'fr', msg: '加好友沒有成功：可能好友已經太多了（最多 100 位）' });
+        }
+        for (const [w, p] of [[ws, a], [fws, fp]] as const) {
+          if (!p.hasFr) { p.hasFr = true; w.serializeAttachment(p); await accounts.setPres(p.pk!, p.island, p.id).catch(() => {}); }
+        }
+        this.bump('fr:new');
+        this.send(ws, { t: 'frNew', k: fp.pk, n: fp.name });
+        this.send(fws, { t: 'frNew', k: a.pk, n: a.name });
+        return;
+      }
+      case 'dm': case 'dmLoad': {
+        // private messages, friends only: filtered like chat, a few a minute, a day's worth capped by the store
+        if (!a.pk) return;
+        const k = String(msg.k ?? '').slice(0, 12);
+        const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'));
+        if (msg.t === 'dmLoad') {
+          if (now - (a.lastDm ?? 0) < 500) return;
+          a.lastDm = now; ws.serializeAttachment(a);
+          const list = await accounts.dmHistory(a.pk, k).catch(() => []);
+          return this.send(ws, { t: 'dmHist', k, list: list.map((d) => ({ me: d.f === a.pk, text: d.t, at: d.at })) });
+        }
+        if (a.mutedUntil > now) return this.send(ws, { t: 'deny', what: 'dm', msg: '你被暫時禁言，等一下才能傳訊息' });
+        if (now - (a.dmWin ?? 0) > 60_000) { a.dmWin = now; a.dmN = 0; }
+        if (now - (a.lastDm ?? 0) < 1000 || (a.dmN = (a.dmN ?? 0) + 1) > 15) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'dm', msg: '傳慢一點喔' }); }
+        a.lastDm = now; ws.serializeAttachment(a);
+        const text = cleanChat(String(msg.text ?? '')).slice(0, 200);
+        if (!text) return;
+        const r = await accounts.dmSend({ pk: a.pk, name: a.name }, k, text).catch((): { error: string } => ({ error: '傳送失敗，再試一次' }));
+        if ('error' in r) return this.send(ws, { t: 'deny', what: 'dm', msg: r.error });
+        this.bump('dm');
+        this.send(ws, { t: 'dm', k, me: true, text, at: r.at });
+        // to them: here if they're here, else on the island they're on
+        const m = { k: a.pk, text, at: r.at, n: a.name };
+        if (this.dmIn(k, m)) return;
+        const on = (await accounts.presence([k]).catch(() => ({} as Record<string, string>)))[k];
+        if (on && on !== a.island) await this.env.ISLAND.get(this.env.ISLAND.idFromName(on)).dmIn(k, m).catch(() => false);
         return;
       }
       case 'put': {
@@ -1182,6 +1279,7 @@ export class Island extends DurableObject<Env> {
     if (a.joined && a.joinedAt) this.bump('playsec', Math.min(12 * 3600, Math.round((Date.now() - a.joinedAt) / 1000)));
     // a signed-in player's visit, for the owner's per-player page: one small write when they leave
     if (a.uid) await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).release(a.uid, a.id).catch(() => {});
+    if (a.hasFr && a.pk) await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).leftPres(a.pk, a.id).catch(() => {});
     if (a.joined && a.joinedAt && a.uid) {
       const secs = Math.min(12 * 3600, Math.round((Date.now() - a.joinedAt) / 1000));
       await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).visited(a.uid, { secs, name: a.name, island: a.island, species: a.species }).catch(() => {});

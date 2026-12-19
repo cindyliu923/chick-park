@@ -615,6 +615,52 @@ test('blocking is both ways: neither sees the other, nothing passes between them
   await b2.wait((m) => m.t === 'join' && m.p.id === wa.id);
 });
 
+test('friends: asked face to face, private messages only between friends, slowed down, ended by a block', { skip }, async () => {
+  const run = Date.now().toString(36);
+  const a = client('fa'), b = client('fb'), c = client('fc');
+  await Promise.all([a.open, b.open, c.open]);
+  const hi = (x, name, g) => x.send({ t: 'hello', name, species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `${g}${run}`, x: 14, z: 30, ry: 0 });
+  hi(a, '好友甲', 'fa'); const wa = await a.wait((m) => m.t === 'welcome');
+  hi(b, '好友乙', 'fb'); const wb = await b.wait((m) => m.t === 'welcome');
+  hi(c, '路人丙', 'fc'); await c.wait((m) => m.t === 'welcome');
+  await a.wait((m) => m.t === 'join' && m.p.id === wb.id);
+  // not friends yet: no private messages
+  a.send({ t: 'frList' });
+  assert.equal((await a.wait((m) => m.t === 'frList')).list.length, 0);
+  // asked, said no, asked again, said yes
+  await sleep(1600); a.send({ t: 'fr', to: wb.id });
+  const ask = await b.wait((m) => m.t === 'frAsk');
+  assert.equal(ask.name, '好友甲');
+  b.send({ t: 'frAns', from: wa.id, yes: false });
+  await a.wait((m) => m.t === 'frNo');
+  await sleep(1600); a.send({ t: 'fr', to: wb.id }); await b.wait((m) => m.t === 'frAsk');
+  // someone else can't answer for b
+  c.send({ t: 'frAns', from: wa.id, yes: true }); await sleep(300);
+  assert.ok(!c.msgs.some((m) => m.t === 'frNew'));
+  await sleep(1600); b.send({ t: 'frAns', from: wa.id, yes: true });
+  const na = await a.wait((m) => m.t === 'frNew'), nb = await b.wait((m) => m.t === 'frNew');
+  assert.equal(na.n, '好友乙'); assert.equal(nb.n, '好友甲');
+  // a private message: only b gets it, and it's kept
+  a.send({ t: 'dm', k: na.k, text: '晚上一起去夜市' });
+  assert.equal((await a.wait((m) => m.t === 'dm' && m.me)).text, '晚上一起去夜市');
+  const got = await b.wait((m) => m.t === 'dm' && !m.me);
+  assert.equal(got.k, nb.k); assert.equal(got.n, '好友甲');
+  await sleep(300); assert.ok(!c.msgs.some((m) => m.t === 'dm'), 'nobody else hears it');
+  await sleep(600); b.send({ t: 'dmLoad', k: nb.k });
+  assert.deepEqual((await b.wait((m) => m.t === 'dmHist')).list.map((d) => [d.me, d.text]), [[false, '晚上一起去夜市']]);
+  // too fast: slowed down
+  await sleep(1100); a.send({ t: 'dm', k: na.k, text: '一' }); a.send({ t: 'dm', k: na.k, text: '二' });
+  await a.wait((m) => m.t === 'deny' && m.what === 'dm');
+  // to a stranger's code: refused
+  await sleep(1100); c.send({ t: 'dm', k: na.k, text: '你好' });
+  assert.match((await c.wait((m) => m.t === 'deny' && m.what === 'dm')).msg, /好友/);
+  // a block ends the friendship
+  await sleep(1600); a.send({ t: 'block', id: wb.id }); const bl = await a.wait((m) => m.t === 'blocks');
+  await sleep(900); a.send({ t: 'frList' });
+  assert.equal((await a.wait((m) => m.t === 'frList')).list.length, 0);
+  await sleep(1600); a.send({ t: 'unblock', k: bl.list[0].k }); await a.wait((m) => m.t === 'blocks');
+});
+
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {
   const bad = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws/anything-goes`);
   assert.equal(await new Promise((res) => { bad.onopen = () => res('open'); bad.onerror = () => res('refused'); }), 'refused');
