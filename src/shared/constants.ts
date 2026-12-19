@@ -3,6 +3,17 @@
 
 export const ISLAND_RADIUS = 104;
 export const WALK_RADIUS = 101;
+// ---- 小雞村: a small island of homes off the west coast, at the end of the old street, over a
+// wooden bridge (more with the house plots, further down)
+export const VILLAGE = {
+  /** the islet: its centre, its sand's edge (R), where the grass gives way to sand (grass) */
+  x: -163, z: 0, R: 30, grass: 25.5,
+  /** the bridge, straight out west along z = 0 from the island's beach to the islet's */
+  bx0: -98.5, bx1: -134.5, bw: 3.2, deck: 0.42,
+  /** the village lane, from the bridge's foot to the green at the far end */
+  lane: { x0: -133, x1: -180, w: 3.2 },
+  green: { x: -184, z: 0, r: 4.5 },
+};
 export const ISLAND_CAPACITY = 40;
 export const SPOT_REACH = 2.4; // how close you must be to use a spot
 
@@ -416,6 +427,12 @@ export const wfAt = (r: number, l = 0) => ({ x: wfOut.x * r + wfSide.x * l, z: w
  *  so waves run up it and slide back. By the pier and the water-fun jetties it drops away at
  *  once, so boats there float in real water. The shoreline wanders a little, like a real one. */
 export function shelfY(x: number, z: number) {
+  // 小雞村's islet: its beach shelving down into the sea all round
+  const dv = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
+  if (dv < VILLAGE.R + 22) return Math.max(mainShelf(x, z), dv <= VILLAGE.R - 1.5 ? 0 : Math.max(-3, -(dv - (VILLAGE.R - 1.5)) * 0.17));
+  return mainShelf(x, z);
+}
+function mainShelf(x: number, z: number) {
   const r = Math.hypot(x, z);
   if (r <= ISLAND_RADIUS) return 0;
   const a = Math.atan2(x, z);
@@ -559,7 +576,37 @@ export const muayEntry = { x: MUAY_HALL.x, z: MUAY_HALL.z + MUAY_HALL.d / 2 - 3.
 export const muayExit = { x: MUAY_HALL.x, z: MUAY_HALL.z + MUAY_HALL.d / 2 - 0.9 };
 /** the fight ring inside: you climb in at the red corner */
 export const MUAY_RING = { x: MUAY_HALL.x, z: MUAY_HALL.z - 2, size: 6.4, h: 0.6 };
-export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL, LIB_HALL, MUAY_HALL, REEF];
+// ---- 小雞村: a small island of homes off the west coast, at the end of the old street, over a
+// wooden bridge. Each signed-in player has a home; along the lane you see yours and your friends'.
+/** the house plots: four each side of the lane, each a cottage behind a little front garden, its
+ *  door facing the lane (ry: the way the front faces) */
+export const HOME_PLOTS = [-143.5, -154, -164.5, -175].flatMap((x, i) => [1, -1].map((s, k) => ({
+  i: i * 2 + k, x, z: s * 10.2, ry: s > 0 ? Math.PI : 0, side: s,
+  /** the front door, and where you stand to go in */
+  door: { x, z: s * 7.25 }, step: { x, z: s * 6.2 },
+})));
+/** the house's footprint (w along the lane, d across it) and its plot's fence */
+export const HOME_SIZE = { w: 6.4, d: 5.6, plotW: 9.6, plotFront: 3.2, plotBack: 15.6 };
+/** inside a home: one room far off the map, shown to whoever's home it is */
+export const HOME_ROOM: Room = { id: 'home', name: '我的家', x: -260, z: -330, w: 11, d: 8.5 };
+export const homeEntry = { x: HOME_ROOM.x, z: HOME_ROOM.z + HOME_ROOM.d / 2 - 1.4, ry: Math.PI };
+export const homeExit = { x: HOME_ROOM.x, z: HOME_ROOM.z + HOME_ROOM.d / 2 - 0.6 };
+/** on the bridge's planks (the ramps at either end included) */
+export function onBridge(x: number, z: number, pad = 0) {
+  const V = VILLAGE;
+  return x <= V.bx0 + 1 + pad && x >= V.bx1 - 1 - pad && Math.abs(z) <= V.bw / 2 + pad;
+}
+/** on the village islet (to the edge of its sand), or on the bridge out to it */
+export function onVillage(x: number, z: number, pad = 0) {
+  return Math.hypot(x - VILLAGE.x, z - VILLAGE.z) <= VILLAGE.R - 1.2 + pad || onBridge(x, z, pad);
+}
+/** how high the bridge's deck is here: a gentle ramp up from each shore, then level */
+export function bridgeY(x: number) {
+  const V = VILLAGE, a = V.bx0 + 1 - x, b = x - (V.bx1 - 1), ramp = 4;
+  return V.deck * Math.min(1, Math.max(0, Math.min(a, b) / ramp));
+}
+
+export const ROOMS: Room[] = [{ id: 'hall', name: '城堡大廳', ...HALL }, ...GYM_FLOORS, ...SHOP_ROOMS, CONF_HALL, LIB_HALL, MUAY_HALL, REEF, HOME_ROOM];
 /** the indoor room a point is in, if any */
 export function roomAt(x: number, z: number, pad = 0): Room | null {
   return ROOMS.find((r) => Math.abs(x - r.x) <= r.w / 2 + pad && Math.abs(z - r.z) <= r.d / 2 + pad) ?? null;
@@ -752,6 +799,7 @@ export const PATHS: [number, number, number, number, number][] = [
   [24.5, 13, 22.5, 16, 2.6], [23.5, 26, 33, 80, 2.8],
   [33, 0, 41, 0, 4], [NIGHT_MARKET.x0, 0, NIGHT_MARKET.x1, 0, NIGHT_MARKET.w],
   [-34, 0, -37, 0, 4],
+  [-80, 0, -98.5, 0, 3.2], // from the old street's end out to the bridge to 小雞村
   [-27.5, -31, -30, -45, 3.4],
   [0, 40, 0, TRAM.r - 4, 3], [0, -28, 0, -(TRAM.r - 4), 3],
   [0, TRAM.r - 4, 0, VOLLEY.z - VOLLEY.w - 2, 3], // across the track to the volleyball court
@@ -996,6 +1044,8 @@ export function groundHeight(x: number, z: number): number {
   const m = BOULDER.mats; if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1) return m.h; // on the crash mats
   // the skate park's ramps, funbox and ledge
   if (Math.abs(x - SKATE.x) < 12 && Math.abs(z - SKATE.z) < 12) { const L = skateLocal(x, z), h = skateHeight(L.lx, L.lz); if (h !== null) return h; }
+  // the bridge out to 小雞村
+  if (onBridge(x, z)) return bridgeY(x);
   // the fishing pier's planks
   if (onDock(x, z)) return 0.06;
   // the boarding jetties' plank decks (7 m out from the shore, 2.4 m wide)

@@ -2,7 +2,7 @@ import { BLOCK_MAX } from './auth';
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
-  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock, isSwimwear,
+  REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock, onVillage, isSwimwear,
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat, LENT, type Put,
   type Accessory, type Activity, type Species, type Style,
@@ -516,7 +516,7 @@ export class Island extends DurableObject<Env> {
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
       // coming back after a dropped connection: carry on where you were, if that's somewhere you can be
       const bx = num(msg.x, -600, 600), bz = num(msg.z, -600, 600), bry = num(msg.ry, -100, 100);
-      if (bx !== null && bz !== null && (roomAt(bx, bz) || onDock(bx, bz) || onJetty(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
+      if (bx !== null && bz !== null && ((roomAt(bx, bz) && (roomAt(bx, bz)!.id !== 'home' || !!a.uid)) || onDock(bx, bz) || onJetty(bx, bz) || onVillage(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
       else Object.assign(a, randomSpawn());
       a.joined = true; a.joinedAt = now;
       // one account, one chick: signing in here takes the account off any other device
@@ -553,7 +553,10 @@ export class Island extends DurableObject<Env> {
         if (x === null || z === null || ry === null) return;
         const d = Math.hypot(x, z);
         const steering = a.a === 'drive' && !!swanSpot(a.spot) && !swanSpot(a.spot)!.passenger;
-        if (roomAt(x, z) || onDock(x, z, 0.5) || onJetty(x, z, 0.5)) { /* indoors, or out on the pier or a jetty */ }
+        const inRoom = roomAt(x, z);
+        // a home is only for a signed-in player (their own, for now)
+        if (inRoom?.id === 'home' && !a.uid) return;
+        if (inRoom || onDock(x, z, 0.5) || onJetty(x, z, 0.5) || onVillage(x, z, 0.5)) { /* indoors, out on the pier or a jetty, or over at 小雞村 */ }
         else if (steering && inSwanLake(x, z, 1)) { /* pedalling a swan boat about its stretch of sea */ }
         else if (steering) return; // a swan can't leave the ropes
         else if (a.wear && a.a === 'idle' && swimmable(x, z)) { /* in swimwear, out swimming in the sea */ }

@@ -6,7 +6,7 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, type Put, LENT, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
-  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
+  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   SWIM_R, swimmable, swanSpot, swanSeat, onJetty, jettyAt, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
@@ -37,6 +37,7 @@ import { Baker, markDynamic } from './bake';
 import { catchModel } from './catchmodels';
 import { BITES, eatPlan, setLeft } from './eating';
 import { SONGS } from '../shared/songs';
+import { Village, type Owner } from './village';
 import { Juice } from './juice';
 import { findFights, settleLater } from './zfight';
 import { Hangouts } from './hangouts';
@@ -120,6 +121,7 @@ await breathe();
 const world = await buildWorld(scene);
 await breathe();
 const town = await buildTown(scene, world.colliders, world.glowPoints);
+const village = new Village(scene, world.colliders, world.glowPoints);
 await breathe();
 townEvents.onEnter = (id) => { if (id === 'store') drums.chime(); };
 buildShrine(scene, world.colliders, world.glowPoints);
@@ -164,7 +166,7 @@ let wadeSwim = false; // walking back out of the sea after the beach slide
  *  deep enough to swim, and the height to put a chick at: on the sand while wading, at the
  *  surface (riding the waves) while swimming. Null on land, on the pier and jetties, indoors. */
 function seaStand(x: number, z: number, swimmingNow = false) {
-  if (Math.hypot(x, z) <= ISLAND_RADIUS - 0.5 || roomAt(x, z) || groundHeight(x, z) > 0.05 || onDock(x, z, 0.1) || onJetty(x, z, 0.1)) return null;
+  if (Math.hypot(x, z) <= ISLAND_RADIUS - 0.5 || roomAt(x, z) || groundHeight(x, z) > 0.05 || onDock(x, z, 0.1) || onJetty(x, z, 0.1) || onVillage(x, z, 0.1)) return null;
   const bed = shelfY(x, z), w = waveHeight(x, z, t, bed - SEA_Y), surface = SEA_Y + w.h, depth = surface - bed;
   if (depth < 0.05) return { depth: 0, swim: false, surface, crest: w.crest, shoal: w.shoal, y: bed }; // wet sand a wave has just left: stand on it
   const swim = depth > (swimmingNow ? 0.65 : 0.85); // a little give, so you don't flip between the two
@@ -524,6 +526,7 @@ function onMessage(m: ServerMsg) {
       url.searchParams.set('island', m.island);
       history.replaceState(null, '', url);
       updateBadge();
+      refreshVillage();
       break;
     }
     case 'vb': courts.get(m.c)?.setState(m.s); break;
@@ -537,7 +540,7 @@ function onMessage(m: ServerMsg) {
       if (!$('friendPanel').hidden && !dmWith) net?.send({ t: 'frList' });
       break;
     }
-    case 'frList': friends = m.list; groups = m.groups ?? []; setUnread(m.list.reduce((n, f) => n + f.un, 0) + groups.reduce((n, g) => n + g.un, 0)); if (!$('friendPanel').hidden && !dmWith && !gpWith && !gpMaking) drawFriends(); break;
+    case 'frList': friends = m.list; refreshVillage(); groups = m.groups ?? []; setUnread(m.list.reduce((n, f) => n + f.un, 0) + groups.reduce((n, g) => n + g.un, 0)); if (!$('friendPanel').hidden && !dmWith && !gpWith && !gpMaking) drawFriends(); break;
     case 'gm': gotGm(m); break;
     case 'gmHist': if (gpWith?.g === m.g) { gpWith = m; drawGroup(); } break;
     case 'gpUp': {
@@ -1199,7 +1202,7 @@ function askWed(from: string, name: string, op: 'marry' | 'divorce') {
 function wedded(m: { a: string; b: string; an: string; bn: string; op: 'marry' | 'divorce'; since: number }) {
   const marry = m.op === 'marry';
   for (const [id, name, other] of [[m.a, m.an, m.bn], [m.b, m.bn, m.an]] as const) {
-    if (me && id === me.id) { mySpouse = marry ? other : null; me.chick.setTag(marry ? `${profile.name} 💍` : profile.name); continue; }
+    if (me && id === me.id) { mySpouse = marry ? other : null; me.chick.setTag(marry ? `${profile.name} 💍` : profile.name); refreshVillage(); continue; }
     const r = remotes.get(id); if (!r) continue;
     r.p.sp = marry ? other : null; r.chick.setTag(marry ? `${name} 💍` : name);
     if (marry) { const p = r.chick.root.position; for (let k = 0; k < 6; k++) fx.spawn(['💗', '✨', '💍'][k % 3], '#ff6f91', new THREE.Vector3(p.x, 2.6, p.z), new THREE.Vector3(Math.cos(k) * 0.8, 1.2, Math.sin(k) * 0.8), 1.6, 0.9); }
@@ -1588,6 +1591,20 @@ function openPlayerCard(id: string) {
 // Friends and private messages: asked face to face (both say yes), then chat from anywhere
 // ---------------------------------------------------------------------------
 let friends: { k: string; n: string; on: string | null; un: number }[] = [];
+let villageAsked = -1e9;
+/** who lives in 小雞村's houses, as you see it: you, then your other half, then your friends */
+function refreshVillage() {
+  const list: Owner[] = [];
+  if (account.signedIn) list.push({ name: profile.name, kind: 'me' });
+  if (mySpouse) list.push({ name: mySpouse, kind: 'spouse' });
+  for (const f of [...friends].sort((a, b) => a.n.localeCompare(b.n, 'zh-Hant'))) if (f.n !== mySpouse && list.length < HOME_PLOTS.length) list.push({ name: f.n, kind: 'friend' });
+  // a guest's first house waits for them to sign in
+  village.setOwners(account.signedIn ? list : [null, ...list], account.signedIn);
+}
+function houseDoor() {
+  const d = village.doorAt(me!.x, me!.z);
+  return d ? { owner: d.owner, first: d.plot.i === 0 && !account.signedIn } : null;
+}
 let dmWith: { k: string; n: string } | null = null;
 let dmLog: { me: boolean; text: string; at: number }[] = [];
 let unreadAll = 0;
@@ -1839,6 +1856,8 @@ let nearNpc: Npc | null = null;
 let nearBoard = false;
 let nearShrine: 'pray' | 'omikuji' | null = null;
 let nearDoor: 'in' | 'out' | 'gym' | 'lift' | null = null;
+/** at a house door in 小雞村: whose (or nobody's) */
+let nearHouse: { owner: Owner | null; first: boolean } | null = null;
 /** a shop door: into the shop from the street, or back out */
 let nearDive: 'dive' | 'up' | string | null = null;
 let nearClover: number | null = null;
@@ -1999,6 +2018,11 @@ function primaryAction() {
   if (!me) return;
   drums.unlock();
   if (nearMyPut() && $('btnAction').textContent?.startsWith('拿起')) { net?.send({ t: 'put', on: false }); return; }
+  if (nearHouse && !nearPortal) {
+    if (nearHouse.owner) { drums.hit('rim', 0.4); setTimeout(() => drums.hit('rim', 0.35), 220); toast(`叩叩叩…拜訪好友的家很快就會開放，到時候${nearHouse.owner.name}就能開門請你進去了 🚪`, 4200); }
+    else toast('登入之後就會有自己的家，就在這一間喔 🏠 重新整理回到開始畫面，用 Google 或 LINE 登入就能入住', 5000);
+    return;
+  }
   if (onMat()) return me.item ? useItem() : openShop('picnic');
   if (seatedWithFood()) return useItem();
   if (me.activity === 'fish') return fishing.press(sky.night > 0.5);
@@ -2325,6 +2349,7 @@ function updateActionButton() {
   nearDoor = null;
   nearPortal = null;
   nearDive = null;
+  nearHouse = null;
   // load a whiteboard's drawing once you're close enough to see it (asking again if the answer got lost)
   let dBoard = Infinity;
   for (const b of BOARDS) {
@@ -2353,6 +2378,14 @@ function updateActionButton() {
   else if (me.activity === 'idle' && library.nearShelf(me.x, me.z)) { nearDive = 'books'; label = '找繪本看'; }
   else if (Math.hypot(CONF_DOOR.x - me.x, CONF_DOOR.z - me.z) < 2.8) { nearPortal = { shop: '', to: confEntry, msg: '歡迎來到小雞開發者大會！上台可以分享，坐下來聽演講 💻' }; nearDoor = 'gym'; label = '進入大會'; }
   else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 0.6, ry: 0, cam: -0.65 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
+  else if (roomAt(me.x, me.z)?.id === 'home' && Math.hypot(homeExit.x - me.x, homeExit.z - me.z) < 2.2) { const p = HOME_PLOTS[0]; nearPortal = { shop: '', to: { x: p.step.x, z: p.step.z, ry: p.ry }, msg: '出門囉！' }; nearDoor = 'gym'; label = '出門'; }
+  else if (!roomAt(me.x, me.z) && (nearHouse = houseDoor())) {
+    const o = nearHouse.owner;
+    if (o?.kind === 'me') { nearPortal = { shop: '', to: homeEntry, msg: '歡迎回家 🏠' }; nearDoor = 'gym'; label = '回家 🏠'; }
+    else if (o) label = `敲門（${o.name}家）`;
+    else if (nearHouse.first) label = '登入就有自己的家';
+    else nearHouse = null;
+  }
   else if ((nearPortal = shopPortal(me.x, me.z))) { nearDoor = 'gym'; label = nearPortal.msg.startsWith('回') ? '離開商店' : `進入${SHOPS[nearPortal.shop].name}`; }
   else if (GYM_FLOORS.some((f) => Math.hypot(liftOf(f).x - me!.x, liftOf(f).z - me!.z) < 2.6)) { nearDoor = 'lift'; label = '搭電梯'; }
   else if (Math.hypot(DIVE_POINT.x - me.x, DIVE_POINT.z - me.z) < 1.9) { nearDive = 'dive'; label = '潛水 🤿'; }
@@ -2615,11 +2648,11 @@ function collide(x: number, z: number) {
   const d = Math.hypot(x, z);
   // the pier and the jetties have ropes along their sides: in the water you swim round them, not under
   // their planks (which would cut through you), and from them you don't climb over into the sea
-  const deck = (px: number, pz: number, pad: number) => onDock(px, pz, pad) || onJetty(px, pz, pad);
+  const deck = (px: number, pz: number, pad: number) => onDock(px, pz, pad) || onJetty(px, pz, pad) || onBridge(px, pz, pad);
   const onDeck = !!me && deck(me.x, me.z, 0.1);
   if (me && !onDeck && inSea && deck(x, z, 0.9) && !deck(me.x, me.z, 0.9)) return { x: me.x, z: me.z };
   // (out on the pier or a jetty you keep to the planks: the edge is 0.15 m in from the side)
-  if (!roomAt(x, z, 0.5) && !onDock(x, z, -0.15) && !onJetty(x, z, -0.15) && d > WALK_RADIUS) {
+  if (!roomAt(x, z, 0.5) && !onDock(x, z, -0.15) && !onJetty(x, z, -0.15) && !onVillage(x, z, -0.15) && d > WALK_RADIUS) {
     const wet = me?.chick.wear && me.activity === 'idle';
     if (wet && swimmable(x, z) && !onDeck) { /* in swimwear, into the sea */ }
     else if (wet && d <= SWIM_R && !onDeck) {
@@ -2634,6 +2667,11 @@ function collide(x: number, z: number) {
       // with a little more room than the edge it holds you to, so standing right on that edge counts.)
       const J = jettyAt(me.x, me.z, 0.4)!, q = shoreLocal(x, z), w = wfAt(Math.min(J.r1 - 0.5 - 0.15, q.r), Math.max(J.l - J.hw + 0.15, Math.min(J.l + J.hw - 0.15, q.l)));
       x = w.x; z = w.z;
+    } else if (me && onVillage(me.x, me.z, 0.4)) {
+      // on 小雞村 or its bridge: the bridge's railings and the islet's shore keep you on it
+      const V = VILLAGE;
+      if (x > V.bx1 + 0.5 && Math.hypot(x - V.x, z - V.z) > V.R - 1.35) { z = Math.max(-V.bw / 2 + 0.15, Math.min(V.bw / 2 - 0.15, z)); x = Math.max(V.bx1 - 1, Math.min(V.bx0 + 1, x)); }
+      else { const dx = x - V.x, dz = z - V.z, dd = Math.hypot(dx, dz), R = V.R - 1.35; if (dd > R) { x = V.x + (dx / dd) * R; z = V.z + (dz / dd) * R; } }
     } else if (me && onDock(me.x, me.z, 0.4)) {
       // the same along the fishing pier
       const bx = DOCK.dir.x * DOCK.r0, bz = DOCK.dir.z * DOCK.r0;
@@ -2883,6 +2921,8 @@ function frame(frameAt = performance.now()) {
       syncVehicle(c, c.activity, r.p.spot);
       c.running = c.moving && gap > 0.6;
     }
+    // inside a home: only its owner sees it (each player's home is their own)
+    c.root.visible = !(Math.abs(pos.x - HOME_ROOM.x) <= HOME_ROOM.w / 2 + 1 && Math.abs(pos.z - HOME_ROOM.z) <= HOME_ROOM.d / 2 + 1);
     c.setInstrument(c.activity === 'play' ? r.p.spot : c.activity === 'fish' ? 'rod' : null);
     c.rhythm = !!partOf(c.activity, r.p.spot);
     c.update(dt, t, fx, camDir);
@@ -2979,13 +3019,15 @@ function frame(frameAt = performance.now()) {
   waterfun.slide.visible = !!me && roomAt(me.x, me.z)?.id === 'gym4';
   // the sound of the sea: loudest on the beach, fading out ~30 m inland, never indoors
   if (me) {
-    const shore = Math.abs(Math.hypot(me.x, me.z) - ISLAND_RADIUS), indoors = !!roomAt(me.x, me.z);
+    const shore = Math.min(Math.abs(Math.hypot(me.x, me.z) - ISLAND_RADIUS), Math.abs(Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) - VILLAGE.R)), indoors = !!roomAt(me.x, me.z);
     sea.update(indoors ? 0 : Math.max(0, Math.min(1, 1 - (shore - 6) / 26)), sharedNow());
   }
   waterfun.update(t, dt, rideNow(), fx, camDir, !!me && Math.hypot(me.x - WATERFUN.center.x, me.z - WATERFUN.center.z) < 70, me);
   if (underSea) { fog.color.set('#1a6aa0'); fog.near = 2; fog.far = 30; hemi.intensity = 1.7; hemi.color.set('#cdeeff'); hemi.groundColor.set('#5fa8d8'); }
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
   town.update(t, sky.night, dt, fx, camDir, me);
+  village.update(sky.night, camera.position, !!me && roomAt(me.x, me.z)?.id === 'home');
+  if (me && account.signedIn && net && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < 90 && performance.now() - villageAsked > 60_000) { villageAsked = performance.now(); net.send({ t: 'frList' }); }
   hangouts.update(t, dt, sky.night, fx, camDir, me);
   skatePark.update(sky.night);
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));

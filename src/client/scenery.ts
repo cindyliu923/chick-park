@@ -18,13 +18,13 @@ type Kind = 'palms' | 'volcano' | 'mountain' | 'lighthouse' | 'rock' | 'sailboat
 const HORIZON: { a: number; r: number; size: number; kind: Kind; sail?: number }[] = [
   { a: 64, r: 300, size: 22, kind: 'palms' },
   { a: 74, r: 330, size: 30, kind: 'volcano' }, // behind the water park
-  { a: 100, r: 175, size: 6, kind: 'sailboat', sail: 1 },
+  { a: 100, r: 215, size: 6, kind: 'sailboat', sail: 1 }, // (out past 小雞村's islet as they sail round)
   { a: 130, r: 320, size: 16, kind: 'lighthouse' },
-  { a: 160, r: 165, size: 16, kind: 'whale' },
+  { a: 160, r: 218, size: 16, kind: 'whale' },
   { a: 205, r: 330, size: 28, kind: 'palms' },
   { a: 245, r: 230, size: 6, kind: 'rock' },
   { a: 280, r: 340, size: 30, kind: 'mountain' },
-  { a: 300, r: 180, size: 5.5, kind: 'sailboat', sail: -1 },
+  { a: 300, r: 222, size: 5.5, kind: 'sailboat', sail: -1 },
   { a: 322, r: 310, size: 24, kind: 'palms' },
   { a: 342, r: 350, size: 16, kind: 'lighthouse' },
 ];
