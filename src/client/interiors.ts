@@ -101,11 +101,35 @@ function cupNoodle(col: string) {
   return g;
 }
 /** a puffy bag of crisps */
+/** the fronts printed on the crisps bags: one sheet for every bag in the shop (made brands) */
+let bagSheet: THREE.MeshLambertMaterial | null = null;
+const BAG_BRANDS: [string, string, string][] = [['啾洋芋', '#e8473f', '#ffd447'], ['蛋黃酥', '#ffd447', '#e8473f'], ['海苔脆', '#3fae5a', '#ffffff'], ['玉米棒', '#ff8a3c', '#ffffff'], ['蝦蝦條', '#5b8def', '#ffffff'], ['小雞圈', '#c97bd6', '#ffffff']];
+function bagFront(i: number) {
+  if (!bagSheet) {
+    const c = document.createElement('canvas'); c.width = 768; c.height = 256; const x = c.getContext('2d')!;
+    BAG_BRANDS.forEach(([name, bg, fg], k) => {
+      const ox = (k % 3) * 256, oy = Math.floor(k / 3) * 128;
+      x.fillStyle = bg; x.fillRect(ox, oy, 256, 128);
+      x.fillStyle = 'rgba(255,255,255,0.25)'; x.beginPath(); x.arc(ox + 200, oy + 30, 60, 0, Math.PI * 2); x.fill();
+      x.fillStyle = fg; x.font = `900 46px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, ox + 128, oy + 52, 230);
+      x.fillStyle = '#ffffff'; x.beginPath(); x.ellipse(ox + 128, oy + 100, 46, 18, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = bg; x.font = `900 22px ${FONT}`; x.fillText('NEW!', ox + 128, oy + 101);
+    });
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    bagSheet = new THREE.MeshLambertMaterial({ map: t });
+  }
+  const geo = new THREE.PlaneGeometry(0.15, 0.17), uv = geo.attributes.uv as THREE.BufferAttribute;
+  const u0 = (i % 3) / 3, v1 = 1 - Math.floor(i / 3) / 2;
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) / 3, v1 - 0.5 + uv.getY(k) / 2);
+  return new THREE.Mesh(geo, bagSheet);
+}
+/** a bag of crisps: a puffed foil pillow, crimped seals top and bottom, a printed front */
 function snackBag(col: string) {
-  const g = new THREE.Group();
-  const b = mesh(g, new THREE.SphereGeometry(0.1, 12, 8), toon(col), 0, 0.13, 0); b.scale.set(1, 1.35, 0.45);
-  mesh(g, box(0.16, 0.02, 0.03), toon(col), 0, 0.27, 0); mesh(g, box(0.16, 0.02, 0.03), toon(col), 0, 0.0, 0);
-  const lbl = mesh(g, new THREE.CircleGeometry(0.045, 12), toon('#ffffff'), 0, 0.14, 0.046); lbl.scale.y = 0.8;
+  const g = new THREE.Group(), i = Math.abs([...col].reduce((n, ch) => n + ch.charCodeAt(0), 0)) % BAG_BRANDS.length;
+  const foil = toon(BAG_BRANDS[i][1]);
+  const b = mesh(g, new RoundedBoxGeometry(0.17, 0.24, 0.07, 3, 0.03), foil, 0, 0.14, 0); b.scale.z = 1.15;
+  for (const y of [0.015, 0.265]) { mesh(g, box(0.17, 0.025, 0.012), foil, 0, y, 0); for (let k = 0; k < 6; k++) mesh(g, box(0.004, 0.022, 0.014), toon('#ffffff'), -0.07 + k * 0.028, y, 0); }
+  const f = bagFront(i); f.position.set(0, 0.14, 0.042); g.add(f);
   return g;
 }
 /** a printed box: cereal, biscuits, tissues */
@@ -733,12 +757,218 @@ function furnitureShop(r: Room) {
   mesh(g, new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), toon('#ffd447'), 0.4, 1.08, cz + 0.12);
 }
 
+// ---- the finer things in the old street's shops ----
+
+/** a poster on a wall: printed, in a thin frame, standing a hair off the wall */
+function poster(r: Room, wall: THREE.Object3D, lines: (string | [string, string])[], w: number, h: number, bg: string, fg: string, x: number, y: number, z: number, ry: number) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; r.g.add(g);
+  mesh(g, box(w + 0.06, h + 0.06, 0.02), toon('#4a3426'), 0, 0, 0);
+  const b = board(lines, w, h, bg, fg); b.position.z = 0.012; g.add(b);
+  r.decor(wall, g); return g;
+}
+
+function storeMore(r: Room) {
+  const { g, D, cz, walls } = r;
+  // 關東煮: a steel warmer on its own cart beside the counter, its broth in square wells, skewers standing up
+  const od = new THREE.Group(); od.position.set(2.75, 0, cz); g.add(od);
+  const steel = new THREE.MeshPhongMaterial({ color: '#d7dde6', shininess: 90 });
+  mesh(od, box(0.7, 0.85, 0.55), toon('#e9ecef'), 0, 0.425, 0);
+  for (const [lx, lz] of [[-0.3, -0.22], [0.3, -0.22], [-0.3, 0.22], [0.3, 0.22]]) mesh(od, new THREE.CylinderGeometry(0.03, 0.03, 0.05, 8), toon('#2b2d33'), lx, 0.025, lz);
+  mesh(od, box(0.66, 0.16, 0.5), steel, 0, 0.93, 0);
+  mesh(od, box(0.62, 0.01, 0.46), toon('#b08a4e'), 0, 1.005, 0); // the broth
+  for (const lx of [-0.1, 0.1]) mesh(od, box(0.01, 0.03, 0.46), steel, lx, 1.01, 0);
+  mesh(od, box(0.62, 0.03, 0.01), steel, 0, 1.01, 0);
+  const oden = [['#fffaf0', 'cube'], ['#e9d7a8', 'disc'], ['#c9a57a', 'ball'], ['#f6e3b8', 'cube'], ['#8a5a3a', 'egg'], ['#e8c47a', 'disc']] as const;
+  for (let k = 0; k < 12; k++) {
+    const [c, kind] = oden[k % oden.length], x = -0.24 + (k % 6) * 0.095, z = k < 6 ? -0.11 : 0.11;
+    const o = kind === 'cube' ? mesh(od, box(0.06, 0.05, 0.06), toon(c), x, 1.02, z) : kind === 'disc' ? mesh(od, new THREE.CylinderGeometry(0.04, 0.04, 0.03, 12), toon(c), x, 1.015, z) : mesh(od, new THREE.SphereGeometry(0.032, 10, 8), toon(c), x, 1.025, z);
+    if (kind === 'egg') o.scale.y = 1.3;
+    if (k % 2 === 0) rod(od, V(x, 1.0, z), V(x + 0.02, 1.2, z + 0.01), 0.004, toon('#d9b48a'), 4);
+  }
+  mesh(od, box(0.2, 0.18, 0.12), toon('#ffffff'), 0.22, 1.1, -0.18); // the cup stack
+  const ol = board(['關東煮'], 0.46, 0.16, '#e8473f', '#ffffff'); ol.position.set(0, 0.62, 0.28); od.add(ol);
+  r.solid(2.75, cz, 0.45);
+  // behind the counter: a tall shelf of the little things you ask for (batteries, cables, umbrellas, plasters)
+  const bs = new THREE.Group(); bs.position.set(0, 0, -D / 2 + 0.25); g.add(bs); r.decor(walls.back, bs);
+  mesh(bs, box(4.4, 2.2, 0.04), toon('#f0ede6'), 0, 1.1, -0.18);
+  for (const sx of [-2.2, 2.2]) mesh(bs, box(0.05, 2.2, 0.4), toon('#d9dee4'), sx, 1.1, 0);
+  const small = ['#3b5bb5', '#e8473f', '#ffd447', '#3fae5a', '#2b2d33', '#ff8a3c', '#ffffff', '#c97bd6'];
+  for (let lv = 0; lv < 4; lv++) {
+    const y = 0.75 + lv * 0.42; mesh(bs, box(4.35, 0.025, 0.36), toon('#d9dee4'), 0, y, 0);
+    mesh(bs, box(4.35, 0.035, 0.01), toon('#ffd447'), 0, y + 0.005, 0.18);
+    for (let k = 0; k < 22; k++) { const h = 0.12 + ((k * 7 + lv) % 4) * 0.04; mesh(bs, box(0.14, h, 0.12), toon(small[(k * 3 + lv) % small.length]), -2.05 + k * 0.195, y + 0.013 + h / 2, 0.06); }
+  }
+  // signs hung from the ceiling over the aisles, on fine wires
+  for (const [x, t, c] of [[5.0, '新品上市', '#3fae5a'], [-1.4, '第二件六折', '#e8473f']] as const) {
+    const sg = board([t], 1.4, 0.4, c, '#ffffff'); sg.position.set(x, r.H - 0.85, 0.3); g.add(sg);
+    const sg2 = board([t], 1.4, 0.4, c, '#ffffff'); sg2.position.set(x, r.H - 0.85, 0.29); sg2.rotation.y = Math.PI; g.add(sg2);
+    for (const sx of [-0.6, 0.6]) rod(g, V(x + sx, r.H - 0.65, 0.3), V(x + sx, r.H, 0.3), 0.005, toon('#9aa3ad'), 4);
+  }
+  // posters along the right wall
+  poster(r, walls.right, ['夏日冰品', '霜淇淋 $35'], 1.0, 1.3, '#5b8def', '#ffffff', r.W / 2 - 0.02, 1.9, -3.2, -Math.PI / 2);
+  poster(r, walls.right, ['集點換', '小雞公仔'], 1.0, 1.3, '#ffd447', '#4a3426', r.W / 2 - 0.02, 1.9, -1.6, -Math.PI / 2);
+}
+
+function breakfastMore(r: Room) {
+  const { g, W, D, cz, walls } = r;
+  // the kitchen behind the counter: a steel worktable on the back wall, a toaster oven, trays of eggs,
+  // a sliced loaf in its bag, sauce pumps, and a shelf of bowls and jars above
+  const steel = new THREE.MeshPhongMaterial({ color: '#d7dde6', shininess: 80 });
+  const wt = new THREE.Group(); wt.position.set(0.6, 0, -D / 2 + 0.35); g.add(wt);
+  mesh(wt, box(3.2, 0.05, 0.6), steel, 0, 0.9, 0);
+  for (const sx of [-1.55, 1.55]) for (const sz of [-0.27, 0.27]) mesh(wt, box(0.04, 0.9, 0.04), steel, sx, 0.45, sz);
+  mesh(wt, box(3.1, 0.03, 0.55), steel, 0, 0.25, 0); // the low shelf
+  for (let k = 0; k < 3; k++) mesh(wt, box(0.5, 0.2, 0.4), toon(['#e9d7a8', '#f4efe6', '#c9a57a'][k]), -1.0 + k * 0.6, 0.37, 0); // flour and stock under it
+  const ov = new THREE.Group(); ov.position.set(-1.0, 0.925, -0.02); wt.add(ov);
+  mesh(ov, box(0.6, 0.36, 0.42), toon('#2b2d33'), 0, 0.18, 0);
+  mesh(ov, box(0.42, 0.24, 0.01), new THREE.MeshBasicMaterial({ color: '#ff9a4d' }), -0.06, 0.18, 0.215);
+  for (const y of [0.24, 0.12]) mesh(ov, new THREE.CylinderGeometry(0.02, 0.02, 0.02, 10).rotateX(Math.PI / 2), toon('#d9dee4'), 0.22, y, 0.22);
+  rod(ov, V(-0.26, 0.33, 0.24), V(0.14, 0.33, 0.24), 0.01, toon('#d9dee4'));
+  for (let k = 0; k < 2; k++) {
+    const tray = new THREE.Group(); tray.position.set(-0.25, 0.925 + k * 0.05, 0.05); wt.add(tray);
+    mesh(tray, box(0.36, 0.04, 0.3), toon('#c9b48e'), 0, 0.02, 0);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const e = mesh(tray, new THREE.SphereGeometry(0.03, 10, 8), toon('#f1d9b5'), -0.14 + i * 0.07, 0.055, -0.105 + j * 0.07); e.scale.y = 1.25; }
+  }
+  { const lf = new THREE.Group(); lf.position.set(0.35, 0.925, 0.02); wt.add(lf);
+    mesh(lf, new RoundedBoxGeometry(0.42, 0.2, 0.2, 2, 0.05), new THREE.MeshLambertMaterial({ color: '#f6efe0', transparent: true, opacity: 0.75 }), 0, 0.1, 0);
+    for (let k = 0; k < 8; k++) mesh(lf, box(0.04, 0.17, 0.17), toon('#f2dcae'), -0.16 + k * 0.045, 0.09, 0);
+    mesh(lf, box(0.06, 0.06, 0.06), toon('#e8473f'), 0.23, 0.12, 0); }
+  for (const [x, c] of [[0.85, '#d8262e'], [1.0, '#f4d35e'], [1.15, '#3b2a20']] as const) {
+    mesh(wt, new THREE.CylinderGeometry(0.06, 0.06, 0.22, 14), toon(c), x, 1.035, 0.05);
+    rod(wt, V(x, 1.15, 0.05), V(x, 1.24, 0.05), 0.008, toon('#ffffff')); mesh(wt, box(0.08, 0.02, 0.025), toon('#ffffff'), x + 0.03, 1.24, 0.05);
+  }
+  const sh = new THREE.Group(); sh.position.set(0.6, 1.55, -D / 2 + 0.17); g.add(sh); r.decor(walls.back, sh);
+  mesh(sh, box(3.0, 0.04, 0.3), steel, 0, 0, 0);
+  for (const sx of [-1.3, 1.3]) { const br = mesh(sh, box(0.03, 0.2, 0.25), steel, sx, -0.1, -0.02); br.rotation.x = 0; }
+  for (let k = 0; k < 4; k++) for (let n = 0; n < 4; n++) mesh(sh, new THREE.CylinderGeometry(0.09, 0.06, 0.05, 16), toon('#ffffff'), -1.2 + k * 0.24, 0.045 + n * 0.035, 0);
+  for (let k = 0; k < 5; k++) { mesh(sh, new THREE.CylinderGeometry(0.06, 0.06, 0.16, 14), new THREE.MeshLambertMaterial({ color: '#e6f4ff', transparent: true, opacity: 0.5 }), 0.1 + k * 0.22, 0.1, 0); mesh(sh, new THREE.CylinderGeometry(0.05, 0.05, 0.11, 14), toon(['#c0392b', '#f1c40f', '#8e5a2b', '#6aa36a', '#e67e22'][k]), 0.1 + k * 0.22, 0.075, 0); mesh(sh, new THREE.CylinderGeometry(0.065, 0.065, 0.025, 14), toon('#c9ced6'), 0.1 + k * 0.22, 0.19, 0); }
+  // a drinks fridge on the left wall: bottled milk tea, soy milk and juice behind glass
+  const fr = new THREE.Group(); fr.position.set(-W / 2 + 0.4, 0, 3.4); fr.rotation.y = Math.PI / 2; g.add(fr); r.decor(walls.left, fr);
+  cabinet(fr, 0.9, 1.9, 0.7, toon('#e9ecef'));
+  mesh(fr, box(0.78, 1.55, 0.02), new THREE.MeshBasicMaterial({ color: '#f6fbff' }), 0, 1.0, -0.3);
+  for (let lv = 0; lv < 4; lv++) { const y = 0.3 + lv * 0.38; mesh(fr, box(0.78, 0.02, 0.55), toon('#c9ced6'), 0, y, 0); for (let k = 0; k < 6; k++) { const b2 = bottle(['#d9b48a', '#f3ead7', '#ff9a4d', '#ead8b5'][(k + lv) % 4], ['#3fae5a', '#e8473f', '#5b8def'][k % 3], '#ffffff', 0.26); b2.position.set(-0.32 + k * 0.13, y + 0.01, 0.05); fr.add(b2); } }
+  mesh(fr, box(0.84, 1.62, 0.03), new THREE.MeshLambertMaterial({ color: '#dff3ff', transparent: true, opacity: 0.2, depthWrite: false }), 0, 1.0, 0.36);
+  rod(fr, V(0.36, 0.7, 0.4), V(0.36, 1.3, 0.4), 0.012, toon('#c9ced6'));
+  const fl = board(['冰飲 自取'], 0.7, 0.2, '#3b5bb5', '#ffffff'); fl.position.set(0, 1.8, 0.36); fr.add(fl);
+  r.solid(-W / 2 + 0.4, 3.4, 0.55);
+  poster(r, walls.left, ['早餐組合', ['A 蛋餅＋紅茶', '55'], ['B 漢堡＋奶茶', '70'], ['C 鐵板麵＋豆漿', '75']], 1.5, 1.1, '#fff6df', '#4a3426', -W / 2 + 0.02, 1.9, -0.4, Math.PI / 2);
+  // on the right wall: the morning news on a television up high, a tear-off calendar, and a water dispenser
+  const tv = new THREE.Group(); tv.position.set(W / 2 - 0.05, 2.45, -0.6); tv.rotation.y = -Math.PI / 2; g.add(tv); r.decor(walls.right, tv);
+  mesh(tv, box(1.2, 0.72, 0.06), toon('#2b2d33'), 0, 0, 0.03);
+  const news = printed(1.12, 0.64, 600, (c, Wc, Hc) => { const gr = c.createLinearGradient(0, 0, 0, Hc); gr.addColorStop(0, '#3a6ea5'); gr.addColorStop(1, '#1e3a5f'); c.fillStyle = gr; c.fillRect(0, 0, Wc, Hc); c.fillStyle = '#ffd447'; c.fillRect(0, Hc * 0.78, Wc, Hc * 0.22); c.fillStyle = '#1e3a5f'; c.font = `900 ${Hc * 0.11}px ${FONT}`; c.textBaseline = 'middle'; c.fillText('今日天氣：晴時多雲 ☀️ 26°C', Wc * 0.04, Hc * 0.89); c.fillStyle = '#ffffff'; c.font = `900 ${Hc * 0.14}px ${FONT}`; c.fillText('小雞晨間新聞', Wc * 0.05, Hc * 0.14); c.fillStyle = '#f4efe6'; c.beginPath(); c.arc(Wc * 0.7, Hc * 0.45, Hc * 0.2, 0, Math.PI * 2); c.fill(); }, 'basic');
+  news.position.z = 0.062; tv.add(news);
+  mesh(tv, box(0.1, 0.3, 0.1), toon('#9aa3ad'), 0, 0.45, -0.02);
+  const cal = new THREE.Group(); cal.position.set(W / 2 - 0.02, 1.75, 2.6); cal.rotation.y = -Math.PI / 2; g.add(cal); r.decor(walls.right, cal);
+  mesh(cal, box(0.36, 0.5, 0.02), toon('#e8473f'), 0, 0.05, 0);
+  const pg = board(['12月', '19', '星期六'], 0.3, 0.36, '#ffffff', '#c0392b'); pg.position.set(0, -0.02, 0.015); cal.add(pg);
+  for (let k = 0; k < 4; k++) mesh(cal, box(0.3, 0.004, 0.006), toon('#e9e2d4'), 0, -0.2 - k * 0.005, 0.02 + k * 0.002);
+  const wc = waterCooler(); wc.position.set(W / 2 - 0.45, 0, 3.6); wc.rotation.y = -Math.PI / 2; g.add(wc); r.solid(W / 2 - 0.45, 3.6, 0.35);
+  // on every table: a tube of chopsticks and spoons, and an order sheet with a pencil
+  for (const [tx, tz] of [[-4, 1.2], [4, 1.2], [-4, -1.6], [4, -1.6]]) {
+    const tube = mesh(g, new THREE.CylinderGeometry(0.045, 0.04, 0.14, 14), toon('#c08d58'), tx - 0.32, 0.86, tz + 0.3); void tube;
+    for (let k = 0; k < 5; k++) rod(g, V(tx - 0.33 + (k % 3) * 0.012, 0.84, tz + 0.29 + (k % 2) * 0.012), V(tx - 0.33 + (k % 3) * 0.02, 1.0, tz + 0.29), 0.004, toon(k % 2 ? '#e9d7a8' : '#ffffff'), 4);
+    const sheet = board(['點餐單', '□ 蛋餅  □ 漢堡', '□ 吐司  □ 奶茶'], 0.21, 0.28, '#ffffff', '#4a3426'); sheet.rotation.x = -Math.PI / 2; sheet.rotation.z = 0.2; sheet.position.set(tx + 0.2, 0.792, tz + 0.18); g.add(sheet);
+    rod(g, V(tx + 0.32, 0.795, tz + 0.08), V(tx + 0.4, 0.795, tz + 0.3), 0.005, toon('#ffd447'), 5);
+  }
+  void cz;
+}
+
+function bakeryMore(r: Room) {
+  const { g, W, D, walls } = r;
+  // a cake fridge on legs near the door: a curved glass front, two shelves of whole cakes and slices
+  const cf = new THREE.Group(); cf.position.set(2.7, 0, 0.55); g.add(cf); // (clear of where you come in, and of the way to the counter)
+  mesh(cf, box(1.8, 0.8, 0.8), toon('#f4efe6'), 0, 0.45, 0);
+  legs(cf, 1.7, 0.7, 0.05, toon('#9aa3ad'));
+  mesh(cf, box(1.76, 0.4, 0.76), new THREE.MeshPhongMaterial({ color: '#e6f6ff', transparent: true, opacity: 0.2, shininess: 100, depthWrite: false }), 0, 1.05, 0).castShadow = false;
+  for (const [ex, ez] of [[-0.88, -0.38], [0.88, -0.38], [-0.88, 0.38], [0.88, 0.38]]) mesh(cf, box(0.03, 0.4, 0.03), toon('#c9ced6'), ex, 1.05, ez);
+  mesh(cf, box(1.8, 0.04, 0.8), toon('#e9e2d4'), 0, 1.25, 0);
+  const cakeCols = [['#fff6ea', '#ff7aa2'], ['#5a3a22', '#f4efe6'], ['#fff1c4', '#ffd447'], ['#ffe0ea', '#e8473f']];
+  for (let k = 0; k < 4; k++) {
+    const [body, top] = cakeCols[k], x = -0.6 + k * 0.4;
+    mesh(cf, new THREE.CylinderGeometry(0.15, 0.15, 0.13, 20), toon(body), x, 0.92, 0);
+    mesh(cf, new THREE.CylinderGeometry(0.152, 0.152, 0.025, 20), toon(top), x, 0.995, 0);
+    for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2; mesh(cf, new THREE.SphereGeometry(0.02, 8, 6), toon(j % 2 ? '#e8473f' : '#ffffff'), x + Math.cos(a) * 0.11, 1.02, Math.sin(a) * 0.11); }
+    const tg = board([`$${280 + k * 40}`], 0.14, 0.07, '#ffffff', '#4a3426'); tg.position.set(x, 0.88, 0.28); tg.rotation.x = -0.4; cf.add(tg);
+  }
+  r.seg(1.8, 0.55, 3.6, 0.55, 0.45);
+  // a tall wire rack of loaves in their bags by the right display
+  const wr = new THREE.Group(); wr.position.set(W / 2 - 0.55, 0, 3.7); wr.rotation.y = -Math.PI / 2; g.add(wr);
+  const wire = toon('#c9ced6');
+  for (const sx of [-0.45, 0.45]) for (const sz of [-0.2, 0.2]) rod(wr, V(sx, 0, sz), V(sx, 1.7, sz), 0.012, wire);
+  for (let lv = 0; lv < 4; lv++) {
+    const y = 0.25 + lv * 0.42; mesh(wr, box(0.92, 0.015, 0.42), wire, 0, y, 0);
+    for (let k = 0; k < 3; k++) { const bag = mesh(wr, new RoundedBoxGeometry(0.26, 0.15, 0.17, 2, 0.04), new THREE.MeshLambertMaterial({ color: '#fbf5e8', transparent: true, opacity: 0.85 }), -0.3 + k * 0.3, y + 0.085, 0); void bag; mesh(wr, new RoundedBoxGeometry(0.24, 0.12, 0.15, 2, 0.04), toon(['#e8b04a', '#c98d3a', '#f2dcae'][(k + lv) % 3]), -0.3 + k * 0.3, y + 0.07, 0); mesh(wr, box(0.03, 0.04, 0.03), toon('#e8473f'), -0.3 + k * 0.3 + 0.13, y + 0.08, 0); }
+  }
+  r.solid(W / 2 - 0.55, 3.7, 0.5);
+  // flour sacks stacked by the oven, and menu boards over the displays on both walls
+  for (const [x, y, z, ry] of [[-W / 2 + 0.5, 0.18, -D / 2 + 1.7, 0.2], [-W / 2 + 0.55, 0.5, -D / 2 + 1.75, -0.1], [-W / 2 + 0.5, 0.18, -D / 2 + 2.35, -0.15]] as const) {
+    const sk = mesh(g, new RoundedBoxGeometry(0.55, 0.32, 0.4, 2, 0.08), toon('#efe6d2'), x, y, z); sk.rotation.y = ry;
+    const lb = board(['麵粉', '25kg'], 0.3, 0.2, '#efe6d2', '#8a5a3a'); lb.position.set(x + 0.28, y, z); lb.rotation.y = Math.PI / 2 + ry; g.add(lb);
+  }
+  r.solid(-W / 2 + 0.5, -D / 2 + 2.0, 0.5);
+  poster(r, walls.left, ['今日現烤', ['菠蘿麵包', '25'], ['可頌', '35'], ['法國麵包', '45'], ['生吐司', '80']], 1.6, 1.0, '#5a3a22', '#fff6df', -W / 2 + 0.02, 2.2, 0, Math.PI / 2);
+  poster(r, walls.right, ['蛋糕預訂', '生日・彌月', '請洽櫃台'], 1.4, 0.9, '#fff1c4', '#8a5a3a', W / 2 - 0.02, 2.2, -0.2, -Math.PI / 2);
+}
+
+function floristMore(r: Room) {
+  const { g, W, D, walls } = r;
+  // a flower cooler against the back wall: glass doors, bouquets ready in vases on two shelves
+  const fc = new THREE.Group(); fc.position.set(-3.6, 0, -D / 2 + 0.45); g.add(fc); r.decor(walls.back, fc);
+  cabinet(fc, 1.6, 2.0, 0.7, toon('#f4efe6'));
+  mesh(fc, box(1.45, 1.6, 0.02), new THREE.MeshBasicMaterial({ color: '#f2fbff' }), 0, 1.05, -0.3);
+  const pet = ['#ff6f91', '#ffd447', '#ffffff', '#c58bff', '#ff9a4d'];
+  for (let lv = 0; lv < 2; lv++) {
+    const y = 0.35 + lv * 0.8; mesh(fc, box(1.45, 0.02, 0.6), toon('#c9ced6'), 0, y, 0);
+    for (let k = 0; k < 4; k++) {
+      const x = -0.55 + k * 0.37;
+      mesh(fc, new THREE.CylinderGeometry(0.07, 0.06, 0.22, 14), new THREE.MeshLambertMaterial({ color: '#dff3ff', transparent: true, opacity: 0.55 }), x, y + 0.12, 0);
+      for (let f = 0; f < 7; f++) { const a = f * 2.2, rr = f ? 0.06 : 0; rod(fc, V(x, y + 0.15, 0), V(x + Math.cos(a) * rr, y + 0.42, Math.sin(a) * rr), 0.005, toon('#4f8f45'), 4); mesh(fc, new THREE.SphereGeometry(0.04, 10, 8), toon(pet[(k + f + lv) % pet.length]), x + Math.cos(a) * rr, y + 0.45, Math.sin(a) * rr); }
+    }
+  }
+  mesh(fc, box(1.5, 1.7, 0.03), new THREE.MeshLambertMaterial({ color: '#dff3ff', transparent: true, opacity: 0.2, depthWrite: false }), 0, 1.05, 0.36);
+  for (const sx of [-0.05, 0.05]) rod(fc, V(sx, 0.7, 0.4), V(sx, 1.4, 0.4), 0.01, toon('#c9ced6'));
+  r.solid(-3.6, -D / 2 + 0.45, 0.8);
+  // dried bunches hung upside down from a rail on the left wall
+  const rail = new THREE.Group(); rail.position.set(-W / 2 + 0.12, 2.5, 0.2); rail.rotation.y = Math.PI / 2; g.add(rail); r.decor(walls.left, rail);
+  rod(rail, V(-1.6, 0, 0), V(1.6, 0, 0), 0.02, toon('#8a5f3c'));
+  for (const ex of [-1.6, 1.6]) mesh(rail, box(0.04, 0.12, 0.12), toon('#8a5f3c'), ex, 0, -0.06);
+  for (let k = 0; k < 7; k++) {
+    const x = -1.35 + k * 0.45, dry = ['#c9a57a', '#b5838d', '#d9c28a', '#a3b18a'][k % 4];
+    rod(rail, V(x, 0, 0), V(x, -0.15, 0), 0.004, toon('#c9ced6'), 4);
+    mesh(rail, new THREE.CylinderGeometry(0.02, 0.02, 0.04, 8), toon('#e8473f'), x, -0.17, 0);
+    for (let f = 0; f < 6; f++) { const a = f * 1.05; rod(rail, V(x, -0.18, 0), V(x + Math.cos(a) * 0.06, -0.55, Math.sin(a) * 0.06), 0.004, toon('#8a7a5a'), 4); mesh(rail, new THREE.SphereGeometry(0.035, 8, 6), toon(dry), x + Math.cos(a) * 0.065, -0.58, Math.sin(a) * 0.065); }
+  }
+  // a three-step plant stand of potted greens by the door
+  const ps = new THREE.Group(); ps.position.set(2.6, 0, D / 2 - 1.3); ps.rotation.y = -0.3; g.add(ps);
+  for (let st = 0; st < 3; st++) {
+    mesh(ps, box(1.2, 0.04, 0.32), toon('#c08d58'), 0, 0.3 + st * 0.35, -st * 0.3);
+    for (let k = 0; k < 3; k++) { const pl = pottedPlant(0.5 + (k % 2) * 0.1, ['#4f8f45', '#6aa36a', '#3f7f3a'][k]); pl.position.set(-0.4 + k * 0.4, 0.32 + st * 0.35, -st * 0.3); ps.add(pl); }
+  }
+  for (const sx of [-0.58, 0.58]) { rod(ps, V(sx, 0, 0.14), V(sx, 1.05, -0.74), 0.02, toon('#a8784a')); rod(ps, V(sx, 0, -0.75), V(sx, 1.05, -0.74), 0.02, toon('#a8784a')); }
+  r.solid(2.6, D / 2 - 1.6, 0.75);
+  // ribbon spools on the counter, and posters on the right wall
+  for (let k = 0; k < 4; k++) { const sp = mesh(g, new THREE.CylinderGeometry(0.07, 0.07, 0.05, 16), toon(['#ff6f91', '#ffd447', '#c58bff', '#ffffff'][k]), 1.2 + k * 0.17, 1.09, r.cz - 0.1); sp.rotation.x = Math.PI / 2; }
+  poster(r, walls.right, ['花束訂製', '生日・告白・畢業'], 1.2, 1.0, '#ffe6ef', '#c0392b', W / 2 - 0.02, 2.3, 2.4, -Math.PI / 2);
+}
+
+/** a hollow cabinet open at the front (+z): back, sides, top and base, so what's on its shelves shows */
+function cabinet(g: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, y0 = 0) {
+  const t = 0.05;
+  mesh(g, box(w, h, t), m, 0, y0 + h / 2, -d / 2 + t / 2);
+  for (const sx of [-1, 1]) mesh(g, box(t, h, d), m, sx * (w / 2 - t / 2), y0 + h / 2, 0);
+  mesh(g, box(w, t * 2, d), m, 0, y0 + h - t, 0); mesh(g, box(w, 0.12, d), m, 0, y0 + 0.06, 0);
+}
+/** four legs under a cabinet */
+function legs(g: THREE.Object3D, w: number, d: number, h: number, m: THREE.Material) {
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) mesh(g, new THREE.CylinderGeometry(0.025, 0.025, h, 8), m, sx * w / 2, h / 2, sz * d / 2);
+}
+
 export function furnish(r: Room) {
   common(r);
-  if (r.id === 'store') store(r);
-  else if (r.id === 'breakfast') breakfast(r);
-  else if (r.id === 'bakery') bakery(r);
-  else if (r.id === 'florist') florist(r);
+  if (r.id === 'store') { store(r); storeMore(r); }
+  else if (r.id === 'breakfast') { breakfast(r); breakfastMore(r); }
+  else if (r.id === 'bakery') { bakery(r); bakeryMore(r); }
+  else if (r.id === 'florist') { florist(r); floristMore(r); }
   else if (r.id === 'broker') broker(r);
   else if (r.id === 'household') household(r);
   else if (r.id === 'furniture') furnitureShop(r);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { lazyRoom } from './lazy';
 import { buildFurniture } from './furniture';
-import { markDynamic } from './bake';
+import { markDynamic, mergeGroup } from './bake';
 import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
@@ -170,6 +170,15 @@ function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colli
   furnish({ g, id, W, D, H, cz, walls: { back: backW, front: frontW, left: walls[2], right: walls[3] }, decor, solid,
     seg: (ax, az, bx, bz, rr) => col.segs.push({ ax: r.x + ax, az: r.z + az, bx: r.x + bx, bz: r.z + bz, r: rr }) });
   if (g.userData.spin) fans.push(g.userData.spin as THREE.Object3D);
+  // everything in the shop that never moves becomes a few meshes, one per look, instead of every
+  // bottle and bag drawn by itself; the walls (and what hangs on them) stay apart, so a wall can
+  // still be hidden when it comes between you and the camera, and so do the keeper and the fan
+  if (id !== 'broker' && id !== 'household') {
+    markDynamic(keeper.root, g.userData.spin as THREE.Object3D | undefined);
+    for (const w of walls) { markDynamic(w); for (const d of (w.userData.decor ?? []) as THREE.Object3D[]) markDynamic(d); }
+    markDynamic(exitDoor, mid, exitSign);
+    mergeGroup(g);
+  }
   // the room's walls
   col.segs.push(
     { ax: r.x - W / 2, az: r.z - D / 2, bx: r.x + W / 2, bz: r.z - D / 2, r: 0.4 },
