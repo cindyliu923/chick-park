@@ -537,7 +537,16 @@ function onMessage(m: ServerMsg) {
       if (!$('friendPanel').hidden && !dmWith) net?.send({ t: 'frList' });
       break;
     }
-    case 'frList': friends = m.list; setUnread(m.list.reduce((n, f) => n + f.un, 0)); if (!$('friendPanel').hidden && !dmWith) drawFriends(); break;
+    case 'frList': friends = m.list; groups = m.groups ?? []; setUnread(m.list.reduce((n, f) => n + f.un, 0) + groups.reduce((n, g) => n + g.un, 0)); if (!$('friendPanel').hidden && !dmWith && !gpWith && !gpMaking) drawFriends(); break;
+    case 'gm': gotGm(m); break;
+    case 'gmHist': if (gpWith?.g === m.g) { gpWith = m; drawGroup(); } break;
+    case 'gpUp': {
+      toast(`👥 ${m.msg}`, 3500);
+      if ($('friendPanel').hidden) break;
+      if (gpWith?.g === m.g) { if (m.gone) openFriends(); else net?.send({ t: 'gmLoad', g: m.g }); }
+      else if (!dmWith && !gpWith) openFriends();
+      break;
+    }
     case 'dm': gotDm(m); break;
     case 'dmHist': if (dmWith?.k === m.k) { dmLog = m.list; drawDm(); } break;
     case 'dmUnread': setUnread(m.n); toast(`💬 你有 ${m.n} 則新私訊，到「⋯ → 👥 好友」看看`, 4000); break;
@@ -745,7 +754,7 @@ const sheets = ['friendPanel', 'wedPanel', 'albumPanel', 'stockPanel', 'blockPan
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel' && id !== 'friendPanel';
-  if (id !== 'friendPanel') dmWith = null;
+  if (id !== 'friendPanel') { dmWith = null; gpWith = null; }
 }
 document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = () => openSheet(null)));
 addEventListener('keydown', (e) => {
@@ -1582,6 +1591,10 @@ let friends: { k: string; n: string; on: string | null; un: number }[] = [];
 let dmWith: { k: string; n: string } | null = null;
 let dmLog: { me: boolean; text: string; at: number }[] = [];
 let unreadAll = 0;
+let groups: { g: string; n: string; m: number; un: number; at: number }[] = [];
+type GroupView = { g: string; n: string; owner: boolean; mine: string; members: { k: string; n: string }[]; list: { k: string; n: string; me: boolean; text: string; at: number }[] };
+let gpWith: GroupView | null = null;
+let gpMaking = false;
 function setUnread(n: number) {
   unreadAll = Math.max(0, n);
   for (const id of ['btnFriends', 'btnMore']) { const d = $(id).querySelector<HTMLElement>('.dot'); if (d) { d.hidden = !unreadAll; d.textContent = unreadAll > 9 ? '9+' : String(unreadAll); } }
@@ -1599,7 +1612,7 @@ function askFriend(from: string, name: string) {
   setTimeout(() => { if (c.isConnected) done(false); }, 100_000);
 }
 function openFriends() {
-  dmWith = null;
+  dmWith = null; gpWith = null; gpMaking = false;
   $('frTitle').textContent = '👥 我的好友'; $('frBack').hidden = true; $('dmForm').hidden = true;
   $('frBody').innerHTML = '<p class="muted fr-empty">載入中…</p>';
   openSheet('friendPanel');
@@ -1607,10 +1620,24 @@ function openFriends() {
 }
 function drawFriends() {
   const box = $('frBody'); box.innerHTML = '';
-  if (!friends.length) {
+  if (!friends.length && !groups.length) {
     box.innerHTML = '<p class="fr-empty">還沒有好友喔。<br><small>點一下島上其他的小動物，按「👥 加好友」，對方同意就成為好友了。</small></p>';
     return;
   }
+  // group chats first, then friends
+  const gh = document.createElement('div'); gh.className = 'fr-sec';
+  gh.innerHTML = `<b>群組</b>`;
+  if (friends.length) { const mk = document.createElement('button'); mk.type = 'button'; mk.className = 'chip fr-mk'; mk.textContent = '＋ 建立群組'; mk.onclick = makeGroup; gh.append(mk); }
+  box.append(gh);
+  if (!groups.length) box.insertAdjacentHTML('beforeend', '<p class="fr-hint">和好友開一個群組，大家一起聊天 🎉</p>');
+  for (const g of [...groups].sort((a, b) => b.un - a.un || b.at - a.at)) {
+    const row = document.createElement('button'); row.type = 'button'; row.className = 'fr-row';
+    row.innerHTML = `<span class="fr-gp">👥</span><span class="fr-who"><b></b><small>${g.m} 位成員</small></span>${g.un ? `<i class="fr-un">${g.un > 9 ? '9+' : g.un}</i>` : ''}<span class="fr-go">💬</span>`;
+    row.querySelector('b')!.textContent = g.n;
+    row.onclick = () => openGroup(g.g, g.n);
+    box.append(row);
+  }
+  box.insertAdjacentHTML('beforeend', '<div class="fr-sec"><b>好友</b></div>');
   const sorted = [...friends].sort((a, b) => b.un - a.un || +!!b.on - +!!a.on);
   for (const f of sorted) {
     const row = document.createElement('button'); row.type = 'button'; row.className = 'fr-row';
@@ -1620,11 +1647,111 @@ function drawFriends() {
     row.onclick = () => openDm(f.k, f.n);
     box.append(row);
   }
-  box.insertAdjacentHTML('beforeend', '<p class="note">私訊只有你們兩個看得到，請友善聊天喔。</p>');
+  box.insertAdjacentHTML('beforeend', '<p class="note">私訊和群組只有裡面的人看得到，請友善聊天喔。</p>');
+}
+/** pick friends (and a name) for a new group; or, inside a group, friends to bring in */
+function pickFriends(title: string, go: string, skip: string[], withName: boolean, done: (ks: string[], name: string) => void) {
+  gpMaking = true;
+  $('frTitle').textContent = title; $('frBack').hidden = false; $('dmForm').hidden = true;
+  const box = $('frBody'); box.innerHTML = '';
+  const name = document.createElement('input'); name.className = 'gp-name'; name.maxLength = 16; name.placeholder = '群組名稱（例如：夜市吃貨團）';
+  if (withName) box.append(name);
+  const list = document.createElement('div'); list.className = 'gp-pick';
+  const can = friends.filter((f) => !skip.includes(f.k));
+  if (!can.length) list.innerHTML = '<p class="fr-hint">沒有可以邀請的好友了</p>';
+  for (const f of can) {
+    const l = document.createElement('label'); l.className = 'gp-opt';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = f.k;
+    const t = document.createElement('span'); t.textContent = f.n;
+    l.append(c, t); list.append(l);
+  }
+  const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'gp-go'; ok.textContent = go;
+  ok.onclick = () => {
+    const ks = [...list.querySelectorAll<HTMLInputElement>('input:checked')].map((c) => c.value);
+    if (!ks.length) { toast('至少選一位好友喔'); return; }
+    done(ks, name.value.trim()); ok.disabled = true;
+  };
+  box.append(list, ok);
+}
+function makeGroup() {
+  pickFriends('👥 建立群組', '建立群組', [], true, (ks, name) => { net?.send({ t: 'gpNew', name, ks: ks.slice(0, 19) }); toast('建立中…'); });
+}
+function openGroup(g: string, n: string) {
+  dmWith = null; gpMaking = false;
+  gpWith = { g, n, owner: false, mine: '', members: [], list: [] };
+  $('frTitle').textContent = `👥 ${n}`; $('frBack').hidden = false; $('dmForm').hidden = false;
+  ($('dmInput') as HTMLInputElement).placeholder = '傳訊息到群組…';
+  $('frBody').innerHTML = '<p class="muted fr-empty">載入中…</p>';
+  const gr = groups.find((x) => x.g === g);
+  if (gr?.un) { setUnread(unreadAll - gr.un); gr.un = 0; }
+  net?.send({ t: 'gmLoad', g });
+  if (!matchMedia('(pointer: coarse)').matches) $('dmInput').focus();
+}
+function drawGroup() {
+  const gv = gpWith; if (!gv) return;
+  $('frTitle').textContent = `👥 ${gv.n}（${gv.members.length}）`;
+  const box = $('frBody'); box.innerHTML = '';
+  const log = document.createElement('div'); log.className = 'dm-log';
+  if (!gv.list.length) log.innerHTML = '<p class="fr-empty">群組開好了，跟大家打聲招呼吧 👋</p>';
+  let lastDay = '';
+  for (const d of gv.list) {
+    const day = new Date(d.at).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' });
+    if (day !== lastDay) { log.insertAdjacentHTML('beforeend', `<div class="dm-day">${day}</div>`); lastDay = day; }
+    const b = document.createElement('div'); b.className = `dm-msg${d.me ? ' me' : ''}`;
+    const col = document.createElement('div'); col.className = 'dm-col';
+    if (!d.me) { const who = document.createElement('em'); who.textContent = d.n; col.append(who); }
+    const t = document.createElement('span'); t.textContent = d.text; col.append(t);
+    const tm = document.createElement('small'); tm.textContent = new Date(d.at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+    b.append(col, tm); log.append(b);
+  }
+  box.append(log);
+  // who's in it; the one who made it can take people out
+  const mem = document.createElement('details'); mem.className = 'gp-mem';
+  mem.innerHTML = `<summary>成員 ${gv.members.length} 位・管理群組</summary>`;
+  const chips = document.createElement('div'); chips.className = 'gp-chips';
+  for (const x of gv.members) {
+    const c = document.createElement('span'); c.className = 'gp-chip'; c.textContent = x.k === gv.mine ? `${x.n}（我）` : x.n;
+    if (gv.owner && x.k !== gv.mine) {
+      const rm = document.createElement('button'); rm.type = 'button'; rm.textContent = '×'; rm.setAttribute('aria-label', `請 ${x.n} 離開`);
+      rm.onclick = () => { if (confirm(`請「${x.n}」離開群組？`)) net?.send({ t: 'gpLeave', g: gv.g, k: x.k }); };
+      c.append(rm);
+    }
+    chips.append(c);
+  }
+  const acts = document.createElement('div'); acts.className = 'gp-acts';
+  button(acts, '＋ 邀請好友', () => pickFriends(`👥 邀請到「${gv.n}」`, '邀請', gv.members.map((x) => x.k), false, (ks) => {
+    // one at a time, a little apart (the server slows down group changes)
+    ks.slice(0, 20 - gv.members.length).forEach((k, i) => setTimeout(() => net?.send({ t: 'gpAdd', g: gv.g, k }), i * 1700));
+    toast('邀請中…'); openGroup(gv.g, gv.n);
+  }), 'chip');
+  button(acts, '改名', () => { const n = prompt('新的群組名稱', gv.n)?.trim(); if (n) net?.send({ t: 'gpName', g: gv.g, name: n.slice(0, 16) }); }, 'chip');
+  button(acts, '離開群組', () => { if (confirm(`離開「${gv.n}」？`)) { net?.send({ t: 'gpLeave', g: gv.g }); openFriends(); } }, 'chip warn');
+  mem.append(chips, acts);
+  box.append(mem);
+  log.scrollTop = log.scrollHeight;
+}
+function gotGm(m: { g: string; gn: string; k: string; n: string; me: boolean; text: string; at: number }) {
+  if (gpWith?.g === m.g && !$('friendPanel').hidden) {
+    gpWith.list = [...gpWith.list, { k: m.k, n: m.n, me: m.me, text: m.text, at: m.at }].slice(-80); drawGroup();
+    if (!m.me) net?.send({ t: 'gmLoad', g: m.g });
+    return;
+  }
+  if (m.me) return;
+  const gr = groups.find((x) => x.g === m.g); if (gr) gr.un++;
+  setUnread(unreadAll + 1);
+  const t = document.createElement('div'); t.className = 'card dm-toast';
+  const who = document.createElement('b'); who.textContent = `👥 ${m.gn}・${m.n}`;
+  const tx = document.createElement('span'); tx.textContent = m.text.length > 40 ? m.text.slice(0, 40) + '…' : m.text;
+  t.append(who, tx);
+  t.onclick = () => { t.remove(); openFriends(); openGroup(m.g, m.gn); };
+  document.querySelector('.dm-toast')?.remove();
+  document.body.append(t); drums.chime();
+  setTimeout(() => t.remove(), 8000);
 }
 function openDm(k: string, n: string) {
   dmWith = { k, n }; dmLog = [];
   $('frTitle').textContent = `💬 ${n}`; $('frBack').hidden = false; $('dmForm').hidden = false;
+  ($('dmInput') as HTMLInputElement).placeholder = '傳私訊給好友…';
   $('frBody').innerHTML = '<p class="muted fr-empty">載入中…</p>';
   const f = friends.find((x) => x.k === k);
   if (f?.un) { setUnread(unreadAll - f.un); f.un = 0; }
@@ -1673,12 +1800,13 @@ function gotDm(m: { k: string; me: boolean; text: string; at: number; n?: string
   setTimeout(() => t.remove(), 8000);
 }
 $('btnFriends').onclick = () => { $('btnMore').setAttribute('aria-expanded', 'false'); $('btnMore').closest('.open')?.classList.remove('open'); openFriends(); };
-$('frBack').onclick = () => openFriends();
+$('frBack').onclick = () => { if (gpMaking && gpWith) openGroup(gpWith.g, gpWith.n); else openFriends(); };
 ($('dmForm') as HTMLFormElement).onsubmit = (e) => {
   e.preventDefault();
   const inp = $('dmInput') as HTMLInputElement, text = inp.value.trim();
-  if (!text || !dmWith) return;
-  net?.send({ t: 'dm', k: dmWith.k, text: text.slice(0, 200) });
+  if (!text || (!dmWith && !gpWith)) return;
+  if (gpWith) net?.send({ t: 'gm', g: gpWith.g, text: text.slice(0, 200) });
+  else if (dmWith) net?.send({ t: 'dm', k: dmWith.k, text: text.slice(0, 200) });
   inp.value = '';
 };
 

@@ -168,7 +168,11 @@ export const BLOCK_MAX = 30;
 interface Friend { k: string; n: string }
 /** one private message: who from, the text, when */
 interface Dm { f: string; t: string; at: number }
-const FRIEND_MAX = 100, DM_PER_DAY = 300;
+const FRIEND_MAX = 100, DM_PER_DAY = 300, GROUP_SIZE = 20, GROUPS_EACH = 10;
+/** a group chat: its id, name, who made it (and can take people out), who's in it */
+export interface Group { id: string; n: string; o: string; m: Friend[]; at: number }
+/** one group message: who from (code and name), the text, when */
+interface Gm { f: string; n: string; t: string; at: number }
 /** the key of a conversation between two players, the same whichever of them asks */
 const pair = (a: string, b: string) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 /** a marriage, as each side keeps it: the other's code, their name then, and the day it was registered */
@@ -264,7 +268,8 @@ export class Accounts extends DurableObject<AuthEnv> {
   async arrive(pk: string, island: string, conn: string) {
     const [fr, un] = await Promise.all([this.friends(pk), this.unread(pk)]);
     if (fr.length) await this.setPres(pk, island, conn);
-    return { friends: fr.length, unread: Object.values(un).reduce((n, v) => n + v, 0) };
+    const gl = await this.groupList(pk);
+    return { friends: fr.length, unread: Object.values(un).reduce((n, v) => n + v, 0) + gl.reduce((n, g) => n + g.un, 0) };
   }
   async presence(pks: string[]) {
     const got = await this.ctx.storage.get<{ i: string; at: number }>(pks.slice(0, FRIEND_MAX).map((k) => `pr:${k}`));
@@ -294,6 +299,104 @@ export class Accounts extends DurableObject<AuthEnv> {
     return conv;
   }
   async unread(pk: string) { return (await this.ctx.storage.get<Record<string, number>>(`dmu:${pk}`)) ?? {}; }
+
+  // ---- group chats: made by a player with some of their friends; anyone in it can bring in
+  // their own friends (up to GROUP_SIZE), leave, and the one who made it can take people out ----
+  private async group(g: string) { return (await this.ctx.storage.get<Group>(`gp:${g}`)) ?? null; }
+  async groupsOf(pk: string) { return (await this.ctx.storage.get<string[]>(`gpl:${pk}`)) ?? []; }
+  /** your groups, each with its name, how many are in it and how many messages you haven't read */
+  async groupList(pk: string) {
+    const ids = await this.groupsOf(pk);
+    if (!ids.length) return [];
+    const [gs, cs, rd] = await Promise.all([
+      this.ctx.storage.get<Group>(ids.map((g) => `gp:${g}`)),
+      this.ctx.storage.get<Gm[]>(ids.map((g) => `gpc:${g}`)),
+      this.ctx.storage.get<Record<string, number>>(`gpr:${pk}`),
+    ]);
+    const out: { g: string; n: string; m: number; un: number; at: number }[] = [];
+    for (const g of ids) {
+      const gr = gs.get(`gp:${g}`); if (!gr) continue;
+      const conv = cs.get(`gpc:${g}`) ?? [], seen = rd?.[g] ?? 0;
+      out.push({ g, n: gr.n, m: gr.m.length, un: Math.min(99, conv.filter((x) => x.at > seen && x.f !== pk).length), at: conv.at(-1)?.at ?? gr.at });
+    }
+    return out;
+  }
+  private async putGroup(gr: Group, add: string[] = [], drop: string[] = []) {
+    const lists = await this.ctx.storage.get<string[]>([...add, ...drop].map((k) => `gpl:${k}`));
+    const w: Record<string, unknown> = { [`gp:${gr.id}`]: gr };
+    for (const k of add) w[`gpl:${k}`] = [...(lists.get(`gpl:${k}`) ?? []).filter((x) => x !== gr.id), gr.id];
+    for (const k of drop) w[`gpl:${k}`] = (lists.get(`gpl:${k}`) ?? []).filter((x) => x !== gr.id);
+    await this.ctx.storage.put(w);
+  }
+  /** a new group: you and friends of yours (at least one) */
+  async groupNew(me: { pk: string; name: string }, name: string, ks: string[]): Promise<{ error: string } | { g: Group }> {
+    const mine = await this.groupsOf(me.pk);
+    if (mine.length >= GROUPS_EACH) return { error: `最多只能加入 ${GROUPS_EACH} 個群組喔` };
+    const fr = await this.friends(me.pk);
+    const pick = fr.filter((f) => ks.includes(f.k)).slice(0, GROUP_SIZE - 1);
+    if (!pick.length) return { error: '至少要選一位好友' };
+    const lists = await this.ctx.storage.get<string[]>(pick.map((f) => `gpl:${f.k}`));
+    const ok = pick.filter((f) => (lists.get(`gpl:${f.k}`) ?? []).length < GROUPS_EACH);
+    if (!ok.length) return { error: '選的好友群組都滿了' };
+    const gr: Group = { id: crypto.randomUUID().slice(0, 12), n: name, o: me.pk, m: [{ k: me.pk, n: me.name.slice(0, 12) }, ...ok], at: Date.now() };
+    await this.putGroup(gr, gr.m.map((x) => x.k));
+    return { g: gr };
+  }
+  /** someone in the group brings in a friend of theirs */
+  async groupAdd(me: string, g: string, k: string): Promise<{ error: string } | { g: Group; n: string }> {
+    const gr = await this.group(g);
+    if (!gr || !gr.m.some((x) => x.k === me)) return { error: '你不在這個群組裡' };
+    if (gr.m.some((x) => x.k === k)) return { error: '已經在群組裡了' };
+    if (gr.m.length >= GROUP_SIZE) return { error: `群組最多 ${GROUP_SIZE} 位喔` };
+    const f = (await this.friends(me)).find((x) => x.k === k);
+    if (!f) return { error: '只能拉自己的好友進來' };
+    if ((await this.groupsOf(k)).length >= GROUPS_EACH) return { error: `${f.n}的群組已經滿了` };
+    gr.m.push(f);
+    await this.putGroup(gr, [k]);
+    return { g: gr, n: f.n };
+  }
+  /** leave (or, for the one who made it, take someone out); the last one out closes it */
+  async groupLeave(me: string, g: string, k = me): Promise<{ error: string } | { g: Group | null; n: string }> {
+    const gr = await this.group(g);
+    if (!gr || !gr.m.some((x) => x.k === me)) return { error: '你不在這個群組裡' };
+    if (k !== me && gr.o !== me) return { error: '只有建立群組的人可以請人離開' };
+    const who = gr.m.find((x) => x.k === k); if (!who) return { error: '不在群組裡' };
+    gr.m = gr.m.filter((x) => x.k !== k);
+    if (gr.o === k && gr.m.length) gr.o = gr.m[0].k;
+    if (!gr.m.length) { await this.putGroup(gr, [], [k]); await this.ctx.storage.delete([`gp:${g}`, `gpc:${g}`]); return { g: null, n: who.n }; }
+    await this.putGroup(gr, [], [k]);
+    return { g: gr, n: who.n };
+  }
+  async groupRename(me: string, g: string, name: string) {
+    const gr = await this.group(g);
+    if (!gr || !gr.m.some((x) => x.k === me)) return null;
+    gr.n = name; await this.ctx.storage.put(`gp:${g}`, gr);
+    return gr;
+  }
+  /** a message to the group: members only, counted with private messages against the day's cap */
+  async groupSend(from: { pk: string; name: string }, g: string, text: string): Promise<{ error: string } | { at: number; g: Group }> {
+    const gr = await this.group(g);
+    if (!gr || !gr.m.some((x) => x.k === from.pk)) return { error: '你不在這個群組裡' };
+    const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10), dk = `dmd:${from.pk}:${day}`;
+    const sent = ((await this.ctx.storage.get<number>(dk)) ?? 0) + 1;
+    if (sent > DM_PER_DAY) return { error: '今天的訊息已經傳很多了，明天再聊吧' };
+    const at = Date.now();
+    const conv = ((await this.ctx.storage.get<Gm[]>(`gpc:${g}`)) ?? []).concat({ f: from.pk, n: from.name.slice(0, 12), t: text, at }).slice(-80);
+    await this.ctx.storage.put({ [dk]: sent, [`gpc:${g}`]: conv });
+    return { at, g: gr };
+  }
+  /** a group's members and messages, and it's read now */
+  async groupHistory(pk: string, g: string) {
+    const gr = await this.group(g);
+    if (!gr || !gr.m.some((x) => x.k === pk)) return null;
+    const conv = (await this.ctx.storage.get<Gm[]>(`gpc:${g}`)) ?? [];
+    await this.groupSeen(pk, g);
+    return { gr, conv };
+  }
+  async groupSeen(pk: string, g: string) {
+    const rd = (await this.ctx.storage.get<Record<string, number>>(`gpr:${pk}`)) ?? {};
+    rd[g] = Date.now(); await this.ctx.storage.put(`gpr:${pk}`, rd);
+  }
 
   // ---- marriage, registered at the 戶政事務所: kept by each player's code, both sides ----
   /** who this player is married to, if anyone */

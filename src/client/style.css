@@ -706,3 +706,24 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .dm-toast { position: fixed; left: 50%; top: 64px; translate: -50% 0; z-index: 9; width: min(320px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; cursor: pointer; animation: ccPop .45s cubic-bezier(.2,1.6,.4,1) both; }
 .dm-toast span { color: #5c4a3d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-ask { border-color: #f2a33a; }
+.fr-sec { display: flex; align-items: center; justify-content: space-between; margin: 10px 2px 2px; color: #7a6a5e; font-size: 13px; }
+.fr-sec:first-child { margin-top: 0; }
+.fr-mk { font-size: 13px; padding: 4px 10px; }
+.fr-hint { margin: 4px 2px 6px; color: #9a8b7e; font-size: 13px; }
+.fr-gp { font-size: 18px; width: 22px; text-align: center; flex: none; }
+.fr-sec + .fr-row { border-top: 0; }
+.dm-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dm-col em { font-style: normal; font-size: 11px; font-weight: 800; color: #8d6e55; padding-left: 4px; }
+.dm-msg.me .dm-col { align-items: flex-end; }
+.gp-name { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 14px; border: 3px solid #4a3426; font: inherit; font-size: 16px; margin-bottom: 8px; }
+.gp-pick { max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; }
+.gp-opt { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px dashed #e8dccb; font-weight: 700; cursor: pointer; }
+.gp-opt input { width: 20px; height: 20px; accent-color: #f2a33a; }
+.gp-go { display: block; width: 100%; margin-top: 10px; padding: 10px; border-radius: 14px; border: 3px solid #4a3426; background: #ffd23f; font-weight: 900; font-size: 15px; }
+.gp-mem { margin-top: 4px; font-size: 13px; }
+.gp-mem summary { cursor: pointer; color: #7a6a5e; font-weight: 700; padding: 4px 2px; }
+.gp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.gp-chip { display: inline-flex; align-items: center; gap: 4px; background: #fff3e0; border: 2px solid #e8c9a0; border-radius: 12px; padding: 2px 8px; font-weight: 700; }
+.gp-chip button { border: 0; background: none; font-weight: 900; color: #a0525e; padding: 0 0 0 2px; cursor: pointer; }
+.gp-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.gp-acts .chip { font-size: 13px; padding: 5px 10px; }

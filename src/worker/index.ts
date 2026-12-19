@@ -306,6 +306,8 @@ interface Att {
   /** a friend request waiting for an answer, and the rate windows for friends and private messages */
   frAsk?: { to: string; at: number } | null;
   lastFr?: number;
+  lastFrL?: number;
+  lastGp?: number;
   /** has friends, so the accounts store knows where they are */
   hasFr?: boolean;
   lastDm?: number;
@@ -404,16 +406,27 @@ export class Island extends DurableObject<Env> {
     }
   }
 
-  /** a private message for someone who may be on this island: true if they got it */
-  dmIn(toPk: string, m: { k: string; text: string; at: number; n: string }) {
-    let got = false;
+  /** a message for some players who may be on this island (not to anyone who's blocked the
+   *  sender): the codes of the ones who got it */
+  deliver(pks: string[], m: ServerMsg, from?: string) {
+    const got: string[] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const p = this.att(ws);
-      if (!p.joined || p.pk !== toPk) continue;
-      this.send(ws, { t: 'dm', k: m.k, me: false, text: m.text, at: m.at, n: m.n });
-      got = true;
+      if (!p.joined || !p.pk || !pks.includes(p.pk) || (from && p.bk?.includes(from))) continue;
+      this.send(ws, m); got.push(p.pk);
     }
     return got;
+  }
+
+  /** to players wherever they are: here first, then each island the rest are on (one call each) */
+  private async fanout(island: string, pks: string[], m: ServerMsg, from?: string) {
+    const got = new Set(this.deliver(pks, m, from));
+    const rest = pks.filter((k) => !got.has(k));
+    if (!rest.length) return;
+    const on = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).presence(rest).catch(() => ({} as Record<string, string>));
+    const by = new Map<string, string[]>();
+    for (const [k, i] of Object.entries(on)) if (i !== island) by.set(i, [...(by.get(i) ?? []), k]);
+    await Promise.all([...by].slice(0, 20).map(([i, ks]) => this.env.ISLAND.get(this.env.ISLAND.idFromName(i)).deliver(ks, m, from).catch(() => [])));
   }
 
   /** the band song playing (or counting in) on this island, if any */
@@ -932,14 +945,15 @@ export class Island extends DurableObject<Env> {
       case 'fr': case 'frAns': case 'frDel': case 'frList': {
         // friends: asked face to face on the same island, both saying yes
         if (!a.pk) return;
-        if (now - (a.lastFr ?? 0) < (msg.t === 'frList' ? 800 : 1500)) return;
-        a.lastFr = now;
+        // the list has its own (quicker) pace, so opening it doesn't hold up asking someone
+        if (msg.t === 'frList') { if (now - (a.lastFrL ?? 0) < 800) return; a.lastFrL = now; }
+        else { if (now - (a.lastFr ?? 0) < 1500) return this.send(ws, { t: 'deny', what: 'fr', msg: '慢一點喔，等一下再試' }); a.lastFr = now; }
         const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'));
         if (msg.t === 'frList') {
           ws.serializeAttachment(a);
           const fr = await accounts.friends(a.pk).catch(() => []);
-          const [on, un] = await Promise.all([accounts.presence(fr.map((f) => f.k)).catch(() => ({} as Record<string, string>)), accounts.unread(a.pk).catch(() => ({} as Record<string, number>))]);
-          return this.send(ws, { t: 'frList', list: fr.map((f) => ({ k: f.k, n: f.n, on: on[f.k] ?? null, un: un[f.k] ?? 0 })) });
+          const [on, un, groups] = await Promise.all([accounts.presence(fr.map((f) => f.k)).catch(() => ({} as Record<string, string>)), accounts.unread(a.pk).catch(() => ({} as Record<string, number>)), accounts.groupList(a.pk).catch(() => [])]);
+          return this.send(ws, { t: 'frList', list: fr.map((f) => ({ k: f.k, n: f.n, on: on[f.k] ?? null, un: un[f.k] ?? 0 })), groups });
         }
         if (msg.t === 'frDel') {
           ws.serializeAttachment(a);
@@ -995,10 +1009,72 @@ export class Island extends DurableObject<Env> {
         this.bump('dm');
         this.send(ws, { t: 'dm', k, me: true, text, at: r.at });
         // to them: here if they're here, else on the island they're on
-        const m = { k: a.pk, text, at: r.at, n: a.name };
-        if (this.dmIn(k, m)) return;
-        const on = (await accounts.presence([k]).catch(() => ({} as Record<string, string>)))[k];
-        if (on && on !== a.island) await this.env.ISLAND.get(this.env.ISLAND.idFromName(on)).dmIn(k, m).catch(() => false);
+        await this.fanout(a.island, [k], { t: 'dm', k: a.pk, me: false, text, at: r.at, n: a.name }, a.pk);
+        return;
+      }
+      case 'gpNew': case 'gpAdd': case 'gpLeave': case 'gpName': case 'gm': case 'gmLoad': {
+        // group chats among friends: kept in the accounts store, sent to each member wherever they are
+        if (!a.pk) return;
+        const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'));
+        const g = String(msg.t === 'gpNew' ? '' : msg.g ?? '').slice(0, 16);
+        const no = (m: string) => this.send(ws, { t: 'deny', what: 'gp', msg: m });
+        const hist = async () => {
+          const h = await accounts.groupHistory(a.pk!, g).catch(() => null);
+          if (!h) return;
+          const bk = a.bk ?? [];
+          this.send(ws, { t: 'gmHist', g, n: h.gr.n, owner: h.gr.o === a.pk, mine: a.pk!, members: h.gr.m, list: h.conv.filter((d) => !bk.includes(d.f)).map((d) => ({ k: d.f, n: d.n, me: d.f === a.pk, text: d.t, at: d.at })) });
+        };
+        if (msg.t === 'gmLoad') {
+          if (now - (a.lastDm ?? 0) < 500) return;
+          a.lastDm = now; ws.serializeAttachment(a);
+          return hist();
+        }
+        if (msg.t === 'gm') {
+          if (a.mutedUntil > now) return no('你被暫時禁言，等一下才能傳訊息');
+          if (now - (a.dmWin ?? 0) > 60_000) { a.dmWin = now; a.dmN = 0; }
+          if (now - (a.lastDm ?? 0) < 1000 || (a.dmN = (a.dmN ?? 0) + 1) > 15) { ws.serializeAttachment(a); return no('傳慢一點喔'); }
+          a.lastDm = now; ws.serializeAttachment(a);
+          const text = cleanChat(String(msg.text ?? '')).slice(0, 200);
+          if (!text) return;
+          const r = await accounts.groupSend({ pk: a.pk, name: a.name }, g, text).catch((): { error: string } => ({ error: '傳送失敗，再試一次' }));
+          if ('error' in r) return no(r.error);
+          this.bump('gm');
+          const m: ServerMsg = { t: 'gm', g, gn: r.g.n, k: a.pk, n: a.name, me: false, text, at: r.at };
+          this.send(ws, { ...m, me: true });
+          await this.fanout(a.island, r.g.m.map((x) => x.k).filter((k) => k !== a.pk), m, a.pk);
+          return;
+        }
+        // making and changing groups: slower
+        if (now - (a.lastGp ?? 0) < 1500) return no('慢一點喔，等一下再試');
+        a.lastGp = now; ws.serializeAttachment(a);
+        const name = (s: unknown) => cleanChat(String(s ?? '')).replace(/\s+/g, ' ').trim().slice(0, 16);
+        if (msg.t === 'gpNew') {
+          const n = name(msg.name) || `${a.name}的群組`;
+          const ks = Array.isArray(msg.ks) ? msg.ks.slice(0, 30).map((k) => String(k).slice(0, 12)) : [];
+          const r = await accounts.groupNew({ pk: a.pk, name: a.name }, n, ks).catch((): { error: string } => ({ error: '建立失敗，再試一次' }));
+          if ('error' in r) return no(r.error);
+          this.bump('gp:new');
+          await this.fanout(a.island, r.g.m.map((x) => x.k), { t: 'gpUp', g: r.g.id, n: r.g.n, msg: `${a.name} 建立了群組「${r.g.n}」` });
+          return;
+        }
+        if (msg.t === 'gpName') {
+          const n = name(msg.name); if (!n) return;
+          const gr = await accounts.groupRename(a.pk, g, n).catch(() => null);
+          if (!gr) return no('改名沒有成功');
+          await this.fanout(a.island, gr.m.map((x) => x.k), { t: 'gpUp', g, n, msg: `${a.name} 把群組改名為「${n}」` });
+          return;
+        }
+        if (msg.t === 'gpAdd') {
+          const r = await accounts.groupAdd(a.pk, g, String(msg.k ?? '').slice(0, 12)).catch((): { error: string } => ({ error: '加入失敗，再試一次' }));
+          if ('error' in r) return no(r.error);
+          await this.fanout(a.island, r.g.m.map((x) => x.k), { t: 'gpUp', g, n: r.g.n, msg: `${a.name} 邀請 ${r.n} 加入「${r.g.n}」` });
+          return;
+        }
+        const k = msg.k ? String(msg.k).slice(0, 12) : a.pk;
+        const r = await accounts.groupLeave(a.pk, g, k).catch((): { error: string } => ({ error: '沒有成功，再試一次' }));
+        if ('error' in r) return no(r.error);
+        await this.fanout(a.island, [k], { t: 'gpUp', g, n: r.g?.n ?? '', msg: k === a.pk ? '你離開了群組' : `你被移出了群組「${r.g?.n ?? ''}」`, gone: true });
+        if (r.g) await this.fanout(a.island, r.g.m.map((x) => x.k), { t: 'gpUp', g, n: r.g.n, msg: k === a.pk ? `${r.n} 離開了「${r.g.n}」` : `${r.n} 被移出了「${r.g.n}」` });
         return;
       }
       case 'put': {

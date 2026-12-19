@@ -67,6 +67,13 @@ export type ClientMsg =
   | { t: 'frList' }
   | { t: 'dm'; k: string; text: string }
   | { t: 'dmLoad'; k: string }
+  // group chats among friends
+  | { t: 'gpNew'; name: string; ks: string[] }
+  | { t: 'gpAdd'; g: string; k: string }
+  | { t: 'gpLeave'; g: string; k?: string }
+  | { t: 'gpName'; g: string; name: string }
+  | { t: 'gm'; g: string; text: string }
+  | { t: 'gmLoad'; g: string }
   | { t: 'wear'; wear: string | null }
   /** something that happens only on your own device (a dive, a slide, a book read), counted for the stats */
   | { t: 'ev'; e: string }
@@ -92,7 +99,7 @@ export type ServerMsg =
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
@@ -105,7 +112,13 @@ export type ServerMsg =
   /** you're friends now (both sides get it) */
   | { t: 'frNew'; k: string; n: string }
   /** your friends: code, name, the island they're on if they're playing now, unread messages from them */
-  | { t: 'frList'; list: { k: string; n: string; on: string | null; un: number }[] }
+  | { t: 'frList'; list: { k: string; n: string; on: string | null; un: number }[]; groups?: { g: string; n: string; m: number; un: number; at: number }[] }
+  /** a group message: the group (id, name), who wrote it, the text, when */
+  | { t: 'gm'; g: string; gn: string; k: string; n: string; me: boolean; text: string; at: number }
+  /** a group opened: its members, whether you made it, its messages */
+  | { t: 'gmHist'; g: string; n: string; owner: boolean; mine: string; members: { k: string; n: string }[]; list: { k: string; n: string; me: boolean; text: string; at: number }[] }
+  /** a group changed (made, someone in or out, renamed, or you're out of it) */
+  | { t: 'gpUp'; g: string; n: string; msg: string; gone?: boolean }
   /** a private message: the conversation (the other one's code), who wrote it, the text, when */
   | { t: 'dm'; k: string; me: boolean; text: string; at: number; n?: string }
   | { t: 'dmHist'; k: string; list: { me: boolean; text: string; at: number }[] }
