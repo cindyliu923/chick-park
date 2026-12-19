@@ -727,3 +727,17 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .gp-chip button { border: 0; background: none; font-weight: 900; color: #a0525e; padding: 0 0 0 2px; cursor: pointer; }
 .gp-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .gp-acts .chip { font-size: 13px; padding: 5px 10px; }
+
+/* arranging a home */
+.dc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 2px; border-top: 1px dashed #e8dccb; }
+.dc-row > span { flex: 1; display: flex; flex-direction: column; font-weight: 700; min-width: 0; }
+.dc-row small { color: #8d7d70; font-weight: 600; font-size: 12px; }
+.dc-row .chip { font-size: 13px; padding: 4px 10px; }
+.dc-tog.on { background: #8fd18a; }
+.dc-go { background: #ffd23f; }
+#decorBody { max-height: 62vh; overflow-y: auto; }
+.place-bar { position: fixed; left: 50%; bottom: calc(var(--safe-b, 0px) + 18px); translate: -50% 0; z-index: 8; display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.place-bar span { font-weight: 900; padding: 0 4px; }
+.place-bar button { padding: 8px 12px; border-radius: 12px; border: 3px solid #4a3426; background: #fff; font-weight: 900; }
+.place-bar button.ok { background: #8fd18a; }
+.place-bar button:disabled { opacity: .45; }

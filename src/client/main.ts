@@ -6,6 +6,7 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, type Put, LENT, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
+  FURNITURE, placeOk, footprint, type Placed, type FurnitureId,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
@@ -38,6 +39,7 @@ import { catchModel } from './catchmodels';
 import { BITES, eatPlan, setLeft } from './eating';
 import { SONGS } from '../shared/songs';
 import { Village, type Owner } from './village';
+import { buildFurniture } from './furniture';
 import { Juice } from './juice';
 import { findFights, settleLater } from './zfight';
 import { Hangouts } from './hangouts';
@@ -533,6 +535,13 @@ function onMessage(m: ServerMsg) {
     case 'join': addRemote(m.p); if (m.p.mat) setMat(m.p.id, m.p.mat); if (m.p.put) setPut(m.p.id, m.p.put); break;
     case 'wedAsk': askWed(m.from, m.name, m.op); break;
     case 'frAsk': askFriend(m.from, m.name); break;
+    case 'home': gotHome(m); break;
+    case 'hm': { const r = remotes.get(m.id); if (r) r.p.hm = m.hm; break; }
+    case 'knock': askKnock(m.k, m.n); break;
+    case 'knockOk': net?.send({ t: 'homeIn', k: m.k, n: m.n || visitWant?.n }); break;
+    case 'knockNo': toast(`${m.n}現在不方便開門，晚點再來吧`, 3500); visitWant = null; break;
+    case 'homeF': if (homeNow) { homeNow.f = m.f; village.setHome(m.f, homeNow.title); if ($('decorPanel').hidden === false) drawDecor(); } break;
+    case 'homeOwn': if (homeNow) { homeNow.own = m.own; drawDecor(); } void exchange.refreshWallet(); toast('買好了，放在儲藏室裡 📦 按「擺出來」放到家裡', 3500); drums.chime(); break;
     case 'frNo': toast(`${m.name}現在還不想加好友`, 3000); break;
     case 'frNew': {
       toast(`🎉 你和 ${m.n} 成為好友了！到「⋯ → 👥 好友」就能私訊`, 4000); drums.chime();
@@ -690,6 +699,7 @@ function onMessage(m: ServerMsg) {
       toast(m.msg);
       if (me && m.what === 'act') { me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle'; }
       if (me && m.what === 'item') { me.item = null; me.chick.setItem(null); }
+      if (m.what === 'home' && homeNow) village.setHome(homeNow.f, homeNow.title); // (an arrangement that didn't save: back as it was)
       break;
     }
     case 'err': {
@@ -753,7 +763,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.ge
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['friendPanel', 'wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['decorPanel', 'friendPanel', 'wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel' && id !== 'friendPanel';
@@ -1597,13 +1607,93 @@ function refreshVillage() {
   const list: Owner[] = [];
   if (account.signedIn) list.push({ name: profile.name, kind: 'me' });
   if (mySpouse) list.push({ name: mySpouse, kind: 'spouse' });
-  for (const f of [...friends].sort((a, b) => a.n.localeCompare(b.n, 'zh-Hant'))) if (f.n !== mySpouse && list.length < HOME_PLOTS.length) list.push({ name: f.n, kind: 'friend' });
+  for (const f of [...friends].sort((a, b) => a.n.localeCompare(b.n, 'zh-Hant'))) if (f.n !== mySpouse && list.length < HOME_PLOTS.length) list.push({ name: f.n, kind: 'friend', k: f.k });
+  // (your other half's code, from your friends if they're one)
+  const sp = list.find((o) => o.kind === 'spouse'); if (sp) sp.k = friends.find((f) => f.n === sp.name)?.k;
   // a guest's first house waits for them to sign in
   village.setOwners(account.signedIn ? list : [null, ...list], account.signedIn);
 }
+// ---- in a home: going in, the door, arranging the furniture ----
+let visitWant: { k: string; n: string; plot: number } | null = null;
+let homeNow: { mine: boolean; k: string; title: string; hm: string; plot: number; f: Placed[]; own: Partial<Record<FurnitureId, number>>; open: boolean } | null = null;
+let placing: { p: Placed; from: number | null } | null = null;
+function gotHome(m: { k: string; n: string; mine: boolean; hm: string; f: Placed[]; own?: Partial<Record<FurnitureId, number>>; open?: boolean }) {
+  const inside = !!me && roomAt(me.x, me.z)?.id === 'home';
+  const title = m.mine ? `${profile.name} 的家` : `${m.n || visitWant?.n || '好友'} 的家`;
+  homeNow = { mine: m.mine, k: m.k, title, hm: m.hm, plot: visitWant?.plot ?? homeNow?.plot ?? 0, f: m.f, own: m.own ?? homeNow?.own ?? {}, open: m.open ?? homeNow?.open ?? false };
+  village.setHome(m.f, title);
+  if (!$('decorPanel').hidden) drawDecor();
+  if (!inside) goTo(homeEntry, m.mine ? '歡迎回家 🏠 按「🛋️ 佈置」可以擺家具' : `歡迎來到${title}！`);
+  visitWant = null;
+}
+function askKnock(k: string, n: string) {
+  document.querySelector('.knock-ask')?.remove();
+  const c = document.createElement('div'); c.className = 'card wed-ask fr-ask knock-ask';
+  c.innerHTML = `<div class="wa-icon">🚪</div><b>${esc(n)} 在你家門口敲門</b><p>要開門請牠進來坐坐嗎？</p>`;
+  const yes = document.createElement('button'); yes.className = 'wa-yes'; yes.textContent = '開門 😊';
+  const no = document.createElement('button'); no.className = 'wa-no'; no.textContent = '等一下';
+  const done = (ok: boolean) => { net?.send({ t: 'knockAns', k, yes: ok }); c.remove(); };
+  yes.onclick = () => done(true); no.onclick = () => done(false);
+  const btns = document.createElement('div'); btns.className = 'wa-btns'; btns.append(no, yes); c.append(btns);
+  document.body.append(c); drums.hit('rim', 0.5); setTimeout(() => drums.hit('rim', 0.4), 220);
+  setTimeout(() => { if (c.isConnected) done(false); }, 60_000);
+}
+const ownedLeft = (t: FurnitureId) => (homeNow?.own[t] ?? 0) - (homeNow?.f.filter((p) => p.t === t).length ?? 0);
+function drawDecor() {
+  if (!homeNow) return;
+  const box = $('decorBody'); box.innerHTML = '';
+  const row = (html: string) => { const d = document.createElement('div'); d.className = 'dc-row'; d.innerHTML = html; box.append(d); return d; };
+  // friends may come in without knocking?
+  const op = row(`<span><b>好友可以直接進來</b><small>關掉的話，好友要敲門等你開門</small></span>`);
+  button(op, homeNow.open ? '開' : '關', () => net?.send({ t: 'homeOpen', open: !homeNow!.open }), `chip dc-tog${homeNow.open ? ' on' : ''}`);
+  box.insertAdjacentHTML('beforeend', `<div class="fr-sec"><b>家裡的家具（${homeNow.f.length}）</b></div>`);
+  homeNow.f.forEach((p, i) => {
+    const r = row(`<span>${esc(FURNITURE[p.t].name)}</span>`);
+    button(r, '移動', () => startPlace({ ...p }, i), 'chip');
+    button(r, '收起', () => { homeNow!.f = homeNow!.f.filter((_, k) => k !== i); saveHome(); }, 'chip');
+  });
+  const stored = (Object.keys(FURNITURE) as FurnitureId[]).filter((t) => ownedLeft(t) > 0);
+  if (stored.length) {
+    box.insertAdjacentHTML('beforeend', '<div class="fr-sec"><b>儲藏室</b></div>');
+    for (const t of stored) { const r = row(`<span>${esc(FURNITURE[t].name)} <small>×${ownedLeft(t)}</small></span>`); button(r, '擺出來', () => startPlace({ t, x: 0, z: 0, r: 0 }, null), 'chip dc-go'); }
+  }
+  box.insertAdjacentHTML('beforeend', '<div class="fr-sec"><b>📖 家具型錄</b><small>用啾幣買，送到儲藏室</small></div>');
+  for (const t of Object.keys(FURNITURE) as FurnitureId[]) {
+    const f = FURNITURE[t], r = row(`<span>${esc(f.name)}<small>🪙 ${f.price.toLocaleString('en-US')}</small></span>`);
+    button(r, '買', () => { if (confirm(`用 ${f.price.toLocaleString('en-US')} 啾幣買「${f.name}」？`)) net?.send({ t: 'homeBuy', f: t }); }, 'chip');
+  }
+}
+function saveHome() { if (!homeNow) return; village.setHome(homeNow.f, homeNow.title); net?.send({ t: 'homeSave', f: homeNow.f }); drawDecor(); }
+/** carrying a piece about: it sits on the floor in front of you, and goes down where it fits */
+function startPlace(p: Placed, from: number | null) {
+  placing = { p, from }; openSheet(null);
+  $('placeName').textContent = FURNITURE[p.t].name; $('placeBar').hidden = false;
+  village.hidePiece(from);
+}
+function endPlace() { placing = null; $('placeBar').hidden = true; village.ghost(null); village.hidePiece(null); }
+function placeTick() {
+  if (!placing || !me || !homeNow) return;
+  const R = HOME_ROOM, p = placing.p, { hw, hd } = footprint(p), reach = Math.max(hw, hd) + 0.75;
+  const snap = (v: number) => Math.round(v * 4) / 4;
+  p.x = snap(me.x - R.x + Math.sin(me.ry) * reach); p.z = snap(me.z - R.z + Math.cos(me.ry) * reach);
+  p.x = Math.max(-R.w / 2 + hw, Math.min(R.w / 2 - hw, p.x)); p.z = Math.max(-R.d / 2 + hd, Math.min(R.d / 2 - hd, p.z));
+  const others = homeNow.f.filter((_, k) => k !== placing!.from);
+  const ok = placeOk(p, others) && !(Math.abs(me.x - R.x - p.x) < hw && Math.abs(me.z - R.z - p.z) < hd);
+  village.ghost(p, ok); ($('placeOk') as HTMLButtonElement).disabled = !ok;
+}
+$('placeTurn').onclick = () => { if (placing) placing.p.r = (placing.p.r + 1) % 4; };
+$('placeNo').onclick = () => endPlace();
+$('placeOk').onclick = () => {
+  if (!placing || !homeNow) return;
+  const p = { ...placing.p }, f = homeNow.f.filter((_, k) => k !== placing!.from);
+  homeNow.f = [...f, p]; endPlace(); saveHome(); openSheet(null);
+  drums.hit('kick', 0.3);
+};
+$('btnDecor').onclick = () => { drawDecor(); openSheet('decorPanel'); };
+
 function houseDoor() {
   const d = village.doorAt(me!.x, me!.z);
-  return d ? { owner: d.owner, first: d.plot.i === 0 && !account.signedIn } : null;
+  return d ? { owner: d.owner, first: d.plot.i === 0 && !account.signedIn, plot: d.plot.i } : null;
 }
 let dmWith: { k: string; n: string } | null = null;
 let dmLog: { me: boolean; text: string; at: number }[] = [];
@@ -1857,7 +1947,7 @@ let nearBoard = false;
 let nearShrine: 'pray' | 'omikuji' | null = null;
 let nearDoor: 'in' | 'out' | 'gym' | 'lift' | null = null;
 /** at a house door in 小雞村: whose (or nobody's) */
-let nearHouse: { owner: Owner | null; first: boolean } | null = null;
+let nearHouse: { owner: Owner | null; first: boolean; plot: number } | null = null;
 /** a shop door: into the shop from the street, or back out */
 let nearDive: 'dive' | 'up' | string | null = null;
 let nearClover: number | null = null;
@@ -2019,7 +2109,10 @@ function primaryAction() {
   drums.unlock();
   if (nearMyPut() && $('btnAction').textContent?.startsWith('拿起')) { net?.send({ t: 'put', on: false }); return; }
   if (nearHouse && !nearPortal) {
-    if (nearHouse.owner) { drums.hit('rim', 0.4); setTimeout(() => drums.hit('rim', 0.35), 220); toast(`叩叩叩…拜訪好友的家很快就會開放，到時候${nearHouse.owner.name}就能開門請你進去了 🚪`, 4200); }
+    const o = nearHouse.owner;
+    if (o?.kind === 'me') { visitWant = { k: '', n: profile.name, plot: nearHouse.plot }; net?.send({ t: 'homeIn' }); return; }
+    if (o?.k) { drums.hit('rim', 0.4); setTimeout(() => drums.hit('rim', 0.35), 220); setTimeout(() => drums.hit('rim', 0.3), 440); visitWant = { k: o.k, n: o.name, plot: nearHouse.plot }; net?.send({ t: 'knock', k: o.k }); }
+    else if (o) toast(`${o.name}還沒有入住喔`);
     else toast('登入之後就會有自己的家，就在這一間喔 🏠 重新整理回到開始畫面，用 Google 或 LINE 登入就能入住', 5000);
     return;
   }
@@ -2378,10 +2471,10 @@ function updateActionButton() {
   else if (me.activity === 'idle' && library.nearShelf(me.x, me.z)) { nearDive = 'books'; label = '找繪本看'; }
   else if (Math.hypot(CONF_DOOR.x - me.x, CONF_DOOR.z - me.z) < 2.8) { nearPortal = { shop: '', to: confEntry, msg: '歡迎來到小雞開發者大會！上台可以分享，坐下來聽演講 💻' }; nearDoor = 'gym'; label = '進入大會'; }
   else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 0.6, ry: 0, cam: -0.65 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
-  else if (roomAt(me.x, me.z)?.id === 'home' && Math.hypot(homeExit.x - me.x, homeExit.z - me.z) < 2.2) { const p = HOME_PLOTS[0]; nearPortal = { shop: '', to: { x: p.step.x, z: p.step.z, ry: p.ry }, msg: '出門囉！' }; nearDoor = 'gym'; label = '出門'; }
+  else if (roomAt(me.x, me.z)?.id === 'home' && Math.hypot(homeExit.x - me.x, homeExit.z - me.z) < 2.2) { const p = HOME_PLOTS[homeNow?.plot ?? 0]; nearPortal = { shop: '', to: { x: p.step.x, z: p.step.z, ry: p.ry }, msg: homeNow?.mine === false ? `謝謝招待，下次再來玩！` : '出門囉！' }; nearDoor = 'gym'; label = '出門'; }
   else if (!roomAt(me.x, me.z) && (nearHouse = houseDoor())) {
     const o = nearHouse.owner;
-    if (o?.kind === 'me') { nearPortal = { shop: '', to: homeEntry, msg: '歡迎回家 🏠' }; nearDoor = 'gym'; label = '回家 🏠'; }
+    if (o?.kind === 'me') label = '回家 🏠';
     else if (o) label = `敲門（${o.name}家）`;
     else if (nearHouse.first) label = '登入就有自己的家';
     else nearHouse = null;
@@ -2449,6 +2542,7 @@ function updateActionButton() {
   if (mb.textContent !== ml) mb.textContent = ml;
   mb.hidden = !ml;
   $('btnPut').hidden = !(me.item && me.activity === 'idle' && !LENT.includes(me.item) && !(unpaid && me.item === unpaid));
+  { const inHome = roomAt(me.x, me.z)?.id === 'home'; $('btnDecor').hidden = !(inHome && homeNow?.mine) || !!placing; if (!inHome && placing) endPlace(); placeTick(); }
 }
 
 // ---------------------------------------------------------------------------
@@ -2922,7 +3016,7 @@ function frame(frameAt = performance.now()) {
       c.running = c.moving && gap > 0.6;
     }
     // inside a home: only its owner sees it (each player's home is their own)
-    c.root.visible = !(Math.abs(pos.x - HOME_ROOM.x) <= HOME_ROOM.w / 2 + 1 && Math.abs(pos.z - HOME_ROOM.z) <= HOME_ROOM.d / 2 + 1);
+    c.root.visible = !(Math.abs(pos.x - HOME_ROOM.x) <= HOME_ROOM.w / 2 + 1 && Math.abs(pos.z - HOME_ROOM.z) <= HOME_ROOM.d / 2 + 1) || (!!r.p.hm && r.p.hm === homeNow?.hm);
     c.setInstrument(c.activity === 'play' ? r.p.spot : c.activity === 'fish' ? 'rod' : null);
     c.rhythm = !!partOf(c.activity, r.p.spot);
     c.update(dt, t, fx, camDir);
@@ -3106,7 +3200,7 @@ void renderer.compileAsync(scene, camera).catch(() => {}).then(() => frame());
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
   const chain = (o: THREE.Object3D) => { let s = '', q: THREE.Object3D | null = o; for (let i = 0; i < 6 && q && q !== scene; i++, q = q.parent) s += (q.name || q.type) + (q.visible ? '' : '(hidden)') + '<'; return s; };
-  Object.assign(window, { __chick: { card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), geoStats: () => { const g = new Map<THREE.BufferGeometry, { n: number; v: number; t: string; p: string }>(); const tex = new Map<THREE.Texture, string>(); let meshes = 0, tris = 0; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const geo = m.geometry; const v = geo.attributes.position?.count ?? 0; const e = g.get(geo) ?? { n: 0, v, t: geo.type, p: JSON.stringify((geo as unknown as { parameters?: unknown }).parameters ?? '').slice(0, 80) }; e.n++; g.set(geo, e); tris += (geo.index ? geo.index.count : v) / 3; for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number } | undefined; tex.set(val as THREE.Texture, `${im?.width}x${im?.height}`); } }); const all = [...g.values()]; const byType: Record<string, [number, number]> = {}; for (const e of all) { const b = (byType[e.t] ??= [0, 0]); b[0] += e.n; b[1] += e.v * e.n; } return { meshes, tris: Math.round(tris), geos: g.size, verts: all.reduce((a, e) => a + e.v * e.n, 0), byType, top: Object.entries(all.reduce((acc, e) => { if (!e.p || e.p === '""') return acc; const k = e.t + ' ' + e.p; const b = (acc[k] ??= { n: 0, v: e.v, u: 0 }); b.n += e.n; b.u++; return acc; }, {} as Record<string, { n: number; v: number; u: number }>)).sort((a, b) => b[1].v * b[1].n - a[1].v * a[1].n).slice(0, 40), tex: tex.size, texPx: [...tex.values()].reduce((a, s) => { const [w, h] = s.split('x').map(Number); return a + (w * h || 0); }, 0), bigTex: [...tex.values()].filter((s) => { const [w, h] = s.split('x').map(Number); return w * h >= 512 * 512; }) }; }, trisBy: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, [number, number]> = {}; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !o.layers.test(camera.layers)) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (o.frustumCulled && !fr.intersectsSphere(m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld))) return; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).isInstancedMesh ? (m as unknown as THREE.InstancedMesh).count : 1); let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + (o.name || g.type); const b = (by[k] ??= [0, 0]); b[0] += n; b[1]++; }); return Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, 45).map(([k, v]) => `${Math.round(v[0])} ${v[1]} ${k}`); }, tops: () => scene.children.filter((o) => (o as THREE.Mesh).isMesh).map((o) => { const m = o as THREE.Mesh; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).count ?? 1); if (!g.boundingSphere) g.computeBoundingSphere(); const mt = m.material as THREE.MeshLambertMaterial; return [n, `${Math.round(n)} ${g.type} ${o.name} ${mt.type} ${mt.color?.getHexString()} map=${!!mt.map} ${(mt.map?.image as HTMLImageElement | undefined)?.src?.split('/').pop() ?? ''} c=${g.boundingSphere!.center.toArray().map(Math.round)} r=${Math.round(g.boundingSphere!.radius)} inst=${(m as unknown as THREE.InstancedMesh).count ?? ''}`] as [number, string]; }).sort((a, b) => b[0] - a[0]).slice(0, 30).map((x) => x[1]), eatRow: (ids: string[], lefts: number[]) => { scene.getObjectByName('eatRow')?.removeFromParent(); const pl: [THREE.Object3D, string, number][] = []; const g = new THREE.Group(); g.name = 'eatRow'; ids.forEach((id, r) => lefts.forEach((l, c) => { const it = buildItem(id); it.scale.setScalar(2.2); it.position.set(c * 1.6, 0, -r * 1.6); g.add(it); pl.push([it, id, l]); })); g.position.set(PREVIEW_POS.x, 1.2, PREVIEW_POS.z); scene.add(g); g.updateMatrixWorld(true); for (const [it, id, l] of pl) { const p = eatPlan(it, id); setLeft(p, l); } return g.position.toArray(); }, marketShift: (sec: number) => { exShift = sec; }, putState: () => ({ puts: [...puts.entries()].map(([id, p]) => ({ id, ...p.put })), item: me?.item ?? null, btn: $('btnPut').hidden ? null : $('btnPut').textContent, action: $('btnAction').textContent }), fxTest: () => { if (!me) return; juice.lifeK = 15; const p = me.chick.root.position, at = new THREE.Vector3(p.x + 1.2, 1.5, p.z); juice.spark(at, 1.6); juice.swing(me.chick.root, 1, 1.35, 1.05); juice.ring(new THREE.Vector3(p.x, 0.7, p.z), '#ffd447', 2.2); me.chick.flash(400); }, orderCards: (news: unknown[]) => (exchange as unknown as { showResults: (n: unknown[]) => void }).showResults(news), giveItem: (id: string) => { if (me) { me.item = id; me.chick.setItem(id); sips = 0; } }, useItem: () => useItem(), remoteHug: () => [...remotes.values()].map((r) => r.chick.hug.children.length), hugDbg: () => me && { hug: me.chick.hug.visible, kids: me.chick.hug.children.length, held: (me.chick as unknown as { held: THREE.Object3D }).held.visible, heldS: (me.chick as unknown as { held: THREE.Object3D }).held.scale.x, act: me.chick.activity }, catchNow: (id: string) => { const f = FISH.find((x) => x.id === id); if (f) fishing.onCatch(f, 30, true, false); }, farAll: (on: boolean) => baker.farAll(on), geoWho: () => { const root = (o: THREE.Object3D) => { let r = o; while (r.parent && r.parent !== scene) r = r.parent; return (r.name || r.type) + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z); }; const big: string[] = []; const tex: Record<string, number> = {}; const byRoot: Record<string, [number, number]> = {}; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const v = m.geometry.attributes.position?.count ?? 0; const k = root(o); const b = (byRoot[k] ??= [0, 0]); b[0]++; b[1] += v; if (v > 30000) big.push(`${v} ${o.name || '-'} ${k} @${o.getWorldPosition(new THREE.Vector3()).toArray().map(Math.round)}`); for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number; src?: string } | undefined; if ((im?.width ?? 0) * (im?.height ?? 0) >= 512 * 512) { const kk = `${im?.width}x${im?.height} ${im?.src ? im.src.split('/').pop() : 'canvas'} ${k}`; tex[kk] = (tex[kk] ?? 0) + 1; } } }); return { big, tex: Object.entries(tex).sort((a, b) => b[1] - a[1]).slice(0, 40), roots: Object.entries(byRoot).sort((a, b) => b[1][1] - a[1][1]).slice(0, 30) }; }, meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, slide: () => ({ slideT, slideSea, wade: wade && wade.t }),
+  Object.assign(window, { __chick: { card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), geoStats: () => { const g = new Map<THREE.BufferGeometry, { n: number; v: number; t: string; p: string }>(); const tex = new Map<THREE.Texture, string>(); let meshes = 0, tris = 0; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const geo = m.geometry; const v = geo.attributes.position?.count ?? 0; const e = g.get(geo) ?? { n: 0, v, t: geo.type, p: JSON.stringify((geo as unknown as { parameters?: unknown }).parameters ?? '').slice(0, 80) }; e.n++; g.set(geo, e); tris += (geo.index ? geo.index.count : v) / 3; for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number } | undefined; tex.set(val as THREE.Texture, `${im?.width}x${im?.height}`); } }); const all = [...g.values()]; const byType: Record<string, [number, number]> = {}; for (const e of all) { const b = (byType[e.t] ??= [0, 0]); b[0] += e.n; b[1] += e.v * e.n; } return { meshes, tris: Math.round(tris), geos: g.size, verts: all.reduce((a, e) => a + e.v * e.n, 0), byType, top: Object.entries(all.reduce((acc, e) => { if (!e.p || e.p === '""') return acc; const k = e.t + ' ' + e.p; const b = (acc[k] ??= { n: 0, v: e.v, u: 0 }); b.n += e.n; b.u++; return acc; }, {} as Record<string, { n: number; v: number; u: number }>)).sort((a, b) => b[1].v * b[1].n - a[1].v * a[1].n).slice(0, 40), tex: tex.size, texPx: [...tex.values()].reduce((a, s) => { const [w, h] = s.split('x').map(Number); return a + (w * h || 0); }, 0), bigTex: [...tex.values()].filter((s) => { const [w, h] = s.split('x').map(Number); return w * h >= 512 * 512; }) }; }, trisBy: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, [number, number]> = {}; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !o.layers.test(camera.layers)) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (o.frustumCulled && !fr.intersectsSphere(m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld))) return; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).isInstancedMesh ? (m as unknown as THREE.InstancedMesh).count : 1); let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + (o.name || g.type); const b = (by[k] ??= [0, 0]); b[0] += n; b[1]++; }); return Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, 45).map(([k, v]) => `${Math.round(v[0])} ${v[1]} ${k}`); }, tops: () => scene.children.filter((o) => (o as THREE.Mesh).isMesh).map((o) => { const m = o as THREE.Mesh; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).count ?? 1); if (!g.boundingSphere) g.computeBoundingSphere(); const mt = m.material as THREE.MeshLambertMaterial; return [n, `${Math.round(n)} ${g.type} ${o.name} ${mt.type} ${mt.color?.getHexString()} map=${!!mt.map} ${(mt.map?.image as HTMLImageElement | undefined)?.src?.split('/').pop() ?? ''} c=${g.boundingSphere!.center.toArray().map(Math.round)} r=${Math.round(g.boundingSphere!.radius)} inst=${(m as unknown as THREE.InstancedMesh).count ?? ''}`] as [number, string]; }).sort((a, b) => b[0] - a[0]).slice(0, 30).map((x) => x[1]), eatRow: (ids: string[], lefts: number[]) => { scene.getObjectByName('eatRow')?.removeFromParent(); const pl: [THREE.Object3D, string, number][] = []; const g = new THREE.Group(); g.name = 'eatRow'; ids.forEach((id, r) => lefts.forEach((l, c) => { const it = buildItem(id); it.scale.setScalar(2.2); it.position.set(c * 1.6, 0, -r * 1.6); g.add(it); pl.push([it, id, l]); })); g.position.set(PREVIEW_POS.x, 1.2, PREVIEW_POS.z); scene.add(g); g.updateMatrixWorld(true); for (const [it, id, l] of pl) { const p = eatPlan(it, id); setLeft(p, l); } return g.position.toArray(); }, marketShift: (sec: number) => { exShift = sec; }, furnRow: () => { scene.getObjectByName('furnRow')?.removeFromParent(); const g = new THREE.Group(); g.name = 'furnRow'; (Object.keys(FURNITURE) as FurnitureId[]).forEach((t, i) => { const o = buildFurniture(t); o.position.set((i % 6) * 2.8, 0, Math.floor(i / 6) * 3.2); g.add(o); }); g.position.set(-28, groundHeight(-28, 15), 15); scene.add(g); return g.position.toArray(); }, putState: () => ({ puts: [...puts.entries()].map(([id, p]) => ({ id, ...p.put })), item: me?.item ?? null, btn: $('btnPut').hidden ? null : $('btnPut').textContent, action: $('btnAction').textContent }), fxTest: () => { if (!me) return; juice.lifeK = 15; const p = me.chick.root.position, at = new THREE.Vector3(p.x + 1.2, 1.5, p.z); juice.spark(at, 1.6); juice.swing(me.chick.root, 1, 1.35, 1.05); juice.ring(new THREE.Vector3(p.x, 0.7, p.z), '#ffd447', 2.2); me.chick.flash(400); }, orderCards: (news: unknown[]) => (exchange as unknown as { showResults: (n: unknown[]) => void }).showResults(news), giveItem: (id: string) => { if (me) { me.item = id; me.chick.setItem(id); sips = 0; } }, useItem: () => useItem(), remoteHug: () => [...remotes.values()].map((r) => r.chick.hug.children.length), hugDbg: () => me && { hug: me.chick.hug.visible, kids: me.chick.hug.children.length, held: (me.chick as unknown as { held: THREE.Object3D }).held.visible, heldS: (me.chick as unknown as { held: THREE.Object3D }).held.scale.x, act: me.chick.activity }, catchNow: (id: string) => { const f = FISH.find((x) => x.id === id); if (f) fishing.onCatch(f, 30, true, false); }, farAll: (on: boolean) => baker.farAll(on), geoWho: () => { const root = (o: THREE.Object3D) => { let r = o; while (r.parent && r.parent !== scene) r = r.parent; return (r.name || r.type) + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z); }; const big: string[] = []; const tex: Record<string, number> = {}; const byRoot: Record<string, [number, number]> = {}; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const v = m.geometry.attributes.position?.count ?? 0; const k = root(o); const b = (byRoot[k] ??= [0, 0]); b[0]++; b[1] += v; if (v > 30000) big.push(`${v} ${o.name || '-'} ${k} @${o.getWorldPosition(new THREE.Vector3()).toArray().map(Math.round)}`); for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number; src?: string } | undefined; if ((im?.width ?? 0) * (im?.height ?? 0) >= 512 * 512) { const kk = `${im?.width}x${im?.height} ${im?.src ? im.src.split('/').pop() : 'canvas'} ${k}`; tex[kk] = (tex[kk] ?? 0) + 1; } } }); return { big, tex: Object.entries(tex).sort((a, b) => b[1] - a[1]).slice(0, 40), roots: Object.entries(byRoot).sort((a, b) => b[1][1] - a[1][1]).slice(0, 30) }; }, meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, slide: () => ({ slideT, slideSea, wade: wade && wade.t }),
     // debug: every solid-looking thing at body height you could walk into, and whether it keeps you out
     walk: (x0: number, z0: number, x1: number, z1: number) => { let x = x0, z = z0; for (let k = 0; k < 400; k++) { const dx = x1 - x, dz = z1 - z, d = Math.hypot(dx, dz); if (d < 0.05) break; const st = Math.min(0.1, d); const c = collide(x + (dx / d) * st, z + (dz / d) * st); if (Math.hypot(c.x - x, c.z - z) < 0.005) break; x = c.x; z = c.z; } return { x, z, reached: Math.hypot(x - x1, z - z1) < 0.3 }; },
     // debug: pairs of flat faces lying in the same plane, facing the same way and overlapping, in

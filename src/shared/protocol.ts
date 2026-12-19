@@ -1,4 +1,4 @@
-import type { Accessory, Activity, Mat, Put, Species, Stroke, Style } from './constants';
+import type { Accessory, Activity, FurnitureId, Mat, Placed, Put, Species, Stroke, Style } from './constants';
 import type { VbState } from './volley';
 
 /** where a scooter was last left */
@@ -6,6 +6,8 @@ export interface Parked { x: number; z: number; ry: number }
 
 export interface PublicPlayer {
   id: string;
+  /** which home they're inside, if any (a token: the same for everyone in that home) */
+  hm?: string | null;
   name: string;
   species: Species;
   style: Style;
@@ -74,6 +76,13 @@ export type ClientMsg =
   | { t: 'gpName'; g: string; name: string }
   | { t: 'gm'; g: string; text: string }
   | { t: 'gmLoad'; g: string }
+  // homes in 小雞村: go into yours (or a friend's, once let in), knock, answer the door, arrange, buy
+  | { t: 'homeIn'; k?: string; n?: string }
+  | { t: 'knock'; k: string }
+  | { t: 'knockAns'; k: string; yes: boolean }
+  | { t: 'homeSave'; f: Placed[] }
+  | { t: 'homeBuy'; f: FurnitureId }
+  | { t: 'homeOpen'; open: boolean }
   | { t: 'wear'; wear: string | null }
   /** something that happens only on your own device (a dive, a slide, a book read), counted for the stats */
   | { t: 'ev'; e: string }
@@ -99,7 +108,7 @@ export type ServerMsg =
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp' | 'home'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
@@ -119,6 +128,18 @@ export type ServerMsg =
   | { t: 'gmHist'; g: string; n: string; owner: boolean; mine: string; members: { k: string; n: string }[]; list: { k: string; n: string; me: boolean; text: string; at: number }[] }
   /** a group changed (made, someone in or out, renamed, or you're out of it) */
   | { t: 'gpUp'; g: string; n: string; msg: string; gone?: boolean }
+  /** into a home: whose (their code; '' for yours), their name, its furniture; for your own, what you own too */
+  | { t: 'home'; k: string; n: string; mine: boolean; hm: string; f: Placed[]; own?: Partial<Record<FurnitureId, number>>; open?: boolean }
+  /** someone went into a home or came out (null) */
+  | { t: 'hm'; id: string; hm: string | null }
+  /** at your door: a friend knocking */
+  | { t: 'knock'; k: string; n: string }
+  | { t: 'knockOk'; k: string; n: string }
+  | { t: 'knockNo'; n: string }
+  /** the furniture was moved while you're there */
+  | { t: 'homeF'; f: Placed[] }
+  /** bought: what you own now, and your 啾幣 left */
+  | { t: 'homeOwn'; own: Partial<Record<FurnitureId, number>>; cash: number }
   /** a private message: the conversation (the other one's code), who wrote it, the text, when */
   | { t: 'dm'; k: string; me: boolean; text: string; at: number; n?: string }
   | { t: 'dmHist'; k: string; list: { me: boolean; text: string; at: number }[] }

@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { FURNITURE, HOME_MAX_ITEMS, STARTER_HOME, placeOk, type FurnitureId, type Placed } from '../shared/constants';
 
 // Sign-in with Google or LINE, and saving your game to your account.
 //
@@ -164,6 +165,8 @@ interface Visits { last: number; visits: number; secs: number; name: string; isl
 interface BlockList { name: string; list: { k: string; n: string; at: number }[] }
 export const BLOCK_MAX = 30;
 
+/** a home: the furniture where it stands, how many of each you own, friends may come straight in */
+export interface Home { f: Placed[]; own: Partial<Record<FurnitureId, number>>; open: boolean }
 /** a friend, by their code and the name they had when you became friends */
 interface Friend { k: string; n: string }
 /** one private message: who from, the text, when */
@@ -393,6 +396,47 @@ export class Accounts extends DurableObject<AuthEnv> {
     await this.groupSeen(pk, g);
     return { gr, conv };
   }
+  // ---- homes in 小雞村: what's in each (and where), what you own, whether friends may walk in ----
+  /** a home, or null if nobody's moved in yet */
+  async homeOf(pk: string) { return (await this.ctx.storage.get<Home>(`home:${pk}`)) ?? null; }
+  /** your home: moved into with the starter furniture the first time */
+  async homeMine(pk: string) {
+    const h = await this.homeOf(pk); if (h) return h;
+    const own: Partial<Record<FurnitureId, number>> = {};
+    for (const p of STARTER_HOME) own[p.t] = (own[p.t] ?? 0) + 1;
+    const fresh: Home = { f: STARTER_HOME, own, open: false };
+    await this.ctx.storage.put(`home:${pk}`, fresh);
+    return fresh;
+  }
+  /** room for one more? (asked before paying) */
+  async homeRoom(pk: string) { const h = await this.homeMine(pk); return Object.values(h.own).reduce((n, v) => n + (v ?? 0), 0) < HOME_MAX_ITEMS; }
+  /** bought: one more of it, in the storeroom until it's put out */
+  async homeBuy(pk: string, t: FurnitureId) {
+    const h = await this.homeMine(pk);
+    if (!(t in FURNITURE) || Object.values(h.own).reduce((n, v) => n + (v ?? 0), 0) >= HOME_MAX_ITEMS) return null;
+    h.own[t] = (h.own[t] ?? 0) + 1;
+    await this.ctx.storage.put(`home:${pk}`, h);
+    return h;
+  }
+  /** the furniture arranged anew: only what you own, each where it can stand */
+  async homeSave(pk: string, f: Placed[]): Promise<{ error: string } | { home: Home }> {
+    const h = await this.homeMine(pk);
+    if (!Array.isArray(f) || f.length > HOME_MAX_ITEMS) return { error: '家具太多了' };
+    const clean: Placed[] = [], used: Partial<Record<FurnitureId, number>> = {};
+    for (const p of f) {
+      const q: Placed = { t: String(p?.t) as FurnitureId, x: Math.round(Number(p?.x) * 100) / 100, z: Math.round(Number(p?.z) * 100) / 100, r: Number(p?.r) | 0 };
+      if (!(q.t in FURNITURE) || !Number.isFinite(q.x) || !Number.isFinite(q.z)) return { error: '這件家具不對' };
+      used[q.t] = (used[q.t] ?? 0) + 1;
+      if ((used[q.t] ?? 0) > (h.own[q.t] ?? 0)) return { error: '你沒有那麼多這件家具' };
+      clean.push(q);
+    }
+    for (const q of clean) if (!placeOk(q, clean)) return { error: `${FURNITURE[q.t].name}放不下這裡` };
+    h.f = clean;
+    await this.ctx.storage.put(`home:${pk}`, h);
+    return { home: h };
+  }
+  async homeOpen(pk: string, open: boolean) { const h = await this.homeMine(pk); h.open = open; await this.ctx.storage.put(`home:${pk}`, h); return h; }
+
   async groupSeen(pk: string, g: string) {
     const rd = (await this.ctx.storage.get<Record<string, number>>(`gpr:${pk}`)) ?? {};
     rd[g] = Date.now(); await this.ctx.storage.put(`gpr:${pk}`, rd);

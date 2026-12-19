@@ -91,6 +91,7 @@
       <button id="btnLie" class="act">躺下</button>
       <button id="btnMat" class="act" hidden>鋪野餐墊</button>
       <button id="btnPut" class="act" hidden>放下</button>
+      <button id="btnDecor" class="act" hidden>🛋️ 佈置</button>
       <button id="btnEmote" class="act">表情</button>
       <button id="btnChat" class="act">聊天</button>
     </div>
@@ -128,6 +129,16 @@
     <div id="albumPanel" class="card sheet" hidden>
       <div class="sheet-head"><h2>📖 我的收集冊</h2><button class="close" data-close aria-label="關閉">×</button></div>
       <div class="album" id="albumBody"></div>
+    </div>
+    <div id="decorPanel" class="card sheet" hidden>
+      <div class="sheet-head"><h2>🛋️ 佈置我的家</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <div id="decorBody"></div>
+    </div>
+    <div id="placeBar" class="card place-bar" hidden>
+      <span id="placeName"></span>
+      <button id="placeTurn" type="button">↻ 轉向</button>
+      <button id="placeOk" type="button" class="ok">✓ 放這裡</button>
+      <button id="placeNo" type="button">✕</button>
     </div>
     <div id="friendPanel" class="card sheet" hidden>
       <div class="sheet-head"><button class="fr-back" id="frBack" hidden aria-label="回好友名單">‹</button><h2 id="frTitle">👥 我的好友</h2><button class="close" data-close aria-label="關閉">×</button></div>

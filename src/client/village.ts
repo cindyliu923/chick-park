@@ -5,11 +5,12 @@ import { FONT } from './fx';
 import { mergeGroup, markDynamic } from './bake';
 import { softCone } from './soft';
 import { buildTrees } from './trees';
-import { clock, pottedPlant } from './interiors';
+import { clock } from './interiors';
 import { cutaway, decor } from './town';
 import { lazyRoom } from './lazy';
 import type { Colliders } from './world';
-import { HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, VILLAGE, bridgeY, shelfY } from '../shared/constants';
+import { HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, STARTER_HOME, VILLAGE, bridgeY, footprint, isFlat, shelfY, type Placed } from '../shared/constants';
+import { buildFurniture } from './furniture';
 
 // 小雞村: a small island of cottages off the west coast, reached over a wooden bridge from the end
 // of the old street. Eight houses stand along one lane, each behind its own little front garden.
@@ -89,7 +90,7 @@ interface House {
   lit: boolean;
 }
 
-export type Owner = { name: string; kind: 'me' | 'spouse' | 'friend' };
+export type Owner = { name: string; kind: 'me' | 'spouse' | 'friend'; k?: string };
 
 export class Village {
   private houses: House[] = [];
@@ -498,61 +499,7 @@ export class Village {
     mesh(g, box(1.26, 0.42, 0.03), TIMBER, 1.5, 2.25, D / 2 - 0.04, false);
     const nm = mesh(g, new THREE.PlaneGeometry(1.2, 0.36), this.homeName, 1.5, 2.25, D / 2 - 0.06, false); nm.rotation.y = Math.PI;
     decor(walls.front, door, nm);
-    // the bed in the back right corner: frame, headboard, mattress, quilt, two pillows
-    const bed = new THREE.Group(); bed.position.set(W / 2 - 1.15, 0, -D / 2 + 1.25); g.add(bed);
-    const bw = 1.6, bl = 2.1, frame = new THREE.MeshLambertMaterial({ map: tex('tex-wood', 1, 1), color: '#b5835a' });
-    mesh(bed, box(bw, 0.3, bl), frame, 0, 0.25, 0);
-    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) mesh(bed, box(0.09, 0.2, 0.09), frame, sx * (bw / 2 - 0.05), 0.1, sz * (bl / 2 - 0.05));
-    mesh(bed, box(bw + 0.08, 1.0, 0.09), frame, 0, 0.6, -bl / 2 - 0.02);
-    mesh(bed, new THREE.CylinderGeometry(0.06, 0.06, bw + 0.1, 10).rotateZ(Math.PI / 2), frame, 0, 1.1, -bl / 2 - 0.02);
-    mesh(bed, box(bw - 0.1, 0.18, bl - 0.08), toon('#fffaf0'), 0, 0.49, 0.02);
-    const quilt = mesh(bed, box(bw - 0.02, 0.08, bl * 0.62), toon('#8fc7e8'), 0, 0.6, bl * 0.18); quilt.scale.y = 1;
-    mesh(bed, box(bw - 0.02, 0.09, 0.2), toon('#ffffff'), 0, 0.61, bl * 0.18 - bl * 0.31);
-    for (let k = 0; k < 4; k++) mesh(bed, box(bw * 0.98, 0.005, 0.03), toon('#6fa9cf'), 0, 0.645, bl * 0.18 - bl * 0.22 + k * 0.32, false);
-    for (const s of [-1, 1]) { const pl = mesh(bed, new THREE.SphereGeometry(0.3, 14, 10), toon('#ffffff'), s * 0.38, 0.65, -bl / 2 + 0.3); pl.scale.set(1, 0.32, 0.6); }
-    this.solidHome(W / 2 - 1.15, -D / 2 + 1.25, 0, bw / 2 + 0.2, bl / 2 + 0.2);
-    // a bedside table with a little lamp
-    const bt = new THREE.Group(); bt.position.set(W / 2 - 2.35, 0, -D / 2 + 0.45); g.add(bt);
-    mesh(bt, box(0.5, 0.55, 0.42), frame, 0, 0.275, 0); mesh(bt, box(0.42, 0.14, 0.02), toon('#9c6a44'), 0, 0.38, 0.215, false); mesh(bt, new THREE.SphereGeometry(0.025, 8, 6), BRASS, 0, 0.38, 0.23, false);
-    mesh(bt, new THREE.CylinderGeometry(0.05, 0.07, 0.26, 12), toon('#e9e0d0'), 0, 0.68, 0);
-    mesh(bt, new THREE.CylinderGeometry(0.1, 0.16, 0.18, 16, 1, true), toon('#fff1c4', { side: THREE.DoubleSide }), 0, 0.88, 0);
-    this.solidHome(W / 2 - 2.35, -D / 2 + 0.45, 0.32);
-    // the table by the window with two chairs, a vase of flowers on it
-    const tb = new THREE.Group(); tb.position.set(-2.9, 0, -0.4); g.add(tb);
-    mesh(tb, new THREE.CylinderGeometry(0.62, 0.62, 0.05, 28), frame, 0, 0.74, 0);
-    mesh(tb, new THREE.CylinderGeometry(0.06, 0.08, 0.7, 12), frame, 0, 0.37, 0);
-    mesh(tb, new THREE.CylinderGeometry(0.3, 0.34, 0.04, 20), frame, 0, 0.02, 0);
-    mesh(tb, new THREE.CylinderGeometry(0.05, 0.06, 0.2, 12), toon('#7fb6d9'), 0.1, 0.87, -0.05);
-    for (let k = 0; k < 5; k++) mesh(tb, new THREE.SphereGeometry(0.04, 8, 6), toon(['#ff7aa2', '#ffd447', '#ffffff', '#ff9a4d', '#c58bff'][k]), 0.1 + Math.cos(k * 1.3) * 0.06, 1.02 + (k % 2) * 0.03, -0.05 + Math.sin(k * 1.3) * 0.06, false);
-    for (const s of [-1, 1]) {
-      const ch = new THREE.Group(); ch.position.set(0, 0, s * 0.95); ch.rotation.y = s > 0 ? Math.PI : 0; tb.add(ch);
-      mesh(ch, box(0.44, 0.05, 0.42), frame, 0, 0.46, 0);
-      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) mesh(ch, box(0.04, 0.46, 0.04), frame, sx * 0.19, 0.23, sz * 0.18);
-      mesh(ch, box(0.44, 0.5, 0.04), frame, 0, 0.74, -0.2);
-      mesh(ch, box(0.36, 0.05, 0.34), toon('#e98f8f'), 0, 0.5, 0.01);
-    }
-    this.solidHome(-2.9, -0.4, 0.75); this.solidHome(-2.9, 0.55, 0.3); this.solidHome(-2.9, -1.35, 0.3);
-    // a bookcase against the left wall by the door, its shelves filled
-    const bc = new THREE.Group(); bc.position.set(-W / 2 + 0.25, 0, 2.3); bc.rotation.y = Math.PI / 2; g.add(bc);
-    mesh(bc, box(1.3, 1.8, 0.04), frame, 0, 0.9, -0.17);
-    for (const s of [-1, 1]) mesh(bc, box(0.05, 1.8, 0.38), frame, s * 0.63, 0.9, 0);
-    const bookCols = ['#c8553d', '#4f7fb0', '#e9a23b', '#6aa36a', '#7a5a9a', '#f2c46b', '#3f6f6a'];
-    for (let sh = 0; sh < 4; sh++) {
-      const y = 0.06 + sh * 0.45; mesh(bc, box(1.22, 0.04, 0.36), frame, 0, y, 0);
-      if (sh === 3) continue;
-      let x = -0.56;
-      for (let k = 0; x < 0.52; k++) { const bwid = 0.05 + ((k * 7 + sh * 3) % 4) * 0.015, bh = 0.26 + ((k * 5 + sh) % 4) * 0.03; mesh(bc, box(bwid, bh, 0.24), toon(bookCols[(k + sh * 2) % bookCols.length]), x + bwid / 2, y + 0.02 + bh / 2, 0.02, false); x += bwid + 0.008; }
-    }
-    { const pl = pottedPlant(0.7); pl.position.set(0.3, 1.38, 0); bc.add(pl); }
-    this.solidHome(-W / 2 + 0.25, 2.3, 0, 0.25, 0.7);
-    // a soft round rug in the middle, a floor lamp, a plant by the door, the clock and a picture
-    const rug = new THREE.Mesh(new THREE.CircleGeometry(1.4, 40), toon('#e8c79a')); rug.rotation.x = -Math.PI / 2; rug.position.set(0.4, 0.012, 0.6); g.add(rug);
-    const rug2 = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.15, 40), toon('#c8553d')); rug2.rotation.x = -Math.PI / 2; rug2.position.set(0.4, 0.014, 0.6); g.add(rug2);
-    const fl2 = new THREE.Group(); fl2.position.set(W / 2 - 0.45, 0, 1.4); g.add(fl2);
-    mesh(fl2, new THREE.CylinderGeometry(0.18, 0.2, 0.04, 16), IRON, 0, 0.02, 0); rodTo(fl2, V3(0, 0, 0), V3(0, 1.5, 0), 0.02, IRON);
-    mesh(fl2, new THREE.CylinderGeometry(0.16, 0.26, 0.3, 18, 1, true), toon('#fff1c4', { side: THREE.DoubleSide }), 0, 1.6, 0);
-    this.solidHome(W / 2 - 0.45, 1.4, 0.25);
-    { const pl = pottedPlant(1.0); pl.position.set(-W / 2 + 0.6, 0, D / 2 - 0.6); g.add(pl); this.solidHome(-W / 2 + 0.6, D / 2 - 0.6, 0.32); }
+    this.drawFurniture();
     { const c = clock(); c.position.set(W / 2 - 0.03, 2.4, -0.8); c.rotation.y = -Math.PI / 2; g.add(c); decor(walls.right, c); }
     { const pic = new THREE.Group(); pic.position.set(-0.4, 1.6, -D / 2 + 0.03); g.add(pic);
       mesh(pic, box(0.9, 0.66, 0.04), TIMBER, 0, 0, 0, false);
@@ -565,6 +512,56 @@ export class Village {
       { ax: R.x - W / 2, az: R.z - D / 2, bx: R.x - W / 2, bz: R.z + D / 2, r: 0.4 }, { ax: R.x + W / 2, az: R.z - D / 2, bx: R.x + W / 2, bz: R.z + D / 2, r: 0.4 });
     void INK;
   }
+  // ---------------------------------------------------------------- the furniture in the home
+  private layout: Placed[] = STARTER_HOME;
+  private furn = new THREE.Group();
+  private furnCol: { circles: object[]; segs: object[] } = { circles: [], segs: [] };
+  private ghostG: THREE.Group | null = null;
+  private ghostKey = '';
+  /** the home being shown: whose name over the door, and its furniture where it stands */
+  setHome(f: Placed[], title: string) {
+    this.layout = f;
+    if (title !== this.homeTitle) {
+      this.homeTitle = title;
+      if (this.homeName) { this.homeName.map?.dispose(); this.homeName.map = woodSign([{ t: title, s: title.length > 7 ? 0.44 : 0.56 }], 1.2, 0.36); this.homeName.needsUpdate = true; }
+    }
+    if (this.home.children.length) this.drawFurniture();
+  }
+  private drawFurniture() {
+    // what was there goes, with what you bumped into
+    this.home.remove(this.furn);
+    this.furn.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+    // (taken out of the same lists in place: other parts of the game hold on to them)
+    for (const sg of this.furnCol.segs) { const k = this.col.segs.indexOf(sg as never); if (k >= 0) this.col.segs.splice(k, 1); }
+    this.furnCol = { circles: [], segs: [] };
+    this.furn = new THREE.Group(); this.home.add(this.furn);
+    const R = HOME_ROOM;
+    for (const p of this.layout) {
+      const o = buildFurniture(p.t); o.position.set(p.x, 0, p.z); o.rotation.y = p.r * Math.PI / 2; this.furn.add(o);
+      if (isFlat(p.t)) continue;
+      const { hw, hd } = footprint(p), c = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => ({ x: R.x + p.x + a, z: R.z + p.z + b }));
+      for (let k = 0; k < 4; k++) { const sg = { ax: c[k].x, az: c[k].z, bx: c[(k + 1) % 4].x, bz: c[(k + 1) % 4].z, r: 0.12 }; this.col.segs.push(sg); this.furnCol.segs.push(sg); }
+    }
+  }
+  /** while arranging: the piece being placed, see-through, green where it fits and red where it doesn't */
+  ghost(p: Placed | null, ok = true) {
+    const key = p ? `${p.t}` : '';
+    if (key !== this.ghostKey) {
+      if (this.ghostG) this.home.remove(this.ghostG);
+      this.ghostG = null; this.ghostKey = key;
+      if (p) {
+        const g = buildFurniture(p.t);
+        g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = false; m.material = new THREE.MeshBasicMaterial({ color: '#7be38a', transparent: true, opacity: 0.55, depthWrite: false }); m.renderOrder = 5; });
+        this.ghostG = g; this.home.add(g);
+      }
+    }
+    if (!p || !this.ghostG) return;
+    this.ghostG.position.set(p.x, 0.01, p.z); this.ghostG.rotation.y = p.r * Math.PI / 2;
+    this.ghostG.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined; if (m?.color) m.color.set(ok ? '#7be38a' : '#ff6b6b'); });
+  }
+  /** hide one placed piece (the one being moved), or show them all again */
+  hidePiece(i: number | null) { this.furn.children.forEach((c, k) => (c.visible = k !== i)); }
+
   private solidHome(x: number, z: number, r: number, hx = 0, hz = 0) {
     const R = HOME_ROOM;
     if (!hx) { this.col.circles.push({ x: R.x + x, z: R.z + z, r }); return; }
@@ -586,11 +583,7 @@ export class Village {
         h.plate.mat.map = woodSign([{ t: name || '　', s: name.length > 6 ? 0.42 : 0.56 }], 0.7, 0.26); h.plate.mat.needsUpdate = true;
       }
     });
-    const mine = this.owners[0]?.kind === 'me' ? this.owners[0].name : '';
-    if (mine && this.homeTitle !== `${mine} 的家`) {
-      this.homeTitle = `${mine} 的家`;
-      if (this.homeName) { this.homeName.map?.dispose(); this.homeName.map = woodSign([{ t: this.homeTitle, s: 0.56 }], 1.2, 0.36); this.homeName.needsUpdate = true; }
-    }
+
   }
   /** the house door you're at, if any: whose it is */
   doorAt(x: number, z: number) {

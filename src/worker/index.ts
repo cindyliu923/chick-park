@@ -2,6 +2,7 @@ import { BLOCK_MAX } from './auth';
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
+  FURNITURE, HOME_MAX_ITEMS, type FurnitureId,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock, onVillage, isSwimwear,
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat, LENT, type Put,
@@ -308,6 +309,13 @@ interface Att {
   lastFr?: number;
   lastFrL?: number;
   lastGp?: number;
+  /** inside a home: its token, and whose it is */
+  hm?: string | null;
+  hmK?: string | null;
+  /** friends let in at the door (by code), when */
+  grants?: Record<string, number>;
+  lastHome?: number;
+  lastKnock?: number;
   /** has friends, so the accounts store knows where they are */
   hasFr?: boolean;
   lastDm?: number;
@@ -342,7 +350,7 @@ const num = (v: unknown, lo: number, hi: number) =>
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 function pub(a: Att): PublicPlayer {
-  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null, put: a.put ?? null, sp: a.sp?.name ?? null, wear: a.wear ?? null };
+  return { id: a.id, name: a.name, species: a.species, style: a.style, color: a.color, acc: a.acc, x: a.x, z: a.z, ry: a.ry, a: a.a, spot: a.spot, item: a.item, mat: a.mat ?? null, put: a.put ?? null, sp: a.sp?.name ?? null, wear: a.wear ?? null, hm: a.hm ?? null };
 }
 
 export class Island extends DurableObject<Env> {
@@ -516,7 +524,7 @@ export class Island extends DurableObject<Env> {
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
       // coming back after a dropped connection: carry on where you were, if that's somewhere you can be
       const bx = num(msg.x, -600, 600), bz = num(msg.z, -600, 600), bry = num(msg.ry, -100, 100);
-      if (bx !== null && bz !== null && ((roomAt(bx, bz) && (roomAt(bx, bz)!.id !== 'home' || !!a.uid)) || onDock(bx, bz) || onJetty(bx, bz) || onVillage(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
+      if (bx !== null && bz !== null && ((roomAt(bx, bz) && roomAt(bx, bz)!.id !== 'home') || onDock(bx, bz) || onJetty(bx, bz) || onVillage(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
       else Object.assign(a, randomSpawn());
       a.joined = true; a.joinedAt = now;
       // one account, one chick: signing in here takes the account off any other device
@@ -554,8 +562,10 @@ export class Island extends DurableObject<Env> {
         const d = Math.hypot(x, z);
         const steering = a.a === 'drive' && !!swanSpot(a.spot) && !swanSpot(a.spot)!.passenger;
         const inRoom = roomAt(x, z);
-        // a home is only for a signed-in player (their own, for now)
-        if (inRoom?.id === 'home' && !a.uid) return;
+        // inside a home only once let in (your own, or a friend's who opened the door); stepping out
+        // of it leaves it
+        if (inRoom?.id === 'home' && !a.hm) return;
+        if (inRoom?.id !== 'home' && a.hm) { a.hm = null; a.hmK = null; this.broadcast({ t: 'hm', id: a.id, hm: null }); }
         if (inRoom || onDock(x, z, 0.5) || onJetty(x, z, 0.5) || onVillage(x, z, 0.5)) { /* indoors, out on the pier or a jetty, or over at 小雞村 */ }
         else if (steering && inSwanLake(x, z, 1)) { /* pedalling a swan boat about its stretch of sea */ }
         else if (steering) return; // a swan can't leave the ropes
@@ -1079,6 +1089,76 @@ export class Island extends DurableObject<Env> {
         await this.fanout(a.island, [k], { t: 'gpUp', g, n: r.g?.n ?? '', msg: k === a.pk ? '你離開了群組' : `你被移出了群組「${r.g?.n ?? ''}」`, gone: true });
         if (r.g) await this.fanout(a.island, r.g.m.map((x) => x.k), { t: 'gpUp', g, n: r.g.n, msg: k === a.pk ? `${r.n} 離開了「${r.g.n}」` : `${r.n} 被移出了「${r.g.n}」` });
         return;
+      }
+      case 'homeIn': case 'knock': case 'knockAns': case 'homeSave': case 'homeBuy': case 'homeOpen': {
+        if (!a.pk) return;
+        const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'));
+        const no = (m: string) => { ws.serializeAttachment(a); this.send(ws, { t: 'deny', what: 'home', msg: m }); };
+        if (now - (a.lastHome ?? 0) < (msg.t === 'homeSave' ? 1500 : 700)) return no('慢一點喔');
+        a.lastHome = now;
+        const isFriend = async (k: string) => (await accounts.friends(a.pk!).catch(() => [])).some((f) => f.k === k);
+        const here = (k: string) => this.joined(ws).find(([, p]) => p.pk === k);
+        const enter = async (k: string, n: string, mine: boolean) => {
+          const h = mine ? await accounts.homeMine(a.pk!).catch(() => null) : await accounts.homeOf(k).catch(() => null);
+          if (!h) return no(mine ? '進不了家門，再試一次' : `${n}還沒有入住喔`);
+          a.hm = (await hashId(`home:${k}`)).slice(0, 10); a.hmK = k; ws.serializeAttachment(a);
+          this.bump(mine ? 'home:in' : 'home:visit');
+          this.send(ws, { t: 'home', k: mine ? '' : k, n, mine, hm: a.hm, f: h.f, ...(mine ? { own: h.own, open: h.open } : {}) });
+          this.broadcast({ t: 'hm', id: a.id, hm: a.hm }, ws);
+        };
+        if (msg.t === 'homeIn') {
+          if (!msg.k) { if (!a.uid) return no('登入之後才有自己的家喔'); return enter(a.pk, a.name, true); }
+          const k = String(msg.k).slice(0, 12);
+          if (!(await isFriend(k))) return no('只能拜訪好友的家喔');
+          const host = here(k), granted = host && now - (host[1].grants?.[a.pk] ?? 0) < 120_000;
+          const h = await accounts.homeOf(k).catch(() => null);
+          if (!granted && !h?.open) return no('要等主人開門才能進去喔');
+          return enter(k, host?.[1].name ?? String(msg.n ?? '好友'), false);
+        }
+        if (msg.t === 'knock') {
+          const k = String(msg.k ?? '').slice(0, 12);
+          if (now - (a.lastKnock ?? 0) < 8000) return no('剛剛才敲過門，等一下主人吧');
+          a.lastKnock = now; ws.serializeAttachment(a);
+          if (!(await isFriend(k))) return no('只能拜訪好友的家喔');
+          const h = await accounts.homeOf(k).catch(() => null), host = here(k);
+          if (!h) return no('這位好友還沒有入住喔');
+          if (h.open) return this.send(ws, { t: 'knockOk', k, n: host?.[1].name ?? '' });
+          if (!host) return no('主人不在這座島上，要等他開門才能進去喔（他可以在家裡設定「好友可以直接進來」）');
+          this.bump('home:knock');
+          this.send(host[0], { t: 'knock', k: a.pk, n: a.name });
+          return this.send(ws, { t: 'sys', text: `叩叩叩…等 ${host[1].name} 來開門` });
+        }
+        if (msg.t === 'knockAns') {
+          const k = String(msg.k ?? '').slice(0, 12), v = here(k);
+          ws.serializeAttachment(a);
+          if (!v) return;
+          if (!msg.yes) return this.send(v[0], { t: 'knockNo', n: a.name });
+          a.grants = Object.fromEntries([...Object.entries(a.grants ?? {}).filter(([, at]) => now - at < 120_000), [k, now]].slice(-10));
+          ws.serializeAttachment(a);
+          return this.send(v[0], { t: 'knockOk', k: a.pk, n: a.name });
+        }
+        // your own home: arranging it, buying for it, whether friends come straight in
+        if (!a.uid) return no('登入之後才有自己的家喔');
+        if (msg.t === 'homeOpen') { const h = await accounts.homeOpen(a.pk!, !!msg.open); ws.serializeAttachment(a); return this.send(ws, { t: 'home', k: '', n: a.name, mine: true, hm: a.hm ?? '', f: h.f, own: h.own, open: h.open }); }
+        if (msg.t === 'homeSave') {
+          const r = await accounts.homeSave(a.pk!, Array.isArray(msg.f) ? msg.f.slice(0, 60) : []).catch((): { error: string } => ({ error: '存不起來，再試一次' }));
+          ws.serializeAttachment(a);
+          if ('error' in r) return no(r.error);
+          // everyone in the home sees it moved
+          for (const [w, p] of this.joined()) if (p.hm && p.hm === a.hm && p.hmK === a.pk) this.send(w, { t: 'homeF', f: r.home.f });
+          return;
+        }
+        const t = String(msg.f) as FurnitureId, def = (FURNITURE as Record<string, { price: number; name: string }>)[t];
+        if (!def) return no('沒有這件家具');
+        if (!(await accounts.homeRoom(a.pk!).catch(() => false))) return no(`家裡最多 ${HOME_MAX_ITEMS} 件家具喔`);
+        const market = this.env.MARKET.get(this.env.MARKET.idFromName('market')), key = `u:${a.uid}`;
+        const paid = await market.spend(key, a.name, true, def.price).catch((): { error: string } => ({ error: '付款沒有成功，再試一次' }));
+        if ('error' in paid) return no(String(paid.error));
+        const h = await accounts.homeBuy(a.pk!, t).catch(() => null);
+        if (!h) { await market.refund(key, def.price).catch(() => {}); return no('買不了，錢已經退回'); }
+        this.bump(`buy:${t}`);
+        ws.serializeAttachment(a);
+        return this.send(ws, { t: 'homeOwn', own: h.own, cash: Number(paid.cash) });
       }
       case 'put': {
         // one thing each, put down just in front of you on whatever's there (the client says how

@@ -25,7 +25,7 @@ export interface Order { id: string; code: string; side: 'buy' | 'sell'; qty: nu
 /** what became of a reserved order, told to you once */
 export interface OrderNews { code: string; side: 'buy' | 'sell'; qty: number; ok: boolean; price?: number; why?: string; /** a bid during the session, not a reserved one */ bid?: boolean }
 export interface Account {
-  name: string; member: boolean; cash: number; pos: Record<string, Holding>; pl: number; n: number; day: string; dn: number; last: number; log: Fill[];
+  name: string; member: boolean; cash: number; spent?: number; pos: Record<string, Holding>; pl: number; n: number; day: string; dn: number; last: number; log: Fill[];
   /** the last day the daily gift was taken; the last week dividends were paid, and how much; the last week of a rescue */
   gift?: string; divWeek?: number; div?: number; divTotal?: number; rescueWeek?: number;
   orders?: Order[]; news?: OrderNews[];
@@ -167,6 +167,25 @@ export class Market extends DurableObject {
     await this.ctx.storage.put(`pf:${key}`, acc);
     await this.count(today, false, 'gifts');
     return { got: DAILY_GIFT, acc };
+  }
+
+  /** spending 啾幣 outside the exchange (furniture for your home): only what you have, and it counts
+   *  against your total on the board like any other spending */
+  async spend(key: string, name: string, member: boolean, amount: number, now = Date.now()) {
+    if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000) return { error: '金額不對' };
+    const { day } = await this.market(now);
+    const acc = (await this.account(key)) ?? this.fresh(name, member, now);
+    if (acc.cash < amount) return { error: '啾幣不夠喔' };
+    acc.cash -= amount; acc.spent = (acc.spent ?? 0) + amount; acc.name = name || acc.name;
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    if (member) await this.place(key, acc, day, now);
+    return { cash: acc.cash };
+  }
+  /** give it back (a purchase that couldn't be delivered) */
+  async refund(key: string, amount: number) {
+    const acc = await this.account(key); if (!acc || amount <= 0 || amount > 1_000_000) return;
+    acc.cash += amount; acc.spent = Math.max(0, (acc.spent ?? 0) - amount);
+    await this.ctx.storage.put(`pf:${key}`, acc);
   }
 
   /** the weekly rescue: worth under 100,000 (cash and shares at the price now) → topped up to 300,000 */

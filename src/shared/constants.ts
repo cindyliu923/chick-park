@@ -591,6 +591,58 @@ export const HOME_SIZE = { w: 6.4, d: 5.6, plotW: 9.6, plotFront: 3.2, plotBack:
 export const HOME_ROOM: Room = { id: 'home', name: '我的家', x: -260, z: -330, w: 11, d: 8.5 };
 export const homeEntry = { x: HOME_ROOM.x, z: HOME_ROOM.z + HOME_ROOM.d / 2 - 1.4, ry: Math.PI };
 export const homeExit = { x: HOME_ROOM.x, z: HOME_ROOM.z + HOME_ROOM.d / 2 - 0.6 };
+/** furniture for a home: footprint (w along x, d along z, before turning), price in 啾幣; rugs lie
+ *  flat, so things can stand on them. The first few come with every home. */
+export const FURNITURE = {
+  bed: { name: '雙人床', w: 1.7, d: 2.25, price: 20000 },
+  nightstand: { name: '床頭櫃', w: 0.55, d: 0.45, price: 4000 },
+  dining: { name: '圓餐桌組', w: 1.3, d: 2.3, price: 12000 },
+  bookcase: { name: '書櫃', w: 1.3, d: 0.42, price: 9000 },
+  rug: { name: '圓地毯', w: 2.8, d: 2.8, price: 4000, flat: true },
+  floorlamp: { name: '立燈', w: 0.42, d: 0.42, price: 3000 },
+  plant: { name: '盆栽', w: 0.55, d: 0.55, price: 2000 },
+  sofa: { name: '布沙發', w: 2.0, d: 0.9, price: 18000 },
+  armchair: { name: '單人沙發', w: 0.9, d: 0.85, price: 9000 },
+  coffee: { name: '木茶几', w: 1.1, d: 0.6, price: 6000 },
+  tv: { name: '電視櫃', w: 1.6, d: 0.45, price: 22000 },
+  wardrobe: { name: '衣櫃', w: 1.2, d: 0.6, price: 15000 },
+  desk: { name: '書桌椅', w: 1.2, d: 1.15, price: 12000 },
+  piano: { name: '直立鋼琴', w: 1.5, d: 0.62, price: 60000 },
+  aquarium: { name: '魚缸', w: 1.05, d: 0.45, price: 25000 },
+  fridge: { name: '冰箱', w: 0.72, d: 0.7, price: 16000 },
+  fig: { name: '琴葉榕', w: 0.6, d: 0.6, price: 5000 },
+  runner: { name: '長地毯', w: 2.4, d: 1.4, price: 3500, flat: true },
+} as const;
+export type FurnitureId = keyof typeof FURNITURE;
+/** one piece of furniture where it stands in a home: what, where (room coordinates), which way (0–3 quarter turns) */
+export interface Placed { t: FurnitureId; x: number; z: number; r: number }
+export const HOME_MAX_ITEMS = 40;
+/** every new home's furniture, where it starts */
+export const STARTER_HOME: Placed[] = [
+  { t: 'bed', x: 4.35, z: -2.95, r: 0 }, { t: 'nightstand', x: 3.15, z: -3.8, r: 0 }, { t: 'dining', x: -2.9, z: -0.4, r: 1 },
+  { t: 'bookcase', x: -5.25, z: 2.3, r: 1 }, { t: 'rug', x: 0.4, z: 0.6, r: 0 }, { t: 'floorlamp', x: 5.05, z: 1.4, r: 0 }, { t: 'plant', x: -4.9, z: 3.65, r: 0 },
+];
+export const isFlat = (t: FurnitureId) => !!(FURNITURE[t] as { flat?: boolean }).flat;
+/** the floor a piece takes up, turned */
+export function footprint(p: Placed) {
+  const f = FURNITURE[p.t], q = p.r % 2 === 1;
+  return { hw: (q ? f.d : f.w) / 2, hd: (q ? f.w : f.d) / 2 };
+}
+/** can this piece stand here: inside the walls, clear of the door, not in another piece (rugs under anything) */
+export function placeOk(p: Placed, others: Placed[]) {
+  const R = HOME_ROOM, { hw, hd } = footprint(p);
+  if (!(p.t in FURNITURE) || ![0, 1, 2, 3].includes(p.r)) return false;
+  if (Math.abs(p.x) + hw > R.w / 2 - 0.02 || Math.abs(p.z) + hd > R.d / 2 - 0.02) return false;
+  // the way in: a clear patch inside the front door
+  if (isFlat(p.t)) return true;
+  if (Math.abs(p.x) < 0.9 + hw && p.z + hd > R.d / 2 - 1.9) return false;
+  return others.every((o) => {
+    if (o === p || isFlat(o.t)) return true;
+    const b = footprint(o);
+    return Math.abs(o.x - p.x) >= hw + b.hw - 0.01 || Math.abs(o.z - p.z) >= hd + b.hd - 0.01;
+  });
+}
+
 /** on the bridge's planks (the ramps at either end included) */
 export function onBridge(x: number, z: number, pad = 0) {
   const V = VILLAGE;
