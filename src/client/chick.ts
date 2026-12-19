@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Accessory, Activity, Species, Style } from '../shared/constants';
 import { ALCOHOL, BOULDER, ITEMS, SWIMWEAR } from '../shared/constants';
 import { BITES, eatPlan, eatTick, setLeft, type EatPlan } from './eating';
@@ -6,6 +7,7 @@ import { buildItem, mouthPoint } from './items';
 import { heldModel } from './instruments';
 import { gloveModel } from './boxing';
 import { FX, chatBubble, nameTag } from './fx';
+import { mergeGroup } from './bake';
 
 // ---------------------------------------------------------------------------
 // Shared materials and geometry
@@ -334,10 +336,21 @@ export class Chick {
     this.bodyG.position.y = BODY_Y;
     this.rig.add(this.bodyG);
     this.build();
+    this.mergeParts();
     this.tag = nameTag(opts.npc ? `★ ${opts.name}` : opts.name, !!opts.isMe, !!opts.npc);
     this.tag.center.set(0.5, 0); this.tag.position.y = 2.75;
     this.tag.userData.base = this.tag.scale.clone();
     this.root.add(this.tag);
+  }
+
+  /** fewer draw calls: within each part that moves on its own (the body, each wing, leg and eye, the
+   *  comb, the tail, what's held...), the pieces that never move apart are merged, one mesh per look,
+   *  instead of every bead, blush and outline drawn by itself. (Each chick was ~50 draws.) */
+  private mergeParts() {
+    const moving = [this.rig, this.bodyG, this.body, this.combG, this.tail, this.cup, this.hug, this.held, this.hand, this.wearG, this.beak,
+      ...this.eyes, ...this.wings, ...this.gloves, ...this.legs, ...this.sticks, ...this.hands, ...this.headwear].filter((o): o is THREE.Object3D => !!o);
+    for (const o of moving) o.userData.dynamic = true;
+    for (const o of moving) mergeGroup(o);
   }
 
   private build() {
@@ -359,23 +372,33 @@ export class Chick {
     } else {
       const N = isMobile ? 8 : 14;
       const tip = base.clone().lerp(new THREE.Color('#ffffff'), 0.45);
+      // the fur's shells, all in one mesh (one draw instead of one per shell): each shell a copy of the
+      // body a little bigger, its colour and how much of the fur texture shows written into its
+      // vertices; the shader drops what's thinner than that shell's cut-off
+      const shells: THREE.BufferGeometry[] = [];
       for (let i = 1; i <= N; i++) {
-        const f = i / N;
-        const mat = live(toon(darker.clone().lerp(tip, f), { alphaMap: furTex, alphaTest: 0.18 + 0.75 * f }));
-        // under a swimsuit or a swim cap the fur lies flat: no fur grows where they cover
-        const cut = this.furCut;
-        mat.onBeforeCompile = (sh) => {
-          sh.uniforms.furCut = cut;
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFurY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFurY = position.y;');
-          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 furCut; varying float vFurY;')
-            .replace('void main() {', 'void main() {\n  if (vFurY < furCut.x || vFurY > furCut.y) discard;');
-        };
-        mat.customProgramCacheKey = () => 'fur-cut';
-        const m = new THREE.Mesh(bodyGeo, mat);
-        m.scale.setScalar(1 + 0.12 * f);
-        m.position.y = -0.02 * f;
-        this.bodyG.add(m);
+        const f = i / N, g = bodyGeo.clone(), n = g.attributes.position.count;
+        const y0 = new Float32Array(n); for (let k = 0; k < n; k++) y0[k] = g.attributes.position.getY(k);
+        g.scale(1 + 0.12 * f, 1 + 0.12 * f, 1 + 0.12 * f); g.translate(0, -0.02 * f, 0);
+        const c = darker.clone().lerp(tip, f), cols = new Float32Array(n * 3), af = new Float32Array(n).fill(f);
+        for (let k = 0; k < n; k++) cols.set([c.r, c.g, c.b], k * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.setAttribute('aF', new THREE.BufferAttribute(af, 1)); g.setAttribute('aY', new THREE.BufferAttribute(y0, 1));
+        shells.push(g);
       }
+      const furGeo = mergeGeometries(shells, false); for (const g of shells) g.dispose();
+      const mat = live(toon('#ffffff', { vertexColors: true, alphaMap: furTex, alphaTest: 0.5 }));
+      // under a swimsuit or a swim cap the fur lies flat: no fur grows where they cover
+      const cut = this.furCut;
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.furCut = cut;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aF; attribute float aY; varying float vFurY; varying float vAT;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFurY = aY; vAT = 0.18 + 0.75 * aF;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 furCut; varying float vFurY; varying float vAT;')
+          .replace('void main() {', 'void main() {\n  if (vFurY < furCut.x || vFurY > furCut.y) discard;')
+          .replace('#include <alphatest_fragment>', 'if (diffuseColor.a < vAT) discard;');
+      };
+      mat.customProgramCacheKey = () => 'fur-shells';
+      this.bodyG.add(new THREE.Mesh(furGeo, mat));
     }
     this.root.updateMatrixWorld(true);
 

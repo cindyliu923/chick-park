@@ -52,6 +52,10 @@ const DRINKS = [
  *  small display, coin and note slots, a card reader, a return lever and a change cup; a
  *  recessed pick-up flap; adverts on both sides; vents and a plug on the back; and a two-hole
  *  bottle-and-can recycling bin beside it (on its right, +x) */
+// (materials shared by every machine, so the island's merging can draw all of a kind at once)
+const LED_GREEN = new THREE.MeshBasicMaterial({ color: '#7fe08a' });
+const bottleMs = new Map<string, THREE.MeshPhongMaterial>();
+const bottleM = (c: string) => { let m = bottleMs.get(c); if (!m) bottleMs.set(c, (m = new THREE.MeshPhongMaterial({ color: c, transparent: true, opacity: 0.85, shininess: 80 }))); return m; };
 export function vendingModel(color: string, seed: number) {
   const g = new THREE.Group();
   const body = toon(color), dark = toon('#2b2d33'), chrome = new THREE.MeshPhongMaterial({ color: '#dfe4ea', shininess: 90 });
@@ -84,7 +88,7 @@ export function vendingModel(color: string, seed: number) {
         mesh(g, new THREE.CylinderGeometry(0.039, 0.039, 0.035, 14), toon('#ffffff'), x, y + 0.08, back + 0.06); // the label band
       } else {
         const prof = [[0, 0], [0.04, 0], [0.043, 0.01], [0.043, 0.12], [0.03, 0.15], [0.017, 0.175], [0.017, 0.19], [0, 0.19]].map(([a, b]) => new THREE.Vector2(a, b));
-        mesh(g, new THREE.LatheGeometry(prof, 14), new THREE.MeshPhongMaterial({ color: d.c, transparent: true, opacity: 0.85, shininess: 80 }), x, y + 0.006, back + 0.06);
+        mesh(g, new THREE.LatheGeometry(prof, 14), bottleM(d.c), x, y + 0.006, back + 0.06);
         mesh(g, new THREE.CylinderGeometry(0.044, 0.044, 0.05, 14), toon('#ffffff'), x, y + 0.075, back + 0.06);
         mesh(g, new THREE.CylinderGeometry(0.019, 0.019, 0.022, 10), toon(d.hot ? '#e8473f' : '#ffffff'), x, y + 0.205, back + 0.06);
       }
@@ -100,7 +104,7 @@ export function vendingModel(color: string, seed: number) {
     row.forEach((_, k) => {
       const x = wx - ww / 2 + 0.075 + k * 0.146;
       mesh(g, new THREE.BoxGeometry(0.075, 0.03, 0.025), chrome, x, y - 0.075, fz - 0.005);
-      mesh(g, new THREE.BoxGeometry(0.055, 0.016, 0.01), new THREE.MeshBasicMaterial({ color: '#7fe08a' }), x, y - 0.075, fz + 0.01);
+      mesh(g, new THREE.BoxGeometry(0.055, 0.016, 0.01), LED_GREEN, x, y - 0.075, fz + 0.01);
     });
   }
   // the window frame stands proud of the front, glass across it
@@ -116,7 +120,7 @@ export function vendingModel(color: string, seed: number) {
   panel.position.set(px, 1.48, F + 0.004); g.add(panel);
   mesh(g, new THREE.BoxGeometry(0.06, 0.09, 0.025), chrome, px, 1.61, F + 0.014); mesh(g, new THREE.BoxGeometry(0.006, 0.05, 0.03), INK, px, 1.61, F + 0.016); // coin slot
   mesh(g, new THREE.BoxGeometry(0.15, 0.045, 0.03), chrome, px, 1.4, F + 0.016); mesh(g, new THREE.BoxGeometry(0.12, 0.006, 0.035), INK, px, 1.4, F + 0.018);  // note slot
-  mesh(g, new THREE.BoxGeometry(0.012, 0.012, 0.01), new THREE.MeshBasicMaterial({ color: '#7fe08a' }), px + 0.065, 1.43, F + 0.03);
+  mesh(g, new THREE.BoxGeometry(0.012, 0.012, 0.01), LED_GREEN, px + 0.065, 1.43, F + 0.03);
   rod(g, V(px - 0.03, 1.18, F + 0.02), V(px + 0.045, 1.18, F + 0.05), 0.012, chrome);                       // return lever
   mesh(g, new THREE.BoxGeometry(0.11, 0.08, 0.06), dark, px, 1.02, F + 0.025); mesh(g, new THREE.BoxGeometry(0.08, 0.05, 0.01), INK, px, 1.03, F + 0.056); // change cup
   // the pick-up: a dark mouth under a lip, its flap hinged at the top
