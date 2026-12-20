@@ -9,7 +9,7 @@ import { Chick, INK, live, lookAtVisitor, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { buildItem, goldfishModel, placeOn } from './items';
 import { vehicleModel } from './vehicles';
-import { furnish } from './interiors';
+import { furnish, pottedPlant } from './interiors';
 import { postBoxModel } from './props';
 import type { Colliders } from './world';
 
@@ -564,6 +564,26 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
   /** facades: a painted plaster wall tinted with the house colour */
   const plaster = new Map<string, THREE.MeshLambertMaterial>();
   const facadeM = (c: string) => { let m = plaster.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ map: plasterTex, color: c }); plaster.set(c, m); } return m; };
+  // 馬賽克磚: the little square tiles so many old Taiwanese fronts are faced in, each tile a shade off
+  // its neighbours, grey grout between (one sheet, tinted per house)
+  const mosaic = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
+    x.fillStyle = '#bdb7ad'; x.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const v = 228 + ((i * 7 + j * 13) % 5) * 6; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(i * 16 + 1.5, j * 16 + 1.5, 13, 13); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  const tileMs = new Map<string, THREE.MeshLambertMaterial>();
+  const tileM = (col: string, w: number, h: number) => { const k = `${col}|${w}|${h}`; let m = tileMs.get(k); if (!m) { const t = mosaic.clone(); t.repeat.set(w / 0.5, h / 0.5); t.needsUpdate = true; m = new THREE.MeshLambertMaterial({ map: t, color: col, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); tileMs.set(k, m); } return m; };
+  // 門牌: the blue house-number plates, every number on one sheet
+  const NUMS = 24, plateTex = (() => {
+    const c = document.createElement('canvas'); c.width = 6 * 128; c.height = 4 * 64; const x = c.getContext('2d')!;
+    for (let k = 0; k < NUMS; k++) { const ox = (k % 6) * 128, oy = Math.floor(k / 6) * 64; x.fillStyle = '#1f4f9c'; x.fillRect(ox + 2, oy + 2, 124, 60); x.strokeStyle = '#ffffff'; x.lineWidth = 3; x.strokeRect(ox + 7, oy + 7, 114, 50); x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 16px ${FONT}`; x.fillText('啾啾老街', ox + 64, oy + 21); x.font = `900 22px ${FONT}`; x.fillText(`${k * 2 + 1} 號`, ox + 64, oy + 44); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  const plateM = new THREE.MeshLambertMaterial({ map: plateTex });
+  const numberPlate = (k: number) => { const geo = new THREE.PlaneGeometry(0.34, 0.17), uv = geo.attributes.uv as THREE.BufferAttribute, u0 = (k % 6) / 6, v1 = 1 - Math.floor(k / 6) / 4; for (let q = 0; q < uv.count; q++) uv.setXY(q, u0 + uv.getX(q) / 6, v1 - 0.25 + uv.getY(q) / 4); return new THREE.Mesh(geo, plateM); };
+  const stoolM = [toon('#e8473f'), toon('#3b6fd8'), toon('#f2c200')], potM = toon('#b86b48'), sheetM = toon('#8fa3b5'), sheetDark = toon('#6f8396');
+  const clothes = ['#ffffff', '#5b8def', '#ff8fab', '#ffd447', '#3fae5a'];
   const house = (shopId: string | null) => {
     const g = new THREE.Group();
     const i = n++;
@@ -676,6 +696,58 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
         const hub = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.015, 4, 16), white); hub.position.set(x + 0.5, y - 0.85, 0.47); g.add(hub);
       }
     }
+    // the front of the upper floors faced in mosaic tiles on some houses (plaster on the others)
+    if (i % 3 !== 1) {
+      const tc = ['#e9f2ec', '#f6efe2', '#f4e3e3', '#e4ecf6', '#f3e8dc', '#ece6f4', '#f6f2dc'][i % 7];
+      const tiles = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.02, HF * floors - 0.3), tileM(tc, W, HF * floors));
+      tiles.position.set(0, H1 + 0.25 + (HF * floors - 0.3) / 2, 0.006); g.add(tiles);
+    }
+    // a sill under every front window and a lintel over it, standing proud of the wall
+    for (let f = 0; f < floors; f++) for (const x of [-1.25, 1.25]) {
+      const y = H1 + HF * f + HF * 0.55;
+      add(g, new THREE.Mesh(box(1.62, 0.06, 0.2), pillarM)).position.set(x, y - 0.63, 0.1);
+      add(g, new THREE.Mesh(box(1.58, 0.08, 0.12), pillarM)).position.set(x, y + 0.65, 0.06);
+    }
+    // the balcony, lived on: potted plants along its edge and the washing out on a pole
+    if (i % 3 === 1) {
+      const by = H1 + HF + 0.1;
+      for (let k = 0; k < 3; k++) { const pl = pottedPlant(0.55 + (k % 2) * 0.15, ['#4f8f45', '#6aa36a', '#3f7f3a'][k]); pl.position.set(-2.0 + k * 0.6, by, 0.5); g.add(pl); }
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.9, 6).rotateZ(Math.PI / 2), pipeM)).position.set(-1.25, by + 1.45, 0.3);
+      for (const sx of [-2.15, -0.35]) add(g, new THREE.Mesh(box(0.03, 0.7, 0.03), railM)).position.set(sx, by + 1.1, 0.3);
+      for (let k = 0; k < 4; k++) {
+        const cx = -1.95 + k * 0.45, shirt = new THREE.Group(); shirt.position.set(cx, by + 1.43, 0.3); g.add(shirt);
+        const cm = toon(clothes[(i + k) % clothes.length]);
+        shirt.add(new THREE.Mesh(box(0.3, 0.36, 0.02), cm).translateY(-0.2));
+        for (const s2 of [-1, 1]) shirt.add(new THREE.Mesh(box(0.1, 0.14, 0.02), cm).translateX(s2 * 0.18).translateY(-0.08));
+        shirt.add(new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.006, 4, 10, Math.PI), railM).translateY(0.02));
+      }
+    }
+    // 鐵皮加蓋: a corrugated sheet-metal room added on the roof of some houses, its door and a vent
+    if (i % 4 === 3) {
+      const rt = H1 + HF * floors, sw = 2.6, sh = 2.1, sd = 2.4, sz = -D + 1.6;
+      const shed = new THREE.Group(); shed.position.set(-0.9, rt, sz); g.add(shed);
+      shed.add(new THREE.Mesh(box(sw, sh, sd), sheetM).translateY(sh / 2));
+      for (let k = 0; k <= 12; k++) shed.add(new THREE.Mesh(box(0.04, sh, 0.02), sheetDark).translateX(-sw / 2 + k * (sw / 12)).translateY(sh / 2).translateZ(sd / 2 + 0.01));
+      const roof = new THREE.Mesh(box(sw + 0.3, 0.06, sd + 0.3), sheetDark); roof.position.set(0, sh + 0.05, 0); roof.rotation.x = -0.06; shed.add(roof);
+      shed.add(new THREE.Mesh(box(0.75, 1.75, 0.03), toon('#7a8a99')).translateX(0.6).translateY(0.875).translateZ(sd / 2 + 0.02));
+      shed.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 10), steel).translateX(-0.8).translateY(sh + 0.25));
+    }
+    // under the arcade: the house number on a pillar, potted plants, and a plastic stool or two
+    { const np = numberPlate(i % NUMS); np.position.set(-W / 2 + 0.2, 2.1, -0.005); g.add(np); }
+    if (!shopId) {
+      const pz = -A + 0.35;
+      const solids: [number, number, number][] = (g.userData.solids = []);
+      if (i % 2 === 0) for (const px of [-W / 2 + 0.7, W / 2 - 0.7]) { const pl = pottedPlant(0.8, '#4f8f45'); pl.position.set(px, 0, pz); g.add(pl); solids.push([px, pz, 0.3]); }
+      if (i % 3 === 0) {
+        for (let k = 0; k < 2; k++) {
+          const st = new THREE.Group(); st.position.set(0.9 + k * 0.55, 0, pz + 0.2); st.rotation.y = k * 0.5; g.add(st); solids.push([0.9 + k * 0.55, pz + 0.2, 0.22]);
+          const m = stoolM[(i + k) % stoolM.length];
+          st.add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.04, 14), m).translateY(0.44));
+          for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + 0.78; const leg = new THREE.Mesh(box(0.05, 0.44, 0.05), m); leg.position.set(Math.cos(a) * 0.13, 0.22, Math.sin(a) * 0.13); leg.rotation.set(Math.sin(a) * -0.12, 0, Math.cos(a) * 0.12); st.add(leg); }
+        }
+      }
+      void potM;
+    }
     // rooftop water tower — a very Taiwanese skyline
     const roofY = H1 + HF * floors;
     if (i % 2 === 0) {
@@ -716,6 +788,7 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
       const z = along === 'x' ? line : c;
       scene.add(placed(g, x, z, ry));
       for (const o of g.children) if (blocksCamera(o)) cameraBlockers.push(o);
+      { const cs = Math.cos(ry), sn = Math.sin(ry); for (const [lx, lz, rr] of (g.userData.solids ?? []) as [number, number, number][]) col.circles.push({ x: x + lx * cs + lz * sn, z: z - lx * sn + lz * cs, r: rr }); }
       if (shop) {
         const cs = Math.cos(ry), sn = Math.sin(ry);
         const seg = (l1x: number, l1z: number, l2x: number, l2z: number, r: number) => col.segs.push({
