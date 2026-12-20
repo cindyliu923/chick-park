@@ -320,6 +320,8 @@ export class Chick {
   /** sitting in a swan boat: where on the bench (local x across, z along), and how hard you pedal (0..1) */
   boat: { x: number; z: number } | null = null;
   pedal = 0;
+  /** at the wheel of a race car: sat low in the cockpit, wings on the wheel, legs out of sight */
+  car = false;
   /** standing on a skateboard (riding one): sideways on the deck, pushing off with a foot now and then */
   skate = false;
   private pedalPh = 0;
@@ -1061,6 +1063,9 @@ export class Chick {
       // flat on its back, feet kicking, looking at the sky
       tilt = -1.35; ty = 0.62; legSwing = Math.sin(t * 3) * 0.25; eyeY = 0.5 + Math.sin(t * 0.7) * 0.1;
       wingL = wingR = 0.9 + Math.sin(t * 1.5) * 0.1; tsy = 1 + Math.sin(t * 1.6) * 0.02;
+    } else if (act === 'drive' && this.car) {
+      ty = -0.12; wingFwd = -1.25; wingL = wingR = 0.6; tlean = this.moving ? 0.06 : 0; legSit = -1.4;
+      bob = this.moving ? Math.abs(Math.sin(t * 22)) * 0.012 : 0; combRot = this.moving ? -0.45 : 0;
     } else if (act === 'drive' && this.skate) {
       // standing on the board side-on as skaters stand, knees soft, wings out for balance;
       // rolling along, one foot pushes off now and then and the other rides

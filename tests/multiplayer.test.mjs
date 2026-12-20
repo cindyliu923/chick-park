@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reefEntry, HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats, SWAN_BERTHS, SWAN_JETTY, wfAt } from '../src/shared/constants.ts';
+import { CIRCUIT, TRACK, trackAt, RACE, reefEntry, HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats, SWAN_BERTHS, SWAN_JETTY, wfAt } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -699,6 +699,38 @@ test('group chats: made with friends, everyone in it hears, someone brought in, 
   await sleep(900); b.send({ t: 'frList' }); assert.equal(((await b.wait((m) => m.t === 'frList')).groups ?? []).length, 0);
   // only the one who made it takes people out
   await sleep(1600); c.send({ t: 'gpLeave', g: up.g, k: keys[0] }); await c.wait((m) => m.t === 'deny' && m.what === 'gp');
+});
+
+test('a race at the circuit: laps count only round the track, a shortcut or a jump does not, and it ends with times', { skip, timeout: 120_000 }, async () => {
+  const run = Date.now().toString(36);
+  const a = client('ra'), b = client('rb');
+  await Promise.all([a.open, b.open]);
+  const at = (s, off = 0) => trackAt(s, off);
+  const p0 = at(-12);
+  a.send({ t: 'hello', name: '車手甲', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `ra${run}`, x: p0.x, z: p0.z, ry: 0 });
+  await a.wait((m) => m.t === 'welcome');
+  b.send({ t: 'hello', name: '車手乙', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `rb${run}`, x: 0, z: 30, ry: 0 });
+  await b.wait((m) => m.t === 'welcome');
+  // away from the circuit: refused
+  b.send({ t: 'race', k: 'join', car: 'blue' });
+  await b.wait((m) => m.t === 'deny' && m.what === 'race');
+  a.send({ t: 'race', k: 'join', car: 'red' });
+  const st = await a.wait((m) => m.t === 'race' && m.r.racers.length === 1);
+  assert.equal(st.r.racers[0].car, 'red'); assert.equal(st.r.ai, RACE.cars - 1);
+  await a.wait((m) => m.t === 'a' && m.spot === 'car:red').catch(() => {});
+  // wait for the lights
+  await sleep(Math.max(0, st.r.start - st.r.now) + 300);
+  const drive = async (from, to, step = 3) => { for (let s2 = from; s2 <= to; s2 += step) { const q = at(s2); a.send({ t: 'move', x: q.x, z: q.z, ry: q.ry }); await sleep(100); } };
+  // a teleport to the far side of the track gives nothing
+  const far = at(TRACK.L / 2); a.send({ t: 'move', x: far.x, z: far.z, ry: 0 }); await sleep(150);
+  const back = at(-12); a.send({ t: 'move', x: back.x, z: back.z, ry: 0 }); await sleep(1200);
+  // three laps (and the run-up from the grid) at 30 m/s
+  await drive(-12, RACE.laps * TRACK.L + 8);
+  const end = await a.wait((m) => m.t === 'raceEnd', 15000);
+  assert.equal(end.results.length, 1);
+  const ms = end.results[0].ms;
+  assert.ok(ms !== null && ms > 40_000 && ms < 80_000, `a plausible time: ${ms}`);
+  assert.ok(end.best.some((x) => x.name === '車手甲'));
 });
 
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {

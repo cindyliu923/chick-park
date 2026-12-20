@@ -658,6 +658,66 @@ export function placeOk(p: Placed, others: Placed[]) {
   });
 }
 
+// ---- 小雞賽車場: a circuit on its own island far out to sea, reached by the shuttle from the
+// stop by the carousel. One loop round the islet: a long straight past the stands, a hairpin, a
+// sweeping S and a fast curve back.
+export const CIRCUIT = { x: 0, z: -470, w: 250, d: 150, width: 13, R: 0 };
+/** the racing line's control points (circuit coordinates), clockwise from the start line */
+const TRACK_CTRL: [number, number][] = [
+  [-20, 42], [30, 42], [70, 38], [92, 18], [92, -8], [74, -28], [46, -30], [26, -14], [4, -22], [-16, -40], [-48, -44], [-80, -34], [-96, -8], [-90, 22], [-64, 40],
+];
+/** the centre line sampled evenly along its length: points, the way it runs, the distance to each */
+export const TRACK = (() => {
+  const P = TRACK_CTRL, n = P.length, raw: [number, number][] = [];
+  const cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) {
+    const [a, b, c, d] = [P[(i - 1 + n) % n], P[i], P[(i + 1) % n], P[(i + 2) % n]], t = k / 24;
+    raw.push([cr(a[0], b[0], c[0], d[0], t), cr(a[1], b[1], c[1], d[1], t)]);
+  }
+  const cum = [0]; for (let i = 1; i <= raw.length; i++) { const p = raw[i - 1], q = raw[i % raw.length]; cum.push(cum[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1])); }
+  const L = cum[raw.length], N = 400, pts: { x: number; z: number; tx: number; tz: number; s: number }[] = [];
+  let j = 0;
+  for (let k = 0; k < N; k++) {
+    const s = (k / N) * L; while (cum[j + 1] < s) j++;
+    const p = raw[j], q = raw[(j + 1) % raw.length], f = (s - cum[j]) / (cum[j + 1] - cum[j]);
+    const tx = q[0] - p[0], tz = q[1] - p[1], tl = Math.hypot(tx, tz) || 1;
+    pts.push({ x: p[0] + tx * f, z: p[1] + tz * f, tx: tx / tl, tz: tz / tl, s });
+  }
+  return { pts, L };
+})();
+/** where on the circuit a point is: how far round (s), how far off the centre line (signed, + is left) */
+export function trackNearest(x: number, z: number) {
+  const lx = x - CIRCUIT.x, lz = z - CIRCUIT.z;
+  let best = 0, bd = Infinity;
+  for (let k = 0; k < TRACK.pts.length; k++) { const p = TRACK.pts[k], d = (p.x - lx) ** 2 + (p.z - lz) ** 2; if (d < bd) { bd = d; best = k; } }
+  const p = TRACK.pts[best], side = (lx - p.x) * -p.tz + (lz - p.z) * p.tx;
+  return { s: p.s, k: best, off: side, d: Math.sqrt(bd) };
+}
+/** a point on the centre line, s along it, moved `off` to the left; and the way the track runs there */
+export function trackAt(s: number, off = 0) {
+  const L = TRACK.L, u = (((s % L) + L) % L) / L * TRACK.pts.length, k = Math.floor(u), f = u - k;
+  const a = TRACK.pts[k % TRACK.pts.length], b = TRACK.pts[(k + 1) % TRACK.pts.length];
+  const x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, tx = a.tx + (b.tx - a.tx) * f, tz = a.tz + (b.tz - a.tz) * f, tl = Math.hypot(tx, tz) || 1;
+  return { x: CIRCUIT.x + x - (tz / tl) * off, z: CIRCUIT.z + z + (tx / tl) * off, ry: Math.atan2(tx / tl, tz / tl) };
+}
+/** standing anywhere on the circuit's islet (to its sand) */
+export function onCircuit(x: number, z: number, pad = 0) {
+  return Math.abs(x - CIRCUIT.x) <= CIRCUIT.w / 2 + pad && Math.abs(z - CIRCUIT.z) <= CIRCUIT.d / 2 + pad;
+}
+export const RACE = { laps: 3, slots: 6, cars: 4, checkpoints: 16, gather: 12_000, maxRun: 240_000 };
+/** the cars to choose from: how they look (they all drive the same, so a race is fair) */
+export const RACE_CARS = [
+  { id: 'red', name: '紅色閃電', body: '#e8473f', trim: '#2b2d33', no: 7 },
+  { id: 'blue', name: '藍色海風', body: '#2f6fd8', trim: '#ffffff', no: 12 },
+  { id: 'yellow', name: '小雞黃', body: '#ffd23f', trim: '#2b2d33', no: 1 },
+  { id: 'green', name: '薄荷綠', body: '#3fbf8a', trim: '#ffffff', no: 24 },
+] as const;
+/** the starting grid: two by two behind the line, a car's length apart */
+export const raceGrid = (slot: number) => trackAt(-10 - Math.floor(slot / 2) * 9, (slot % 2 ? -1 : 1) * 3.2);
+/** the shuttle stop on the island, and where the shuttle drops you at the circuit */
+export const RACE_STOP = { x: -45, z: -35 };
+export const RACE_ARRIVE = { x: CIRCUIT.x - 54, z: CIRCUIT.z + 51.5, ry: 0 }; // (in front of the garages)
+
 /** on the bridge's planks (the ramps at either end included) */
 export function onBridge(x: number, z: number, pad = 0) {
   const V = VILLAGE;
@@ -854,6 +914,7 @@ export const ZONES: Zone[] = [
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
   { id: 'beer', name: '海景啤酒花園', x: BEER.x, z: BEER.z, r: 7.5, floor: '#e6c9a0' },
   { id: 'gossip', name: '八卦涼亭', x: GOSSIP.x, z: GOSSIP.z, r: 7.2, floor: '#f1e8da' },
+  { id: 'racestop', name: '賽車場接駁站', x: -45, z: -35, r: 5, floor: '#e9e2d4' },
   { id: 'skate', name: '滑板公園', x: SKATE.x, z: SKATE.z, r: 12.4, floor: '#d9d6cf' }, // reaching the slab's corners
 ];
 
@@ -868,6 +929,7 @@ export const PATHS: [number, number, number, number, number][] = [
   [33, 0, 41, 0, 4], [NIGHT_MARKET.x0, 0, NIGHT_MARKET.x1, 0, NIGHT_MARKET.w],
   [-34, 0, -37, 0, 4],
   [-80, 0, -98.5, 0, 3.2], // from the old street's end out to the bridge to 小雞村
+  [-30, -29, -41, -33.5, 3], // from the carousel to the shuttle stop for the circuit
   [-27.5, -31, -30, -45, 3.4],
   [0, 40, 0, TRAM.r - 4, 3], [0, -28, 0, -(TRAM.r - 4), 3],
   [0, TRAM.r - 4, 0, VOLLEY.z - VOLLEY.w - 2, 3], // across the track to the volleyball court

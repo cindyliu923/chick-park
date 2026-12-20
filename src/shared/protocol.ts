@@ -4,6 +4,7 @@ import type { VbState } from './volley';
 /** where a scooter was last left */
 export interface Parked { x: number; z: number; ry: number }
 
+export interface RaceState { start: number | null; laps: number; racers: { id: string; name: string; car: string; slot: number; lap: number; done: number | null }[]; ai: number; now: number }
 export interface PublicPlayer {
   id: string;
   /** which home they're inside, if any (a token: the same for everyone in that home) */
@@ -83,6 +84,8 @@ export type ClientMsg =
   | { t: 'homeSave'; f: Placed[] }
   | { t: 'homeBuy'; f: FurnitureId }
   | { t: 'homeOpen'; open: boolean }
+  // 小雞賽車場: take a car to the grid, or leave the race
+  | { t: 'race'; k: 'join' | 'leave'; car?: string }
   | { t: 'wear'; wear: string | null }
   /** something that happens only on your own device (a dive, a slide, a book read), counted for the stats */
   | { t: 'ev'; e: string }
@@ -108,7 +111,7 @@ export type ServerMsg =
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp' | 'home'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp' | 'home' | 'race'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
@@ -140,6 +143,10 @@ export type ServerMsg =
   | { t: 'homeF'; f: Placed[] }
   /** bought: what you own now, and your 啾幣 left */
   | { t: 'homeOwn'; own: Partial<Record<FurnitureId, number>>; cash: number }
+  /** the race: when it starts (ms, shared clock; null when nobody's on the grid), who's in it and how far each has got */
+  | { t: 'race'; r: RaceState }
+  /** a race over: everyone's time (ms; null if they didn't finish), and the island's best times */
+  | { t: 'raceEnd'; results: { name: string; car: string; ms: number | null }[]; best: { name: string; car: string; ms: number }[] }
   /** a private message: the conversation (the other one's code), who wrote it, the text, when */
   | { t: 'dm'; k: string; me: boolean; text: string; at: number; n?: string }
   | { t: 'dmHist'; k: string; list: { me: boolean; text: string; at: number }[] }

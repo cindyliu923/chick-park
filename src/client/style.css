@@ -741,3 +741,17 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .place-bar button { padding: 8px 12px; border-radius: 12px; border: 3px solid #4a3426; background: #fff; font-weight: 900; }
 .place-bar button.ok { background: #8fd18a; }
 .place-bar button:disabled { opacity: .45; }
+
+/* 小雞賽車場 */
+.race-hud { position: fixed; left: 50%; top: calc(var(--safe-t, 0px) + 58px); translate: -50% 0; z-index: 7; display: flex; gap: 12px; align-items: center; background: rgba(43,45,51,.82); color: #fff; padding: 6px 14px; border-radius: 14px; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; }
+.race-hud b { color: #ffd23f; }
+.race-hud .rh-speed { color: #9fe0ff; }
+.race-count { position: fixed; left: 50%; top: 32%; translate: -50% -50%; z-index: 7; font: 900 96px/1 system-ui, sans-serif; color: #ffd23f; -webkit-text-stroke: 4px #2b2d33; text-shadow: 0 6px 0 rgba(0,0,0,.25); pointer-events: none; animation: ccPop .4s cubic-bezier(.2,1.6,.4,1) both; }
+.race-count.small { font-size: 30px; -webkit-text-stroke: 2px #2b2d33; }
+.race-result { position: fixed; left: 50%; top: 14vh; translate: -50% 0; z-index: 9; width: min(340px, calc(100vw - 32px)); padding: 14px 16px; text-align: center; animation: ccPop .5s cubic-bezier(.2,1.6,.4,1) both; }
+.race-result h3 { margin: 0 0 8px; } .race-result h4 { margin: 12px 0 4px; color: #7a6a5e; font-size: 14px; }
+.race-result ol { margin: 0; padding: 0 0 0 22px; text-align: left; }
+.race-result li { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #e8dccb; }
+.race-result li.me { color: #d6336c; font-weight: 900; }
+.race-result .best li { font-size: 13px; }
+.race-result button { margin-top: 10px; padding: 8px 22px; border-radius: 14px; border: 3px solid #4a3426; font-weight: 900; }

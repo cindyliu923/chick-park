@@ -2,7 +2,7 @@ import { BLOCK_MAX } from './auth';
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
-  FURNITURE, HOME_MAX_ITEMS, type FurnitureId,
+  FURNITURE, HOME_MAX_ITEMS, type FurnitureId, CIRCUIT, RACE, RACE_CARS, TRACK, onCircuit, trackNearest,
   REPORT_REASONS, SPOT_BY_ID, SPOT_REACH, WALK_RADIUS, randomSpawn, ridePose, roomAt, onDock, onVillage, isSwimwear,
   ZONES, BOARD_BY_ID, BOARD_COLORS, BOARD_MAX_STROKES, BOARD_SIZES, type Stroke,
   MAT, matProblem, matSeats, parseMatSeat, type Mat, LENT, type Put,
@@ -309,6 +309,7 @@ interface Att {
   lastFr?: number;
   lastFrL?: number;
   lastGp?: number;
+  lastRace?: number;
   /** inside a home: its token, and whose it is */
   hm?: string | null;
   hmK?: string | null;
@@ -524,7 +525,7 @@ export class Island extends DurableObject<Env> {
       a.guest = String(msg.guest ?? '').slice(0, 40) || a.id;
       // coming back after a dropped connection: carry on where you were, if that's somewhere you can be
       const bx = num(msg.x, -600, 600), bz = num(msg.z, -600, 600), bry = num(msg.ry, -100, 100);
-      if (bx !== null && bz !== null && ((roomAt(bx, bz) && roomAt(bx, bz)!.id !== 'home') || onDock(bx, bz) || onJetty(bx, bz) || onVillage(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
+      if (bx !== null && bz !== null && ((roomAt(bx, bz) && roomAt(bx, bz)!.id !== 'home') || onCircuit(bx, bz) || onDock(bx, bz) || onJetty(bx, bz) || onVillage(bx, bz) || Math.hypot(bx, bz) <= WALK_RADIUS)) Object.assign(a, { x: r2(bx), z: r2(bz), ry: r2(bry ?? 0) });
       else Object.assign(a, randomSpawn());
       a.joined = true; a.joinedAt = now;
       // one account, one chick: signing in here takes the account off any other device
@@ -546,6 +547,7 @@ export class Island extends DurableObject<Env> {
       this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().filter(([, p]) => p.id === a.id || !apart(a, p)).map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now(), band: this.bandSong(now) ?? undefined });
       for (const [id, v] of Object.entries(this.courts)) if (v.cur) this.send(ws, { t: 'vb', c: id, s: v });
       if (arr?.unread) this.send(ws, { t: 'dmUnread', n: arr.unread });
+      await this.raceEnsure(); if (this.race.start) this.send(ws, { t: 'race', r: this.raceState() });
       this.broadcast({ t: 'join', p: pub(a) }, ws);
       await this.reportCount(a.island);
       return;
@@ -566,12 +568,13 @@ export class Island extends DurableObject<Env> {
         // of it leaves it
         if (inRoom?.id === 'home' && !a.hm) return;
         if (inRoom?.id !== 'home' && a.hm) { a.hm = null; a.hmK = null; this.broadcast({ t: 'hm', id: a.id, hm: null }); }
-        if (inRoom || onDock(x, z, 0.5) || onJetty(x, z, 0.5) || onVillage(x, z, 0.5)) { /* indoors, out on the pier or a jetty, or over at 小雞村 */ }
+        if (inRoom || onDock(x, z, 0.5) || onJetty(x, z, 0.5) || onVillage(x, z, 0.5) || onCircuit(x, z, 0.5)) { /* indoors, out on the pier or a jetty, over at 小雞村 or the circuit */ }
         else if (steering && inSwanLake(x, z, 1)) { /* pedalling a swan boat about its stretch of sea */ }
         else if (steering) return; // a swan can't leave the ropes
         else if (a.wear && a.a === 'idle' && swimmable(x, z)) { /* in swimwear, out swimming in the sea */ }
         else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
+        if (a.spot?.startsWith('car:')) { await this.raceEnsure(); if (this.race.racers[a.id]) this.raceMove(a, now); }
         // which area you're in, counted each time you arrive somewhere new
         const zone = roomAt(a.x, a.z)?.id ?? ZONES.find((zn) => Math.hypot(a.x - zn.x, a.z - zn.z) < zn.r)?.id ?? null;
         if (zone !== (a.zone ?? null)) { a.zone = zone; if (zone) this.bump(`zone:${zone}`); }
@@ -1162,6 +1165,29 @@ export class Island extends DurableObject<Env> {
         ws.serializeAttachment(a);
         return this.send(ws, { t: 'homeOwn', own: h.own, cash: Number(paid.cash) });
       }
+      case 'race': {
+        if (now - (a.lastRace ?? 0) < 800) return;
+        a.lastRace = now; ws.serializeAttachment(a);
+        await this.raceEnsure();
+        this.raceTidy(now);
+        if (msg.k === 'leave') { this.raceDrop(ws, a, now); return; }
+        const R = this.race, no = (m: string) => this.send(ws, { t: 'deny', what: 'race', msg: m });
+        if (!onCircuit(a.x, a.z, 2)) return no('要先搭接駁車到小雞賽車場喔');
+        const car = RACE_CARS.find((c) => c.id === msg.car)?.id;
+        if (!car) return no('沒有這台車');
+        if (R.racers[a.id]) return;
+        if (R.start && now >= R.start) return no('比賽進行中，等這一場跑完就能報名下一場 🏁');
+        const used = new Set(Object.values(R.racers).map((x) => x.slot));
+        if (used.size >= RACE.slots) return no('這一場已經滿了，等下一場吧');
+        let slot = 0; while (used.has(slot)) slot++;
+        R.start ??= now + RACE.gather;
+        R.racers[a.id] = { name: a.name, car, slot, lap: 0, cp: RACE.checkpoints - 1, lx: a.x, lz: a.z, done: null };
+        a.a = 'drive'; a.spot = `car:${car}`; ws.serializeAttachment(a);
+        this.broadcast({ t: 'a', id: a.id, a: a.a, spot: a.spot, x: a.x, z: a.z, ry: a.ry });
+        this.bump('race:join');
+        this.raceSave(); this.raceSend();
+        return;
+      }
       case 'put': {
         // one thing each, put down just in front of you on whatever's there (the client says how
         // high the surface is; kept to a sensible range), and only you can pick it back up
@@ -1286,6 +1312,61 @@ export class Island extends DurableObject<Env> {
   // timer: a court's state only moves on when someone sends a message (a hit, a
   // join, or a client noticing the ball landed). Each court is kept in memory.
   // -------------------------------------------------------------------------
+  // ---- 小雞賽車場: the race on this island. No timer runs it: everything follows from when it
+  // starts and what the racers send, and it's tidied up whenever anyone does anything ----
+  private race: { start: number | null; racers: Record<string, { name: string; car: string; slot: number; lap: number; cp: number; lx: number; lz: number; lt?: number; done: number | null }> } = { start: null, racers: {} };
+  private raceState(now = Date.now()) {
+    const R = this.race, racers = Object.entries(R.racers).map(([id, r]) => ({ id, name: r.name, car: r.car, slot: r.slot, lap: r.lap, done: r.done }));
+    return { start: R.start, laps: RACE.laps, racers, ai: Math.max(0, RACE.cars - racers.length), now };
+  }
+  private raceSend() { this.broadcast({ t: 'race', r: this.raceState() }); }
+  /** the race is kept in storage too, written only when something that matters changes (a racer in or
+   *  out, a lap, a finish): the island can doze off while cars wait on the grid, and wakes knowing it */
+  private raceLoaded = false;
+  private async raceEnsure() { if (this.raceLoaded) return; this.raceLoaded = true; const r = await this.ctx.storage.get<typeof this.race>('race'); if (r) this.race = r; }
+  private raceSave() { void this.ctx.storage.put('race', this.race); }
+  /** progress along the circuit, from where a racer is: checkpoints in order, near the track, no jumps */
+  private raceMove(a: Att, now: number) {
+    const R = this.race, r = R.racers[a.id];
+    if (!r || !R.start || now < R.start || r.done !== null) return;
+    // further than a car could have gone since the last move (45 m/s, a little slack) is a teleport: no progress from it
+    const jump = Math.hypot(a.x - r.lx, a.z - r.lz), dt = Math.min(2000, now - (r.lt || now)); r.lx = a.x; r.lz = a.z; r.lt = now;
+    if (jump > 3 + 45 * (dt / 1000)) return;
+    const n = trackNearest(a.x, a.z);
+    if (n.d > CIRCUIT.width / 2 + 8) return; // (off across the grass: doesn't count)
+    const cp = Math.floor((n.s / TRACK.L) * RACE.checkpoints) % RACE.checkpoints, next = (r.cp + 1) % RACE.checkpoints;
+    if (cp !== next) return;
+    r.cp = next;
+    if (next === 0) {
+      r.lap++;
+      if (r.lap > RACE.laps) { r.done = now - R.start; this.bump('race:finish'); }
+      this.raceSave(); this.raceSend();
+      if (Object.values(R.racers).every((x) => x.done !== null)) void this.raceEnd();
+    }
+  }
+  /** a racer out of the race: their car parked, the race ended or reset if nobody's left in it */
+  private raceDrop(ws: WebSocket | null, a: Att, now: number, gone = false) {
+    const R = this.race; if (!R.racers[a.id]) return;
+    delete R.racers[a.id];
+    if (!gone && ws) { a.a = 'idle'; a.spot = null; ws.serializeAttachment(a); this.broadcast({ t: 'a', id: a.id, a: 'idle', spot: null, x: a.x, z: a.z, ry: a.ry }); }
+    if (!Object.keys(R.racers).length) { this.race = { start: null, racers: {} }; this.raceSave(); this.raceSend(); return; }
+    if (R.start && now >= R.start && Object.values(R.racers).every((x) => x.done !== null)) { void this.raceEnd(); return; }
+    this.raceSave(); this.raceSend();
+  }
+  /** a race that's run too long ends (whoever hasn't finished, didn't) */
+  private raceTidy(now: number) { const R = this.race; if (R.start && now > R.start + RACE.maxRun) void this.raceEnd(); }
+  private async raceEnd() {
+    const R = this.race, results = Object.values(R.racers).map((r) => ({ name: r.name, car: r.car, ms: r.done }));
+    this.race = { start: null, racers: {} }; this.raceSave();
+    // the island's ten best times, kept: one write a race
+    let best = (await this.ctx.storage.get<{ name: string; car: string; ms: number }[]>('raceTop')) ?? [];
+    const fin = results.filter((r): r is { name: string; car: string; ms: number } => r.ms !== null);
+    if (fin.length) { best = [...best, ...fin].sort((x, y) => x.ms - y.ms).slice(0, 10); await this.ctx.storage.put('raceTop', best); }
+    this.broadcast({ t: 'raceEnd', results: results.sort((x, y) => (x.ms ?? 1e12) - (y.ms ?? 1e12)), best });
+    // everyone off the grid: their cars parked
+    for (const [w, p] of this.joined()) if (p.spot?.startsWith('car:')) { p.a = 'idle'; p.spot = null; w.serializeAttachment(p); this.broadcast({ t: 'a', id: p.id, a: 'idle', spot: null, x: p.x, z: p.z, ry: p.ry }); }
+    this.raceSend();
+  }
   private courts: Record<string, VbState> = {};
   private vs(id: string) { return (this.courts[id] ??= emptyVb()); }
 
@@ -1449,6 +1530,7 @@ export class Island extends DurableObject<Env> {
       if (a.mat) this.foldMat(a.id, ws);
       if (a.put) this.broadcast({ t: 'put', id: a.id, put: null }, ws);
       if (a.vb != null) this.vbLeave(ws, a, Date.now() / 1000, ws);
+      if (a.spot?.startsWith('car:')) { await this.raceEnsure(); if (this.race.racers[a.id]) this.raceDrop(ws, a, Date.now(), true); }
       this.broadcast({ t: 'leave', id: a.id }, ws);
       await this.reportCount(a.island, ws);
     }
