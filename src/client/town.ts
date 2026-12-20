@@ -173,7 +173,7 @@ function shopRoom(scene: THREE.Scene, r: (typeof SHOP_ROOMS)[number], col: Colli
   // everything in the shop that never moves becomes a few meshes, one per look, instead of every
   // bottle and bag drawn by itself; the walls (and what hangs on them) stay apart, so a wall can
   // still be hidden when it comes between you and the camera, and so do the keeper and the fan
-  if (id !== 'broker' && id !== 'household') {
+  if (id !== 'broker') {
     markDynamic(keeper.root, g.userData.spin as THREE.Object3D | undefined);
     for (const w of walls) { markDynamic(w); for (const d of (w.userData.decor ?? []) as THREE.Object3D[]) markDynamic(d); }
     markDynamic(exitDoor, mid, exitSign);

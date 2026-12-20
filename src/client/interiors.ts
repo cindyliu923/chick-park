@@ -767,6 +767,82 @@ function poster(r: Room, wall: THREE.Object3D, lines: (string | [string, string]
   r.decor(wall, g); return g;
 }
 
+function householdMore(r: Room) {
+  const { g, W, D, cz, walls } = r;
+  const plate = (text: string, sub: string, w: number, h: number, bg = '#3b6fb5') => printed(w, h, 600, (c, W2, H2) => {
+    c.fillStyle = bg; c.fillRect(0, 0, W2, H2); c.fillStyle = bg === '#ffffff' ? '#2c3e70' : '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `900 ${H2 * 0.5}px ${FONT}`; c.fillText(text, W2 / 2, H2 * (sub ? 0.38 : 0.52), W2 * 0.9);
+    if (sub) { c.font = `700 ${H2 * 0.24}px ${FONT}`; c.fillText(sub, W2 / 2, H2 * 0.78, W2 * 0.9); }
+  });
+  const steel = toon('#b7bcc4'), dark = toon('#4a4f57'), white = toon('#f7f7f4');
+  // a yellow line on the floor in front of the windows: wait behind it until you're called
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 0.1), new THREE.MeshLambertMaterial({ color: '#f2c200', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  line.rotation.x = -Math.PI / 2; line.position.set(0, 0.012, cz + 1.75); g.add(line);
+  const ln = printed(1.6, 0.26, 700, (c, Wc, Hc) => { c.fillStyle = '#f2c200'; c.font = `900 ${Hc * 0.62}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('請在此線後等候', Wc / 2, Hc / 2); });
+  (ln.material as THREE.MeshLambertMaterial).transparent = true; (ln.material as THREE.MeshLambertMaterial).polygonOffset = true; (ln.material as THREE.MeshLambertMaterial).polygonOffsetFactor = -2;
+  ln.rotation.x = -Math.PI / 2; ln.position.set(0, 0.013, cz + 2.05); g.add(ln);
+  // belt barriers marking a short queue to window 2: weighted posts, a red belt between them
+  const posts: [number, number][] = [[-1.3, cz + 2.4], [-1.3, cz + 3.7], [1.3, cz + 2.4], [1.3, cz + 3.7]];
+  for (const [x, z] of posts) {
+    mesh(g, new THREE.CylinderGeometry(0.17, 0.19, 0.04, 18), steel, x, 0.02, z);
+    mesh(g, new THREE.CylinderGeometry(0.03, 0.03, 0.92, 10), steel, x, 0.48, z);
+    mesh(g, new THREE.CylinderGeometry(0.045, 0.04, 0.06, 12), dark, x, 0.95, z);
+    r.solid(x, z, 0.2);
+  }
+  for (const sx of [-1.3, 1.3]) { const belt = mesh(g, box(0.012, 0.05, 1.3), toon('#c8323a'), sx, 0.88, cz + 3.05); void belt; }
+  // at each window: the satisfaction buttons (滿意・普通・不滿意) and the clerk's name on an acrylic stand
+  const names = ['承辦員 小雞', '承辦員 熊熊', '承辦員 兔兔'];
+  [-4.6, 0, 4.6].forEach((wx, i) => {
+    const sb = new THREE.Group(); sb.position.set(wx + 0.62, 1.1, cz + 0.32); sb.rotation.x = -0.25; g.add(sb);
+    mesh(sb, new RoundedBoxGeometry(0.3, 0.06, 0.12, 2, 0.015), white, 0, 0.03, 0);
+    ['#3fae5a', '#ffd447', '#e8473f'].forEach((c, k) => mesh(sb, new THREE.CylinderGeometry(0.025, 0.025, 0.02, 14), toon(c), -0.09 + k * 0.09, 0.065, 0.01));
+    const sl = plate('您滿意嗎？', '', 0.28, 0.07, '#3b6fb5'); sl.position.set(0, 0.11, -0.05); sb.add(sl);
+    const ns = new THREE.Group(); ns.position.set(wx - 0.65, 1.1, cz + 0.3); ns.rotation.y = 0.2; g.add(ns);
+    mesh(ns, box(0.3, 0.012, 0.1), new THREE.MeshLambertMaterial({ color: '#e9f6ff', transparent: true, opacity: 0.6 }), 0, 0.006, 0);
+    const nm = plate(names[i], '', 0.28, 0.1, '#ffffff'); nm.position.set(0, 0.065, 0); nm.rotation.x = -0.15; ns.add(nm);
+  });
+  // the left wall: the fees for each service over the form desk, and a framed plaque nearer the door
+  const fee = board(['規費一覽', ['戶籍謄本', '15'], ['身分證換發', '50'], ['結婚登記', '免費'], ['離婚登記', '免費']], 1.5, 1.0, '#ffffff', '#2c3e70');
+  fee.position.set(-W / 2 + 0.045, 2.55, -1.4); fee.rotation.y = Math.PI / 2; g.add(fee); r.decor(walls.left, fee);
+  mesh(g, box(0.03, 1.06, 1.56), toon('#3b6fb5'), -W / 2 + 0.015, 2.55, -1.4).castShadow = false;
+  poster(r, walls.left, ['為民服務', '親切・效率・便民'], 1.2, 0.6, '#fff6df', '#8a5a3a', -W / 2 + 0.02, 2.3, 0.6, Math.PI / 2);
+  // the right wall: a rack of information leaflets, and a television playing the office's notices
+  const lr = new THREE.Group(); lr.position.set(W / 2 - 0.2, 0, -0.15); lr.rotation.y = -Math.PI / 2; g.add(lr);
+  mesh(lr, box(0.7, 1.4, 0.05), toon('#d9dee4'), 0, 0.7, -0.1);
+  for (const sx of [-0.33, 0.33]) mesh(lr, box(0.04, 1.4, 0.2), toon('#d9dee4'), sx, 0.7, 0);
+  const leaf = ['#e8473f', '#3b6fb5', '#3fae5a', '#f2a541', '#c97bd6', '#5bc0de'];
+  for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 3; k++) {
+    const y = 0.4 + lv * 0.38, x = -0.2 + k * 0.2;
+    mesh(lr, new THREE.BoxGeometry(0.19, 0.04, 0.12), new THREE.MeshLambertMaterial({ color: '#e9f6ff', transparent: true, opacity: 0.5 }), x, y, 0.05);
+    const lf = mesh(lr, box(0.15, 0.22, 0.01), toon(leaf[(k + lv * 2) % leaf.length]), x, y + 0.1, 0.02); lf.rotation.x = -0.15;
+    mesh(lr, box(0.11, 0.05, 0.002), white, x, y + 0.15, 0.03).rotation.x = -0.15;
+  }
+  const lrl = plate('宣導摺頁', '歡迎取閱', 0.6, 0.18, '#3b6fb5'); lrl.position.set(0, 1.5, 0.02); lr.add(lrl);
+  r.solid(W / 2 - 0.25, -0.15, 0.4);
+  const tv = new THREE.Group(); tv.position.set(W / 2 - 0.05, 2.75, -0.15); tv.rotation.y = -Math.PI / 2; g.add(tv); r.decor(walls.right, tv);
+  mesh(tv, box(1.3, 0.76, 0.06), dark, 0, 0, 0.03);
+  const scr = printed(1.22, 0.68, 600, (c, Wc, Hc) => {
+    const gr = c.createLinearGradient(0, 0, 0, Hc); gr.addColorStop(0, '#eaf3ff'); gr.addColorStop(1, '#cfe0f7'); c.fillStyle = gr; c.fillRect(0, 0, Wc, Hc);
+    c.fillStyle = '#3b6fb5'; c.fillRect(0, 0, Wc, Hc * 0.2); c.fillStyle = '#ffffff'; c.font = `900 ${Hc * 0.11}px ${FONT}`; c.textBaseline = 'middle'; c.fillText('戶政宣導', Wc * 0.04, Hc * 0.1);
+    c.fillStyle = '#2c3e70'; c.font = `900 ${Hc * 0.1}px ${FONT}`; c.fillText('結婚・離婚登記', Wc * 0.06, Hc * 0.38); c.fillText('請雙方一起到 2 號櫃台', Wc * 0.06, Hc * 0.55);
+    c.fillStyle = '#d6336c'; c.font = `900 ${Hc * 0.16}px ${FONT}`; c.fillText('💍 祝福每一對新人', Wc * 0.06, Hc * 0.8);
+  }, 'basic');
+  scr.position.z = 0.062; tv.add(scr);
+  // by the door: a hand sanitiser on its stand, and an umbrella stand
+  const hs = new THREE.Group(); hs.position.set(1.95, 0, D / 2 - 0.95); g.add(hs);
+  mesh(hs, new THREE.CylinderGeometry(0.16, 0.18, 0.03, 16), steel, 0, 0.015, 0);
+  mesh(hs, new THREE.CylinderGeometry(0.025, 0.025, 1.0, 10), steel, 0, 0.52, 0);
+  mesh(hs, box(0.16, 0.24, 0.12), white, 0, 1.12, 0);
+  mesh(hs, box(0.06, 0.03, 0.06), dark, 0, 1.0, 0.04);
+  const hl = plate('酒精消毒', '', 0.15, 0.06, '#3fae5a'); hl.position.set(0, 1.15, 0.061); hs.add(hl);
+  r.solid(1.95, D / 2 - 0.95, 0.22);
+  const um = new THREE.Group(); um.position.set(-1.95, 0, D / 2 - 0.95); g.add(um);
+  mesh(um, new THREE.CylinderGeometry(0.2, 0.18, 0.55, 16, 1, true), new THREE.MeshPhongMaterial({ color: '#9aa3ad', side: THREE.DoubleSide }), 0, 0.28, 0);
+  mesh(um, new THREE.CircleGeometry(0.18, 16), dark, 0, 0.02, 0).rotation.x = -Math.PI / 2;
+  for (const [c, a] of [['#3b6fb5', 0.3], ['#e8473f', -0.4]] as const) { const st = rod(um, V(Math.sin(a) * 0.08, 0.05, Math.cos(a) * 0.08), V(Math.sin(a) * 0.18, 0.92, Math.cos(a) * 0.18), 0.03, toon(c)); void st; mesh(um, new THREE.TorusGeometry(0.05, 0.012, 6, 12, Math.PI), dark, Math.sin(a) * 0.2, 0.98, Math.cos(a) * 0.18); }
+  r.solid(-1.95, D / 2 - 0.95, 0.24);
+}
+
 function storeMore(r: Room) {
   const { g, D, cz, walls } = r;
   // 關東煮: a steel warmer on its own cart beside the counter, its broth in square wells, skewers standing up
@@ -970,7 +1046,7 @@ export function furnish(r: Room) {
   else if (r.id === 'bakery') { bakery(r); bakeryMore(r); }
   else if (r.id === 'florist') { florist(r); floristMore(r); }
   else if (r.id === 'broker') broker(r);
-  else if (r.id === 'household') household(r);
+  else if (r.id === 'household') { household(r); householdMore(r); }
   else if (r.id === 'furniture') furnitureShop(r);
 }
 
