@@ -125,7 +125,9 @@ export class Baker {
       // hiding it), but keep them in the tree: code may still hold them
       for (const m of list) { m.layers.set(31); m.userData.baked = true; removed++; }
     }
+    const fz = freezeBaked(this.scene);
     let single = 0; for (const l of groups.values()) if (l.length < 2) single++;
+    console.info(`froze ${fz} objects`);
     console.info('movers', JSON.stringify(Object.entries(this.movers).sort((a, b) => b[1] - a[1]).slice(0, 25)));
     console.info(`baked ${removed} meshes into ${added}; ${single} had nothing to merge with; skipped ${JSON.stringify(this.why)}`);
   }
@@ -218,5 +220,49 @@ export function mergeGroup<T extends THREE.Object3D>(root: T): T {
     root.add(out);
     for (const { m } of list) m.layers.set(31);
   }
+  freezeBaked(root);
   return root;
+}
+
+// Every frame three.js works out where every object in the scene is, all ~27,000 of them, even
+// the planks and bolts that were merged away and never move again: that was the biggest share of
+// a phone's work per frame (and so of its heat). A part whose meshes have all been merged is
+// frozen: its matrices are worked out once more, and then it's skipped, by the renderer too. Should anything be added
+// to it later, it thaws itself and carries on as normal.
+const ownUpdate = THREE.Object3D.prototype.updateMatrixWorld;
+const BAKED = 0x80000000; // (layer 31 alone: Layers keeps its mask unsigned)
+function freezeBaked(root: THREE.Object3D): number {
+  let n = 0;
+  const ok = (o: THREE.Object3D): boolean => {
+    if (o.userData.dynamic) { for (const c of o.children) ok(c); return false; }
+    const m = o as THREE.Mesh;
+    let all = m.isMesh ? o.layers.mask === BAKED : (o.type === 'Group' || o.type === 'Object3D') && o.children.length > 0;
+    for (const c of o.children) if (!ok(c)) all = false;
+    return all;
+  };
+  const freeze = (o: THREE.Object3D) => {
+    o.updateMatrixWorld(true);
+    o.traverse((q) => { q.matrixAutoUpdate = false; n++; });
+    // nothing in it is drawn any more (its merged copy is): hidden, the renderer and the shadow
+    // pass don't walk through it either
+    o.visible = false;
+    const kids = o.children.length;
+    o.updateMatrixWorld = function (this: THREE.Object3D, force?: boolean) {
+      if (this.children.length === kids) return;
+      // something was added (or taken off): back to normal
+      this.traverse((q) => { q.matrixAutoUpdate = true; });
+      this.visible = true;
+      this.updateMatrixWorld = ownUpdate;
+      ownUpdate.call(this, true);
+      void force;
+    };
+  };
+  const visit = (o: THREE.Object3D) => {
+    for (const c of o.children) {
+      if (c.updateMatrixWorld !== ownUpdate) continue; // frozen already
+      if (ok(c)) freeze(c); else visit(c);
+    }
+  };
+  visit(root);
+  return n;
 }
