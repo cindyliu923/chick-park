@@ -1650,6 +1650,8 @@ function refreshVillage() {
 let raceS: RaceState | null = null;
 let raceClock = 0; // (server time minus ours, ms)
 let carV = 0; // the car's speed, m/s
+let steerS = 0; // the steering, smoothed
+let raceTipped = false;
 let myLap = 0, myCp = RACE.checkpoints - 1, myDone: number | null = null;
 const raceNow = () => Date.now() + raceClock;
 const inMyCar = () => !!me && me.activity === 'drive' && !!me.spot?.startsWith('car:');
@@ -1658,6 +1660,7 @@ function gotRace(r: RaceState) {
   const mine = me && r.racers.find((x) => x.id === me!.id);
   if (mine && r.start && raceNow() < r.start) {
     // on the grid: in your slot, facing down the straight, waiting for the lights
+    if (isTouch && !raceTipped) { raceTipped = true; toast('手機開車：油門會自動踩，搖桿左右轉彎、往下拉剎車 🏎️', 4500); }
     const gp = raceGrid(mine.slot); me!.x = gp.x; me!.z = gp.z; me!.ry = gp.ry; carV = 0; myLap = 0; myCp = RACE.checkpoints - 1; myDone = null;
   }
   $('raceHud').hidden = !mine;
@@ -1683,14 +1686,25 @@ function driveCar(dt: number) {
   if (t < 0) { carV = 0; return; } // (waiting for the lights)
   const mv = input.move(), n = trackNearest(me.x, me.z), onRoad = n.d < CIRCUIT.width / 2 + 0.6;
   const top = myDone !== null ? 8 : onRoad ? 34 : 12;
-  const throttle = myDone !== null ? 0.3 : mv.y;
+  // On a phone the car keeps its foot down by itself: the stick only steers, and pulled back it
+  // brakes. (Holding the stick up and steering with the same thumb was too much.)
+  const throttle = myDone !== null ? 0.3 : isTouch ? (mv.y < -0.35 ? mv.y : 1) : mv.y;
   if (throttle > 0.05) carV += throttle * (carV < top ? 13 : -6) * dt;
   else if (throttle < -0.05) carV += throttle * (carV > 0 ? 26 : 8) * dt;
   else carV -= Math.sign(carV) * Math.min(Math.abs(carV), 4 * dt);
   if (carV > top) carV -= Math.min(carV - top, (onRoad ? 6 : 18) * dt);
   carV = Math.max(-6, carV);
-  const steer = -mv.x * 1.7 * Math.min(1, Math.abs(carV) / 7) * Math.sign(carV || 1) * (1 - Math.min(0.45, carV / 80));
+  // the steering eases in rather than snapping (a thumb on glass jitters)
+  steerS += (mv.x - steerS) * Math.min(1, dt * (isTouch ? 7 : 14));
+  const steer = -steerS * (isTouch ? 1.45 : 1.7) * Math.min(1, Math.abs(carV) / 7) * Math.sign(carV || 1) * (1 - Math.min(0.45, carV / 80));
   me.ry += steer * dt;
+  // and on a phone, with the stick near the middle, a gentle hand on the wheel follows the road:
+  // it aims at a point a little way ahead on the racing line
+  if (isTouch && carV > 3 && Math.abs(mv.x) < 0.3 && n.d < CIRCUIT.width / 2 + 6) {
+    const ahead = trackAt(n.s + 9 + carV * 0.3), want = Math.atan2(ahead.x - me.x, ahead.z - me.z);
+    let d = want - me.ry; d = Math.atan2(Math.sin(d), Math.cos(d));
+    me.ry += d * Math.min(1, dt * 2.4 * (1 - Math.abs(mv.x) / 0.3));
+  }
   const nx = me.x + Math.sin(me.ry) * carV * dt, nz = me.z + Math.cos(me.ry) * carV * dt;
   const p = collide(nx, nz);
   if (Math.hypot(p.x - nx, p.z - nz) > 0.05) carV *= 0.6; // (scraped something: lost speed)
@@ -1720,11 +1734,17 @@ function raceHud() {
   else if (t >= 0 && t < 1200) { c.hidden = false; c.textContent = 'GO!'; c.classList.remove('small'); }
   else c.hidden = true;
 }
+/** out of the car: walked over to the circuit's shuttle stop, its button right there to go back */
+function toShuttle() {
+  if (!me || !onCircuit(me.x, me.z, 40)) return;
+  goTo({ x: circuit.stop.x + 1.2, z: circuit.stop.z - 1.4, ry: 0 }, '回到接駁車站了 🚌 按「搭接駁車回遊樂園」就能回去，或走到車庫再開一場');
+}
 function raceResults(results: { name: string; car: string; ms: number | null }[], best: { name: string; car: string; ms: number }[]) {
   const wasIn = me && results.some((r) => r.name === profile.name);
   const ai = raceS ? Array.from({ length: raceS.ai }, (_, i) => ({ name: AI_NAMES[i % AI_NAMES.length], ms: aiFinish(raceS!.racers.length + i) * 1000, ai: true })) : [];
   raceS = null; $('raceHud').hidden = true; $('raceCount').hidden = true;
   if (!wasIn) return;
+  setTimeout(toShuttle, 300);
   const all = [...results.map((r) => ({ name: r.name, ms: r.ms, ai: false })), ...ai].sort((x, y) => (x.ms ?? 1e12) - (y.ms ?? 1e12));
   const card = document.createElement('div'); card.className = 'card race-result';
   card.innerHTML = `<h3>🏁 比賽結果</h3><ol>${all.map((r) => `<li class="${r.name === profile.name ? 'me' : ''}"><span>${esc(r.name)}${r.ai ? ' 🤖' : ''}</span><b>${r.ms === null ? '未完賽' : fmt(r.ms)}</b></li>`).join('')}</ol><h4>🏆 本島最快紀錄</h4><ol class="best">${best.slice(0, 5).map((b) => `<li><span>${esc(b.name)}</span><b>${fmt(b.ms)}</b></li>`).join('') || '<li>還沒有紀錄</li>'}</ol>`;
@@ -2270,7 +2290,7 @@ function occupied(spot: Spot) {
 
 function standUp() {
   if (!me || me.activity === 'idle') return;
-  if (me.spot?.startsWith('car:')) { net?.send({ t: 'race', k: 'leave' }); return; }
+  if (me.spot?.startsWith('car:')) { net?.send({ t: 'race', k: 'leave' }); setTimeout(toShuttle, 250); return; }
   let stepOff = false;
   const boat = swanSpot(me.spot);
   swanHome = false;
@@ -2440,6 +2460,7 @@ function primaryAction() {
     if (nearPortal.shop === 'exchange') setTimeout(() => void exchange.checkIn(), 1200); // the day's first visit: a gift
     // the exchange's newspapers stay in the exchange: leaving with one, you put it back on the rack
     if (me.item === 'paper' && roomAt(me.x, me.z)?.id === 'broker') { me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null }); toast('報紙是交易所的，放回報架囉 📰', 2200); }
+    if (nearPortal.to === RACE_ARRIVE || (onCircuit(me.x, me.z, 40) && !onCircuit(nearPortal.to.x, nearPortal.to.z, 40))) return shuttleTrip(nearPortal.to, nearPortal.msg, nearPortal.to === RACE_ARRIVE);
     return goTo(nearPortal.to, nearPortal.msg);
   }
   if (nearDoor === 'lift') return openSheet('liftPanel');
@@ -2568,6 +2589,48 @@ function returnGear() {
 }
 
 /** fade to black and step somewhere else (through a door, or out of the lift) */
+// The shuttle to 小雞賽車場, out on its own island in the south: instead of a cut, the camera
+// lifts off from the stop, flies out over the sea so you can see where the circuit lies, and comes
+// down behind you at the other end (a tap skips it)
+let trip: { t0: number; dur: number; eye0: THREE.Vector3; tgt0: THREE.Vector3; eye1: THREE.Vector3; tgt1: THREE.Vector3; faded?: boolean; msg: string } | null = null;
+function shuttleTrip(to: { x: number; z: number; ry: number; cam?: number }, msg: string, go: boolean) {
+  if (!me) return;
+  ensureAt(to.x, to.z);
+  const eye0 = camera.position.clone(), tgt0 = controls.target.clone();
+  goTo(to, msg);
+  $('flash').hidden = true; $('toast').hidden = true; // (the welcome waits till you're there)
+  trip = { msg, t0: performance.now(), dur: 6000, eye0, tgt0, eye1: camera.position.clone(), tgt1: controls.target.clone() };
+  camera.position.copy(eye0); controls.target.copy(tgt0);
+  const cap = $('tripCap');
+  cap.innerHTML = go ? '<b>🚌 接駁車出發！</b><span>小雞賽車場在南邊海上的小島 🏝️</span>' : '<b>🚌 回小雞遊樂園囉</b><span>沿著海上的接駁路線回到主島</span>';
+  cap.hidden = false; document.body.classList.add('trip');
+  controls.maxDistance = 1e4; // (the usual camera stays within 22 m of you: not up here)
+}
+function endTrip() {
+  if (!trip) return;
+  camera.position.copy(trip.eye1); controls.target.copy(trip.tgt1);
+  toast(trip.msg, 3200);
+  trip = null; $('tripCap').hidden = true; document.body.classList.remove('trip');
+  controls.maxDistance = 22;
+}
+addEventListener('pointerdown', () => { if (trip && performance.now() - trip.t0 > 600) endTrip(); });
+/** the camera along the trip: up from the stop, turning to face where you're going, high over
+ *  the sea towards it with the island coming into view ahead, then a fade and you're there */
+function tripCamera() {
+  if (!trip) return false;
+  const k = (performance.now() - trip.t0) / trip.dur;
+  if (k >= 0.86) { if (!trip.faded) { trip.faded = true; const fl = $('flash'); fl.classList.add('dark'); fl.hidden = false; fl.style.animation = 'none'; void fl.offsetWidth; fl.style.animation = ''; setTimeout(() => { fl.hidden = true; fl.classList.remove('dark'); }, 800); } }
+  if (k >= 0.92) { endTrip(); return false; }
+  const e = (a: number, b: number) => { const q = Math.min(1, Math.max(0, (k - a) / (b - a))); return q * q * (3 - 2 * q); };
+  // the place to hover: high up, short of the destination on the way in, so it's there ahead
+  const dir = trip.tgt1.clone().sub(trip.tgt0).setY(0), len = dir.length(); dir.normalize();
+  const hover = trip.tgt1.clone().addScaledVector(dir, -Math.min(70, len * 0.25)).setY(55);
+  const rise = trip.eye0.clone().setY(trip.eye0.y + 22);
+  const eye = k < 0.18 ? trip.eye0.clone().lerp(rise, e(0, 0.18)) : rise.lerp(hover, e(0.18, 0.86));
+  const look = trip.tgt0.clone().lerp(trip.tgt1, e(0.02, 0.3));
+  camera.position.copy(eye); controls.target.copy(look);
+  return true;
+}
 function goTo(to: { x: number; z: number; ry: number; cam?: number }, msg: string) {
   if (!me) return;
   // a room nobody has been in yet is built now, behind the fade: let the dark show first, then build
@@ -3135,7 +3198,7 @@ function frame(frameAt = performance.now()) {
 
   if (me) {
     // movement relative to the camera
-    const mv = input.move();
+    const mv = input.move(); if (trip) { mv.x = 0; mv.y = 0; }
     const myBoat = swanSpot(me.spot) && (me.activity === 'drive' || me.activity === 'sit') ? swanSpot(me.spot) : null;
     const carMode = inMyCar();
     if (carMode) driveCar(dt);
@@ -3265,7 +3328,7 @@ function frame(frameAt = performance.now()) {
     const inShop = shopRoomAt(me.x, me.z) !== null;
     // indoors: stay inside the room, and below its ceiling
     const inGym = !inShop && !inHall(me.x, me.z) && roomAt(me.x, me.z) !== null;
-    controls.maxDistance = inHall(me.x, me.z) ? 9 : inShop ? 10 : inGym ? 14 : 22;
+    controls.maxDistance = trip ? 1e4 : inHall(me.x, me.z) ? 9 : inShop ? 10 : inGym ? 14 : 22;
     controls.minPolarAngle = Math.PI * 0.12;
     const atMovie = me.activity === 'sit' && !!me.spot?.startsWith('cine'); // look up at the screen
     const target = fighting() ? fightMid() : new THREE.Vector3(me.x, (atMovie ? 3.3 : 1.2) + my, me.z);
@@ -3287,6 +3350,7 @@ function frame(frameAt = performance.now()) {
       if (camTurn.t <= 0) camTurn = null;
     }
     if (debugLook) { controls.target.set(debugLook[0], debugLook[1], debugLook[2]); camera.position.set(debugLook[3], debugLook[4], debugLook[5]); }
+    else if (tripCamera()) { camTurn = null; }
     else if (inMyCar()) {
       // behind the car and a little above, swinging round after it as it turns
       camTurn = null;
@@ -3436,13 +3500,14 @@ function frame(frameAt = performance.now()) {
   }
   waterfun.update(t, dt, rideNow(), fx, camDir, !!me && Math.hypot(me.x - WATERFUN.center.x, me.z - WATERFUN.center.z) < 70, me);
   if (underSea) { fog.color.set('#1a6aa0'); fog.near = 2; fog.far = 30; hemi.intensity = 1.7; hemi.color.set('#cdeeff'); hemi.groundColor.set('#5fa8d8'); }
+  else if (trip) { fog.near = 260; fog.far = 760; } // (the whole way across in view, up there)
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
   town.update(t, sky.night, dt, fx, camDir, me);
   village.update(sky.night, camera.position, !!me && roomAt(me.x, me.z)?.id === 'home');
   { const atCircuit = !!me && onCircuit(me.x, me.z, 40); circuit.update(raceNow(), raceS?.start ?? null, atCircuit); aiUpdate(dt, t, camDir); raceHud();
     swimHold(); swimTrack(); swimCourse.update(t, (x, z) => seaStand(x, z, true)?.surface ?? SEA_Y, inSwim() && mySwimDone === null && raceNowSwim() >= swimS!.start! ? mySwimCp : null); swimAiUpdate(dt, camDir); swimHud();
     // out at the circuit the island is far beyond the fog: don't draw it
-    const far = atCircuit ? 420 : 1000; /* (still past the sky dome, r 380) */ if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
+    const far = atCircuit && !trip ? 420 : 1000; /* (still past the sky dome, r 380) */ if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
   if (me && account.signedIn && net && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < 90 && performance.now() - villageAsked > 60_000) { villageAsked = performance.now(); net.send({ t: 'frList' }); }
   hangouts.update(t, dt, sky.night, fx, camDir, me);
   skatePark.update(sky.night);
@@ -3470,8 +3535,8 @@ function frame(frameAt = performance.now()) {
     // (measured from where the camera actually ends up)
     const dir = camera.position.clone().sub(controls.target), dist = dir.length();
     dir.normalize();
-    camRay.set(controls.target, dir); camRay.far = dist;
-    for (const h of camRay.intersectObjects(cameraBlockers, false)) {
+    camRay.set(controls.target, dir); camRay.far = trip ? 0 : dist; // (high over the sea on the shuttle trip, nothing to keep clear of)
+    for (const h of trip ? [] : camRay.intersectObjects(cameraBlockers, false)) {
       // indoor walls are cut away for this frame; anything else pulls the camera in front of it
       if (h.object.userData.cutaway) { for (const o of [h.object, ...h.object.userData.decor]) { o.visible = false; cutAway.push(o); } continue; }
       camera.position.copy(controls.target).addScaledVector(dir, Math.max(0.5, h.distance - 0.3));
