@@ -746,8 +746,19 @@ export const RACE_CARS = [
 /** the starting grid: two by two behind the line, a car's length apart */
 export const raceGrid = (slot: number) => trackAt(-10 - Math.floor(slot / 2) * 9, (slot % 2 ? -1 : 1) * 3.2);
 /** the shuttle stop on the island, and where the shuttle drops you at the circuit */
-export const RACE_STOP = { x: -45, z: -35 };
-export const RACE_ARRIVE = { x: CIRCUIT.x - 54, z: CIRCUIT.z + 51.5, ry: 0 }; // (in front of the garages)
+// 小雞渡輪: the ferry to the circuit's island, from a jetty on the park's south beach to one on the
+// circuit's north shore. Each pier: its head on the sand, its end out where the boat lies.
+const FERRY_A = (192 / 180) * Math.PI, ferryOut = { x: Math.sin(FERRY_A), z: Math.cos(FERRY_A) };
+export const FERRY = {
+  main: { head: { x: ferryOut.x * 97.4, z: ferryOut.z * 97.4 }, end: { x: ferryOut.x * 116, z: ferryOut.z * 116 }, ry: FERRY_A },
+  circuit: { head: { x: CIRCUIT.x - 70, z: CIRCUIT.z + 73.5 }, end: { x: CIRCUIT.x - 70, z: CIRCUIT.z + 96 }, ry: 0 },
+};
+/** where you board for the circuit: at the head of the park's jetty */
+export const RACE_STOP = { x: ferryOut.x * 96.2, z: ferryOut.z * 96.2 };
+/** off the boat at the circuit, at the head of its jetty, facing into the island */
+export const RACE_ARRIVE = { x: CIRCUIT.x - 70, z: CIRCUIT.z + 69, ry: Math.PI };
+/** and back at the park, a step up the beach from the jetty, facing inland */
+export const FERRY_HOME = { x: ferryOut.x * 94.6, z: ferryOut.z * 94.6, ry: FERRY_A + Math.PI };
 
 /** on the bridge's planks (the ramps at either end included) */
 export function onBridge(x: number, z: number, pad = 0) {

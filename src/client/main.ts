@@ -6,7 +6,7 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, type Put, LENT, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
-  CIRCUIT, RACE, RACE_CARS, RACE_STOP, RACE_ARRIVE, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
+  CIRCUIT, RACE, RACE_CARS, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
   FURNITURE, FURN_SHOW, placeOk, footprint, type Placed, type FurnitureId,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
@@ -1737,7 +1737,7 @@ function raceHud() {
 /** out of the car: walked over to the circuit's shuttle stop, its button right there to go back */
 function toShuttle() {
   if (!me || !onCircuit(me.x, me.z, 40)) return;
-  goTo({ x: circuit.stop.x + 1.2, z: circuit.stop.z - 1.4, ry: 0 }, '回到接駁車站了 🚌 按「搭接駁車回遊樂園」就能回去，或走到車庫再開一場');
+  goTo({ x: circuit.stop.x, z: circuit.stop.z - 1.2, ry: 0 }, '回到渡輪碼頭了 ⛴ 按「搭渡輪回遊樂園」就能回去，或走到車庫再開一場');
 }
 function raceResults(results: { name: string; car: string; ms: number | null }[], best: { name: string; car: string; ms: number }[]) {
   const wasIn = me && results.some((r) => r.name === profile.name);
@@ -2460,7 +2460,7 @@ function primaryAction() {
     if (nearPortal.shop === 'exchange') setTimeout(() => void exchange.checkIn(), 1200); // the day's first visit: a gift
     // the exchange's newspapers stay in the exchange: leaving with one, you put it back on the rack
     if (me.item === 'paper' && roomAt(me.x, me.z)?.id === 'broker') { me.item = null; me.chick.setItem(null); net?.send({ t: 'item', item: null }); toast('報紙是交易所的，放回報架囉 📰', 2200); }
-    if (nearPortal.to === RACE_ARRIVE || (onCircuit(me.x, me.z, 40) && !onCircuit(nearPortal.to.x, nearPortal.to.z, 40))) return shuttleTrip(nearPortal.to, nearPortal.msg, nearPortal.to === RACE_ARRIVE);
+    if (nearPortal.to === RACE_ARRIVE || nearPortal.to === FERRY_HOME) return shuttleTrip(nearPortal.to, nearPortal.msg, nearPortal.to === RACE_ARRIVE);
     return goTo(nearPortal.to, nearPortal.msg);
   }
   if (nearDoor === 'lift') return openSheet('liftPanel');
@@ -2589,46 +2589,64 @@ function returnGear() {
 }
 
 /** fade to black and step somewhere else (through a door, or out of the lift) */
-// The shuttle to 小雞賽車場, out on its own island in the south: instead of a cut, the camera
-// lifts off from the stop, flies out over the sea so you can see where the circuit lies, and comes
-// down behind you at the other end (a tap skips it)
-let trip: { t0: number; dur: number; eye0: THREE.Vector3; tgt0: THREE.Vector3; eye1: THREE.Vector3; tgt1: THREE.Vector3; faded?: boolean; msg: string } | null = null;
+// 小雞渡輪 to 小雞賽車場, out on its own island in the south. Instead of a cut, you board and the
+// ferry casts off: the camera rides behind it as it swings out and crosses the sea with the other
+// island ahead, then a fade and you step off at the far jetty (a tap skips it).
+let trip: { msg: string; t0: number; dur: number; eye0: THREE.Vector3; tgt0: THREE.Vector3; eye1: THREE.Vector3; tgt1: THREE.Vector3; faded?: boolean; boat: THREE.Object3D; other: THREE.Object3D | null; home: { p: THREE.Vector3; ry: number }; path: THREE.CubicBezierCurve3 } | null = null;
 function shuttleTrip(to: { x: number; z: number; ry: number; cam?: number }, msg: string, go: boolean) {
   if (!me) return;
-  ensureAt(to.x, to.z);
+  ensureAt(RACE_ARRIVE.x, RACE_ARRIVE.z); // (the circuit, and its jetty and boat, built if they weren't)
+  // (the park's boat makes the crossing either way, so it's never hidden with the far island)
+  const boat = circuit.ferries.main, other = circuit.ferries.far, depart = go ? boat : other, arrive = go ? other : boat;
+  const ryOf = (o: THREE.Object3D) => { const q = new THREE.Quaternion(); o.getWorldQuaternion(q); return new THREE.Euler().setFromQuaternion(q, 'YXZ').y; };
+  const bw = depart ? depart.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(me.x, 0, me.z), ow = arrive ? arrive.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(to.x, 0, to.z);
+  const h0 = depart ? ryOf(depart) : 0, h3 = arrive ? ryOf(arrive) : 0;
+  const f0 = new THREE.Vector3(Math.sin(h0), 0, Math.cos(h0)), f3 = new THREE.Vector3(Math.sin(h3), 0, Math.cos(h3));
+  // out ahead from the berth, round, and in towards the other jetty's berth from seaward
+  const path = new THREE.CubicBezierCurve3(bw.clone().setY(0), bw.clone().addScaledVector(f0, 70).setY(0), ow.clone().addScaledVector(f3, 70).setY(0), ow.clone().addScaledVector(f3, 6).setY(0));
   const eye0 = camera.position.clone(), tgt0 = controls.target.clone();
   goTo(to, msg);
   $('flash').hidden = true; $('toast').hidden = true; // (the welcome waits till you're there)
-  trip = { msg, t0: performance.now(), dur: 6000, eye0, tgt0, eye1: camera.position.clone(), tgt1: controls.target.clone() };
+  trip = { msg, t0: performance.now(), dur: 9000, eye0, tgt0, eye1: camera.position.clone(), tgt1: controls.target.clone(), boat, other, home: { p: boat.position.clone(), ry: boat.rotation.y }, path };
+  if (other) other.visible = false; // (it's the one coming in)
   camera.position.copy(eye0); controls.target.copy(tgt0);
   const cap = $('tripCap');
-  cap.innerHTML = go ? '<b>🚌 接駁車出發！</b><span>小雞賽車場在南邊海上的小島 🏝️</span>' : '<b>🚌 回小雞遊樂園囉</b><span>沿著海上的接駁路線回到主島</span>';
+  cap.innerHTML = go ? '<b>⛴ 小雞渡輪出航！</b><span>小雞賽車場在南邊海上的小島 🏝️</span>' : '<b>⛴ 搭渡輪回小雞遊樂園</b><span>往北回到主島的海灘</span>';
   cap.hidden = false; document.body.classList.add('trip');
-  controls.maxDistance = 1e4; // (the usual camera stays within 22 m of you: not up here)
+  controls.maxDistance = 1e4; // (the usual camera stays within 22 m of you: not out here)
+  drums.chime();
 }
 function endTrip() {
   if (!trip) return;
   camera.position.copy(trip.eye1); controls.target.copy(trip.tgt1);
+  // the boats back at their berths (the one you came on is "there" now, the other one here)
+  trip.boat.position.copy(trip.home.p); trip.boat.rotation.set(0, trip.home.ry, 0);
+  if (trip.other) trip.other.visible = true;
   toast(trip.msg, 3200);
   trip = null; $('tripCap').hidden = true; document.body.classList.remove('trip');
   controls.maxDistance = 22;
 }
 addEventListener('pointerdown', () => { if (trip && performance.now() - trip.t0 > 600) endTrip(); });
-/** the camera along the trip: up from the stop, turning to face where you're going, high over
- *  the sea towards it with the island coming into view ahead, then a fade and you're there */
+/** the crossing: the boat along its course with you on the stern deck, the camera behind it */
 function tripCamera() {
-  if (!trip) return false;
+  if (!trip || !me) return false;
   const k = (performance.now() - trip.t0) / trip.dur;
-  if (k >= 0.86) { if (!trip.faded) { trip.faded = true; const fl = $('flash'); fl.classList.add('dark'); fl.hidden = false; fl.style.animation = 'none'; void fl.offsetWidth; fl.style.animation = ''; setTimeout(() => { fl.hidden = true; fl.classList.remove('dark'); }, 800); } }
-  if (k >= 0.92) { endTrip(); return false; }
-  const e = (a: number, b: number) => { const q = Math.min(1, Math.max(0, (k - a) / (b - a))); return q * q * (3 - 2 * q); };
-  // the place to hover: high up, short of the destination on the way in, so it's there ahead
-  const dir = trip.tgt1.clone().sub(trip.tgt0).setY(0), len = dir.length(); dir.normalize();
-  const hover = trip.tgt1.clone().addScaledVector(dir, -Math.min(70, len * 0.25)).setY(55);
-  const rise = trip.eye0.clone().setY(trip.eye0.y + 22);
-  const eye = k < 0.18 ? trip.eye0.clone().lerp(rise, e(0, 0.18)) : rise.lerp(hover, e(0.18, 0.86));
-  const look = trip.tgt0.clone().lerp(trip.tgt1, e(0.02, 0.3));
-  camera.position.copy(eye); controls.target.copy(look);
+  if (k >= 0.88 && !trip.faded) { trip.faded = true; const fl = $('flash'); fl.classList.add('dark'); fl.hidden = false; fl.style.animation = 'none'; void fl.offsetWidth; fl.style.animation = ''; setTimeout(() => { fl.hidden = true; fl.classList.remove('dark'); }, 800); }
+  if (k >= 0.94) { endTrip(); return false; }
+  // pulling away slowly, up to speed, easing off at the end
+  const e = k < 0.15 ? 0.5 * (k / 0.15) ** 2 * 0.15 : k > 0.9 ? 1 : 0.075 + ((k - 0.15) / 0.75) * 0.925;
+  const u = Math.min(1, Math.max(0, e)), pos = trip.path.getPoint(u), tan = trip.path.getTangent(Math.min(0.999, Math.max(0.001, u)));
+  const ry = Math.atan2(tan.x, tan.z), bob = Math.sin(performance.now() / 600) * 0.06;
+  const b = trip.boat; b.position.set(pos.x - (b.parent?.position.x ?? 0), SEA_Y - 0.05 + bob, pos.z - (b.parent?.position.z ?? 0)); b.rotation.set(Math.sin(performance.now() / 900) * 0.02, ry, Math.sin(performance.now() / 700) * 0.025);
+  // you, on the stern deck looking ahead
+  const fwd = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), side = new THREE.Vector3(fwd.z, 0, -fwd.x);
+  const deck = pos.clone().addScaledVector(fwd, -2.6); deck.y = SEA_Y + 0.85 + bob;
+  me.chick.root.position.copy(deck); me.chick.root.rotation.y = ry;
+  // the camera: from where it was, round behind the boat, riding along above and to one side
+  const chase = pos.clone().addScaledVector(fwd, -17).addScaledVector(side, 7).setY(8.5);
+  const look = pos.clone().addScaledVector(fwd, 26).setY(1.5);
+  const w = Math.min(1, k / 0.14), ww = w * w * (3 - 2 * w);
+  camera.position.copy(trip.eye0.clone().lerp(chase, ww)); controls.target.copy(trip.tgt0.clone().lerp(look, ww));
   return true;
 }
 function goTo(to: { x: number; z: number; ry: number; cam?: number }, msg: string) {
@@ -2813,8 +2831,8 @@ function updateActionButton() {
   else if (me.activity === 'idle' && library.nearShelf(me.x, me.z)) { nearDive = 'books'; label = '找繪本看'; }
   else if (Math.hypot(CONF_DOOR.x - me.x, CONF_DOOR.z - me.z) < 2.8) { nearPortal = { shop: '', to: confEntry, msg: '歡迎來到小雞開發者大會！上台可以分享，坐下來聽演講 💻' }; nearDoor = 'gym'; label = '進入大會'; }
   else if (Math.hypot(confExit.x - me.x, confExit.z - me.z) < 2.2) { nearPortal = { shop: '', to: { x: CONF_DOOR.x, z: CONF_DOOR.z + 0.6, ry: 0, cam: -0.65 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '離開會場'; }
-  else if (me.activity === 'idle' && Math.hypot(RACE_STOP.x - me.x, RACE_STOP.z - me.z) < 2.6) { nearPortal = { shop: '', to: RACE_ARRIVE, msg: '歡迎來到小雞賽車場 🏁 走到車庫前選一台車出賽' }; nearDoor = 'gym'; label = '搭接駁車去賽車場 🏎️'; }
-  else if (me.activity === 'idle' && Math.hypot(circuit.stop.x - me.x, circuit.stop.z - me.z) < 2.6) { nearPortal = { shop: '', to: { x: RACE_STOP.x + 2.2, z: RACE_STOP.z + 2.2, ry: 0.8 }, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '搭接駁車回遊樂園'; }
+  else if (me.activity === 'idle' && Math.hypot(RACE_STOP.x - me.x, RACE_STOP.z - me.z) < 2.6) { nearPortal = { shop: '', to: RACE_ARRIVE, msg: '歡迎來到小雞賽車場 🏁 往前走到車庫，選一台車出賽' }; nearDoor = 'gym'; label = '搭渡輪去賽車場 ⛴'; }
+  else if (me.activity === 'idle' && Math.hypot(circuit.stop.x - me.x, circuit.stop.z - me.z) < 2.6) { nearPortal = { shop: '', to: FERRY_HOME, msg: '回到遊樂園囉！' }; nearDoor = 'gym'; label = '搭渡輪回遊樂園 ⛴'; }
   else if (inSwim()) { nearSwim = 'leave'; label = '退出海泳賽'; }
   else if (me.activity === 'idle' && Math.hypot(SWIM_TENT.x - me.x, SWIM_TENT.z - me.z) < 3.2) { nearSwim = 'join'; label = swimS?.start && raceNowSwim() >= swimS.start ? '海泳賽進行中…' : '報名海泳賽 🏊'; }
   else if (me.activity === 'idle' && (nearCar = circuit.garageAt(me.x, me.z))) label = `開「${RACE_CARS.find((c) => c.id === nearCar)!.name}」出賽 🏎️`;

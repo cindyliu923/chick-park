@@ -7,7 +7,8 @@ import { mergeGroup } from './bake';
 import { lazyRoom } from './lazy';
 import { buildTrees } from './trees';
 import type { Colliders } from './world';
-import { CIRCUIT, RACE, RACE_CARS, RACE_STOP, SEA_Y, TRACK, trackAt } from '../shared/constants';
+import { CIRCUIT, FERRY, RACE, RACE_CARS, SEA_Y, TRACK, groundHeight, shelfY, trackAt } from '../shared/constants';
+import { ferryPier } from './ferry';
 
 // 小雞賽車場: a circuit on its own island far out to sea. A loop of asphalt with red-and-white kerbs
 // on the bends, a start gantry with its five lights, a grandstand along the straight, tyre walls on
@@ -399,31 +400,15 @@ export class Circuit {
   private built = false;
   private lights: THREE.MeshBasicMaterial[] = [];
   private garages: { id: string; x: number; z: number }[] = [];
-  /** the shuttle stop at the circuit (world) */
-  readonly stop = W(-84, 56);
+  /** where you board the ferry back, at the head of the circuit's jetty (world) */
+  readonly stop = W(-70, 72.6);
+  /** the ferries lying at each jetty: the park's, and the circuit's (once it's built) */
+  readonly ferries: { main: THREE.Object3D; far: THREE.Object3D | null };
 
   constructor(private scene: THREE.Scene, private col: Colliders) {
     scene.add(this.root); this.root.visible = false;
     lazyRoom({ id: 'circuit', x: CIRCUIT.x, z: CIRCUIT.z, w: CIRCUIT.w, d: CIRCUIT.d }, () => this.build());
-    this.shuttleStop(scene, RACE_STOP.x, RACE_STOP.z, 0.6, '往 小雞賽車場');
-  }
-
-  /** a bus-stop shelter for the shuttle: a roof on posts, a bench, a timetable, the name on top */
-  private shuttleStop(parent: THREE.Object3D, x: number, z: number, ry: number, to: string) {
-    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; parent.add(g);
-    const post = toon('#9aa3ad'), roof = toon('#3b6fd8');
-    for (const sx of [-1.4, 1.4]) mesh(g, box(0.1, 2.5, 0.1), post, sx, 1.25, -0.5);
-    mesh(g, box(3.2, 0.12, 1.5), roof, 0, 2.55, 0); mesh(g, box(3.2, 0.06, 1.5), toon('#2f5bb8'), 0, 2.47, 0);
-    mesh(g, box(2.9, 1.7, 0.05), new THREE.MeshLambertMaterial({ color: '#dff3ff', transparent: true, opacity: 0.3, depthWrite: false }), 0, 1.5, -0.55, false);
-    mesh(g, box(2.2, 0.06, 0.4), toon('#c79a68'), 0, 0.48, -0.32); for (const sx of [-0.9, 0.9]) mesh(g, box(0.06, 0.45, 0.35), post, sx, 0.24, -0.32);
-    const sign = canvasTex(384, 120, (c, Wc, Hc) => { c.fillStyle = '#3b6fd8'; c.fillRect(0, 0, Wc, Hc); c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Hc * 0.36}px ${FONT}`; c.fillText('🏎️ 接駁車', Wc / 2, Hc * 0.34); c.font = `900 ${Hc * 0.26}px ${FONT}`; c.fillText(to, Wc / 2, Hc * 0.74); });
-    mesh(g, new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshLambertMaterial({ map: sign }), 0, 2.95, 0.02, false);
-    mesh(g, box(1.64, 0.54, 0.04), DARK, 0, 2.95, -0.01);
-    mesh(g, box(0.06, 0.4, 0.06), post, 0, 2.7, 0);
-    const tt = canvasTex(192, 240, (c, Wc, Hc) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, Wc, Hc); c.fillStyle = '#3b6fd8'; c.fillRect(0, 0, Wc, 50); c.fillStyle = '#ffffff'; c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.fillText('時刻表', Wc / 2, 34); c.fillStyle = '#2b2d33'; c.font = `700 17px ${FONT}`; ['隨到隨開', '約 1 分鐘一班', '賽車場 ↔ 遊樂園'].forEach((l, k) => c.fillText(l, Wc / 2, 85 + k * 42)); });
-    mesh(g, new THREE.PlaneGeometry(0.5, 0.62), new THREE.MeshLambertMaterial({ map: tt }), 1.2, 1.45, -0.47, false);
-    g.updateMatrixWorld(true);
-    for (const sx of [-1.4, 1.4]) { const p = g.localToWorld(V3(sx, 0, -0.5)); this.col.circles.push({ x: p.x, z: p.z, r: 0.15 }); }
+    this.ferries = { main: ferryPier(scene, FERRY.main, col, '往 小雞賽車場 🏎️', (x, z) => groundHeight(x, z), (x, z) => Math.min(0, shelfY(x, z))).boat, far: null };
   }
 
   /** the stop at the circuit, the cars' garages: for the game to know what you're next to */
@@ -538,8 +523,9 @@ export class Circuit {
     for (let k = 0; k < 18; k++) { const a = k * 2.3, x = Math.cos(a) * 112, z = Math.sin(a) * 66; palms.push({ ...W(x, z), s: 0.9 + (k % 3) * 0.1 }); }
     palms.push({ ...W(0, 0), s: 1.1 }, { ...W(-30, 5), s: 1 }, { ...W(40, 10), s: 1 }, { ...W(60, -5), s: 0.9 });
     buildTrees(this.scene, palms.map((p) => ({ x: p.x, z: p.z, s: (p as { s?: number }).s ?? 1 })));
-    // the shuttle stop, back to the park
-    this.shuttleStop(g, this.stop.x - C.x, this.stop.z - C.z, Math.PI, '往 小雞遊樂園');
+    // the ferry's jetty, back to the park (in the island's own coordinates)
+    const F = FERRY.circuit, loc = (q: { x: number; z: number }) => ({ x: q.x - C.x, z: q.z - C.z });
+    this.ferries.far = ferryPier(g, { head: loc(F.head), end: loc(F.end), ry: 0 }, this.col, '往 小雞遊樂園 🎡', () => 0, (_x, z) => (z > C.d / 2 + 4 ? -1.8 : -0.1)).boat;
     mergeGroup(g);
   }
 
