@@ -705,6 +705,37 @@ export function onCircuit(x: number, z: number, pad = 0) {
   return Math.abs(x - CIRCUIT.x) <= CIRCUIT.w / 2 + pad && Math.abs(z - CIRCUIT.z) <= CIRCUIT.d / 2 + pad;
 }
 export const RACE = { laps: 3, slots: 6, cars: 4, checkpoints: 16, gather: 12_000, maxRun: 240_000 };
+// ---- 小雞海泳賽: an open-water swim off the shell beach. A beach start under the inflatable arch,
+// out round two big turn buoys (keeping them on your left), back up the sand under the arch, and
+// round again: two laps. The arch is the lap and finish line. ----
+const SR_A = (24 / 180) * Math.PI;
+const srOut = { x: Math.sin(SR_A), z: Math.cos(SR_A) }, srSide = { x: Math.cos(SR_A), z: -Math.sin(SR_A) };
+/** a point by the race course: `r` out from the island's centre, `l` along the shore */
+export const swimAt = (r: number, l = 0) => ({ x: srOut.x * r + srSide.x * l, z: srOut.z * r + srSide.z * l });
+/** and back: how far out and along the shore a point is */
+export const swimLocal = (x: number, z: number) => ({ r: x * srOut.x + z * srOut.z, l: x * srSide.x + z * srSide.z });
+export const SWIM_RACE = {
+  a: SR_A, out: srOut, side: srSide,
+  laps: 2, slots: 6, swimmers: 4, gather: 12_000, maxRun: 300_000,
+  /** the inflatable arch on the sand at the water's edge (r, half its span) */
+  arch: { r: 101.2, hw: 4.6 },
+  /** the two turn buoys, out where it's deep */
+  buoys: [{ r: 119, l: -13 }, { r: 119, l: 13 }],
+  /** the start line, just behind the arch, a place each */
+  startR: 99.6,
+  /** the entry tent, up the beach beside the arch */
+  tent: { r: 98.2, l: 10.2 },
+  /** how close counts as having rounded a buoy, or come under the arch */
+  reach: { buoy: 5, arch: 4.4 },
+};
+/** your place on the start line */
+export function swimSlot(slot: number) { const p = swimAt(SWIM_RACE.startR, -3.75 + slot * 1.5); return { ...p, ry: SR_A }; }
+/** the checkpoints in order: buoy 1, buoy 2, the arch, and again */
+export function swimCheckpoint(i: number) {
+  const k = i % 3;
+  return k < 2 ? swimAt(SWIM_RACE.buoys[k].r, SWIM_RACE.buoys[k].l) : swimAt(SWIM_RACE.arch.r, 0);
+}
+export const SWIM_CPS = SWIM_RACE.laps * 3;
 /** the cars to choose from: how they look (they all drive the same, so a race is fair) */
 export const RACE_CARS = [
   { id: 'red', name: '紅色閃電', body: '#e8473f', trim: '#2b2d33', no: 7 },

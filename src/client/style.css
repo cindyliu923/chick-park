@@ -15,6 +15,7 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky); color: var(--ink); font-family: var(--font); }
 body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 /* (a quick double tap on a button must not zoom the page: iPhones ignore user-scalable=no) */
@@ -189,7 +190,7 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
 }
 
 @media (max-width: 720px) {
-  .start { top: auto; bottom: calc(var(--safe-b) + 12px); right: 50%; transform: translateX(50%); max-height: none; overflow: visible; padding: 14px 16px; gap: 8px; }
+  .start { top: auto; bottom: calc(var(--safe-b) + 12px); right: 50%; transform: translateX(50%); max-height: calc(100dvh - var(--safe-b) - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; gap: 8px; }
   .start h1 { font-size: 22px; }
   .start .sub { margin-top: -6px; font-size: 13px; }
   .field { gap: 4px; font-size: 13px; }
@@ -201,7 +202,17 @@ body.shooting #hud > *:not(#photoPanel), body.shooting #toast { visibility: hidd
   .act.main { font-size: 17px; padding: 14px 22px; }
   #chatLog { bottom: calc(var(--safe-b) + 232px); width: min(280px, calc(100% - 24px)); }
 }
-/* short phone screens and in-app browsers (LINE, Instagram...) */
+/* short phone screens and in-app browsers (LINE, Instagram...), and any phone whose text is set
+   larger than the card was made for (.tight is added when the card doesn't fit: main.ts) */
+.start.tight { padding: 12px 14px; gap: 6px; }
+.start.tight h1 { font-size: 19px; }
+.start.tight .sub { display: none; }
+.start.tight .field { gap: 3px; font-size: 12px; }
+.start.tight #speciesPick, .start.tight #accPick { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.start.tight #speciesPick button, .start.tight #accPick button { flex: none; }
+.start.tight .pills button { font-size: 12px; padding: 4px 10px; }
+.start.tight .swatches button { width: 26px; height: 26px; }
+.start.tight .big { padding: 8px; font-size: 16px; }
 @media (max-width: 720px) and (max-height: 760px) {
   .start { padding: 12px 14px; gap: 6px; }
   .start h1 { font-size: 19px; }

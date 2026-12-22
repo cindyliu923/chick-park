@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SWIM_RACE, swimAt, swimLocal } from '../shared/constants';
 import { DOCK, ISLAND_RADIUS, OBSTACLES, inZone, onPath } from '../shared/constants';
 
 // Grass tufts and little flower clumps scattered over the lawns: painted cut-outs
@@ -56,7 +57,10 @@ export function buildPlants(scene: THREE.Scene) {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   // nothing grows on the pier's planks
   const onPier = (x: number, z: number) => { const t = (x * DOCK.dir.x + z * DOCK.dir.z) - DOCK.r0, l = x * DOCK.side.x + z * DOCK.side.z; return t > -2.5 && t < DOCK.len + 1 && Math.abs(l) < DOCK.w / 2 + 0.8; };
-  const blocked = (x: number, z: number) => onPier(x, z) || inZone(x, z, 0.4) || onPath(x, z, 0.35) || OBSTACLES.some((o) => Math.abs(o.x - x) < o.r + 0.3 && Math.abs(o.z - z) < o.r + 0.3);
+  // (and the swim race's tent and arch on the shell beach: nothing grows up through them)
+  const tent = swimAt(SWIM_RACE.tent.r, SWIM_RACE.tent.l);
+  const swimClear = (x: number, z: number) => { const q = swimLocal(x, z); return Math.hypot(x - tent.x, z - tent.z) < 3.4 || (Math.abs(q.l) < 7.5 && q.r > 97.5); };
+  const blocked = (x: number, z: number) => onPier(x, z) || swimClear(x, z) || inZone(x, z, 0.4) || onPath(x, z, 0.35) || OBSTACLES.some((o) => Math.abs(o.x - x) < o.r + 0.3 && Math.abs(o.z - z) < o.r + 0.3);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), sc3 = new THREE.Vector3();
   // tall tufts of beach grass along the top of the sand
   {

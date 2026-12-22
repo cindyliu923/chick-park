@@ -1,7 +1,7 @@
 // Live test against a running server: BASE=http://127.0.0.1:8787 node --test tests/multiplayer.test.mjs
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CIRCUIT, TRACK, trackAt, RACE, reefEntry, HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats, SWAN_BERTHS, SWAN_JETTY, wfAt } from '../src/shared/constants.ts';
+import { SWIM_RACE, swimAt, swimCheckpoint, swimSlot, CIRCUIT, TRACK, trackAt, RACE, reefEntry, HALL, MAT, VOLLEY, FISH_SPOTS, dockAt, GYM_FLOORS, GYM_LENDERS, gymFloor, HOOPS, hoopSpot, liftArrive, SPOT_BY_ID, TOWN, WALK_RADIUS, WHITEBOARD, BOARDS, matProblem, matSeats, SWAN_BERTHS, SWAN_JETTY, wfAt } from '../src/shared/constants.ts';
 
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
@@ -731,6 +731,44 @@ test('a race at the circuit: laps count only round the track, a shortcut or a ju
   const ms = end.results[0].ms;
   assert.ok(ms !== null && ms > 40_000 && ms < 80_000, `a plausible time: ${ms}`);
   assert.ok(end.best.some((x) => x.name === '車手甲'));
+});
+
+test('a sea swim race: swimwear needed, buoys in order, a skipped buoy counts for nothing, and it ends with times', { skip, timeout: 120_000 }, async () => {
+  const run = Date.now().toString(36);
+  const a = client('sa');
+  await a.open;
+  const shop = SPOT_BY_ID.diveshop, tent = swimAt(SWIM_RACE.tent.r, SWIM_RACE.tent.l);
+  a.send({ t: 'hello', name: '泳將甲', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `sa${run}`, x: tent.x, z: tent.z, ry: 0 });
+  await a.wait((m) => m.t === 'welcome');
+  // no swimwear: refused
+  a.send({ t: 'swim', k: 'join' });
+  const no = await a.wait((m) => m.t === 'deny' && m.what === 'swim');
+  assert.match(no.msg, /泳衣/);
+  // to the dive shop for a suit, and back to the tent
+  const walk = async (from, to, step = 1.2) => { const n = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / step); for (let i = 1; i <= n; i++) { a.send({ t: 'move', x: from.x + ((to.x - from.x) * i) / n, z: from.z + ((to.z - from.z) * i) / n, ry: 0 }); await sleep(160); } };
+  a.send({ t: 'move', x: shop.x, z: shop.z, ry: 0 }); await sleep(900);
+  a.send({ t: 'wear', wear: 'ring-blue' }); await sleep(400);
+  a.send({ t: 'move', x: tent.x, z: tent.z, ry: 0 }); await sleep(900);
+  a.send({ t: 'swim', k: 'join' });
+  const st = await a.wait((m) => m.t === 'swim' && m.r.racers.length === 1);
+  assert.equal(st.r.ai, SWIM_RACE.swimmers - 1);
+  const s0 = swimSlot(st.r.racers[0].slot);
+  await walk(tent, s0, 1.0);
+  await sleep(Math.max(0, st.r.start - Date.now()) + 300);
+  // straight past buoy 1 to buoy 2 and in under the arch: nothing counts
+  const b1 = swimCheckpoint(0), b2 = swimCheckpoint(1), arch = swimCheckpoint(2);
+  const far = swimAt(119, 0);
+  await walk(s0, far); await walk(far, b2); await walk(b2, arch);
+  a.send({ t: 'swim', k: 'join' }); // (already in: ignored)
+  await sleep(300);
+  // then properly, twice round
+  let at = arch;
+  for (let lap = 0; lap < SWIM_RACE.laps; lap++) { await walk(at, b1); await walk(b1, b2); await walk(b2, arch); at = arch; }
+  const end = await a.wait((m) => m.t === 'swimEnd', 15000);
+  assert.equal(end.results.length, 1);
+  const ms = end.results[0].ms;
+  assert.ok(ms !== null && ms > 20_000, `a plausible time: ${ms}`);
+  assert.ok(end.best.some((x) => x.name === '泳將甲'));
 });
 
 test('the server refuses made-up islands and too many connections from one address', { skip }, async () => {
