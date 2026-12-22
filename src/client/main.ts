@@ -2689,6 +2689,10 @@ minimap.onTravel = (zn) => {
     // up to the pavilion, facing its way in
     beer: { ...beerAt(-7.0, -6.0), ry: BEER.ry + Math.PI / 4 },
     gossip: { ...gossipAt(0, -8.6), ry: GOSSIP.ry },
+    // at the head of the jetty, the boarding button right there, facing the boat; and in front of the
+    // swim race's entry tent
+    ferry: { x: FERRY_HOME.x, z: FERRY_HOME.z, ry: FERRY_HOME.ry + Math.PI },
+    swimrace: { x: SWIM_TENT.x - Math.sin(SWIM_RACE.a) * 2.2, z: SWIM_TENT.z - Math.cos(SWIM_RACE.a) * 2.2, ry: SWIM_RACE.a },
   };
   let to = fixed[zn.id];
   if (!to) {

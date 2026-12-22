@@ -564,6 +564,7 @@ export async function buildWorld(scene: THREE.Scene): Promise<World> {
       nap: ['ground-grass', 5, '#d8ecb8'], cinema: ['ground-grass', 5, '#d4e6b4'],
       beer: ['tex-wood', 3, '#f0d9bd'], gossip: ['ground-cobble', 3.2, '#f6eee2'],
     };
+    if (zn.floor === '') continue; // (a place on the open beach: no paved patch of its own)
     const meeting = zn.id.startsWith('meeting');
     const [file, tile, tint] = FLOOR[zn.id] ?? (meeting ? ['ground-path', 3, zn.floor] : ['ground-path', 3, zn.floor]);
     const f = new THREE.Mesh(new THREE.CircleGeometry(zn.r, 64), new THREE.MeshLambertMaterial({ map: groundTex2(file, (zn.r * 2) / tile), color: tint, ...layer(3 + ZONES.indexOf(zn)) }));

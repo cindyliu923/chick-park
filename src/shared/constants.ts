@@ -956,7 +956,9 @@ export const ZONES: Zone[] = [
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
   { id: 'beer', name: '海景啤酒花園', x: BEER.x, z: BEER.z, r: 7.5, floor: '#e6c9a0' },
   { id: 'gossip', name: '八卦涼亭', x: GOSSIP.x, z: GOSSIP.z, r: 7.2, floor: '#f1e8da' },
-  { id: 'racestop', name: '賽車場接駁站', x: -45, z: -35, r: 5, floor: '#e9e2d4' },
+  // (on the open beach: no paved patch, just a place on the map to go)
+  { id: 'ferry', name: '渡輪碼頭（往賽車場）', x: FERRY.main.head.x, z: FERRY.main.head.z, r: 4, floor: '' },
+  { id: 'swimrace', name: '小雞海泳賽', x: swimAt(SWIM_RACE.tent.r, SWIM_RACE.tent.l).x, z: swimAt(SWIM_RACE.tent.r, SWIM_RACE.tent.l).z, r: 4, floor: '' },
   { id: 'skate', name: '滑板公園', x: SKATE.x, z: SKATE.z, r: 12.4, floor: '#d9d6cf' }, // reaching the slab's corners
 ];
 
@@ -971,7 +973,6 @@ export const PATHS: [number, number, number, number, number][] = [
   [33, 0, 41, 0, 4], [NIGHT_MARKET.x0, 0, NIGHT_MARKET.x1, 0, NIGHT_MARKET.w],
   [-34, 0, -37, 0, 4],
   [-80, 0, -98.5, 0, 3.2], // from the old street's end out to the bridge to 小雞村
-  [-30, -29, -41, -33.5, 3], // from the carousel to the shuttle stop for the circuit
   [-27.5, -31, -30, -45, 3.4],
   [0, 40, 0, TRAM.r - 4, 3], [0, -28, 0, -(TRAM.r - 4), 3],
   [0, TRAM.r - 4, 0, VOLLEY.z - VOLLEY.w - 2, 3], // across the track to the volleyball court
