@@ -2694,6 +2694,11 @@ minimap.onTravel = (zn) => {
     ferry: { x: FERRY_HOME.x, z: FERRY_HOME.z, ry: FERRY_HOME.ry + Math.PI },
     // on the circuit's island: at its jetty head facing the boat, and in front of the garages
     cferry: { x: circuit.stop.x, z: circuit.stop.z - 1.4, ry: 0 },
+    // 小雞村: over the bridge at the start of the lane, facing up it; the green at its end; and back
+    // at the park end of the bridge, facing the park
+    village: { x: VILLAGE.lane.x0 - 2, z: 0, ry: -Math.PI / 2 }, vlane: { x: VILLAGE.lane.x0 - 2, z: 0, ry: -Math.PI / 2 },
+    vgreen: { x: VILLAGE.green.x + VILLAGE.green.r + 1.5, z: 0, ry: -Math.PI / 2 },
+    vback: { x: VILLAGE.bx0 + 3, z: 0, ry: Math.PI / 2 },
     pits: { x: CIRCUIT.x - 54, z: CIRCUIT.z + 55, ry: 0 },
     stand: { x: CIRCUIT.x + 20, z: CIRCUIT.z + 52, ry: 0 },
     swimrace: { x: SWIM_TENT.x - Math.sin(SWIM_RACE.a) * 2.2, z: SWIM_TENT.z - Math.cos(SWIM_RACE.a) * 2.2, ry: SWIM_RACE.a },
@@ -3537,7 +3542,7 @@ function frame(frameAt = performance.now()) {
   if (me && account.signedIn && net && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < 90 && performance.now() - villageAsked > 60_000) { villageAsked = performance.now(); net.send({ t: 'frList' }); }
   hangouts.update(t, dt, sky.night, fx, camDir, me);
   skatePark.update(sky.night);
-  minimap.setMode(me && onCircuit(me.x, me.z, 40) ? 'circuit' : 'main');
+  minimap.setMode(me && onCircuit(me.x, me.z, 40) ? 'circuit' : me && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < VILLAGE.R + 8 ? 'village' : 'main');
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();

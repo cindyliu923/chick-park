@@ -957,6 +957,7 @@ export const ZONES: Zone[] = [
   { id: 'beer', name: '海景啤酒花園', x: BEER.x, z: BEER.z, r: 7.5, floor: '#e6c9a0' },
   { id: 'gossip', name: '八卦涼亭', x: GOSSIP.x, z: GOSSIP.z, r: 7.2, floor: '#f1e8da' },
   // (on the open beach: no paved patch, just a place on the map to go)
+  { id: 'village', name: '小雞村（過橋）', x: VILLAGE.bx0 + 1.5, z: 0, r: 2, floor: '' },
   { id: 'ferry', name: '渡輪碼頭（往賽車場）', x: FERRY.main.head.x, z: FERRY.main.head.z, r: 4, floor: '' },
   { id: 'swimrace', name: '小雞海泳賽', x: swimAt(SWIM_RACE.tent.r, SWIM_RACE.tent.l).x, z: swimAt(SWIM_RACE.tent.r, SWIM_RACE.tent.l).z, r: 4, floor: '' },
   { id: 'skate', name: '滑板公園', x: SKATE.x, z: SKATE.z, r: 12.4, floor: '#d9d6cf' }, // reaching the slab's corners
