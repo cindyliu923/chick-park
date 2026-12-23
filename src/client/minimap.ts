@@ -1,4 +1,13 @@
-import { ISLAND_RADIUS, PATHS, ROADS, TRAM, ZONES, type Zone } from '../shared/constants';
+import { CIRCUIT, FERRY, ISLAND_RADIUS, PATHS, RACE_ARRIVE, ROADS, TRACK, TRAM, ZONES, type Zone } from '../shared/constants';
+
+/** the places on 小雞賽車場's own island, for its map */
+const C = CIRCUIT;
+export const CIRCUIT_ZONES: Zone[] = [
+  { id: 'cferry', name: '渡輪碼頭（回遊樂園）', x: FERRY.circuit.head.x, z: FERRY.circuit.head.z, r: 3, floor: '' },
+  { id: 'pits', name: '車庫（選車出賽）', x: C.x - 54, z: C.z + 62, r: 4, floor: '' },
+  { id: 'stand', name: '看台', x: C.x + 20, z: C.z + 59, r: 4, floor: '' },
+];
+void RACE_ARRIVE;
 import { FONT } from './fx';
 
 // Corner map: tap to enlarge. On the big map every place name is a button that takes you
@@ -12,6 +21,11 @@ export class Minimap {
   /** where each place name is drawn on the big map, in canvas pixels */
   private labels: { zone: Zone; x: number; y: number; w: number; h: number }[] = [];
   onTravel: (z: Zone) => void = () => {};
+  /** which island the map shows: the park, or the circuit's (while you're over there) */
+  private mode: 'main' | 'circuit' = 'main';
+  setMode(m: 'main' | 'circuit') { if (m !== this.mode) { this.mode = m; this.size = 0; } }
+  /** the map's middle (world) and its scale (pixels a metre) */
+  private frame(px: number) { return this.mode === 'circuit' ? { cx: C.x, cz: C.z, s: px / 2 / (C.w / 2 + 14) } : { cx: 0, cz: 0, s: px / 2 / (ISLAND_RADIUS + 3) }; }
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -55,9 +69,12 @@ export class Minimap {
     if (px === this.size) return;
     this.size = px;
     this.canvas.width = this.canvas.height = this.base.width = this.base.height = px;
-    const g = this.base.getContext('2d')!, s = px / 2 / (ISLAND_RADIUS + 3), c = px / 2;
-    const P = (x: number, z: number) => [c + x * s, c + z * s] as const;
+    const g = this.base.getContext('2d')!, c = px / 2, { cx, cz, s } = this.frame(px);
+    const P = (x: number, z: number) => [c + (x - cx) * s, c + (z - cz) * s] as const;
     g.clearRect(0, 0, px, px);
+    const zones = this.mode === 'circuit' ? CIRCUIT_ZONES : ZONES;
+    if (this.mode === 'circuit') this.circuitBase(g, px, P, s);
+    else {
     g.fillStyle = '#8fd3f0'; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#f6e3b0'; g.beginPath(); g.arc(c, c, ISLAND_RADIUS * s, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#a8e48a'; g.beginPath(); g.arc(c, c, (ISLAND_RADIUS - 5.5) * s, 0, Math.PI * 2); g.fill();
@@ -74,8 +91,17 @@ export class Minimap {
       g.beginPath(); g.moveTo(...P(ax, az)); g.lineTo(...P(bx, bz)); g.stroke();
     }
     for (const z of ZONES) {
-      if (z.id === 'town' || z.id === 'nightmarket') continue; // drawn as streets
+      if (z.id === 'town' || z.id === 'nightmarket' || !z.floor) continue; // drawn as streets; (or a place on the open beach)
       g.fillStyle = z.floor; g.beginPath(); g.arc(...P(z.x, z.z), Math.max(3, z.r * s), 0, Math.PI * 2); g.fill();
+    }
+    // the ferry's jetty, and which way the circuit's island lies out at sea
+    g.strokeStyle = '#a8784a'; g.lineWidth = Math.max(2, 2.5 * s); g.beginPath(); g.moveTo(...P(FERRY.main.head.x, FERRY.main.head.z)); g.lineTo(...P(FERRY.main.end.x, FERRY.main.end.z)); g.stroke();
+    if (this.big) {
+      const a = Math.atan2(C.z, C.x), fs = Math.max(10, Math.round(px / 44)), rx = c + Math.cos(a) * (c - fs * 1.6), ry = c + Math.sin(a) * (c - fs * 1.6);
+      g.save(); g.translate(rx, ry); g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = 'rgba(30,79,154,0.9)'; const t = '⛴ 賽車島在這方向', tw = g.measureText(t).width + fs; g.beginPath(); g.roundRect(-tw / 2, -fs * 0.8, tw, fs * 1.6, fs * 0.8); g.fill();
+      g.fillStyle = '#fff'; g.fillText(t, 0, 1); g.restore();
+    }
     }
     this.labels = [];
     if (this.big) {
@@ -84,7 +110,7 @@ export class Minimap {
       g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       const tip = '點地點名稱就能直接過去', tw = g.measureText(tip).width + fs;
       const tipBox = { x: c, y: px * 0.06 + fs * 0.85, w: tw, h: fs * 1.7 };
-      for (const z of ZONES) {
+      for (const z of zones) {
         const [x0, y0] = P(z.x, z.z);
         const w = g.measureText(z.name).width + fs * 0.9, h = fs * 1.6;
         // if it would cover another label, take the nearest free spot in any direction
@@ -119,19 +145,41 @@ export class Minimap {
     g.beginPath(); g.arc(c, c, c - g.lineWidth / 2, 0, Math.PI * 2); g.stroke();
   }
 
+  /** 小雞賽車場's island: sand and grass, the track, the garages and the stand, the ferry's jetty */
+  private circuitBase(g: CanvasRenderingContext2D, px: number, P: (x: number, z: number) => readonly [number, number], s: number) {
+    const c = px / 2;
+    g.fillStyle = '#8fd3f0'; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill();
+    const rr = (w: number, d: number, r: number, col: string) => { const [x, y] = P(C.x - w / 2, C.z - d / 2); g.fillStyle = col; g.beginPath(); g.roundRect(x, y, w * s, d * s, r * s); g.fill(); };
+    rr(C.w + 10, C.d + 10, 48, '#f6e3b0'); rr(C.w - 6, C.d - 6, 42, '#a8e48a');
+    const loop = () => { g.beginPath(); TRACK.pts.forEach((q, i) => { const [x, y] = P(C.x + q.x, C.z + q.z); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); };
+    g.lineJoin = 'round'; g.strokeStyle = '#ffffff'; g.lineWidth = (C.width + 1.4) * s; loop(); g.stroke();
+    g.strokeStyle = '#6b6f78'; g.lineWidth = C.width * s; loop(); g.stroke();
+    const rect = (x: number, z: number, w: number, d: number, col: string) => { const [a, b] = P(C.x + x - w / 2, C.z + z - d / 2); g.fillStyle = col; g.fillRect(a, b, w * s, d * s); };
+    rect(-54, 65.5, 34, 9, '#f4f4f1'); rect(-54, 61.2, 34, 0.8, '#3b6fd8'); // the garages
+    rect(20, 59, 46, 7, '#e8473f'); // the stand
+    g.strokeStyle = '#a8784a'; g.lineWidth = Math.max(2, 2.5 * s); g.beginPath(); g.moveTo(...P(FERRY.circuit.head.x, FERRY.circuit.head.z)); g.lineTo(...P(FERRY.circuit.end.x, FERRY.circuit.end.z)); g.stroke();
+    if (this.big) {
+      // which way the park is, back across the sea
+      const an = Math.atan2(-C.z, -C.x), fs = Math.max(10, Math.round(px / 44)), rx = c + Math.cos(an) * (c - fs * 1.6), ry = c + Math.sin(an) * (c - fs * 1.6);
+      g.save(); g.translate(rx, ry); g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = 'rgba(30,79,154,0.9)'; const t = '⛴ 小雞遊樂園在這方向', tw = g.measureText(t).width + fs; g.beginPath(); g.roundRect(-tw / 2, -fs * 0.8, tw, fs * 1.6, fs * 0.8); g.fill();
+      g.fillStyle = '#fff'; g.fillText(t, 0, 1); g.restore();
+    }
+  }
+
   draw(me: { x: number; z: number; ry: number } | null, others: { x: number; z: number }[]) {
     const now = performance.now();
     if (now - this.last < 120 || this.canvas.getClientRects().length === 0) return;
     this.last = now;
     this.layout();
-    const g = this.ctx, px = this.size, s = px / 2 / (ISLAND_RADIUS + 3), c = px / 2;
+    const g = this.ctx, px = this.size, c = px / 2, { cx, cz, s } = this.frame(px);
     g.clearRect(0, 0, px, px);
     g.drawImage(this.base, 0, 0);
     g.fillStyle = '#ff7aa8';
-    for (const o of others) { g.beginPath(); g.arc(c + o.x * s, c + o.z * s, px / 60, 0, Math.PI * 2); g.fill(); }
+    for (const o of others) { g.beginPath(); g.arc(c + (o.x - cx) * s, c + (o.z - cz) * s, px / 60, 0, Math.PI * 2); g.fill(); }
     if (me) {
       g.save();
-      g.translate(c + me.x * s, c + me.z * s);
+      g.translate(c + (me.x - cx) * s, c + (me.z - cz) * s);
       g.rotate(-me.ry + Math.PI);
       const r = this.big ? px / 34 : px / 22; // smaller on the big map, so it does not hide the place names
       g.fillStyle = '#ffe066'; g.strokeStyle = '#4a3426'; g.lineWidth = px / 90;
