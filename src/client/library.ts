@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { outsideView } from './gym';
 import { mergeRoom } from './bake';
 import { lazyRoom } from './lazy';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -266,12 +267,40 @@ export class Library {
     const ft = new THREE.CanvasTexture(fc); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(RW / 3, RD / 3); ft.colorSpace = THREE.SRGBColorSpace;
     const floor = new THREE.Mesh(box(RW + 1, 0.4, RD + 1), [toon('#8a6a4a'), toon('#8a6a4a'), new THREE.MeshToonMaterial({ map: ft }), toon('#8a6a4a'), toon('#8a6a4a'), toon('#8a6a4a')]);
     floor.position.y = -0.2; g.add(floor);
-    const wallM = toon('#f4ead6');
-    const back = add(g, new THREE.Mesh(box(RW + 1, HH, 0.5), wallM)); back.position.set(0, HH / 2, -RD / 2 - 0.25);
-    const frontW = add(g, new THREE.Mesh(box(RW + 1, HH, 0.5), wallM)); frontW.position.set(0, HH / 2, RD / 2 + 0.25);
-    const sides = [-1, 1].map((s) => { const w = add(g, new THREE.Mesh(box(0.5, HH, RD + 1), wallM)); w.position.set(s * (RW / 2 + 0.25), HH / 2, 0); return w; });
+    // the walls: oak wainscot panelling to 1.2 m under a moulded rail, warm limewashed plaster above
+    // (all paint on the walls themselves, nothing extra to draw)
+    const wallMat = (len: number) => { const t = libWallTex().clone(); t.repeat.set(len / 1.6, 1); t.needsUpdate = true; return toon('#ffffff', { map: t }); };
+    const plainM = toon('#efe3cc'), wMW = wallMat(RW + 1), wMD = wallMat(RD + 1);
+    const back = add(g, new THREE.Mesh(box(RW + 1, HH, 0.5), [plainM, plainM, plainM, plainM, wMW, wMW])); back.position.set(0, HH / 2, -RD / 2 - 0.25);
+    const frontW = add(g, new THREE.Mesh(box(RW + 1, HH, 0.5), [plainM, plainM, plainM, plainM, wMW, wMW])); frontW.position.set(0, HH / 2, RD / 2 + 0.25);
+    const sides = [-1, 1].map((s) => { const w = add(g, new THREE.Mesh(box(0.5, HH, RD + 1), [wMD, wMD, plainM, plainM, plainM, plainM])); w.position.set(s * (RW / 2 + 0.25), HH / 2, 0); return w; });
     for (const w of [back, frontW, ...sides]) cutaway(w);
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), toon('#fff8ea')); ceil.rotation.x = Math.PI / 2; ceil.position.y = HH; g.add(ceil);
+    // the ceiling: a timber-boarded ceiling crossed by deep beams, a pendant lamp hanging over each
+    // reading table (the beams and lamps merge into a few pieces once the room is built)
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), libCeilMat(RW, RD)); ceil.rotation.x = Math.PI / 2; ceil.position.y = HH; g.add(ceil);
+    { const beamM = toon('#7a5236'), brass = new THREE.MeshPhongMaterial({ color: '#c9a24a', shininess: 70 }), shadeM = toon('#2f6b4a', { side: THREE.DoubleSide }), glowM = libraryGlass;
+      for (let x = -RW / 2 + 3.5; x < RW / 2 - 1; x += 3.5) { const bm = new THREE.Mesh(box(0.35, 0.45, RD), beamM); bm.position.set(x, HH - 0.22, 0); g.add(bm); }
+      for (const [lx, lz] of [[-8.5, -1], [-7.5, -1], [-0.5, -1], [0.5, -1], [7.5, -1], [8.5, -1]] as const) { // (a pair over each reading table)
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.2, 6), toon('#2b2d33')); cord.position.set(lx, HH - 1.1, lz); g.add(cord);
+        const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.42, 0.32, 18, 1, true), shadeM); shade.position.set(lx, HH - 2.35, lz); g.add(shade);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 0.06, 12), brass); cap.position.set(lx, HH - 2.18, lz); g.add(cap);
+        const bulb = new THREE.Mesh(new THREE.CircleGeometry(0.38, 18), glowM); bulb.rotation.x = Math.PI / 2; bulb.position.set(lx, HH - 2.5, lz); g.add(bulb);
+      } }
+    // tall windows high in the left and front walls (above the picture-book corner and the door),
+    // round-headed, in white glazing bars, looking out at the sky over the sea
+    { const view = outsideView(), sashM = toon('#f7f2e6'), sillM = toon('#d9c7a6');
+      const tall = (wall: THREE.Mesh, x: number, z: number, ry: number) => {
+        const w = new THREE.Group(); w.position.set(x, 4.5, z); w.rotation.y = ry; g.add(w); decor(wall, w);
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.8), view); w.add(glass);
+        const arch = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20, 0, Math.PI), view); arch.position.y = 0.9; w.add(arch);
+        for (const [bw, bh, bx, by] of [[0.08, 1.9, -0.7, 0], [0.08, 1.9, 0.7, 0], [0.05, 1.8, 0, 0], [1.4, 0.05, 0, 0.1]] as const) { const b = new THREE.Mesh(box(bw, bh, 0.06), sashM); b.position.set(bx, by, 0.02); w.add(b); }
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.04, 6, 20, Math.PI), sashM); ring.position.set(0, 0.9, 0.02); w.add(ring);
+        const sill = new THREE.Mesh(box(1.6, 0.08, 0.18), sillM); sill.position.set(0, -0.95, 0.06); w.add(sill);
+      };
+      for (const z of [-5, 0, 5]) tall(sides[0], -RW / 2 + 0.02, z, Math.PI / 2);
+      for (const x of [-8, 8]) tall(frontW, x, RD / 2 - 0.02, Math.PI);
+    }
+
     // tall shelves all along the back wall, and down the right side
     for (let k = 0; k < 6; k++) { const s = shelf(4.2, 4.4, 11 + k); s.position.set(-RW / 2 + 2.4 + k * 4.4, 0, -RD / 2 + 0.35); g.add(s); decor(back, s); }
     for (let k = 0; k < 3; k++) { const s = shelf(4.2, 3.6, 31 + k); s.rotation.y = -Math.PI / 2; s.position.set(RW / 2 - 0.35, 0, -RD / 2 + 3 + k * 4.4); g.add(s); decor(sides[1], s); }
@@ -522,4 +551,28 @@ export class Library {
       this.librarian.say(['歡迎來到啾啾圖書館～', '想借哪一本繪本呢？', '看完記得放回書架喔', '說話小小聲，大家都在看書喔 🤫'][Math.floor(Math.random() * 4)]);
     }
   }
+}
+
+// ---- the reading room's paint ----
+let libWall: THREE.CanvasTexture | null = null;
+/** oak wainscot to 1.2 m (raised panels, a moulded rail, a skirting) under limewashed plaster */
+function libWallTex() {
+  if (libWall) return libWall;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const x = c.getContext('2d')!;
+  const H = 512, rail = H * (1 - 1.2 / 6.4);
+  const pl = x.createLinearGradient(0, 0, 0, rail); pl.addColorStop(0, '#f7eedb'); pl.addColorStop(1, '#efe1c4'); x.fillStyle = pl; x.fillRect(0, 0, 256, rail);
+  x.fillStyle = 'rgba(160,130,90,0.05)'; for (let k = 0; k < 120; k++) x.fillRect((k * 53) % 256, (k * 97) % rail, 6 + (k % 5), 2); // the limewash's cloudiness
+  x.fillStyle = '#9a6b43'; x.fillRect(0, rail, 256, H - rail);
+  for (const px of [12, 140]) { x.fillStyle = '#a97a50'; x.fillRect(px, rail + 18, 104, H - rail - 44); x.strokeStyle = 'rgba(60,35,18,0.5)'; x.lineWidth = 3; x.strokeRect(px, rail + 18, 104, H - rail - 44); x.strokeStyle = 'rgba(255,230,190,0.25)'; x.lineWidth = 2; x.strokeRect(px + 6, rail + 24, 92, H - rail - 56); }
+  x.fillStyle = '#6e4a2c'; x.fillRect(0, rail - 6, 256, 12); x.fillStyle = 'rgba(255,230,190,0.35)'; x.fillRect(0, rail - 6, 256, 2); // the dado rail
+  x.fillStyle = '#5a3c24'; x.fillRect(0, H - 16, 256, 16); // the skirting
+  libWall = new THREE.CanvasTexture(c); libWall.colorSpace = THREE.SRGBColorSpace; libWall.wrapS = THREE.RepeatWrapping; libWall.anisotropy = 4;
+  return libWall;
+}
+/** a ceiling of narrow timber boards */
+function libCeilMat(w: number, d: number) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d')!;
+  for (let k = 0; k < 4; k++) { x.fillStyle = ['#e9d3ab', '#e3cb9f', '#ecd8b3', '#e0c698'][k]; x.fillRect(0, k * 16, 64, 16); x.fillStyle = 'rgba(90,60,30,0.25)'; x.fillRect(0, k * 16, 64, 1); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 2, d / 0.6);
+  return toon('#ffffff', { map: t, side: THREE.DoubleSide });
 }

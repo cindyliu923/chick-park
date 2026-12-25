@@ -940,6 +940,8 @@ function nightView() {
     x.fillStyle = 'rgba(255,255,255,0.08)'; x.beginPath(); x.moveTo(30, 0); x.lineTo(80, 0); x.lineTo(20, 160); x.lineTo(-30, 160); x.fill();
   });
 }
+/** the view out of a window, shared by every room that has one (day or night, see gymWindowNight) */
+export function outsideView() { return windowView(); }
 /** day or night out of every floor's windows */
 export function gymWindowNight(n: number) {
   if (!viewMat || !viewDay) return;

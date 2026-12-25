@@ -193,6 +193,30 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
   panelRun(frontW, -RW / 2, RD / 2, V(1, 0, 0), RW, V(0, 0, -1), (u) => Math.abs(u - RW / 2) < 2.1); // not over the doors
   // wall lights: little up-and-down sconces, warm at night like everything lit
   const sconceM = toon('#d7dde6');
+  // high on the side walls, between the lights: the event's track banners, hung from a rod on two
+  // wall brackets (all four printed on one sheet)
+  { const tracks = [['🌐', 'Web 3D', '#6c4cd6'], ['🤖', 'AI 小雞', '#2f8fd8'], ['🌱', '開源分享', '#2fae6a'], ['🐣', '新手友善', '#f2a541']];
+    const sheet = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d')!;
+      tracks.forEach(([ico, name, col], k) => { const ox = k * 256;
+        x.fillStyle = col; x.fillRect(ox, 0, 256, 512);
+        x.fillStyle = 'rgba(255,255,255,0.14)'; for (let d = 0; d < 6; d++) { x.beginPath(); x.arc(ox + 40 + d * 40, 440 - d * 30, 60, 0, Math.PI * 2); x.fill(); }
+        x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.font = `120px ${FONT}`; x.fillText(ico, ox + 128, 170);
+        x.font = `900 46px ${FONT}`; x.fillText(name, ox + 128, 270); x.font = `700 26px ${FONT}`; x.fillText('ChickConf 2026', ox + 128, 320);
+        x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(ox, 0, 256, 10); });
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+    const bannerM = new THREE.MeshLambertMaterial({ map: sheet, side: THREE.DoubleSide }), rodM = toon('#c9ced6');
+    let k = 0;
+    for (const s2 of [-1, 1]) for (const z of [1, 7]) {
+      const bn = new THREE.Group(); bn.position.set(s2 * (RW / 2 - 0.35), 5.2, z); bn.rotation.y = -s2 * Math.PI / 2; g.add(bn); decor(sides[(s2 + 1) / 2], bn);
+      const geo = new THREE.PlaneGeometry(1.3, 2.6), uv = geo.attributes.uv as THREE.BufferAttribute;
+      for (let q = 0; q < uv.count; q++) uv.setX(q, (k + uv.getX(q)) / 4);
+      bn.add(new THREE.Mesh(geo, bannerM));
+      bn.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.5, 8).rotateZ(Math.PI / 2).translate(0, 1.33, 0), rodM));
+      bn.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.36, 8).rotateZ(Math.PI / 2).translate(0, -1.32, 0), rodM)); // the weight bar along the foot
+      for (const bx of [-0.6, 0.6]) bn.add(new THREE.Mesh(box(0.04, 0.04, 0.36).translate(bx, 1.33, -0.17), rodM)); // the brackets into the wall
+      k++;
+    }
+  }
   for (const s of [-1, 1]) for (const z of [-2, 4, 10]) {
     const sc = new THREE.Group(); sc.position.set(s * (RW / 2 - 0.02), 3.3, z - 0.0); sc.rotation.y = -s * Math.PI / 2; g.add(sc); decor(sides[(s + 1) / 2], sc);
     sc.add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.36, 16, 1, false, 0, Math.PI).rotateY(Math.PI / 2).translate(0, 0, 0.0), sconceM));
