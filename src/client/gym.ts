@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeRoom } from './bake';
 import { lazyRoom } from './lazy';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { softCone } from './soft';
@@ -180,6 +181,9 @@ export function buildGym(scene: THREE.Scene, col: Colliders, glow: THREE.Vector3
   GYM_FLOORS.forEach((room, i) => lazyRoom(room, () => { // (each floor built on first visit, lazy.ts)
     const g = buildFloor(room, i, col);
     if (room.id === 'gym5') buildBouldering(g, room, col);
+    // all of a floor that never moves, merged by material: hundreds of draw calls down to a few dozen
+    if (poolWater) poolWater.userData.dynamic = true;
+    mergeRoom(g);
     g.visible = false; scene.add(g); floors.set(room.id, g);
   }));
   // the bouldering coach, by the mats

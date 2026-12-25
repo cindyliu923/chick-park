@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeRoom } from './bake';
 import { lazyRoom } from './lazy';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { LIB, LIB_BEANBAGS, LIB_DESK, LIB_HALL, LIB_RY, LIB_TABLES } from '../shared/constants';
@@ -252,7 +253,7 @@ export class Library {
 
     // the reading room is far off the island: it's built the first time someone goes in (lazy.ts)
     this.hall.position.set(LIB_HALL.x, 0, LIB_HALL.z); this.hall.visible = false; scene.add(this.hall);
-    lazyRoom(LIB_HALL, () => this.buildRoom(col));
+    lazyRoom(LIB_HALL, () => { this.buildRoom(col); for (const p of this.pages) p.userData.dynamic = true; mergeRoom(this.hall); });
   }
 
   private buildRoom(col: Colliders) {

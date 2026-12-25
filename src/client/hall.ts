@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeRoom } from './bake';
 import { lazyRoom } from './lazy';
 import { softCone } from './soft';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -241,6 +242,7 @@ function buildHallInside(scene: THREE.Object3D, col: Colliders, glow: THREE.Vect
   }
 
   g.position.set(HALL.x, 0, HALL.z);
+  mergeRoom(g); // (all of it still, merged by material)
   scene.add(g); // (into the holder, which is only shown while you are inside)
 
   // walls you bump into (with the doorway gap)

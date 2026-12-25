@@ -3542,7 +3542,10 @@ function frame(frameAt = performance.now()) {
   { const atCircuit = !!me && onCircuit(me.x, me.z, 40); circuit.update(raceNow(), raceS?.start ?? null, atCircuit); aiUpdate(dt, t, camDir); raceHud();
     swimHold(); swimTrack(); swimCourse.update(t, (x, z) => seaStand(x, z, true)?.surface ?? SEA_Y, inSwim() && mySwimDone === null && raceNowSwim() >= swimS!.start! ? mySwimCp : null); swimAiUpdate(dt, camDir); swimHud();
     // out at the circuit the island is far beyond the fog: don't draw it
-    const far = atCircuit && !trip ? 420 : 1000; /* (still past the sky dome, r 380) */ if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
+    // indoors nothing past the room's own walls can be seen: draw no further (the rest of the island,
+    // and every other room, were being drawn behind the walls)
+    const inRm = me && !trip ? roomAt(me.x, me.z) : null;
+    const far = inRm ? Math.hypot(inRm.w, inRm.d) + 8 : atCircuit && !trip ? 420 : 1000; /* (still past the sky dome, r 380) */ if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
   if (me && account.signedIn && net && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < 90 && performance.now() - villageAsked > 60_000) { villageAsked = performance.now(); net.send({ t: 'frList' }); }
   hangouts.update(t, dt, sky.night, fx, camDir, me);
   skatePark.update(sky.night);

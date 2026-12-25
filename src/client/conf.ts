@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeRoom } from './bake';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONF, CONF_HALL, CONF_PODIUM, CONF_SCREEN, CONF_SEATS, CONF_STAGE } from '../shared/constants';
@@ -155,7 +156,7 @@ export function buildConference(scene: THREE.Scene, col: Colliders, glow: THREE.
   let drawCaption: (text: string) => void = () => {}, paintCode: (t: number) => void = () => {};
   let speakers: { c: Chick; said: number; waved: number }[] = [];
   let captionUntil = 0, lastPaint = 0, built = false;
-  lazyRoom(CONF_HALL, () => { built = true; buildHall(); });
+  lazyRoom(CONF_HALL, () => { built = true; buildHall(); screen.userData.dynamic = true; mergeRoom(g); }); // (merged by material once built: the screen stays its own, the whiteboard draws on it)
   function buildHall() {
   // carpet floor: conference carpet, navy with a small woven diamond and the odd gold fleck
   const carpet = (() => {
@@ -540,7 +541,7 @@ function rubyBooth(g: THREE.Group, x: number, z: number) {
   // a brilliant-cut gem: a flat table, a crown of facets and a pointed pavilion
   const prof = [new THREE.Vector2(0, -0.28), new THREE.Vector2(0.26, 0.0), new THREE.Vector2(0.2, 0.1), new THREE.Vector2(0.12, 0.14), new THREE.Vector2(0, 0.14)];
   const gem = new THREE.Mesh(new THREE.LatheGeometry(prof, 8), ruby);
-  const holder = new THREE.Group(); holder.position.set(x, 1.38, z); holder.add(gem); g.add(holder); rubyGems.push(holder);
+  const holder = new THREE.Group(); holder.position.set(x, 1.38, z); holder.add(gem); g.add(holder); rubyGems.push(holder); holder.userData.dynamic = true;
   const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.3, 16), new THREE.MeshPhongMaterial({ color: '#2b2d33', shininess: 60 })); stand.position.set(x, 1.07, z); g.add(stand);
   // books, stickers and a card
   for (let k = 0; k < 3; k++) { const b = new THREE.Mesh(box(0.3, 0.05, 0.42), toon(['#cc342d', '#ffffff', '#cc342d'][k])); b.position.set(x - 0.15, 0.95 + k * 0.05, z + 0.65); b.rotation.y = k * 0.08; g.add(b); }

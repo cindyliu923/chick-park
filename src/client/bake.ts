@@ -224,6 +224,27 @@ export function mergeGroup<T extends THREE.Object3D>(root: T): T {
   return root;
 }
 
+/** Merge a whole room: like mergeGroup, but its cut-away walls (the ones that hide while the
+ *  camera is behind them) keep working. Each such wall's own decor (windows, frames, signs on it)
+ *  is gathered into one group of its own and merged there, so it still hides with its wall in one
+ *  piece, and the wall stays apart. Everything else in the room is merged by material. */
+export function mergeRoom<T extends THREE.Object3D>(g: T): T {
+  g.updateMatrixWorld(true);
+  const walls: THREE.Object3D[] = [];
+  g.traverse((o) => { if (o.userData.cutaway) walls.push(o); });
+  for (const w of walls) {
+    w.userData.dynamic = true;
+    const list = (w.userData.decor ?? []) as THREE.Object3D[];
+    if (list.length < 2) { for (const d of list) d.userData.dynamic = true; continue; }
+    const dg = new THREE.Group(); g.add(dg);
+    for (const d of list) dg.attach(d); // (keeping where each is)
+    mergeGroup(dg);
+    dg.userData.dynamic = true;
+    w.userData.decor = [dg];
+  }
+  return mergeGroup(g);
+}
+
 // Every frame three.js works out where every object in the scene is, all ~27,000 of them, even
 // the planks and bolts that were merged away and never move again: that was the biggest share of
 // a phone's work per frame (and so of its heat). A part whose meshes have all been merged is

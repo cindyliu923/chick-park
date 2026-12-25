@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeRoom } from './bake';
 import { MUAY, MUAY_HALL, MUAY_RING, MUAY_RY, type Species } from '../shared/constants';
 import { Chick, INK, lookAtVisitor, toon } from './chick';
 import { FONT, type FX } from './fx';
@@ -380,7 +381,7 @@ export class MuayThai {
 
   constructor(scene: THREE.Scene, col: Colliders) {
     const r = MUAY_HALL, g = this.hall; g.position.set(r.x, 0, r.z); g.visible = false; scene.add(g);
-    lazyRoom(MUAY_HALL, () => this.buildHall(col)); // (the hall itself is built on first entry, lazy.ts)
+    lazyRoom(MUAY_HALL, () => { this.buildHall(col); for (const b of this.bags) b.userData.dynamic = true; mergeRoom(this.hall); }); // (the hall itself is built on first entry, lazy.ts)
     this.makePeople(scene, col);
   }
   private buildHall(col: Colliders) {

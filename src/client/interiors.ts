@@ -75,11 +75,15 @@ function tileFloor(W: number, D: number, a: string, b: string, grout: string, si
 // ---------------------------------------------------------------------------
 // small things
 // ---------------------------------------------------------------------------
+/** the full bottle's body: glossy, and solid (a filled bottle doesn't show through; drawn see-through
+ *  each of the hundreds in the fridges was its own draw call). One material per drink colour, shared. */
+const bottleBodies = new Map<string, THREE.MeshPhongMaterial>();
+function bottleBody(c: string) { let m = bottleBodies.get(c); if (!m) bottleBodies.set(c, (m = new THREE.MeshPhongMaterial({ color: c, shininess: 80, specular: '#ffffff' }))); return m; }
 /** a plastic drinks bottle: body, shoulder, neck, cap and a wrap-around label */
 function bottle(liquid: string, labelCol: string, cap: string, h = 0.3) {
   const g = new THREE.Group();
   const prof = [V(0, 0, 0), V(0.05, 0, 0), V(0.055, 0.02, 0), V(0.055, h * 0.62, 0), V(0.035, h * 0.82, 0), V(0.018, h * 0.9, 0), V(0.018, h * 0.94, 0)].map((p) => new THREE.Vector2(p.x, p.y));
-  g.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 12), new THREE.MeshPhongMaterial({ color: liquid, transparent: true, opacity: 0.85, shininess: 80 })));
+  g.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 12), bottleBody(liquid)));
   mesh(g, new THREE.CylinderGeometry(0.057, 0.057, h * 0.3, 12, 1, true), toon(labelCol, { side: THREE.DoubleSide }), 0, h * 0.35, 0);
   mesh(g, new THREE.CylinderGeometry(0.022, 0.022, 0.03, 10), toon(cap), 0, h * 0.95, 0);
   return g;
