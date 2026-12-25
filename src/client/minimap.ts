@@ -28,6 +28,21 @@ export class Minimap {
   /** where each place name is drawn on the big map, in canvas pixels */
   private labels: { zone: Zone; x: number; y: number; w: number; h: number }[] = [];
   onTravel: (z: Zone) => void = () => {};
+  /** who lives in 小雞村's houses as you see it (yours first, if you're signed in), for the map */
+  private homes: ({ name: string; kind: string } | null)[] = [];
+  setHomes(list: ({ name: string; kind: string } | null)[]) {
+    const key = (l: typeof list) => l.map((o) => (o ? o.kind + o.name : '')).join('|');
+    if (key(list) !== key(this.homes)) { this.homes = list.slice(); this.size = 0; }
+  }
+  /** the houses with someone in them, as places to go: your own as 我的家 */
+  private homeZones(): Zone[] {
+    const out: Zone[] = [];
+    HOME_PLOTS.forEach((h, i) => {
+      const o = this.homes[i]; if (!o) return;
+      out.push({ id: `home${i}`, name: o.kind === 'me' ? '🏠 我的家' : o.kind === 'spouse' ? `💍 ${o.name}家` : `${o.name}家`, x: h.x, z: h.z, r: 2, floor: '' });
+    });
+    return out;
+  }
   /** which island the map shows: the park, or the circuit's (while you're over there) */
   private mode: 'main' | 'circuit' | 'village' = 'main';
   setMode(m: 'main' | 'circuit' | 'village') { if (m !== this.mode) { this.mode = m; this.size = 0; } }
@@ -79,7 +94,9 @@ export class Minimap {
     const g = this.base.getContext('2d')!, c = px / 2, { cx, cz, s } = this.frame(px);
     const P = (x: number, z: number) => [c + (x - cx) * s, c + (z - cz) * s] as const;
     g.clearRect(0, 0, px, px);
-    const zones = this.mode === 'circuit' ? CIRCUIT_ZONES : this.mode === 'village' ? VILLAGE_ZONES : ZONES;
+    // (your own home goes on the park's map too, out past the bridge)
+    const mine = this.homeZones().find((z) => z.id === 'home0' && this.homes[0]?.kind === 'me');
+    const zones = this.mode === 'circuit' ? CIRCUIT_ZONES : this.mode === 'village' ? [...this.homeZones(), ...VILLAGE_ZONES] : [...ZONES, ...(mine ? [{ ...mine, x: VILLAGE.bx0 + 1.5, z: 6 }] : [])];
     if (this.mode === 'circuit') this.circuitBase(g, px, P, s);
     else if (this.mode === 'village') this.villageBase(g, px, P, s);
     else {
@@ -174,7 +191,8 @@ export class Minimap {
       g.fillStyle = ['#e8846b', '#7fb3d9', '#f0c35a', '#9ccf8c'][h.i % 4]; g.strokeStyle = '#4a3426'; g.lineWidth = Math.max(1, px / 300);
       g.beginPath(); g.roundRect(x, y, HOME_SIZE.w * s, HOME_SIZE.d * s, 2); g.fill(); g.stroke();
       const fs = Math.max(9, Math.round(px / 50)); g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#4a3426';
-      g.fillText(String(h.i + 1), ...P(h.x, h.z));
+      if (!this.homes[h.i]) g.fillText(String(h.i + 1), ...P(h.x, h.z));
+      else if (this.homes[h.i]?.kind === 'me') { g.strokeStyle = '#ff5a8a'; g.lineWidth = Math.max(2, px / 160); g.beginPath(); g.roundRect(x - 2, y - 2, HOME_SIZE.w * s + 4, HOME_SIZE.d * s + 4, 4); g.stroke(); }
     }
   }
 

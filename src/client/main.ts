@@ -1645,6 +1645,7 @@ function refreshVillage() {
   const sp = list.find((o) => o.kind === 'spouse'); if (sp) sp.k = friends.find((f) => f.n === sp.name)?.k;
   // a guest's first house waits for them to sign in
   village.setOwners(account.signedIn ? list : [null, ...list], account.signedIn);
+  minimap.setHomes(account.signedIn ? list : [null, ...list]);
 }
 // ---- 小雞賽車場: the race, as this player sees it ----
 let raceS: RaceState | null = null;
@@ -2704,6 +2705,9 @@ minimap.onTravel = (zn) => {
     swimrace: { x: SWIM_TENT.x - Math.sin(SWIM_RACE.a) * 2.2, z: SWIM_TENT.z - Math.cos(SWIM_RACE.a) * 2.2, ry: SWIM_RACE.a },
   };
   let to = fixed[zn.id];
+  // a house in 小雞村: on its front step, facing the door
+  const hm = /^home(\d)$/.exec(zn.id);
+  if (hm) { const h = HOME_PLOTS[+hm[1]]; to = { x: h.step.x, z: h.side * 5.6, ry: h.side > 0 ? 0 : Math.PI }; }
   if (!to) {
     // otherwise: just outside the edge of the place, on the side facing the middle of the island
     const l = Math.hypot(zn.x, zn.z) || 1, d = zn.r + 1.2;
