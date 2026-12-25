@@ -61,7 +61,7 @@ import { matModel } from './picnic';
 import { buildItem, placeOn } from './items';
 import { Volley } from './volley';
 import { buildFestival, currentFestival } from './festivals';
-import { basketball, buildGym, gymInside } from './gym';
+import { basketball, buildGym, gymInside, gymWindowNight } from './gym';
 import { FISH, Fishing } from './fishing';
 import { Reef, TREASURES } from './reef';
 import { Clovers } from './clover';
@@ -3484,7 +3484,7 @@ function frame(frameAt = performance.now()) {
     fishing.update(dt, t, fishers, fx, camDir, me);
     updateCatch(dt, t);
   }
-  gym.windows.emissive.set('#ffe7a8').multiplyScalar(sky.night * 0.8);
+  gym.windows.emissive.set('#ffe7a8').multiplyScalar(sky.night * 0.8); gymWindowNight(sky.night);
   for (const m of gymInside) m.color.set('#eeeeee').lerp(new THREE.Color('#ffe2b0'), sky.night);
   updateFlying(dt);
   for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));

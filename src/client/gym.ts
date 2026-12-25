@@ -245,19 +245,28 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   } else {
     const floor = new THREE.Mesh(box(W + 1, 0.4, D + 1), floorMats(W, D)); floor.position.y = -0.2; floor.receiveShadow = true; g.add(floor);
   }
-  // walls with a coloured band, windows of sky and a ceiling with lights
-  const wallM = toon('#f6f8fb'), band = toon(['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c', '#7ec8ff', '#d8262e'][i]);
+  // walls: painted block-work (white tiles round the pool), a coloured band, windows looking out
+  // over the sea, and a ceiling with lights. The look is all in the walls' paint, not extra pieces.
+  const bandCol = ['#ffd447', '#5b8def', '#5bd18b', '#ff8a3c', '#7ec8ff', '#d8262e'][i], band = toon(bandCol);
+  const wallTex = i === 4 ? tileWall() : blockWall();
+  const wallMat = (len: number) => { const t = wallTex.clone(); t.repeat.set(len / (i === 4 ? 1.2 : 1.6), H / (i === 4 ? 1.2 : 0.8)); t.needsUpdate = true; const m = toon('#ffffff', { map: t }); return m; };
+  const wallMW = wallMat(W + 1), wallMD = wallMat(D + 1);
+  // (each box's long faces carry the paint; its ends and top stay plain)
+  const plainW = toon('#eef1f5'), mats = (m: THREE.Material, along: 'x' | 'z') => along === 'x' ? [plainW, plainW, plainW, plainW, m, m] : [m, m, plainW, plainW, plainW, plainW];
   // walls (the camera bumps into them rather than slipping outside)
-  const back = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); back.position.set(0, H / 2, -D / 2 - 0.25);
-  const front = add(g, new THREE.Mesh(box(W + 1, H, 0.5), wallM)); front.position.set(0, H / 2, D / 2 + 0.25);
-  const sides = [-1, 1].map((s) => { const w = add(g, new THREE.Mesh(box(0.5, H, D + 1), wallM)); w.position.set(s * (W / 2 + 0.25), H / 2, 0); return w; });
+  const back = add(g, new THREE.Mesh(box(W + 1, H, 0.5), mats(wallMW, 'x'))); back.position.set(0, H / 2, -D / 2 - 0.25);
+  const front = add(g, new THREE.Mesh(box(W + 1, H, 0.5), mats(wallMW, 'x'))); front.position.set(0, H / 2, D / 2 + 0.25);
+  const sides = [-1, 1].map((s) => { const w = add(g, new THREE.Mesh(box(0.5, H, D + 1), mats(wallMD, 'z'))); w.position.set(s * (W / 2 + 0.25), H / 2, 0); return w; });
   const walls = [back, front, ...sides];
   for (const w of walls) cutaway(w);
   ([[0, -D / 2, W, 0], [0, D / 2, W, Math.PI], [-W / 2, 0, D, Math.PI / 2], [W / 2, 0, D, -Math.PI / 2]] as const).forEach(([px, pz, rw, ry], k) => {
-    const st = new THREE.Mesh(new THREE.PlaneGeometry(rw, 0.6), band); st.position.set(px, 1.2, pz); st.rotation.y = ry;
+    // on the courts: tall padded panels in the floor's colour up to 1.8 m (for whoever runs into the
+    // wall); in the lobby and round the pool a painted band
+    const padded = i === 1 || i === 2 || i === 3 || i === 5;
+    const st = new THREE.Mesh(new THREE.PlaneGeometry(rw, padded ? 1.8 : 0.6), padded ? padMat(bandCol, rw) : band); st.position.set(px, padded ? 0.9 : 1.2, pz); st.rotation.y = ry;
     st.position.add(new THREE.Vector3(0, 0, 0.02).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry)); g.add(st); decor(walls[k], st);
   });
-  const skyM = new THREE.MeshBasicMaterial({ color: 0xbfe6ff });
+  const skyM = windowView();
   const frameM = toon('#aeb5bf');
   for (let k = -2; k <= 2; k++) {
     const win = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.6), skyM); win.position.set(k * 4.6, 4.6, -D / 2 + 0.02); g.add(win); decor(back, win);
@@ -266,7 +275,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
     const sill = new THREE.Mesh(new RoundedBoxGeometry(3.3, 0.06, 0.2, 2, 0.02), toon('#f4f1ea')); sill.position.set(k * 4.6, 4.6 - 0.9, -D / 2 + 0.1); g.add(sill); decor(back, sill);
   }
   // the ceiling and lamps only show from below, so the camera can look in from above
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), toon('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; g.add(ceil);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), i === 0 ? ceilingTiles(W, D) : toon('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; g.add(ceil);
   const lampM = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
   const lampFrame = new THREE.MeshBasicMaterial({ color: '#c3c7ce' });
   for (let a = -1; a <= 1; a++) for (let b2 = -1; b2 <= 1; b2 += 2) {
@@ -859,4 +868,90 @@ function hallDetail(g: THREE.Group, room: Room, i: number, col: Colliders) {
       col.circles.push({ x: room.x + px + POOL.w / 2 + 0.5, z: room.z + pz + lz, r: 0.35 });
     }
   }
+}
+
+// ---- the sports centre's paint: shared textures, so the walls look built without extra pieces ----
+const gymTex = new Map<string, THREE.Texture>();
+function canvasT(key: string, w: number, h: number, draw: (x: CanvasRenderingContext2D) => void) {
+  let t = gymTex.get(key); if (t) return t;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!);
+  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; gymTex.set(key, t);
+  return t;
+}
+/** painted concrete block-work: courses of blocks in running bond, each a hair off in shade, fine mortar */
+function blockWall() {
+  return canvasT('block', 256, 128, (x) => {
+    x.fillStyle = '#d9dde3'; x.fillRect(0, 0, 256, 128);
+    for (let r = 0; r < 2; r++) for (let k = -1; k < 3; k++) {
+      const bx = k * 128 + (r % 2) * 64, sh = 244 - ((k + 3 + r * 5) % 4) * 2;
+      x.fillStyle = `rgb(${sh},${sh + 1},${sh + 3})`; x.fillRect(bx + 2, r * 64 + 2, 124, 60);
+      x.fillStyle = 'rgba(0,0,0,0.025)'; for (let d = 0; d < 14; d++) x.fillRect(bx + 4 + ((d * 37 + k * 11) % 118), r * 64 + 6 + ((d * 23 + r * 7) % 52), 2, 2);
+    }
+  });
+}
+/** white ceramic wall tiles round the pool, with grey grout and a sheen */
+function tileWall() {
+  return canvasT('tile', 128, 128, (x) => {
+    x.fillStyle = '#c9d3dc'; x.fillRect(0, 0, 128, 128);
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+      x.fillStyle = (a + b) % 5 === 0 ? '#eef6fb' : '#f8fbfd'; x.fillRect(a * 32 + 1, b * 32 + 1, 30, 30);
+      x.fillStyle = 'rgba(255,255,255,0.6)'; x.fillRect(a * 32 + 3, b * 32 + 3, 10, 2);
+    }
+  });
+}
+/** a padded wall panel: vinyl over foam in the floor's colour, a seam every 1.2 m, a cap along the top */
+function padMat(col: string, len: number) {
+  const t = canvasT('pad' + col, 128, 128, (x) => {
+    x.fillStyle = col; x.fillRect(0, 0, 128, 128);
+    const g = x.createLinearGradient(0, 0, 128, 0); g.addColorStop(0, 'rgba(0,0,0,0.12)'); g.addColorStop(0.08, 'rgba(255,255,255,0.10)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(0.92, 'rgba(255,255,255,0.06)'); g.addColorStop(1, 'rgba(0,0,0,0.16)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(0, 0, 2, 128); // the seam
+    x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(0, 0, 128, 8); x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(0, 8, 128, 2); // the cap
+  }).clone();
+  t.repeat.set(len / 1.2, 1); t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+  return toon('#ffffff', { map: t });
+}
+/** what you see out of the windows: sky with clouds over the sea, a far island, the glass's glare */
+function windowView() {
+  const t = canvasT('view', 256, 160, (x) => {
+    const sky = x.createLinearGradient(0, 0, 0, 110); sky.addColorStop(0, '#8fc9f2'); sky.addColorStop(1, '#d4ecfb'); x.fillStyle = sky; x.fillRect(0, 0, 256, 110);
+    x.fillStyle = 'rgba(255,255,255,0.9)'; for (const [cx, cy, r] of [[50, 34, 14], [66, 30, 18], [84, 36, 12], [180, 50, 12], [196, 46, 16], [212, 52, 10]]) { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); }
+    const sea = x.createLinearGradient(0, 110, 0, 160); sea.addColorStop(0, '#5fb3d9'); sea.addColorStop(1, '#3d8fc0'); x.fillStyle = sea; x.fillRect(0, 110, 256, 50);
+    x.fillStyle = '#6aa06a'; x.beginPath(); x.ellipse(150, 112, 34, 7, 0, Math.PI, 0); x.fill(); // a far island on the horizon
+    x.fillStyle = 'rgba(255,255,255,0.5)'; for (let k = 0; k < 8; k++) x.fillRect((k * 41) % 240, 122 + (k % 4) * 8, 14, 1);
+    x.fillStyle = 'rgba(255,255,255,0.16)'; x.beginPath(); x.moveTo(30, 0); x.lineTo(80, 0); x.lineTo(20, 160); x.lineTo(-30, 160); x.fill(); // glare on the glass
+  });
+  viewMat ??= new THREE.MeshBasicMaterial({ map: t });
+  viewDay = t;
+  return viewMat;
+}
+let viewMat: THREE.MeshBasicMaterial | undefined, viewDay: THREE.Texture | undefined;
+/** the same view at night: a deep sky with stars and the moon over a dark sea, its path of light
+ *  on the water, the far island a silhouette with a light or two, and the room's own glare */
+function nightView() {
+  return canvasT('viewN', 256, 160, (x) => {
+    const sky = x.createLinearGradient(0, 0, 0, 110); sky.addColorStop(0, '#0f1838'); sky.addColorStop(1, '#2a3a6a'); x.fillStyle = sky; x.fillRect(0, 0, 256, 110);
+    x.fillStyle = '#ffffff'; for (let k = 0; k < 40; k++) x.fillRect((k * 61) % 256, (k * 37) % 95, k % 7 ? 1 : 2, k % 7 ? 1 : 2);
+    x.fillStyle = '#fff6d8'; x.beginPath(); x.arc(200, 30, 11, 0, Math.PI * 2); x.fill();
+    const sea = x.createLinearGradient(0, 110, 0, 160); sea.addColorStop(0, '#1d2f55'); sea.addColorStop(1, '#101c38'); x.fillStyle = sea; x.fillRect(0, 110, 256, 50);
+    x.fillStyle = 'rgba(255,240,200,0.55)'; for (let k = 0; k < 9; k++) x.fillRect(192 + ((k * 5) % 13) - 6, 113 + k * 5, 16 - (k % 3) * 3, 1.5); // the moon's path on the water
+    x.fillStyle = '#16231c'; x.beginPath(); x.ellipse(110, 112, 34, 7, 0, Math.PI, 0); x.fill();
+    x.fillStyle = '#ffd27a'; x.fillRect(100, 108, 2, 2); x.fillRect(118, 109, 2, 2);
+    x.fillStyle = 'rgba(255,255,255,0.08)'; x.beginPath(); x.moveTo(30, 0); x.lineTo(80, 0); x.lineTo(20, 160); x.lineTo(-30, 160); x.fill();
+  });
+}
+/** day or night out of every floor's windows */
+export function gymWindowNight(n: number) {
+  if (!viewMat || !viewDay) return;
+  const want = n > 0.5 ? nightView() : viewDay;
+  if (viewMat.map !== want) { viewMat.map = want; viewMat.needsUpdate = true; }
+}
+/** the lobby's ceiling: lay-in acoustic tiles in a grid */
+function ceilingTiles(w: number, d: number) {
+  const t = canvasT('ceil', 64, 64, (x) => {
+    x.fillStyle = '#f6f6f3'; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(0,0,0,0.05)'; for (let k = 0; k < 90; k++) x.fillRect((k * 37) % 64, (k * 53) % 64, 1, 1);
+    x.strokeStyle = '#c9ccd2'; x.lineWidth = 2; x.strokeRect(0, 0, 64, 64);
+  }).clone();
+  t.repeat.set(w / 1.2, d / 1.2); t.needsUpdate = true;
+  return toon('#ffffff', { map: t });
 }
