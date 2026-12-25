@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plankDeck } from './decks';
 import { markDynamic } from './bake';
 import { DOCK, FISH_SPOTS, dockAt } from '../shared/constants';
 import { Chick, INK, outline, toon } from './chick';
@@ -66,15 +67,10 @@ export class Fishing {
     const box = (w: number, h: number, d: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.castShadow = true; o.receiveShadow = true; return o; };
     const cyl = (r0: number, r1: number, h: number, m: THREE.Material, seg = 10) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), m); o.castShadow = true; return o; };
     // weathered planks laid across two stringers, each a slightly different shade, with gaps between
-    const shades = ['#b98a5c', '#a87a4e', '#c49a6a', '#9e7148', '#b5875a'].map((c) => toon(c));
     const postM = toon('#7a5536'), dark = toon('#5c3f28'), rope = toon('#d9c49a'), iron = toon('#3a3d44');
     for (const l of [-DOCK.w / 2 + 0.35, DOCK.w / 2 - 0.35]) at(DOCK.len / 2 - 0.5, l, -0.12, box(0.2, 0.22, DOCK.len + 1, dark));
-    let k = 0;
-    for (let t = -1; t < DOCK.len; t += 0.34, k++) {
-      const plank = at(t + 0.17, ((k * 7) % 5 - 2) * 0.02, 0.02, box(DOCK.w, 0.08, 0.3, shades[(k * 3) % shades.length]), Math.PI / 2 + ((k * 5) % 7 - 3) * 0.004);
-      plank.rotation.y = ry;
-      for (const l of [-DOCK.w / 2 + 0.35, DOCK.w / 2 - 0.35]) at(t + 0.17, l, 0.065, new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.01, 6), iron)); // nail heads
-    }
+    // the deck: one slab painted plank by plank (see decks.ts), over the stringers
+    at((DOCK.len - 1) / 2, 0, 0.02, plankDeck(DOCK.w, DOCK.len + 1, 0.08, 0.34, ['#b98a5c', '#a87a4e', '#c49a6a', '#9e7148', '#b5875a'], 0.35));
     // posts down into the water: rope-wrapped near the top, a little cap, a rope rail between
     const postTs: number[] = []; for (let t = 1; t <= DOCK.len; t += 3.5) postTs.push(t);
     for (const t of postTs) for (const s of [-1, 1]) {

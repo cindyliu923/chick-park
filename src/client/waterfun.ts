@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plankDeck } from './decks';
 import { markDynamic, mergeGroup } from './bake';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { softCone } from './soft';
@@ -109,10 +110,7 @@ export class WaterFun {
       const j = new THREE.Group(); j.position.set(b.x, 0, b.z); j.rotation.y = ry; scene.add(j);
       // planks laid across two stringers, each a slightly different shade, with gaps between
       for (const sx of [-0.85, 0.85]) j.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, len).translate(sx, 0.1, len / 2 - 0.5), post));
-      for (let k = 0, n = Math.floor(len / 0.3); k < n; k++) {
-        const pl = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.07, 0.26), toon(['#c79a6a', '#b98a5a', '#d1a676'][k % 3]));
-        pl.position.set(0, 0.31, -0.5 + 0.15 + k * 0.3); pl.rotation.y = ((k * 7) % 5 - 2) * 0.004; j.add(pl);
-      }
+      { const n = Math.floor(len / 0.3), d = plankDeck(2.4, n * 0.3, 0.07, 0.3, ['#c79a6a', '#b98a5a', '#d1a676'], 0.35); d.position.set(0, 0.31, -0.5 + (n * 0.3) / 2); j.add(d); }
       for (const s of [-1, 1]) for (let k = 1; k < len - 0.6; k += 2.5) {
         const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 1.6, 10), post); p.position.set(s * 1.1, -0.15, k); j.add(p);
         j.updateMatrixWorld(true); const pw = j.localToWorld(new THREE.Vector3(s * 1.1, 0, k)); col.circles.push({ x: pw.x, z: pw.z, r: 0.2 });
