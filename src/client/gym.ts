@@ -269,7 +269,7 @@ function buildFloor(room: Room, i: number, col: Colliders) {
   const skyM = windowView();
   const frameM = toon('#aeb5bf');
   for (let k = -2; k <= 2; k++) {
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.6), skyM); win.position.set(k * 4.6, 4.6, -D / 2 + 0.02); g.add(win); decor(back, win);
+    const win = new THREE.Mesh(viewSlice(new THREE.PlaneGeometry(3, 1.6), k + 2, 5), skyM); win.position.set(k * 4.6, 4.6, -D / 2 + 0.02); g.add(win); decor(back, win);
     // an aluminium frame round it, a mullion down the middle and a sill under it
     for (const [w, h, fx, fy] of [[3.16, 0.08, 0, 0.84], [3.16, 0.08, 0, -0.84], [0.08, 1.6, -1.54, 0], [0.08, 1.6, 1.54, 0], [0.06, 1.6, 0, 0]]) { const f = new THREE.Mesh(box(w, h, 0.08), frameM); f.position.set(k * 4.6 + fx, 4.6 + fy, -D / 2 + 0.04); g.add(f); decor(back, f); }
     const sill = new THREE.Mesh(new RoundedBoxGeometry(3.3, 0.06, 0.2, 2, 0.02), toon('#f4f1ea')); sill.position.set(k * 4.6, 4.6 - 0.9, -D / 2 + 0.1); g.add(sill); decor(back, sill);
@@ -913,13 +913,15 @@ function padMat(col: string, len: number) {
 }
 /** what you see out of the windows: sky with clouds over the sea, a far island, the glass's glare */
 function windowView() {
-  const t = canvasT('view', 256, 160, (x) => {
-    const sky = x.createLinearGradient(0, 0, 0, 110); sky.addColorStop(0, '#8fc9f2'); sky.addColorStop(1, '#d4ecfb'); x.fillStyle = sky; x.fillRect(0, 0, 256, 110);
-    x.fillStyle = 'rgba(255,255,255,0.9)'; for (const [cx, cy, r] of [[50, 34, 14], [66, 30, 18], [84, 36, 12], [180, 50, 12], [196, 46, 16], [212, 52, 10]]) { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); }
-    const sea = x.createLinearGradient(0, 110, 0, 160); sea.addColorStop(0, '#5fb3d9'); sea.addColorStop(1, '#3d8fc0'); x.fillStyle = sea; x.fillRect(0, 110, 256, 50);
-    x.fillStyle = '#6aa06a'; x.beginPath(); x.ellipse(150, 112, 34, 7, 0, Math.PI, 0); x.fill(); // a far island on the horizon
-    x.fillStyle = 'rgba(255,255,255,0.5)'; for (let k = 0; k < 8; k++) x.fillRect((k * 41) % 240, 122 + (k % 4) * 8, 14, 1);
-    x.fillStyle = 'rgba(255,255,255,0.16)'; x.beginPath(); x.moveTo(30, 0); x.lineTo(80, 0); x.lineTo(20, 160); x.lineTo(-30, 160); x.fill(); // glare on the glass
+  const t = canvasT('view', 1024, 160, (x) => {
+    // one wide view across the whole row of windows (each window shows its own part of it, see
+    // viewSlice): a few clouds here and there, one far island on the horizon
+    const W2 = 1024;
+    const sky = x.createLinearGradient(0, 0, 0, 110); sky.addColorStop(0, '#8fc9f2'); sky.addColorStop(1, '#d4ecfb'); x.fillStyle = sky; x.fillRect(0, 0, W2, 110);
+    x.fillStyle = 'rgba(255,255,255,0.9)'; for (const [cx, cy, r] of [[90, 34, 14], [108, 30, 18], [128, 36, 12], [470, 50, 12], [488, 46, 16], [504, 52, 10], [820, 28, 13], [838, 25, 16]]) { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); }
+    const sea = x.createLinearGradient(0, 110, 0, 160); sea.addColorStop(0, '#5fb3d9'); sea.addColorStop(1, '#3d8fc0'); x.fillStyle = sea; x.fillRect(0, 110, W2, 50);
+    x.fillStyle = '#6aa06a'; x.beginPath(); x.ellipse(640, 112, 40, 7, 0, Math.PI, 0); x.fill(); // a far island on the horizon
+    x.fillStyle = 'rgba(255,255,255,0.5)'; for (let k = 0; k < 30; k++) x.fillRect((k * 137) % W2, 122 + (k % 4) * 8, 14, 1);
   });
   viewMat ??= new THREE.MeshBasicMaterial({ map: t });
   viewDay = t;
@@ -929,16 +931,24 @@ let viewMat: THREE.MeshBasicMaterial | undefined, viewDay: THREE.Texture | undef
 /** the same view at night: a deep sky with stars and the moon over a dark sea, its path of light
  *  on the water, the far island a silhouette with a light or two, and the room's own glare */
 function nightView() {
-  return canvasT('viewN', 256, 160, (x) => {
-    const sky = x.createLinearGradient(0, 0, 0, 110); sky.addColorStop(0, '#0f1838'); sky.addColorStop(1, '#2a3a6a'); x.fillStyle = sky; x.fillRect(0, 0, 256, 110);
-    x.fillStyle = '#ffffff'; for (let k = 0; k < 40; k++) x.fillRect((k * 61) % 256, (k * 37) % 95, k % 7 ? 1 : 2, k % 7 ? 1 : 2);
-    x.fillStyle = '#fff6d8'; x.beginPath(); x.arc(200, 30, 11, 0, Math.PI * 2); x.fill();
-    const sea = x.createLinearGradient(0, 110, 0, 160); sea.addColorStop(0, '#1d2f55'); sea.addColorStop(1, '#101c38'); x.fillStyle = sea; x.fillRect(0, 110, 256, 50);
-    x.fillStyle = 'rgba(255,240,200,0.55)'; for (let k = 0; k < 9; k++) x.fillRect(192 + ((k * 5) % 13) - 6, 113 + k * 5, 16 - (k % 3) * 3, 1.5); // the moon's path on the water
-    x.fillStyle = '#16231c'; x.beginPath(); x.ellipse(110, 112, 34, 7, 0, Math.PI, 0); x.fill();
-    x.fillStyle = '#ffd27a'; x.fillRect(100, 108, 2, 2); x.fillRect(118, 109, 2, 2);
-    x.fillStyle = 'rgba(255,255,255,0.08)'; x.beginPath(); x.moveTo(30, 0); x.lineTo(80, 0); x.lineTo(20, 160); x.lineTo(-30, 160); x.fill();
+  return canvasT('viewN', 1024, 160, (x) => {
+    // the same panorama at night: one moon (in one window), its path on the water under it, stars
+    const W2 = 1024;
+    const sky = x.createLinearGradient(0, 0, 0, 110); sky.addColorStop(0, '#0f1838'); sky.addColorStop(1, '#2a3a6a'); x.fillStyle = sky; x.fillRect(0, 0, W2, 110);
+    x.fillStyle = '#ffffff'; for (let k = 0; k < 140; k++) x.fillRect((k * 61) % W2, (k * 37) % 95, k % 7 ? 1 : 2, k % 7 ? 1 : 2);
+    x.fillStyle = '#fff6d8'; x.beginPath(); x.arc(330, 30, 11, 0, Math.PI * 2); x.fill();
+    const sea = x.createLinearGradient(0, 110, 0, 160); sea.addColorStop(0, '#1d2f55'); sea.addColorStop(1, '#101c38'); x.fillStyle = sea; x.fillRect(0, 110, W2, 50);
+    x.fillStyle = 'rgba(255,240,200,0.55)'; for (let k = 0; k < 9; k++) x.fillRect(322 + ((k * 5) % 13) - 6, 113 + k * 5, 16 - (k % 3) * 3, 1.5); // the moon's path on the water
+    x.fillStyle = '#16231c'; x.beginPath(); x.ellipse(640, 112, 40, 7, 0, Math.PI, 0); x.fill();
+    x.fillStyle = '#ffd27a'; x.fillRect(628, 108, 2, 2); x.fillRect(650, 109, 2, 2);
   });
+}
+/** a window's own part of the view: window k of n along a wall (so the row of them shows one
+ *  panorama, not the same picture in every pane) */
+export function viewSlice<T extends THREE.BufferGeometry>(geo: T, k: number, n: number): T {
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, (k + uv.getX(i) * 0.8 + 0.1) / n);
+  return geo;
 }
 /** the view out of a window, shared by every room that has one (day or night, see gymWindowNight) */
 export function outsideView() { return windowView(); }

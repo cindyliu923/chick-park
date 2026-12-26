@@ -401,7 +401,7 @@ export class Circuit {
   private lights: THREE.MeshBasicMaterial[] = [];
   private garages: { id: string; x: number; z: number }[] = [];
   /** where you board the ferry back, at the head of the circuit's jetty (world) */
-  readonly stop = W(-70, 72.6);
+  readonly stop = W(-98, 72.6);
   /** the ferries lying at each jetty: the park's, and the circuit's (once it's built) */
   readonly ferries: { main: THREE.Object3D; far: THREE.Object3D | null };
 
@@ -467,7 +467,15 @@ export class Circuit {
     g.updateMatrixWorld(true);
     for (const sx of [-1, 1]) { mesh(gan, box(0.5, 6.2, 0.5), steel, sx * (hw + 1.2), 3.1, 0); mesh(gan, box(1.0, 0.3, 1.0), toon('#9aa3ad'), sx * (hw + 1.2), 0.15, 0); gan.updateMatrixWorld(true); const p = gan.localToWorld(V3(sx * (hw + 1.2), 0, 0)); this.col.circles.push({ x: p.x, z: p.z, r: 0.5 }); }
     mesh(gan, box(C.width + 3.4, 0.9, 0.6), DARK, 0, 6.0, 0);
-    const bn = canvasTex(1024, 128, (c, Wc, Hc) => { c.fillStyle = '#e8473f'; c.fillRect(0, 0, Wc, Hc); c.fillStyle = '#ffffff'; c.font = `900 ${Hc * 0.6}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('小雞賽車場 CHICK CIRCUIT', Wc / 2, Hc / 2 + 4); });
+    const bn = canvasTex(2048, 96, (c, Wc, Hc) => {
+      // the start and finish line's sign, drawn at the banner's own long, thin shape (22 : 1):
+      // chequered ends, 起點・終點 big in the middle, START / FINISH either side of it
+      c.fillStyle = '#e8473f'; c.fillRect(0, 0, Wc, Hc);
+      for (const ox of [0, Wc - 192]) for (let i = 0; i < 16; i++) for (let j = 0; j < 8; j++) { c.fillStyle = (i + j) % 2 ? '#111111' : '#ffffff'; c.fillRect(ox + i * 12, j * 12, 12, 12); }
+      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = `900 ${Hc * 0.72}px ${FONT}`; c.fillText('起點・終點', Wc / 2, Hc / 2 + 3);
+      c.font = `900 ${Hc * 0.42}px ${FONT}`; c.fillText('🏁 START', Wc * 0.25, Hc / 2 + 2); c.fillText('FINISH 🏁', Wc * 0.75, Hc / 2 + 2);
+    });
     for (const sz of [-0.31, 0.31]) { const b2 = mesh(gan, new THREE.PlaneGeometry(C.width + 2.6, 0.7), new THREE.MeshBasicMaterial({ map: bn }), 0, 6.0, sz, false); if (sz < 0) b2.rotation.y = Math.PI; }
     // the five start lights in a black box, facing the grid
     mesh(gan, box(3.6, 0.8, 0.5), DARK, 0, 5.15, -0.3);

@@ -142,7 +142,8 @@ export function ferryPier(parent: THREE.Object3D, p: Pier, col: Colliders, to: s
   // the ropes from the bollards to the boat lying alongside
   { const b = berth(p), bp = V3(b.x, 0, b.z);
     for (const a of [len - 4.4, len - 0.6]) {
-      const from = deck.localToWorld(V3(HW - 0.3, deckY + 0.36, a)), toP = bp.clone().add(V3(0, 1.0, 0)).addScaledVector(d, a - len + 4.6 + (a > len - 2 ? 2.4 : -2.4)).addScaledVector(side, -1.45);
+      // (in the pier's own frame, like the boat's berth)
+      const from = at(a, HW - 0.3).setY(deckY + 0.36), toP = bp.clone().add(V3(0, 1.0, 0)).addScaledVector(d, a - len + 4.6 + (a > len - 2 ? 2.4 : -2.4)).addScaledVector(side, -1.45);
       const mid = from.clone().lerp(toP, 0.5); mid.y -= 0.25;
       mesh(g, new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, toP), 10, 0.025, 5), ROPE, 0, 0, 0, false);
     } }
@@ -179,5 +180,12 @@ export function ferryPier(parent: THREE.Object3D, p: Pier, col: Colliders, to: s
   { const kc = head.localToWorld(V3(0, 0, 0)); col.circles.push({ x: kc.x, z: kc.z, r: 1.1 }); const sc = sb.localToWorld(V3(0, 0, 0)); col.circles.push({ x: sc.x, z: sc.z, r: 0.5 }); const bc = bn.localToWorld(V3(0, 0, 0)); col.circles.push({ x: bc.x, z: bc.z, r: 0.5 }); }
   // and the boat, alongside at the end
   const boat = ferryBoat(), b = berth(p); boat.position.set(b.x, SEA_Y - 0.05, b.z); boat.rotation.y = b.ry; parent.add(boat);
+  // solid: the jetty out over the water (nobody swims through its piles or under its deck) and the
+  // boat lying alongside, stem to stern; the jetty's first steps on the sand stay open to stand on
+  { const w = (q: THREE.Vector3) => parent.localToWorld(q.clone());
+    const j0 = w(at(1.6)), j1 = w(at(len + 0.3));
+    col.segs.push({ ax: j0.x, az: j0.z, bx: j1.x, bz: j1.z, r: HW + 0.1 });
+    const bd = V3(Math.sin(b.ry), 0, Math.cos(b.ry)), b0 = w(V3(b.x, 0, b.z).addScaledVector(bd, -3.9)), b1 = w(V3(b.x, 0, b.z).addScaledVector(bd, 3.9));
+    col.segs.push({ ax: b0.x, az: b0.z, bx: b1.x, bz: b1.z, r: 1.6 }); }
   return { boat, deckY };
 }

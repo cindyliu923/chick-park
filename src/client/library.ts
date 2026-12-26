@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { outsideView } from './gym';
+import { outsideView, viewSlice } from './gym';
 import { mergeRoom } from './bake';
 import { lazyRoom } from './lazy';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -289,16 +289,17 @@ export class Library {
     // tall windows high in the left and front walls (above the picture-book corner and the door),
     // round-headed, in white glazing bars, looking out at the sky over the sea
     { const view = outsideView(), sashM = toon('#f7f2e6'), sillM = toon('#d9c7a6');
-      const tall = (wall: THREE.Mesh, x: number, z: number, ry: number) => {
+      const tall = (wall: THREE.Mesh, x: number, z: number, ry: number, k: number, n: number) => {
         const w = new THREE.Group(); w.position.set(x, 4.5, z); w.rotation.y = ry; g.add(w); decor(wall, w);
-        const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.8), view); w.add(glass);
-        const arch = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20, 0, Math.PI), view); arch.position.y = 0.9; w.add(arch);
+        const glass = new THREE.Mesh(viewSlice(new THREE.PlaneGeometry(1.4, 1.8), k, n), view); w.add(glass);
+        const arch = new THREE.Mesh(viewSlice(new THREE.CircleGeometry(0.7, 20, 0, Math.PI), k, n), view); arch.position.y = 0.9; w.add(arch);
         for (const [bw, bh, bx, by] of [[0.08, 1.9, -0.7, 0], [0.08, 1.9, 0.7, 0], [0.05, 1.8, 0, 0], [1.4, 0.05, 0, 0.1]] as const) { const b = new THREE.Mesh(box(bw, bh, 0.06), sashM); b.position.set(bx, by, 0.02); w.add(b); }
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.04, 6, 20, Math.PI), sashM); ring.position.set(0, 0.9, 0.02); w.add(ring);
         const sill = new THREE.Mesh(box(1.6, 0.08, 0.18), sillM); sill.position.set(0, -0.95, 0.06); w.add(sill);
       };
-      for (const z of [-5, 0, 5]) tall(sides[0], -RW / 2 + 0.02, z, Math.PI / 2);
-      for (const x of [-8, 8]) tall(frontW, x, RD / 2 - 0.02, Math.PI);
+      // (the left wall's three share one view along it, the front wall's two another part of the sea)
+      [-5, 0, 5].forEach((z, k) => tall(sides[0], -RW / 2 + 0.02, z, Math.PI / 2, k, 5));
+      [-8, 8].forEach((x, k) => tall(frontW, x, RD / 2 - 0.02, Math.PI, k + 3, 5));
     }
 
     // tall shelves all along the back wall, and down the right side

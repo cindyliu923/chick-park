@@ -3,8 +3,8 @@ import { CIRCUIT, FERRY, HOME_PLOTS, HOME_SIZE, ISLAND_RADIUS, PATHS, RACE_ARRIV
 /** the places on 小雞賽車場's own island, for its map */
 const C = CIRCUIT;
 export const CIRCUIT_ZONES: Zone[] = [
-  { id: 'cferry', name: '渡輪碼頭（回遊樂園）', x: FERRY.circuit.head.x, z: FERRY.circuit.head.z, r: 3, floor: '' },
-  { id: 'pits', name: '車庫（選車出賽）', x: C.x - 54, z: C.z + 62, r: 4, floor: '' },
+  { id: 'cferry', name: '⛴ 回遊樂園', x: FERRY.circuit.head.x, z: FERRY.circuit.head.z, r: 3, floor: '' },
+  { id: 'pits', name: '🏎️ 車庫', x: C.x - 54, z: C.z + 62, r: 4, floor: '' },
   { id: 'stand', name: '看台', x: C.x + 20, z: C.z + 59, r: 4, floor: '' },
 ];
 void RACE_ARRIVE;
@@ -27,6 +27,8 @@ export class Minimap {
   private size = 0;
   /** where each place name is drawn on the big map, in canvas pixels */
   private labels: { zone: Zone; x: number; y: number; w: number; h: number }[] = [];
+  /** boxes the place names keep clear of (the direction tags) */
+  private reserved: { x: number; y: number; w: number; h: number }[] = [];
   onTravel: (z: Zone) => void = () => {};
   /** who lives in 小雞村's houses as you see it (yours first, if you're signed in), for the map */
   private homes: ({ name: string; kind: string } | null)[] = [];
@@ -94,6 +96,7 @@ export class Minimap {
     const g = this.base.getContext('2d')!, c = px / 2, { cx, cz, s } = this.frame(px);
     const P = (x: number, z: number) => [c + (x - cx) * s, c + (z - cz) * s] as const;
     g.clearRect(0, 0, px, px);
+    this.reserved = [];
     // (your own home goes on the park's map too, out past the bridge)
     const mine = this.homeZones().find((z) => z.id === 'home0' && this.homes[0]?.kind === 'me');
     const zones = this.mode === 'circuit' ? CIRCUIT_ZONES : this.mode === 'village' ? [...this.homeZones(), ...VILLAGE_ZONES] : [...ZONES, ...(mine ? [{ ...mine, x: VILLAGE.bx0 + 1.5, z: 6 }] : [])];
@@ -126,7 +129,7 @@ export class Minimap {
     if (this.big) {
       const a = Math.atan2(C.z, C.x), fs = Math.max(10, Math.round(px / 44)), rx = c + Math.cos(a) * (c - fs * 1.6), ry = c + Math.sin(a) * (c - fs * 1.6);
       g.save(); g.translate(rx, ry); g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = 'rgba(30,79,154,0.9)'; const t = '⛴ 賽車島在這方向', tw = g.measureText(t).width + fs; g.beginPath(); g.roundRect(-tw / 2, -fs * 0.8, tw, fs * 1.6, fs * 0.8); g.fill();
+      g.fillStyle = 'rgba(30,79,154,0.9)'; const t = '⛴ 賽車島在這方向', tw = g.measureText(t).width + fs; g.beginPath(); g.roundRect(-tw / 2, -fs * 0.8, tw, fs * 1.6, fs * 0.8); g.fill(); this.reserved.push({ x: rx, y: ry, w: tw, h: fs * 1.6 });
       g.fillStyle = '#fff'; g.fillText(t, 0, 1); g.restore();
     }
     }
@@ -142,12 +145,12 @@ export class Minimap {
         const w = g.measureText(z.name).width + fs * 0.9, h = fs * 1.6;
         // if it would cover another label, take the nearest free spot in any direction
         // (the hint banner across the top is kept clear too)
-        const clash = (lx: number, ly: number) => Math.hypot(lx - c, ly - c) > c - w / 2 - 6 || [...this.labels, tipBox].some((l) => Math.abs(l.x - lx) < (l.w + w) / 2 + 2 && Math.abs(l.y - ly) < (l.h + h) / 2 + 1);
+        const clash = (lx: number, ly: number) => Math.hypot(lx - c, ly - c) > c - w / 2 - 6 || [...this.labels, ...this.reserved, tipBox].some((l) => Math.abs(l.x - lx) < (l.w + w) / 2 + 2 && Math.abs(l.y - ly) < (l.h + h) / 2 + 1);
         let x = x0, y = y0;
         if (clash(x, y)) {
           let best: [number, number] | null = null, bestD = Infinity;
-          for (let ring = 1; ring <= 6 && !best; ring++) for (let k = 0; k < 12; k++) {
-            const a = (k / 12) * Math.PI * 2, cx = x0 + Math.cos(a) * ring * h * 0.9 * 1.6, cy = y0 + Math.sin(a) * ring * h * 0.9;
+          for (let ring = 1; ring <= 10 && !best; ring++) for (let k = 0; k < 16; k++) {
+            const a = (k / 16) * Math.PI * 2, cx = x0 + Math.cos(a) * ring * h * 0.9 * 1.6, cy = y0 + Math.sin(a) * ring * h * 0.9;
             if (clash(cx, cy)) continue;
             const d = Math.hypot(cx - x0, cy - y0); if (d < bestD) { bestD = d; best = [cx, cy]; }
           }
@@ -213,7 +216,7 @@ export class Minimap {
       // which way the park is, back across the sea
       const an = Math.atan2(-C.z, -C.x), fs = Math.max(10, Math.round(px / 44)), rx = c + Math.cos(an) * (c - fs * 1.6), ry = c + Math.sin(an) * (c - fs * 1.6);
       g.save(); g.translate(rx, ry); g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = 'rgba(30,79,154,0.9)'; const t = '⛴ 小雞遊樂園在這方向', tw = g.measureText(t).width + fs; g.beginPath(); g.roundRect(-tw / 2, -fs * 0.8, tw, fs * 1.6, fs * 0.8); g.fill();
+      g.fillStyle = 'rgba(30,79,154,0.9)'; const t = '⛴ 小雞遊樂園在這方向', tw = g.measureText(t).width + fs; g.beginPath(); g.roundRect(-tw / 2, -fs * 0.8, tw, fs * 1.6, fs * 0.8); g.fill(); this.reserved.push({ x: rx, y: ry, w: tw, h: fs * 1.6 });
       g.fillStyle = '#fff'; g.fillText(t, 0, 1); g.restore();
     }
   }

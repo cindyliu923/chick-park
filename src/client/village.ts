@@ -6,7 +6,7 @@ import { mergeGroup, markDynamic } from './bake';
 import { softCone } from './soft';
 import { buildTrees } from './trees';
 import { clock } from './interiors';
-import { cutaway, decor } from './town';
+import { cameraBlockers, cutaway, decor } from './town';
 import { lazyRoom } from './lazy';
 import type { Colliders } from './world';
 import { HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, STARTER_HOME, VILLAGE, bridgeY, footprint, isFlat, shelfY, type Placed } from '../shared/constants';
@@ -403,6 +403,9 @@ export class Village {
     g.updateMatrixWorld(true);
     const c = [[-W / 2 - 0.15, -D / 2 - 0.15], [W / 2 + 0.15, -D / 2 - 0.15], [W / 2 + 0.15, D / 2 + 0.15], [-W / 2 - 0.15, D / 2 + 0.15]].map(([x, z]) => g.localToWorld(V3(x, 0, z)));
     for (let k = 0; k < 4; k++) this.col.segs.push({ ax: c[k].x, az: c[k].z, bx: c[(k + 1) % 4].x, bz: c[(k + 1) % 4].z, r: 0.3 });
+    // and the camera stops in front of it rather than swinging into its walls (an invisible box of
+    // its footprint and height, not in the scene: nothing draws it)
+    { const cb = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 7, D + 0.4), new THREE.MeshBasicMaterial()); cb.position.copy(g.localToWorld(V3(0, 3.5, 0))); cb.quaternion.copy(g.getWorldQuaternion(new THREE.Quaternion())); cb.updateMatrixWorld(true); cameraBlockers.push(cb); }
     this.glow.push(g.localToWorld(V3(0.86, P + 1.71, fz + 0.26)));
     markDynamic(vacant);
     g.traverse((o) => { const m = (o as THREE.Mesh).material; if (m === glass || m === lampGlass || m === plateMat) markDynamic(o); });

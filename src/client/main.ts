@@ -1717,8 +1717,16 @@ function driveCar(dt: number) {
     myCp = cp;
     if (cp === 0) {
       myLap++;
-      if (myLap > RACE.laps && myDone === null) { myDone = t; drums.chime(); juice.slowmo(0.5, 700); toast(`🏁 完賽！${fmt(t)}`, 4000); }
-      else if (myLap > 1) toast(myLap === RACE.laps ? '最後一圈！🔥' : `第 ${myLap} 圈`, 1800);
+      if (myLap > RACE.laps && myDone === null) {
+        myDone = t; myDoneAt = performance.now(); drums.chime(); juice.slowmo(0.5, 900);
+        // the finish: where you came, your time, the flag waving, confetti over the car
+        const place = raceOrder().filter((x) => x.done !== null && (x.done < t || x.me)).length;
+        raceBanner(`🏁 完賽！`, `第 ${place} 名 ${['🥇', '🥈', '🥉'][place - 1] ?? '🎉'} · ${fmt(t)}`, 5200, 'finish');
+        for (let k = 0; k < 24; k++) fx.spawn(['🎉', '✨', '🏁', '🎊'][k % 4], ['#ffd23f', '#ff7aa8', '#7fd0ff', '#ffffff'][k % 4], new THREE.Vector3(me.x, 2.4, me.z), new THREE.Vector3(Math.cos(k * 0.9) * 2, 2.2 + (k % 3) * 0.6, Math.sin(k * 0.9) * 2), 2.2, 1.1);
+        setTimeout(() => drums.chime(), 400); setTimeout(() => drums.chime(), 800);
+      }
+      else if (myLap === RACE.laps) { raceBanner('最後一圈！', `第 ${myLap} 圈 / 共 ${RACE.laps} 圈 · 衝啊 🔥`, 2400, 'final'); drums.chime(); }
+      else if (myLap > 1) { raceBanner(`第 ${myLap} 圈`, `共 ${RACE.laps} 圈，還有 ${RACE.laps - myLap + 1} 圈`, 2000); drums.hit('rim', 0.5); }
     }
   }
   // the wheels turn with the speed
@@ -1729,11 +1737,22 @@ function raceHud() {
   if (!raceS?.start || !inMyCar()) { if (inSwim()) return; if (!$('raceHud').hidden) $('raceHud').hidden = true; if (!$('raceCount').hidden) $('raceCount').hidden = true; return; }
   const t = raceNow() - raceS.start, order = raceOrder(), place = order.findIndex((x) => x.me) + 1;
   $('raceHud').hidden = false;
-  $('raceHud').innerHTML = `<b>第 ${Math.min(RACE.laps, Math.max(1, myLap))}/${RACE.laps} 圈</b><span>第 ${place || '-'} 名 / ${order.length}</span><span>${t > 0 ? fmt(myDone ?? t) : '0:00.00'}</span><span class="rh-speed">${Math.round(Math.abs(carV) * 7.2)} km/h</span>`;
+  $('raceHud').innerHTML = `<b class="rh-lap">第 <em>${Math.min(RACE.laps, Math.max(1, myLap))}</em> / ${RACE.laps} 圈</b><span>第 ${place || '-'} 名 / ${order.length}</span><span>${t > 0 ? fmt(myDone ?? t) : '0:00.00'}</span><span class="rh-speed">${Math.round(Math.abs(carV) * 7.2)} km/h</span>`;
   const c = $('raceCount');
   if (t < 0 && t > -12_000) { c.hidden = false; c.textContent = t > -5_000 ? String(Math.ceil(-t / 1000)) : `等其他車手… ${Math.ceil(-t / 1000)}`; c.classList.toggle('small', t <= -5_000); }
-  else if (t >= 0 && t < 1200) { c.hidden = false; c.textContent = 'GO!'; c.classList.remove('small'); }
+  else if (t >= 0 && t < 1200) { c.hidden = false; c.textContent = 'GO!'; c.classList.remove('small'); if (!raceGoShown) { raceGoShown = true; raceBanner(`共 ${RACE.laps} 圈`, '跑完回到「起點・終點」拱門就完賽 🏁', 2600); } }
   else c.hidden = true;
+  if (t < 0) raceGoShown = false;
+}
+let raceGoShown = false, myDoneAt = 0;
+/** a big banner across the middle for a moment: a new lap, the last lap, the finish */
+function raceBanner(title: string, sub: string, ms: number, kind = '') {
+  const el = $('raceBanner');
+  el.className = `race-banner ${kind}`;
+  el.innerHTML = `${kind === 'finish' ? '<div class="flag">🏁</div>' : ''}<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+  el.hidden = false; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  clearTimeout((el as unknown as { _t: number })._t);
+  (el as unknown as { _t: number })._t = window.setTimeout(() => (el.hidden = true), ms);
 }
 /** out of the car: walked over to the circuit's shuttle stop, its button right there to go back */
 function toShuttle() {
@@ -1745,11 +1764,16 @@ function raceResults(results: { name: string; car: string; ms: number | null }[]
   const ai = raceS ? Array.from({ length: raceS.ai }, (_, i) => ({ name: AI_NAMES[i % AI_NAMES.length], ms: aiFinish(raceS!.racers.length + i) * 1000, ai: true })) : [];
   raceS = null; $('raceHud').hidden = true; $('raceCount').hidden = true;
   if (!wasIn) return;
-  setTimeout(toShuttle, 300);
+  // (let the finish have its moment first: the banner and the confetti, then the results)
+  const since = myDoneAt ? performance.now() - myDoneAt : 1e9;
+  if (since < 3800) { setTimeout(() => showRaceCard(results, best, ai), 3800 - since); return; }
+  showRaceCard(results, best, ai);
+}
+function showRaceCard(results: { name: string; car: string; ms: number | null }[], best: { name: string; car: string; ms: number }[], ai: { name: string; ms: number; ai: boolean }[]) {
   const all = [...results.map((r) => ({ name: r.name, ms: r.ms, ai: false })), ...ai].sort((x, y) => (x.ms ?? 1e12) - (y.ms ?? 1e12));
   const card = document.createElement('div'); card.className = 'card race-result';
   card.innerHTML = `<h3>🏁 比賽結果</h3><ol>${all.map((r) => `<li class="${r.name === profile.name ? 'me' : ''}"><span>${esc(r.name)}${r.ai ? ' 🤖' : ''}</span><b>${r.ms === null ? '未完賽' : fmt(r.ms)}</b></li>`).join('')}</ol><h4>🏆 本島最快紀錄</h4><ol class="best">${best.slice(0, 5).map((b) => `<li><span>${esc(b.name)}</span><b>${fmt(b.ms)}</b></li>`).join('') || '<li>還沒有紀錄</li>'}</ol>`;
-  const ok = document.createElement('button'); ok.className = 'wa-yes'; ok.textContent = '好'; ok.onclick = () => card.remove(); card.append(ok);
+  const ok = document.createElement('button'); ok.className = 'wa-yes'; ok.textContent = '好'; ok.onclick = () => { card.remove(); toShuttle(); }; card.append(ok);
   document.body.append(card);
   const first = all[0]?.name === profile.name;
   if (first) { drums.chime(); for (let k = 0; k < 10; k++) fx.spawn(['🏆', '✨', '🎉'][k % 3], '#ffd447', new THREE.Vector3(me!.x, 2.5, me!.z), new THREE.Vector3(Math.cos(k) * 1.2, 1.6, Math.sin(k) * 1.2), 1.8, 1); }
@@ -2593,6 +2617,7 @@ function returnGear() {
 // 小雞渡輪 to 小雞賽車場, out on its own island in the south. Instead of a cut, you board and the
 // ferry casts off: the camera rides behind it as it swings out and crosses the sea with the other
 // island ahead, then a fade and you step off at the far jetty (a tap skips it).
+let circuitWarm = false;
 let trip: { msg: string; t0: number; dur: number; eye0: THREE.Vector3; tgt0: THREE.Vector3; eye1: THREE.Vector3; tgt1: THREE.Vector3; faded?: boolean; boat: THREE.Object3D; other: THREE.Object3D | null; home: { p: THREE.Vector3; ry: number }; path: THREE.CubicBezierCurve3 } | null = null;
 function shuttleTrip(to: { x: number; z: number; ry: number; cam?: number }, msg: string, go: boolean) {
   if (!me) return;
@@ -3549,6 +3574,17 @@ function frame(frameAt = performance.now()) {
   if (me && account.signedIn && net && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < 90 && performance.now() - villageAsked > 60_000) { villageAsked = performance.now(); net.send({ t: 'frList' }); }
   hangouts.update(t, dt, sky.night, fx, camDir, me);
   skatePark.update(sky.night);
+  // the circuit's island built and its shaders compiled while you walk up to the ferry, so the
+  // crossing doesn't stall on it
+  if (!circuitWarm && me && Math.hypot(me.x - RACE_STOP.x, me.z - RACE_STOP.z) < 35) {
+    circuitWarm = true;
+    setTimeout(() => {
+      if (needsBuild(RACE_ARRIVE.x, RACE_ARRIVE.z)) ensureAt(RACE_ARRIVE.x, RACE_ARRIVE.z);
+      const r = circuit.root, was = r.visible; r.visible = true;
+      void renderer.compileAsync(r, camera, scene as THREE.Scene).catch(() => {});
+      r.visible = was;
+    }, 60);
+  }
   minimap.setMode(me && onCircuit(me.x, me.z, 40) ? 'circuit' : me && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < VILLAGE.R + 8 ? 'village' : 'main');
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
