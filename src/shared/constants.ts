@@ -749,6 +749,10 @@ export const RACE_CARS = [
 // 雞TA: the town's own cars, open roadsters like the circuit's but in plain paint and on Taiwanese
 // plates, waiting nose-in in the car park at the south end of the old street's cross street.
 // Anyone can take one and drive it anywhere on the island; it stays where you leave it.
+/** the turning circle at the north end of the cross street: asphalt round a planted island */
+export const TURN_CIRCLE = { x: TOWN.crossX - 1.5, z: -TOWN.crossZ - 5, r: 5.2, island: 1.5 };
+/** other paved ground, kept clear of grass and flowers like the areas on the map */
+export const PAVED = [{ x: TURN_CIRCLE.x, z: TURN_CIRCLE.z, r: TURN_CIRCLE.r + 0.3 }, { x: TOWN.crossX, z: -TOWN.crossZ - 1, r: 3.2 }];
 export const CARPARK = { x: TOWN.crossX, z: 39.5, w: 14, d: 13, bayZ: 41.9, bays: [-4.5, -1.5, 1.5, 4.5] };
 export const STREET_CARS = [
   { id: 'auto0', name: '奶油白敞篷車', body: '#f1e8d2', trim: '#8a6a45', no: 0, plate: 'CHK-0520' },
@@ -1382,10 +1386,6 @@ export function jobOffers(who: string, now: number): string[] {
 // ---- the town's traffic: a few cars that run up and down the cross street, turning round in the
 // car park at the south end and round a little turning circle at the north end, keeping to the
 // right, stopping at the crossing's lights and for anyone in the road
-/** the turning circle at the north end of the cross street: asphalt round a planted island */
-export const TURN_CIRCLE = { x: TOWN.crossX - 1.5, z: -TOWN.crossZ - 5, r: 5.2, island: 1.5 };
-/** other paved ground, kept clear of grass and flowers like the areas on the map */
-export const PAVED = [{ x: TURN_CIRCLE.x, z: TURN_CIRCLE.z, r: TURN_CIRCLE.r + 0.3 }, { x: TOWN.crossX, z: -TOWN.crossZ - 1, r: 3.2 }];
 export const TRAFFIC_CARS = [
   { id: 'tr0', name: '', body: '#2d4f8f', trim: '#e9e4d8', no: 0, plate: 'TPE-5168', driver: { species: 'dog', style: 'mochi', color: '#e9a15b' } },
   { id: 'tr1', name: '', body: '#ece6d8', trim: '#2b2d33', no: 0, plate: 'KHH-7749', driver: { species: 'cat', style: 'fluffy', color: '#c9ccd6' } },

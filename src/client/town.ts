@@ -912,7 +912,7 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
     const kerbM = toon('#c9c6bd');
     const gap = Math.asin(Math.min(1, 3.2 / T.r)), mid = Math.atan2(z0 - T.z, X - T.x); // (the opening, facing the street)
     const ring = new THREE.Mesh(new THREE.TorusGeometry(T.r + 0.1, 0.12, 6, 64, Math.PI * 2 - gap * 2), kerbM);
-    ring.rotation.x = Math.PI / 2; ring.rotation.z = -(mid + gap); ring.position.set(T.x, 0.06, T.z); ring.scale.z = 0.6; scene.add(ring);
+    ring.rotation.x = Math.PI / 2; ring.rotation.z = mid + gap; // (its arc starts just past the opening and goes round to the other side of it) ring.position.set(T.x, 0.06, T.z); ring.scale.z = 0.6; scene.add(ring);
     const isl = new THREE.Mesh(new THREE.CylinderGeometry(T.island, T.island + 0.05, 0.16, 32), kerbM); isl.position.set(T.x, 0.08, T.z); isl.receiveShadow = true; scene.add(isl);
     const soil = new THREE.Mesh(new THREE.CircleGeometry(T.island - 0.12, 32), toon('#6a8f3e')); soil.rotation.x = -Math.PI / 2; soil.position.set(T.x, 0.165, T.z); scene.add(soil);
     buildTrees(scene, [{ x: T.x, z: T.z, s: 0.55 }]);

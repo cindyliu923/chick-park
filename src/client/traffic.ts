@@ -32,6 +32,8 @@ export class Traffic {
       for (let k = 0; k < 4; k++) c.update(0.05, k * 0.05, fx, new THREE.Vector3(0, 0, -1));
       (c as unknown as { tag: THREE.Object3D }).tag.visible = false;
       const g = new THREE.Group(); g.add(c.root); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0);
+      // (a character's parts are kept apart for animating; this one sits still, so let them merge)
+      g.traverse((o) => { o.userData.dynamic = false; });
       mergeGroup(g); g.visible = false; scene.add(g);
       this.cars.push({ g, s: 0, v: 0, x: 0, z: 0, ry: 0, waited: 0, tooted: 0 });
     }
