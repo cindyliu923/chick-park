@@ -23,6 +23,8 @@
   cover the map or each other.
 - Security and cost: stay on Cloudflare's free plan; no server game loops; rate-limit and
   cap anything a player can trigger. Never put keys or personal details in the code.
+- **Never change the chick's own design** (its heart eyes, blush with red dots, comb, beak, wings,
+  thin dark legs): it is the owner's character. Restyle the other animals only, unless the owner asks.
 - Reply to the owner in Traditional Chinese.
 - When a change is finished and checked, commit and push it to both `main` and `phase1-mvp`
   (`main` deploys); work that isn't finished stays on its own branch and never goes live.

@@ -26,8 +26,9 @@ export const INK = new THREE.MeshBasicMaterial({ color: 0x3b2a20 });
 export const OUT = new THREE.MeshBasicMaterial({ color: 0x4a3426, side: THREE.BackSide });
 const WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const EYE = new THREE.MeshBasicMaterial({ color: 0x2b1d14 });
-// (a soft blush: pink in the middle, fading out to nothing at its edge)
-const BLUSH = (() => {
+const BLUSH = new THREE.MeshBasicMaterial({ color: 0xff8fa3, transparent: true, opacity: 0.6, depthWrite: false });
+// (the other animals' blush: pink in the middle, fading out to nothing at its edge)
+const SOFT_BLUSH = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,120,150,0.85)'); g.addColorStop(0.55, 'rgba(255,135,160,0.55)'); g.addColorStop(1, 'rgba(255,150,170,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
@@ -36,9 +37,7 @@ const BLUSH = (() => {
 })();
 /** the warm brown low in each eye, under the sparkles, that gives it depth */
 const IRIS = new THREE.MeshBasicMaterial({ color: 0x6e4630 });
-const LEG = toon('#ffa94d');
-/** (testing a look: the eyes as hearts, from the original drawing, or round) */
-const EYE_STYLE = (() => { try { return localStorage.getItem('chick.eyes') ?? 'heart'; } catch { return 'heart'; } })();
+
 const DOT = new THREE.MeshBasicMaterial({ color: 0xff4d4d });
 const RED = toon('#ff5a4f');
 const DARK = toon('#3a3a40');
@@ -436,21 +435,24 @@ export class Chick {
       return mesh;
     };
 
-    // big glossy eyes (hearts, as in the original drawing): dark, a warm brown glow low inside them,
-    // a big sparkle up to the left in both (the same light) and two small ones below
+    // the chick's big heart eyes with sparkles, as in the original drawing (leave them be); the other
+    // animals get big glossy round eyes: dark, a warm brown glow low inside, a big sparkle up to the
+    // left in both (the same light) and two small ones below
     for (const s of [-1, 1]) {
-      const g = new THREE.Group(), round = EYE_STYLE === 'round';
-      if (round) {
+      const g = new THREE.Group();
+      if (!animal) {
+        g.add(new THREE.Mesh(heartGeo, EYE));
+        const h1 = new THREE.Mesh(circle, WHITE); h1.scale.setScalar(0.13); h1.position.set(-0.2, 0.14, 0.01); g.add(h1);
+        const h2 = new THREE.Mesh(circle, WHITE); h2.scale.setScalar(0.06); h2.position.set(0.17, -0.04, 0.01); g.add(h2);
+        g.scale.setScalar(0.3);
+      } else {
         const e = new THREE.Mesh(circle, EYE); e.scale.set(0.48, 0.52, 1); g.add(e);
         const ir = new THREE.Mesh(circle, IRIS); ir.scale.set(0.32, 0.26, 1); ir.position.set(0, -0.2, 0.004); g.add(ir);
-      } else {
-        g.add(new THREE.Mesh(heartGeo, EYE));
-        const ir = new THREE.Mesh(heartGeo, IRIS); ir.scale.setScalar(0.5); ir.position.set(0, -0.16, 0.004); g.add(ir);
+        const h1 = new THREE.Mesh(circle, WHITE); h1.scale.set(0.17, 0.19, 1); h1.position.set(-0.17, 0.16, 0.01); g.add(h1);
+        const h2 = new THREE.Mesh(circle, WHITE); h2.scale.setScalar(0.075); h2.position.set(0.18, -0.12, 0.01); g.add(h2);
+        const h3 = new THREE.Mesh(circle, WHITE); h3.scale.setScalar(0.04); h3.position.set(0.02, -0.26, 0.01); g.add(h3);
+        g.scale.setScalar(0.34);
       }
-      const h1 = new THREE.Mesh(circle, WHITE); h1.scale.set(0.17, 0.19, 1); h1.position.set(-0.17, 0.16, 0.01); g.add(h1);
-      const h2 = new THREE.Mesh(circle, WHITE); h2.scale.setScalar(0.075); h2.position.set(0.18, -0.12, 0.01); g.add(h2);
-      const h3 = new THREE.Mesh(circle, WHITE); h3.scale.setScalar(0.04); h3.position.set(0.02, -0.26, 0.01); g.add(h3);
-      g.scale.setScalar(round ? 0.34 : 0.32);
       this.eyes.push(decal(g, V(s * 0.4, 0.14, 0.9), 0.02));
     }
     // a deeper flush over the blush, shown only after a drink (its own material: it fades per chick)
@@ -458,7 +460,7 @@ export class Chick {
     for (const s of [-1, 1]) { const f = new THREE.Mesh(circle, this.flush); f.scale.set(0.22, 0.13, 1); decal(f, V(s * 0.66, -0.08, 0.75), 0.016); }
     // blush with the red dots from the original drawing
     for (const s of [-1, 1]) {
-      const b = new THREE.Mesh(circle, BLUSH); b.scale.set(0.2, 0.13, 1);
+      const b = animal ? new THREE.Mesh(circle, SOFT_BLUSH) : new THREE.Mesh(circle, BLUSH); if (animal) b.scale.set(0.2, 0.13, 1); else b.scale.set(0.15, 0.09, 1);
       decal(b, V(s * 0.68, -0.1, 0.74), 0.012);
       if (animal) continue;
       for (const [dx, dy] of [[-0.07, 0.02], [0, -0.03], [0.07, 0.02], [0.03, 0.05]]) {
@@ -542,14 +544,12 @@ export class Chick {
         this.legs.push(hip);
         continue;
       }
-      // short, chubby orange legs, a little knee of fluff where they meet the body, and soft round
-      // feet with three plump toes
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.3, 4, 10), LEG); leg.position.y = -0.27; hip.add(outline(leg, 1.18));
-      const heel = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8), LEG); heel.scale.set(1, 0.7, 1); heel.position.set(0, -0.5, 0.01); hip.add(outline(heel, 1.12));
-      for (const a of [-0.5, 0, 0.5]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.52, 8), INK); leg.position.y = -0.27; hip.add(leg);
+      for (const a of [-0.55, 0, 0.55]) {
         const toe = new THREE.Group(); toe.position.y = -0.52; toe.rotation.y = a; hip.add(toe);
-        const tm = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.1, 4, 8), LEG);
-        tm.rotation.x = Math.PI / 2; tm.position.set(0, -0.005, 0.11); toe.add(outline(tm, 1.14));
+        const tm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.16, 8), INK);
+        tm.rotation.x = Math.PI / 2; tm.position.z = 0.08; toe.add(tm);
+        const tp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), INK); tp.position.z = 0.16; toe.add(tp);
       }
       hip.visible = !this.egg;
       this.legs.push(hip);
