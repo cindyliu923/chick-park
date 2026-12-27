@@ -461,8 +461,10 @@ export class Circuit {
     const s0 = trackAt(0), lx0 = s0.x - C.x, lz0 = s0.z - C.z;
     const chk = canvasTex(256, 64, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? '#111111' : '#ffffff'; c.fillRect(i * 16, j * 16, 16, 16); } });
     const band = mesh(g, new THREE.PlaneGeometry(C.width, 1.6), new THREE.MeshLambertMaterial({ map: chk, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), lx0, 0.04, lz0, false);
-    band.rotation.set(-Math.PI / 2, 0, -s0.ry + Math.PI / 2);
-    const gan = new THREE.Group(); gan.position.set(lx0, 0, lz0); gan.rotation.y = s0.ry + Math.PI / 2; g.add(gan);
+    // (the track's heading ry points along the road, so a thing turned by ry has its own x across it:
+    // the band's long side and the gantry's two posts go across the road, the lights face the grid)
+    band.rotation.set(-Math.PI / 2, 0, s0.ry);
+    const gan = new THREE.Group(); gan.position.set(lx0, 0, lz0); gan.rotation.y = s0.ry; g.add(gan);
     const steel = toon('#c9ced6');
     g.updateMatrixWorld(true);
     for (const sx of [-1, 1]) { mesh(gan, box(0.5, 6.2, 0.5), steel, sx * (hw + 1.2), 3.1, 0); mesh(gan, box(1.0, 0.3, 1.0), toon('#9aa3ad'), sx * (hw + 1.2), 0.15, 0); gan.updateMatrixWorld(true); const p = gan.localToWorld(V3(sx * (hw + 1.2), 0, 0)); this.col.circles.push({ x: p.x, z: p.z, r: 0.5 }); }
