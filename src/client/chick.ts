@@ -822,10 +822,12 @@ export class Chick {
     }
     // each one's own little touches, as in the drawing: a tuft of fur on top, the cat's tabby stripes,
     // the fox's pale "eyebrow" spots
-    if (look !== 'rabbit') {
+    if (look === 'panda' || look === 'bear' || look === 'dog' || look === 'fox') {
+      // (a little curl of fur: two or three short, plump locks lying close on the head, swept forward
+      // and to one side, their roots sunk into it)
       const tuftM = look === 'panda' ? toon('#ffffff') : body;
-      for (const [x, h, r] of [[-0.06, 0.2, 0.35], [0.04, 0.26, -0.1], [0.12, 0.17, -0.5]] as const) {
-        const t = leaf(h, 0.1, 0.5, tuftM, 1.1); t.position.copy(surf(V(x, 1, 0.3), -0.03).p).sub(this.combG.position); t.rotation.set(-0.25, 0, r); this.combG.add(t);
+      for (const [x, h, w, r] of [[-0.08, 0.19, 0.14, 0.6], [0.0, 0.25, 0.16, 0.15], [0.09, 0.17, 0.13, -0.3]] as const) {
+        const t = leaf(h, w, 0.6, tuftM, 1.08); t.position.copy(surf(V(x, 1, 0.22), -0.045).p).sub(this.combG.position); t.rotation.set(0.38, 0, r); this.combG.add(t);
       }
     }
     if (look === 'cat') {
