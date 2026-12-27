@@ -32,11 +32,17 @@ const SOFT_BLUSH = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,120,150,0.85)'); g.addColorStop(0.55, 'rgba(255,135,160,0.55)'); g.addColorStop(1, 'rgba(255,150,170,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  // and three little strokes across it, as a blush is drawn
+  x.strokeStyle = 'rgba(235,90,120,0.55)'; x.lineWidth = 2.2; x.lineCap = 'round';
+  for (const dx of [-9, 0, 9]) { x.beginPath(); x.moveTo(32 + dx - 3, 36); x.lineTo(32 + dx + 3, 28); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false });
 })();
 /** the warm brown low in each eye, under the sparkles, that gives it depth */
 const IRIS = new THREE.MeshBasicMaterial({ color: 0x6e4630 });
+// (the panda's and penguin's eyes are a cool dark grey-blue inside, the rabbit's a rosy brown)
+const IRIS_COOL = new THREE.MeshBasicMaterial({ color: 0x4d5566 }), IRIS_ROSE = new THREE.MeshBasicMaterial({ color: 0x8a4a4e });
+const TONGUE = toon('#ff8fa0'), MOUTH_IN = toon('#a8323f');
 
 const DOT = new THREE.MeshBasicMaterial({ color: 0xff4d4d });
 const RED = toon('#ff5a4f');
@@ -53,19 +59,33 @@ export function outline<T extends THREE.Mesh>(mesh: T, s: number): T {
 
 export const BODY_Y = 1.1;
 
-/** Body with a pale front: white face and tummy for penguins, a cream tummy for squirrels. */
-function bellyGeo(base: THREE.Color, pale: THREE.Color, face: boolean) {
-  const g = bodyGeo.clone(), P = g.attributes.position, cols: number[] = [];
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-    // an oval on the front: up to the eyes for the penguin, just the tummy for the squirrel
-    const cy = face ? -0.05 : -0.32, ry = face ? 0.62 : 0.42, rx = face ? 0.7 : 0.5;
-    const inside = z > 0.15 && (x / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
-    const c = inside ? pale : base;
-    cols.push(c.r, c.g, c.b);
+/** Body with a pale front: white face and tummy for penguins, a cream tummy for squirrels. Painted
+ *  onto a texture wrapped round the body (worked out per texel from the same shape), so its edge is
+ *  smooth instead of stepping along the body's facets. */
+const bellyTexes = new Map<string, THREE.Texture>();
+function bellyTex(base: THREE.Color, pale: THREE.Color, face: boolean) {
+  const key = `${base.getHexString()}|${pale.getHexString()}|${face}`;
+  let t = bellyTexes.get(key); if (t) return t;
+  const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x2 = c.getContext('2d')!, img = x2.createImageData(W, H), col = new THREE.Color();
+  // (the penguin's face rounds up into two lobes over the eyes, like a heart; the squirrel's is a
+  // plain oval on its tummy)
+  const cy = face ? -0.05 : -0.32, ry = face ? 0.62 : 0.42, rx = face ? 0.7 : 0.5;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const phi = ((i + 0.5) / W) * Math.PI * 2, th = ((j + 0.5) / H) * Math.PI;
+    const ux = -Math.cos(phi) * Math.sin(th), uy = Math.cos(th), uz = Math.sin(phi) * Math.sin(th);
+    // (the body's shape, as bodyGeo makes it)
+    const k = 1 - 0.07 * uy; let y = uy * 0.86; if (uy < -0.35) y = -0.35 * 0.86 + (uy + 0.35) * 0.86 * 0.55;
+    const x = ux * k, z = uz * 0.94 * k;
+    let d = Math.sqrt((x / rx) ** 2 + ((y - cy) / ry) ** 2);
+    if (face) for (const sx of [-1, 1]) d = Math.min(d, Math.hypot(x - sx * 0.3, y - 0.33) / 0.36);
+    const a = z > 0.15 ? Math.min(1, Math.max(0, (1 - d) / 0.035 + 0.5)) * Math.min(1, (z - 0.15) / 0.05) : 0;
+    col.copy(base).lerp(pale, a);
+    const o = (j * W + i) * 4; img.data[o] = col.r * 255; img.data[o + 1] = col.g * 255; img.data[o + 2] = col.b * 255; img.data[o + 3] = 255;
   }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  return g;
+  x2.putImageData(img, 0, 0);
+  t = new THREE.CanvasTexture(c); t.anisotropy = 4; bellyTexes.set(key, t);
+  return t;
 }
 
 const bodyGeo = (() => {
@@ -375,7 +395,7 @@ export class Chick {
     const YEL = toon(fluffy ? darker : base), YEL2 = toon(darker);
 
     const belly = !fluffy && (look === 'penguin' || look === 'squirrel');
-    this.body = belly ? new THREE.Mesh(bellyGeo(base, new THREE.Color(look === 'penguin' ? '#ffffff' : '#fff1dc'), look === 'penguin'), toon('#ffffff', { vertexColors: true })) : new THREE.Mesh(bodyGeo, YEL);
+    this.body = belly ? new THREE.Mesh(bodyGeo, toon('#ffffff', { map: bellyTex(base, new THREE.Color(look === 'penguin' ? '#ffffff' : '#fff1dc'), look === 'penguin') })) : new THREE.Mesh(bodyGeo, YEL);
     this.body.castShadow = true;
     this.bodyG.add(this.body);
     if (!fluffy) {
@@ -447,13 +467,13 @@ export class Chick {
         g.scale.setScalar(0.3);
       } else {
         const e = new THREE.Mesh(circle, EYE); e.scale.set(0.48, 0.52, 1); g.add(e);
-        const ir = new THREE.Mesh(circle, IRIS); ir.scale.set(0.32, 0.26, 1); ir.position.set(0, -0.2, 0.004); g.add(ir);
+        const ir = new THREE.Mesh(circle, look === 'panda' || look === 'penguin' ? IRIS_COOL : look === 'rabbit' ? IRIS_ROSE : IRIS); ir.scale.set(0.34, 0.28, 1); ir.position.set(0, -0.19, 0.004); g.add(ir);
         const h1 = new THREE.Mesh(circle, WHITE); h1.scale.set(0.17, 0.19, 1); h1.position.set(-0.17, 0.16, 0.01); g.add(h1);
         const h2 = new THREE.Mesh(circle, WHITE); h2.scale.setScalar(0.075); h2.position.set(0.18, -0.12, 0.01); g.add(h2);
         const h3 = new THREE.Mesh(circle, WHITE); h3.scale.setScalar(0.04); h3.position.set(0.02, -0.26, 0.01); g.add(h3);
-        g.scale.setScalar(0.34);
+        g.scale.setScalar(0.38);
       }
-      this.eyes.push(decal(g, V(s * 0.4, 0.14, 0.9), 0.02));
+      this.eyes.push(decal(g, animal ? V(s * 0.41, 0.1, 0.9) : V(s * 0.4, 0.14, 0.9), 0.02));
     }
     // a deeper flush over the blush, shown only after a drink (its own material: it fades per chick)
     this.flush = new THREE.MeshBasicMaterial({ color: 0xff5d78, transparent: true, opacity: 0, depthWrite: false });
@@ -499,6 +519,7 @@ export class Chick {
         upper.position.y = -0.16; arm.add(upper);
         const paw = outline(new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), armM), 1.08);
         paw.scale.set(1, 0.9, 1.05); paw.position.set(0, -0.34, 0.03); arm.add(paw);
+        for (const tx of [-0.05, 0.05]) { const ln = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.045, 2, 6), OUT); ln.position.set(tx, -0.39, 0.18); ln.rotation.x = -0.9; arm.add(ln); }
         if (side > 0) { this.hand.position.set(0, -0.36, 0.14); arm.add(this.hand); }
       } else {
         // chick wings, and the penguin's flippers
@@ -539,6 +560,9 @@ export class Chick {
           legG.add(outline(foot, 1.08));
           const bean = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), toon(look === 'panda' ? '#5a5a62' : '#ffb3c4'));
           bean.scale.set(1, 0.5, 0.7); bean.position.set(0, -0.48, 0.26); legG.add(bean);
+          // two little lines between the toes, on the front of the paw (in the outline's own dark: drawn
+          // together with it, no extra draw)
+          for (const tx of [-0.065, 0.065]) { const ln = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.06, 2, 6), OUT); ln.position.set(tx, -0.43, 0.315); ln.rotation.x = -0.5; legG.add(ln); }
         }
         hip.visible = !this.egg;
         this.legs.push(hip);
@@ -760,8 +784,8 @@ export class Chick {
     if (look === 'panda') {
       // eye patches sit under the heart eyes
       for (const s of [-1, 1]) {
-        const p = new THREE.Mesh(circle, PATCH); p.scale.set(0.24, 0.18, 1);
-        decal(p, V(s * 0.4, 0.12, 0.9), 0.012).rotateZ(s * 0.55);
+        const p = new THREE.Mesh(circle, PATCH); p.scale.set(0.3, 0.23, 1);
+        decal(p, V(s * 0.42, 0.08, 0.9), 0.012).rotateZ(s * 0.55);
       }
     }
     if (look === 'penguin') {
@@ -776,19 +800,42 @@ export class Chick {
     const muzzleCol = look === 'panda' || look === 'fox' || look === 'rabbit' ? new THREE.Color('#ffffff') : look === 'squirrel' ? new THREE.Color('#fff1dc') : base.clone().lerp(new THREE.Color('#fff8ee'), 0.65);
     const mz = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), toon(muzzleCol));
     const mp = surf(V(0, -0.16, 1), -0.12);
-    mz.scale.set(1.15, 0.72, 0.6); mz.position.copy(mp.p);
+    mz.scale.set(look === 'fox' ? 1.5 : 1.15, look === 'fox' ? 0.78 : 0.72, 0.6); mz.position.copy(mp.p); // (the fox's white runs out across its cheeks)
     this.bodyG.add(outline(mz, 1.06));
     const front = mp.p.clone().add(V(0, 0, 0.2));
     this.mouth.copy(front).add(V(0, -0.05, 0.04));
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), look === 'cat' || look === 'rabbit' ? toon('#ff8fa3') : DARK);
     nose.scale.set(1.3, 0.85, 0.8); nose.position.copy(front).add(V(0, 0.07, 0.02));
     this.bodyG.add(nose);
-    const pts = [[-0.1, 0.0], [-0.05, -0.05], [0, -0.01], [0.05, -0.05], [0.1, 0.0]].map(([x, y]) => front.clone().add(V(x, y - 0.03, Math.cos(x * 6) * 0.01)));
-    this.bodyG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.012, 6), INK));
-    if (look === 'squirrel' || look === 'rabbit') {
-      for (const s of [-1, 1]) {
-        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.02), toon('#ffffff'));
-        tooth.position.copy(front).add(V(s * 0.025, -0.1, -0.005)); this.bodyG.add(outline(tooth, 1.2));
+    // a short line down from the nose, then the mouth: a smiling "ω" (the cat and the dog grin with it
+    // open, a pink tongue inside); no buck teeth
+    const at = (x: number, y: number) => front.clone().add(V(x, y, Math.cos(x * 6) * 0.012 - 0.004));
+    const line = (pts: number[][], r = 0.012) => this.bodyG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y]) => at(x, y))), 16, r, 6), INK));
+    line([[0, 0.02], [0, -0.035]]);
+    line([[-0.11, -0.02], [-0.085, -0.06], [-0.04, -0.07], [0, -0.035]]);
+    line([[0, -0.035], [0.04, -0.07], [0.085, -0.06], [0.11, -0.02]]);
+    if (look === 'cat' || look === 'dog') {
+      const mo = new THREE.Mesh(new THREE.CircleGeometry(0.07, 18, Math.PI, Math.PI), MOUTH_IN); mo.scale.set(1, 1.05, 1);
+      mo.position.copy(at(0, -0.045)).add(V(0, 0, 0.004)); this.bodyG.add(mo);
+      const tg = new THREE.Mesh(new THREE.CircleGeometry(0.045, 14, Math.PI, Math.PI), TONGUE); tg.position.copy(at(0, -0.075)).add(V(0, 0, 0.007)); this.bodyG.add(tg);
+      line([[-0.07, -0.045], [-0.05, -0.095], [0, -0.118], [0.05, -0.095], [0.07, -0.045]], 0.01);
+    }
+    // each one's own little touches, as in the drawing: a tuft of fur on top, the cat's tabby stripes,
+    // the fox's pale "eyebrow" spots
+    if (look !== 'rabbit') {
+      const tuftM = look === 'panda' ? toon('#ffffff') : body;
+      for (const [x, h, r] of [[-0.06, 0.2, 0.35], [0.04, 0.26, -0.1], [0.12, 0.17, -0.5]] as const) {
+        const t = leaf(h, 0.1, 0.5, tuftM, 1.1); t.position.copy(surf(V(x, 1, 0.3), -0.03).p).sub(this.combG.position); t.rotation.set(-0.25, 0, r); this.combG.add(t);
+      }
+    }
+    if (look === 'cat') {
+      const stripe = toon(base.clone().offsetHSL(0, 0.05, -0.16));
+      for (const [x, y, len] of [[-0.14, 0.6, 0.1], [0, 0.66, 0.13], [0.14, 0.6, 0.1]] as const) { const st = new THREE.Mesh(circle, stripe); st.scale.set(0.028, len, 1); decal(st, V(x, y, 0.78), 0.014); }
+    }
+    if (look === 'fox') {
+      const cream = toon('#fff1dc');
+      for (const sd of [-1, 1]) {
+        const dot = new THREE.Mesh(circle, cream); dot.scale.set(0.07, 0.05, 1); decal(dot, V(sd * 0.3, 0.42, 0.85), 0.014);
       }
     }
     if (look === 'cat') {
