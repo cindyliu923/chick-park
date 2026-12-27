@@ -7,7 +7,7 @@ import { mergeGroup } from './bake';
 import { lazyRoom } from './lazy';
 import { buildTrees } from './trees';
 import type { Colliders } from './world';
-import { CIRCUIT, FERRY, RACE, RACE_CARS, SEA_Y, TRACK, groundHeight, shelfY, trackAt } from '../shared/constants';
+import { CIRCUIT, FERRY, RACE, RACE_CARS, STREET_CARS, SEA_Y, TRACK, groundHeight, shelfY, trackAt } from '../shared/constants';
 import { ferryPier } from './ferry';
 
 // 小雞賽車場: a circuit on its own island far out to sea. A loop of asphalt with red-and-white kerbs
@@ -154,8 +154,10 @@ function arcTo(z: number, a: number) {
 /** the paint: colour, twin stripes over the bonnet and tail, door shut lines, a vent behind each
  *  front wheel, a pinstripe along the waist, race roundels on the doors and the bonnet */
 const liveries = new Map<string, THREE.Texture>();
+/** every car: the circuit's four, then the town's (plain paint, number plates, no race numbers) */
+const ALL_CARS = [...RACE_CARS, ...STREET_CARS] as { id: string; name: string; body: string; trim: string; no: number; plate?: string }[];
 function livery(k: number) {
-  const def = RACE_CARS[k];
+  const def = ALL_CARS[k], street = !!def.plate;
   let t = liveries.get(def.id); if (t) return t;
   const TW = 1024, TH = 512, X = (z: number) => ((z - ZT) / CAR_L) * TW, Y = (u: number) => (1 - u) * TH;
   t = canvasTex(TW, TH, (c) => {
@@ -164,14 +166,14 @@ function livery(k: number) {
     c.fillStyle = '#2b2d33'; c.fillRect(0, Y(0.07), TW, TH); c.fillRect(0, 0, TW, Y(0.93));
     // twin stripes over the top, broken by the cockpit and running down the headrest
     c.fillStyle = def.trim;
-    for (const off of [-0.034, 0.034]) {
+    for (const off of street ? [] : [-0.034, 0.034]) {
       c.fillRect(X(COCKPIT.z1 + 0.06), Y(0.5 + off + 0.016), X(ZN) - X(COCKPIT.z1 + 0.06), TH * 0.032);
       c.fillRect(0, Y(0.5 + off + 0.016), X(COCKPIT.z0 - 0.06), TH * 0.032);
     }
     for (const side of [1, -1]) {
       const U = (a: number) => { const u = arcTo(-0.1, a)[0]; return side > 0 ? u : 1 - u; };
       // the waist pinstripe
-      c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillRect(X(-1.9), Y(U(0.42)) - 2, X(1.9) - X(-1.9), 4);
+      c.fillStyle = street ? def.trim : 'rgba(255,255,255,0.85)'; c.fillRect(X(-1.9), Y(U(0.42)) - 2, X(1.9) - X(-1.9), street ? 3 : 4); // (a town car: one slim coachline)
       // door shut lines and the handle
       c.strokeStyle = 'rgba(20,20,26,0.55)'; c.lineWidth = 3;
       for (const z of [COCKPIT.z1 - 0.02, COCKPIT.z0 + 0.06]) { c.beginPath(); c.moveTo(X(z), Y(U(-1.0))); c.lineTo(X(z), Y(U(1.05))); c.stroke(); }
@@ -183,11 +185,11 @@ function livery(k: number) {
       // the roundel on the door
       const [, per] = arcTo(-0.1, 0), r = 0.3;
       // (read from outside: the right side's paint runs tail to nose leftwards, the left's upside down)
-      roundel(c, X(-0.12), Y(U(0.08)), r * (TW / CAR_L), r * (TH / per), def.no, side > 0 ? [-1, 0, 0, 1] : [1, 0, 0, -1]);
+      if (!street) roundel(c, X(-0.12), Y(U(0.08)), r * (TW / CAR_L), r * (TH / per), def.no, side > 0 ? [-1, 0, 0, 1] : [1, 0, 0, -1]);
     }
     // and on the bonnet
     const [, perB] = arcTo(1.15, 0);
-    roundel(c, X(1.15), Y(0.5), 0.27 * (TW / CAR_L), 0.27 * (TH / perB), def.no, [0, 1, 1, 0]); // (the top of the number towards the nose)
+    if (!street) roundel(c, X(1.15), Y(0.5), 0.27 * (TW / CAR_L), 0.27 * (TH / perB), def.no, [0, 1, 1, 0]); // (the top of the number towards the nose)
   });
   t.wrapS = THREE.ClampToEdgeWrapping; liveries.set(def.id, t);
   return t;
@@ -247,7 +249,7 @@ function wheelGeos() {
  *  its wheel arches and crowns, the driver's seat in an open cockpit with a low wrap-round screen
  *  and a headrest fairing behind, round lamps, an oval grille, alloy wheels with the brakes behind */
 export function carModel(id: string) {
-  const def = RACE_CARS.find((c) => c.id === id) ?? RACE_CARS[0], k = RACE_CARS.indexOf(def);
+  const def = ALL_CARS.find((c) => c.id === id) ?? ALL_CARS[0], k = ALL_CARS.indexOf(def);
   const g = new THREE.Group();
   const paint = toon('#ffffff', { map: livery(k), vertexColors: true });
   const shell = mesh(g, bodyGeometry(), paint, 0, 0, 0); void shell;
@@ -338,6 +340,18 @@ export function carModel(id: string) {
     const rim = mesh(wg, rg, RIM, 0, 0, 0); rim.scale.x = sx; // (the spokes and nut on the outside of each wheel)
     mesh(wg, new THREE.CylinderGeometry(0.22, 0.22, 0.02, 20).rotateZ(Math.PI / 2), DISC, -sx * 0.06, 0, 0);
   }
+  // a town car's number plates, front and back: white, black border and letters, screwed to a
+  // dark mount (the front one on a short bracket under the nose)
+  if (def.plate) {
+    const pm = plateMat(def.plate), pg = new THREE.PlaneGeometry(0.46, 0.19);
+    const rz = endZ(0, 0.5, -1) - 0.012;
+    mesh(g, new RoundedBoxGeometry(0.5, 0.23, 0.02, 1, 0.008), DARK, 0, 0.5, rz + 0.006);
+    mesh(g, pg, pm, 0, 0.5, rz - 0.006).rotation.y = Math.PI;
+    const fz = endZ(0, 0.42, 1) - 0.02;
+    mesh(g, new THREE.BoxGeometry(0.06, 0.06, 0.12), DARK, 0, 0.36, fz - 0.04); // (the bracket)
+    mesh(g, new RoundedBoxGeometry(0.5, 0.23, 0.02, 1, 0.008), DARK, 0, 0.3, fz + 0.03);
+    mesh(g, pg, pm, 0, 0.3, fz + 0.042);
+  }
   g.userData.car = def.id;
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).material !== GLASS) o.castShadow = true; });
   void INK; void numberDisc;
@@ -345,6 +359,22 @@ export function carModel(id: string) {
   return mergeGroup(g);
 }
 const GLASS_FACE = toon('#a9c6dd');
+const plateMats = new Map<string, THREE.Material>();
+/** a Taiwanese car plate: white, a black rim, the number big in black */
+function plateMat(no: string) {
+  let m = plateMats.get(no);
+  if (!m) {
+    const t = canvasTex(256, 104, (c, Wc, Hc) => {
+      c.fillStyle = '#f7f7f2'; c.fillRect(0, 0, Wc, Hc);
+      c.strokeStyle = '#1b1b1f'; c.lineWidth = 6; c.strokeRect(5, 5, Wc - 10, Hc - 10);
+      c.fillStyle = '#4a4a50'; for (const x of [22, Wc - 22]) { c.beginPath(); c.arc(x, 18, 4, 0, Math.PI * 2); c.fill(); } // (the screws)
+      c.fillStyle = '#1b1b1f'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 62px ${FONT}`;
+      c.fillText(no, Wc / 2, Hc / 2 + 6, Wc - 30);
+    });
+    plateMats.set(no, (m = toon('#ffffff', { map: t })));
+  }
+  return m;
+}
 const mirrorPaints = new Map<string, THREE.Material>();
 const mirrorPaint = (c: string) => { let m = mirrorPaints.get(c); if (!m) mirrorPaints.set(c, (m = toon(c))); return m; };
 /** is (x, y) inside the body's section at z? */

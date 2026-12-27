@@ -743,6 +743,19 @@ export const RACE_CARS = [
   { id: 'yellow', name: '小雞黃', body: '#ffd23f', trim: '#2b2d33', no: 1 },
   { id: 'green', name: '薄荷綠', body: '#3fbf8a', trim: '#ffffff', no: 24 },
 ] as const;
+// 雞TA: the town's own cars, open roadsters like the circuit's but in plain paint and on Taiwanese
+// plates, waiting nose-in in the car park at the south end of the old street's cross street.
+// Anyone can take one and drive it anywhere on the island; it stays where you leave it.
+export const CARPARK = { x: TOWN.crossX, z: 39.5, w: 14, d: 13, bayZ: 41.9, bays: [-4.5, -1.5, 1.5, 4.5] };
+export const STREET_CARS = [
+  { id: 'auto0', name: '奶油白敞篷車', body: '#f1e8d2', trim: '#8a6a45', no: 0, plate: 'CHK-0520' },
+  { id: 'auto1', name: '薄荷綠敞篷車', body: '#7fcbb0', trim: '#f4efe2', no: 0, plate: 'PIO-8888' },
+  { id: 'auto2', name: '櫻桃紅敞篷車', body: '#c8323a', trim: '#f4efe2', no: 0, plate: 'BAK-1688' },
+  { id: 'auto3', name: '天空藍敞篷車', body: '#5f9fd8', trim: '#f4efe2', no: 0, plate: 'EGG-3939' },
+].map((c, k) => ({ ...c, x: CARPARK.x + CARPARK.bays[k], z: CARPARK.bayZ, ry: 0 }));
+export const STREET_CAR_BY_ID: Record<string, (typeof STREET_CARS)[number]> = Object.fromEntries(STREET_CARS.map((c) => [c.id, c]));
+/** a town car's body for bumping into: half its length and width (to the outside of the wheels) */
+export const CAR_HALF = { l: 2.3, w: 1.12 };
 /** the starting grid: two by two behind the line, a car's length apart */
 export const raceGrid = (slot: number) => trackAt(-10 - Math.floor(slot / 2) * 9, (slot % 2 ? -1 : 1) * 3.2);
 /** the shuttle stop on the island, and where the shuttle drops you at the circuit */
@@ -951,6 +964,7 @@ export const ZONES: Zone[] = [
   { id: 'volley', name: '沙灘排球', x: VOLLEY.x, z: VOLLEY.z, r: 11, floor: '#f6e3b0' },
   { id: 'nightmarket', name: '啾啾夜市', x: 57.5, z: 0, r: 15, floor: '#ffd1a8' },
   { id: 'town', name: '啾啾老街', x: -58, z: 0, r: 26, floor: '#c9ccd6' },
+  { id: 'carpark', name: '🅿️ 停車場', x: CARPARK.x, z: CARPARK.z, r: 7.5, floor: '' },
   { id: 'shrine', name: '啾啾神社', x: SHRINE.x, z: SHRINE.z + 2, r: 10, floor: '#e9e2d4' },
   { id: 'cinema', name: '露天電影院', x: CINEMA.x, z: CINEMA.z + 2, r: 11, floor: '#d7ecc6' },
   { id: 'gate', name: '入口大門', x: GATE.x, z: GATE.z - 4, r: 5, floor: '#f6e8c0' },
@@ -1072,6 +1086,7 @@ export const SPOTS: Spot[] = [
   ...VENDING.map((v, i) => ({ id: `vend${i}`, kind: 'shop' as const, x: v.x + Math.sin(v.ry) * 1.3, z: v.z + Math.cos(v.ry) * 1.3, ry: v.ry + Math.PI })),
   { id: 'throne', kind: 'sit', x: HALL.x, z: HALL.z - HALL.d / 2 + 3.2, ry: 0 },
   ...SCOOTERS.map((sc) => ({ id: sc.id, kind: 'drive' as const, x: sc.x, z: sc.z, ry: sc.ry })),
+  ...STREET_CARS.map((c) => ({ id: c.id, kind: 'drive' as const, x: c.x, z: c.z, ry: c.ry })),
   ...TRAM_STATIONS.map((st) => ({ id: st.id, kind: 'ride' as const, x: st.x, z: st.z, ry: st.a + Math.PI, seats: TRAM.cars * TRAM.seatsPerCar - TRAM.seatsPerCar, pool: 'tram' })),
 ];
 export const SPOT_BY_ID: Record<string, Spot> = Object.fromEntries(SPOTS.map((s) => [s.id, s]));
