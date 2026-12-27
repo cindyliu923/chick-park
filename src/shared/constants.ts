@@ -1147,7 +1147,7 @@ export function onPath(x: number, z: number, pad = 0) {
   return [...PATHS, ...ROADS].some(([ax, az, bx, bz, w]) => distToSegment(x, z, ax, az, bx, bz) < w / 2 + pad);
 }
 export function inZone(x: number, z: number, pad = 0) {
-  return ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r + pad);
+  return ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r + pad) || PAVED.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + pad);
 }
 
 export const TREES: { x: number; z: number; s: number }[] = (() => {
@@ -1375,4 +1375,36 @@ export function jobOffers(who: string, now: number): string[] {
     if (d.dist > 35 && !out.includes(id) && !out.some((o) => o.startsWith(`${a.id}>`))) out.push(id);
   }
   return out;
+}
+
+// ---- the town's traffic: a few cars that run up and down the cross street, turning round in the
+// car park at the south end and round a little turning circle at the north end, keeping to the
+// right, stopping at the crossing's lights and for anyone in the road
+/** the turning circle at the north end of the cross street: asphalt round a planted island */
+export const TURN_CIRCLE = { x: TOWN.crossX - 1.5, z: -TOWN.crossZ - 5, r: 5.2, island: 1.5 };
+/** other paved ground, kept clear of grass and flowers like the areas on the map */
+export const PAVED = [{ x: TURN_CIRCLE.x, z: TURN_CIRCLE.z, r: TURN_CIRCLE.r + 0.3 }, { x: TOWN.crossX, z: -TOWN.crossZ - 1, r: 3.2 }];
+export const TRAFFIC_CARS = [
+  { id: 'tr0', name: '', body: '#2d4f8f', trim: '#e9e4d8', no: 0, plate: 'TPE-5168', driver: { species: 'dog', style: 'mochi', color: '#e9a15b' } },
+  { id: 'tr1', name: '', body: '#ece6d8', trim: '#2b2d33', no: 0, plate: 'KHH-7749', driver: { species: 'cat', style: 'fluffy', color: '#c9ccd6' } },
+  { id: 'tr2', name: '', body: '#7b2f45', trim: '#f4efe2', no: 0, plate: 'TXG-2266', driver: { species: 'bear', style: 'egg', color: '#b07a4a' } },
+];
+/** the way round, keeping right (north is -z): up the east side of the cross street, round the
+ *  turning circle, down the west side, and round the car park's aisle back to the start */
+export const TRAFFIC_ROUTE: [number, number][] = (() => {
+  const X = TOWN.crossX, T = TURN_CIRCLE, up = X + 1.5, down = X - 1.5, R = 3.4;
+  const round: [number, number][] = [0.15, 0.5, 0.85, 1.2, 1.45].map((u) => { const a = -u * Math.PI; return [T.x + Math.cos(a) * R, T.z + Math.sin(a) * R] as [number, number]; });
+  return [
+    [up, 29], [up, 12], [up, -12], [up, -27.5],
+    [T.x + R * 0.92, T.z + 1.6], ...round,
+    [down, -28.5], [down, -12], [down, 12], [down, 29],
+    [X - 2.8, 33], [X - 1.2, 36.6], [X + 2.0, 36.8], [X + 3.0, 33.6], [up, 30.8],
+  ];
+})();
+export const TRAFFIC = { speed: 7, stopFront: TOWN.road / 2 + 1.1 };
+/** the crossing's lights, on the shared clock: 0 green, 1 yellow, 2 red, for the main road and the
+ *  cross street (a 24 s cycle with a moment of red both ways between them) */
+export function trafficPhase(ms: number) {
+  const t = (ms / 1000) % 24;
+  return { main: t < 8 ? 0 : t < 10 ? 1 : 2, cross: t >= 12 && t < 20 ? 0 : t >= 20 && t < 22 ? 1 : 2 } as { main: 0 | 1 | 2; cross: 0 | 1 | 2 };
 }

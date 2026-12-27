@@ -5,12 +5,14 @@ import { markDynamic, mergeGroup, mergeRoom } from './bake';
 import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { CARPARK, JOB_BOARD, NIGHT_MARKET, ROADS, SCOOTERS, STREET_CARS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
+import { CARPARK, JOB_BOARD, TURN_CIRCLE, trafficPhase, NIGHT_MARKET, ROADS, SCOOTERS, STREET_CARS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, live, lookAtVisitor, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { buildItem, goldfishModel, placeOn } from './items';
 import { vehicleModel } from './vehicles';
 import { carModel } from './race';
+import { sharedNow } from './clock';
+import { buildTrees } from './trees';
 import { furnish, pottedPlant } from './interiors';
 import { postBoxModel } from './props';
 import type { Colliders } from './world';
@@ -898,6 +900,24 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
     bd.updateMatrixWorld(true); glow.push(bd.localToWorld(new THREE.Vector3(0, 2.05, 0.52)));
     { const a = bd.localToWorld(new THREE.Vector3(-0.95, 0, 0)), b = bd.localToWorld(new THREE.Vector3(0.95, 0, 0)); col.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 0.12 }); }
   }
+  // ---- the turning circle at the north end of the cross street: the road carried on into a round
+  // of asphalt with a low kerb, a planted island in the middle with a small tree
+  {
+    const T = TURN_CIRCLE, X = TOWN.crossX, z0 = -TOWN.crossZ, z1 = T.z;
+    const link = new THREE.Mesh(new THREE.PlaneGeometry(6, z0 - z1), paint('tex-asphalt', 6 / 5, (z0 - z1) / 5, '#d8dce4'));
+    link.rotation.x = -Math.PI / 2; link.position.set(X, 0.014, (z0 + z1) / 2); link.receiveShadow = true; scene.add(link);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(T.r, 48), paint('tex-asphalt', (T.r * 2) / 5, (T.r * 2) / 5, '#d8dce4'));
+    disc.rotation.x = -Math.PI / 2; disc.position.set(T.x, 0.014, T.z); disc.receiveShadow = true; scene.add(disc);
+    // the kerb round the outside (open where the street comes in) and round the island
+    const kerbM = toon('#c9c6bd');
+    const gap = Math.asin(Math.min(1, 3.2 / T.r)), mid = Math.atan2(z0 - T.z, X - T.x); // (the opening, facing the street)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(T.r + 0.1, 0.12, 6, 64, Math.PI * 2 - gap * 2), kerbM);
+    ring.rotation.x = Math.PI / 2; ring.rotation.z = -(mid + gap); ring.position.set(T.x, 0.06, T.z); ring.scale.z = 0.6; scene.add(ring);
+    const isl = new THREE.Mesh(new THREE.CylinderGeometry(T.island, T.island + 0.05, 0.16, 32), kerbM); isl.position.set(T.x, 0.08, T.z); isl.receiveShadow = true; scene.add(isl);
+    const soil = new THREE.Mesh(new THREE.CircleGeometry(T.island - 0.12, 32), toon('#6a8f3e')); soil.rotation.x = -Math.PI / 2; soil.position.set(T.x, 0.165, T.z); scene.add(soil);
+    buildTrees(scene, [{ x: T.x, z: T.z, s: 0.55 }]);
+    solid(T.x, T.z, T.island);
+  }
   for (const c of STREET_CARS) {
     const g = carModel(c.id, true);
     g.position.set(c.x, 0, c.z); g.rotation.y = c.ry;
@@ -928,7 +948,15 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
   scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x3b2a20 })));
   await pause(); // (a breath between parts, so the page stays alive while the town is built)
   // traffic lights at the crossing
-  const lamps: THREE.Mesh[][] = [];
+  const lamps: THREE.Mesh[][] = [], crossLamps: THREE.Mesh[][] = [];
+  // (and two more for the cross street, on the far right corner for whoever comes up or down it)
+  for (const [x, z, ry] of [[TOWN.crossX + 4, -(TOWN.road / 2 + 0.6), 0], [TOWN.crossX - 4, TOWN.road / 2 + 0.6, Math.PI]] as const) {
+    const g = new THREE.Group();
+    add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.4, 8), toon('#5b6f8a'))).position.y = 1.7;
+    add(g, new THREE.Mesh(box(0.4, 1.2, 0.35), toon('#3b3b40')), 1.06).position.y = 3.6;
+    crossLamps.push(['#ff4d3d', '#ffd447', '#3fdc6a'].map((c, k) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.13, 16), new THREE.MeshBasicMaterial({ color: c })); m.position.set(0, 3.95 - k * 0.36, 0.18); g.add(m); return m; }));
+    g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); solid(x, z, 0.2);
+  }
   for (const [sx, sz] of [[1, 1], [-1, -1]]) {
     const g = new THREE.Group();
     add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.4, 8), toon('#5b6f8a'))).position.y = 1.7;
@@ -1008,8 +1036,10 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
         }
       }
       // traffic lights cycle green → yellow → red
-      const phase = Math.floor(t / 4) % 3;
-      for (const ls of lamps) ls.forEach((m, k) => ((m.material as THREE.MeshBasicMaterial).color.set(k === 2 - phase ? ['#3fdc6a', '#ffd447', '#ff4d3d'][phase] : '#555560')));
+      // (on the shared clock, so everyone, and the town's cars, see the same light)
+      const ph = trafficPhase(sharedNow()), lit = (ls: THREE.Mesh[], p: number) => ls.forEach((m, k) => ((m.material as THREE.MeshBasicMaterial).color.set(k === 2 - p ? ['#3fdc6a', '#ffd447', '#ff4d3d'][p] : '#555560')));
+      for (const ls of lamps) lit(ls, ph.main);
+      for (const ls of crossLamps) lit(ls, ph.cross);
       for (const m of lanternMats) { m.userData.plain = false; m.emissive.set('#ff5a2a').multiplyScalar(night * (0.55 + Math.sin(t * 2) * 0.05)); }
       stallBulb.color.set('#fff1cf').lerp(new THREE.Color('#ffc45e'), night);
       charcoal.color.set('#5a2a1a').lerp(new THREE.Color('#ff6a2a'), 0.45 + Math.sin(t * 3) * 0.15);

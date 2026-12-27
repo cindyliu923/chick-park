@@ -6,7 +6,7 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, type Put, LENT, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
-  JOB_BOARD, jobDef, CIRCUIT, RACE, RACE_CARS, STREET_CARS, STREET_CAR_BY_ID, CAR_HALF, CARPARK, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
+  JOB_BOARD, jobDef, TOWN, CIRCUIT, RACE, RACE_CARS, STREET_CARS, STREET_CAR_BY_ID, CAR_HALF, CARPARK, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
   FURNITURE, FURN_SHOW, placeOk, footprint, type Placed, type FurnitureId,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
@@ -42,6 +42,7 @@ import { SONGS } from '../shared/songs';
 import { Village, type Owner } from './village';
 import { Circuit, carModel, aiAt, aiFinish, AI_NAMES } from './race';
 import { Errands } from './errands';
+import { Traffic, type Blocker } from './traffic';
 import { SwimCourse, SWIM_AI_NAMES, swimAiAt, swimAiFinish, swimProgress } from './swimrace';
 import { SWIM_RACE, SWIM_CPS, swimAt, swimSlot, swimCheckpoint, swimLocal } from '../shared/constants';
 import { buildFurniture } from './furniture';
@@ -1773,8 +1774,10 @@ function nextStation() {
   radio.tune(radioPick); music.duck(radioPick >= 0);
   toast(radioPick < 0 ? '📻 收音機關掉了' : `📻 ${STATIONS[radioPick].name}`, 1800);
 }
-/** every town car that isn't yours, where it is: parked, or under someone else driving it */
-function carBodies() {
+/** every car that isn't yours, where it is: the town's cars parked or under someone else driving
+ *  them, and the traffic going up and down the cross street */
+function carBodies() { return [...streetBodies(), ...traffic.bodies()]; }
+function streetBodies() {
   const out: { x: number; z: number; ry: number }[] = [];
   for (const c of STREET_CARS) {
     if (me?.spot === c.id && me.activity === 'drive') continue;
@@ -1852,6 +1855,17 @@ function carHud() {
 }
 $('btnRadio').addEventListener('click', () => { drums.unlock(); nextStation(); });
 $('btnHorn').addEventListener('click', () => { drums.unlock(); honk(); });
+// ---- the town's traffic: fed everything that's in the road, each frame
+const traffic = new Traffic(scene, fx);
+function trafficTick(dt: number) {
+  const bl: Blocker[] = [], lumps = (c: { x: number; z: number; ry: number }) => { for (const o of [-1.2, 0, 1.2]) bl.push({ x: c.x + Math.sin(c.ry) * o, z: c.z + Math.cos(c.ry) * o, r: 1.1 }); };
+  if (me) { if (inTownCar() || inMyCar()) lumps(me); else bl.push({ x: me.x, z: me.z, r: 0.55, person: true }); }
+  for (const r of remotes.values()) { if (!r.chick.root.visible) continue; const p = r.chick.root.position; if (r.p.a === 'drive' && (isAuto(r.p.spot) || r.p.spot?.startsWith('car:'))) lumps({ x: p.x, z: p.z, ry: r.chick.root.rotation.y }); else bl.push({ x: p.x, z: p.z, r: 0.55, person: true }); }
+  for (const o of npcs.circles()) bl.push({ x: o.x, z: o.z, r: 0.55, person: true });
+  for (const c of streetBodies()) lumps(c);
+  const show = !!me && Math.hypot(me.x - TOWN.crossX, me.z) < 95 && !roomAt(me.x, me.z, 0.5);
+  traffic.update(dt, sharedNow(), bl, show, (x, z) => { const d = me ? Math.hypot(x - me.x, z - me.z) : 99; horn(drums, Math.max(0, 1 - d / 35) * 0.7); });
+}
 // ---- 小雞跑腿: the board's list, the errand on its way, and how it ended
 const errands = new Errands(scene);
 let jobSent = 0;
@@ -3685,6 +3699,7 @@ function frame(frameAt = performance.now()) {
   if (!clovers) clovers = new Clovers(scene, cloverOk);
   clovers.update(sharedNow(), t, me, fx);
   cloverHint(t);
+  trafficTick(dt);
   npcs.update(dt, t, rideNow(), me, fx, camDir, [...remotes.values()].filter((r) => r.chick.root.visible && !r.p.spot).map((r) => r.chick.root.position), npcOutOfCars);
   festDeco.update(dt, t, sky.night, camera.position, me);
   {

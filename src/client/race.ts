@@ -7,7 +7,7 @@ import { mergeGroup } from './bake';
 import { lazyRoom } from './lazy';
 import { buildTrees } from './trees';
 import type { Colliders } from './world';
-import { CIRCUIT, FERRY, RACE, RACE_CARS, STREET_CARS, SEA_Y, TRACK, groundHeight, shelfY, trackAt } from '../shared/constants';
+import { CIRCUIT, FERRY, RACE, RACE_CARS, STREET_CARS, TRAFFIC_CARS, SEA_Y, TRACK, groundHeight, shelfY, trackAt } from '../shared/constants';
 import { ferryPier } from './ferry';
 
 // 小雞賽車場: a circuit on its own island far out to sea. A loop of asphalt with red-and-white kerbs
@@ -155,7 +155,7 @@ function arcTo(z: number, a: number) {
  *  front wheel, a pinstripe along the waist, race roundels on the doors and the bonnet */
 const liveries = new Map<string, THREE.Texture>();
 /** every car: the circuit's four, then the town's (plain paint, number plates, no race numbers) */
-const ALL_CARS = [...RACE_CARS, ...STREET_CARS] as { id: string; name: string; body: string; trim: string; no: number; plate?: string }[];
+const ALL_CARS = [...RACE_CARS, ...STREET_CARS, ...TRAFFIC_CARS] as { id: string; name: string; body: string; trim: string; no: number; plate?: string }[];
 function livery(k: number) {
   const def = ALL_CARS[k], street = !!def.plate;
   let t = liveries.get(def.id); if (t) return t;
