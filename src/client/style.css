@@ -786,3 +786,10 @@ body.trip #hud { visibility: hidden; }
 .trip-cap b { font-size: 28px; font-weight: 900; color: #fff; -webkit-text-stroke: 2px #4a3426; paint-order: stroke fill; text-shadow: 0 4px 0 #4a3426; white-space: nowrap; }
 .trip-cap span { font-size: 15px; font-weight: 800; color: #4a3426; background: rgba(255, 250, 238, .92); border: 2px solid #4a3426; border-radius: 999px; padding: 4px 14px; }
 @keyframes tripIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translateX(-50%); } }
+
+/* 雞TA: the dashboard while you drive a town car (top middle, clear of the stick and the buttons) */
+.car-hud { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 62px); transform: translateX(-50%); z-index: 6; display: flex; gap: 8px; align-items: center; pointer-events: none; }
+.car-hud .ch-speed { white-space: nowrap; background: rgba(43, 45, 51, 0.85); color: #ffd23f; font-weight: 900; font-size: 18px; padding: 6px 12px; border-radius: 12px; min-width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
+.car-hud .ch-btn { pointer-events: auto; background: #fffaf0; border: 2px solid #4a3426; border-radius: 14px; padding: 6px 12px; font: inherit; font-weight: 800; font-size: 14px; color: #4a3426; box-shadow: 0 3px 0 #4a3426; white-space: nowrap; }
+.car-hud .ch-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #4a3426; }
+@media (max-width: 560px) { .car-hud { top: calc(env(safe-area-inset-top, 0px) + 162px); } .car-hud .ch-btn { font-size: 12px; padding: 5px 9px; } .car-hud .ch-speed { font-size: 15px; min-width: 70px; } }

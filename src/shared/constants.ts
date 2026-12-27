@@ -73,7 +73,7 @@ export const EMOTES = [
 export type EmoteId = (typeof EMOTES)[number]['id'] | 'sip' | 'bow';
 /** the mini-games that report a score at the end of a round */
 export const MINIGAMES = ['hoop', 'fish', 'boulder', 'beer', 'tea', 'banana', 'carousel'] as const;
-export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip', 'bump', 'ollie', 'swish'];
+export const EMOTE_IDS: readonly string[] = [...EMOTES.map((e) => e.id), 'sip', 'bow', 'shoot', 'swing', 'catch', 'trip', 'bump', 'ollie', 'swish', 'horn'];
 
 // ---------------------------------------------------------------------------
 // Things you can buy and hold. kind: drink/food get used up; keep stays with you.
@@ -754,6 +754,8 @@ export const STREET_CARS = [
   { id: 'auto3', name: '天空藍敞篷車', body: '#5f9fd8', trim: '#f4efe2', no: 0, plate: 'EGG-3939' },
 ].map((c, k) => ({ ...c, x: CARPARK.x + CARPARK.bays[k], z: CARPARK.bayZ, ry: 0 }));
 export const STREET_CAR_BY_ID: Record<string, (typeof STREET_CARS)[number]> = Object.fromEntries(STREET_CARS.map((c) => [c.id, c]));
+/** a town car left out of the car park goes back to its bay after this long untouched */
+export const CAR_RETURN_MS = 20 * 60_000;
 /** a town car's body for bumping into: half its length and width (to the outside of the wheels) */
 export const CAR_HALF = { l: 2.3, w: 1.12 };
 /** the starting grid: two by two behind the line, a car's length apart */

@@ -248,7 +248,8 @@ function wheelGeos() {
 /** an open racing roadster of the old kind at a chick's scale, forward +z: one flowing body with
  *  its wheel arches and crowns, the driver's seat in an open cockpit with a low wrap-round screen
  *  and a headrest fairing behind, round lamps, an oval grille, alloy wheels with the brakes behind */
-export function carModel(id: string) {
+/** a car; `still` for one standing parked, whose wheels never turn (merged in with the rest: fewer draws) */
+export function carModel(id: string, still = false) {
   const def = ALL_CARS.find((c) => c.id === id) ?? ALL_CARS[0], k = ALL_CARS.indexOf(def);
   const g = new THREE.Group();
   const paint = toon('#ffffff', { map: livery(k), vertexColors: true });
@@ -335,7 +336,7 @@ export function carModel(id: string) {
   // ---- the wheels: tyre and alloy turning together, the brake disc behind the spokes
   const [tg, rg] = wheelGeos();
   for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-    const wg = new THREE.Group(); wg.position.set(sx * (halfW(sz * WHEEL_Z) - 0.2), WHEEL_R, sz * WHEEL_Z); g.add(wg); wg.userData.wheel = true; wg.userData.dynamic = true;
+    const wg = new THREE.Group(); wg.position.set(sx * (halfW(sz * WHEEL_Z) - 0.2), WHEEL_R, sz * WHEEL_Z); g.add(wg); if (!still) { wg.userData.wheel = true; wg.userData.dynamic = true; }
     mesh(wg, tg, TYRE, 0, 0, 0);
     const rim = mesh(wg, rg, RIM, 0, 0, 0); rim.scale.x = sx; // (the spokes and nut on the outside of each wheel)
     mesh(wg, new THREE.CylinderGeometry(0.22, 0.22, 0.02, 20).rotateZ(Math.PI / 2), DISC, -sx * 0.06, 0, 0);

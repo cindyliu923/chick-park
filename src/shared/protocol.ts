@@ -2,7 +2,7 @@ import type { Accessory, Activity, FurnitureId, Mat, Placed, Put, Species, Strok
 import type { VbState } from './volley';
 
 /** where a scooter was last left */
-export interface Parked { x: number; z: number; ry: number }
+export interface Parked { x: number; z: number; ry: number; at?: number } // (at: when a town car was left there)
 
 export interface SwimState { start: number | null; laps: number; racers: { id: string; name: string; slot: number; cp: number; done: number | null }[]; ai: number; now: number }
 export interface RaceState { start: number | null; laps: number; racers: { id: string; name: string; car: string; slot: number; lap: number; done: number | null }[]; ai: number; now: number }

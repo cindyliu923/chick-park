@@ -9,6 +9,7 @@ import {
   type Accessory, type Activity, type Species, type Style,
   SWIM_RACE, SWIM_CPS, swimCheckpoint, swimLocal, swimAt,
   MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
+  STREET_CAR_BY_ID, CAR_RETURN_MS,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
@@ -383,6 +384,17 @@ export class Island extends DurableObject<Env> {
   /** where each scooter has been left on this island (kept in storage so it survives sleep) */
   private async scooters(): Promise<Record<string, Parked>> {
     if (!this.parked) this.parked = (await this.ctx.storage.get<Record<string, Parked>>('parked')) ?? {};
+    // a town car left out for a while is driven back to its bay in the car park (looked at whenever
+    // someone arrives or gets in or out: no timer of its own)
+    const now = Date.now(), driven = new Set(this.joined().map(([, p]) => p.a === 'drive' ? p.spot : null));
+    let back = false;
+    for (const [id, v] of Object.entries(this.parked)) {
+      const home = STREET_CAR_BY_ID[id];
+      if (!home || driven.has(id) || !v.at || now - v.at < CAR_RETURN_MS) continue;
+      delete this.parked[id]; back = true;
+      this.broadcast({ t: 'park', id, x: home.x, z: home.z, ry: home.ry });
+    }
+    if (back) await this.ctx.storage.put('parked', this.parked);
     return this.parked;
   }
 
@@ -599,7 +611,7 @@ export class Island extends DurableObject<Env> {
           if (a.a === 'drive' && a.spot && !swanSpot(a.spot)) {
             // leave the scooter where you got off
             const p = await this.scooters();
-            p[a.spot] = { x: a.x, z: a.z, ry: a.ry };
+            p[a.spot] = { x: a.x, z: a.z, ry: a.ry, ...(STREET_CAR_BY_ID[a.spot] ? { at: Date.now() } : {}) };
             await this.ctx.storage.put('parked', p);
             this.broadcast({ t: 'park', id: a.spot, x: a.x, z: a.z, ry: a.ry });
           }
@@ -662,7 +674,7 @@ export class Island extends DurableObject<Env> {
         a.mtVs = undefined; // stepping into (or out of) the ring starts a fresh bout
         ws.serializeAttachment(a);
         // (what you got on, for the stats: scooter, bicycle and swan boat each counted on their own)
-        const drove = a.a === 'drive' ? (a.spot?.startsWith('bike') ? 'bike' : a.spot?.startsWith('swan') ? 'swan' : a.spot?.startsWith('skate') ? 'skate' : 'scooter') : '';
+        const drove = a.a === 'drive' ? (a.spot?.startsWith('bike') ? 'bike' : a.spot?.startsWith('swan') ? 'swan' : a.spot?.startsWith('skate') ? 'skate' : a.spot?.startsWith('auto') ? 'car' : 'scooter') : '';
         if (a.a !== 'idle') this.bump(a.a === 'ride' ? `ride:${(a.spot ?? '').split('-')[0]}` : drove ? `act:drive:${drove}` : `act:${a.a}`);
         this.broadcast({ t: 'a', id: a.id, a: a.a, spot: a.spot, x: a.x, z: a.z, ry: a.ry });
         return;
@@ -847,6 +859,7 @@ export class Island extends DurableObject<Env> {
         if ((e === 'shoot' || e === 'swish') && !a.spot?.startsWith('hoop')) return;
         if (e === 'catch' && a.a !== 'fish') return;
         if (e === 'ollie' && !(a.a === 'drive' && a.spot?.startsWith('skate'))) return; // only on a skateboard
+        if (e === 'horn' && !(a.a === 'drive' && a.spot?.startsWith('auto'))) return; // only at the wheel of a town car
         a.lastEmote = now;
         ws.serializeAttachment(a);
         this.bump('emote');

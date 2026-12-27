@@ -559,3 +559,98 @@ export class SeaSound {
     this.filter!.frequency.setTargetAtTime(380 + 1500 * wave * swell, now, 0.2);
   }
 }
+
+// ---------------------------------------------------------------------------
+// The car radio: three stations of original tunes, played on the same little synth as the
+// music box, each with its own feel. Only in your own car; the music box steps aside meanwhile.
+// ---------------------------------------------------------------------------
+export const STATIONS = [
+  { id: 'pop', name: 'FM 98.7 啾啾流行台', step: 0.2 },
+  { id: 'chill', name: 'FM 101.3 海風輕音樂', step: 0.34 },
+  { id: 'rock', name: 'FM 88.8 雞TA 搖滾台', step: 0.17 },
+] as const;
+// (each one: eight bars of melody over four chords, in MIDI notes, null for a rest)
+const R_ = null;
+const POP: (number | null)[][] = [[72, 74, 76, 79, 76, 74, 72, R_], [69, 72, 74, 76, 74, R_, 72, R_], [65, 69, 72, 74, 72, 69, 67, R_], [67, 71, 74, 76, 74, 71, 67, R_], [76, 79, 81, 79, 76, 74, 76, R_], [72, 76, 79, 76, 74, 72, 69, R_], [77, 76, 74, 72, 74, 76, 77, 79], [79, R_, 76, 74, 72, R_, R_, R_]];
+const CHILL: (number | null)[][] = [[76, R_, 79, R_, 83, R_, 81, R_], [79, R_, R_, 76, R_, R_, 74, R_], [72, R_, 76, R_, 79, R_, 77, R_], [76, R_, R_, 74, R_, R_, R_, R_]];
+const ROCK: (number | null)[][] = [[64, R_, 64, 67, R_, 69, R_, 67], [64, R_, 62, R_, 60, R_, 62, R_], [64, R_, 64, 67, R_, 69, 71, 72], [71, R_, 69, R_, 67, R_, R_, R_]];
+const R_CHORDS = {
+  pop: [[48, 60, 64, 67], [45, 57, 60, 64], [41, 53, 57, 60], [43, 55, 59, 62]],
+  chill: [[41, 57, 60, 64], [43, 59, 62, 65], [45, 60, 64, 67], [40, 59, 62, 67]],
+  rock: [[40, 52, 59, 64], [36, 48, 55, 60], [43, 55, 62, 67], [38, 50, 57, 62]],
+};
+export class CarRadio {
+  private out: GainNode | null = null;
+  private timer = 0;
+  private next = 0;
+  private step = 0;
+  station = -1; // (-1: off)
+  constructor(private drums: Drums) {}
+  /** tune to a station (or -1 to switch off): a crackle of static between them, like a real dial */
+  tune(k: number) {
+    const a = this.drums.ctx; this.station = k;
+    if (!a) return;
+    if (!this.out) { this.out = a.createGain(); this.out.gain.value = 0.0001; this.out.connect(a.destination); }
+    const t = a.currentTime;
+    this.out.gain.cancelScheduledValues(t);
+    this.out.gain.setTargetAtTime(0.0001, t, 0.03);
+    // the static, briefly
+    { const s = a.createBufferSource(), len = Math.floor(a.sampleRate * 0.25), b = a.createBuffer(1, len, a.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      s.buffer = b; const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; const g = a.createGain(); g.gain.value = 0.06;
+      s.connect(f); f.connect(g); g.connect(a.destination); s.start(t); }
+    clearInterval(this.timer);
+    if (k < 0) return;
+    this.out.gain.setTargetAtTime(0.13, t + 0.25, 0.15);
+    this.next = t + 0.3; this.step = 0;
+    this.timer = window.setInterval(() => this.schedule(), 50);
+  }
+  off() { if (this.station >= 0) this.tune(-1); }
+  private note(freq: number, t: number, dur: number, vol: number, type: OscillatorType) {
+    const a = this.drums.ctx!, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.out!); o.start(t); o.stop(t + dur + 0.05);
+  }
+  private schedule() {
+    const a = this.drums.ctx;
+    if (!a || a.state !== 'running' || this.station < 0) return;
+    const st = STATIONS[this.station], S = st.step;
+    while (this.next < a.currentTime + 0.4) {
+      const t = this.next, i = this.step % 8;
+      if (st.id === 'pop') {
+        const bar = Math.floor(this.step / 8) % POP.length, m = POP[bar][i], ch = R_CHORDS.pop[bar % 4];
+        if (m !== null) { this.note(hz(m), t, S * 1.6, 0.32, 'square'); this.note(hz(m + 12), t, S, 0.05, 'triangle'); }
+        if (i % 2 === 0) this.note(hz(ch[0] - 12 + (i === 4 ? 7 : 0)), t, S * 1.8, 0.4, 'triangle');
+        if (i === 0 || i === 4) for (const c of ch.slice(1)) this.note(hz(c), t, S * 3.5, 0.06, 'sawtooth');
+        if (i === 0 || i === 4) this.drums.hit('kick', 0.5, t, this.out!);
+        if (i === 2 || i === 6) this.drums.hit('snare', 0.35, t, this.out!);
+        this.drums.hit('hat', 0.18, t, this.out!);
+      } else if (st.id === 'chill') {
+        const bar = Math.floor(this.step / 8) % CHILL.length, m = CHILL[bar][i], ch = R_CHORDS.chill[bar % 4];
+        if (m !== null) this.note(hz(m), t, S * 3, 0.28, 'sine');
+        this.note(hz(ch[1 + (i % 3)]), t, S * 2.5, 0.08, 'triangle'); // a gentle arpeggio
+        if (i === 0) { this.note(hz(ch[0]), t, S * 7.8, 0.3, 'sine'); for (const c of ch.slice(1)) this.note(hz(c), t, S * 7.8, 0.04, 'sine'); }
+        if (i === 4) this.drums.hit('rim', 0.12, t, this.out!);
+      } else {
+        const bar = Math.floor(this.step / 8) % ROCK.length, m = ROCK[bar][i], ch = R_CHORDS.rock[bar % 4];
+        if (m !== null) { this.note(hz(m), t, S * 1.8, 0.2, 'sawtooth'); this.note(hz(m - 12), t, S * 1.8, 0.12, 'square'); }
+        this.note(hz(ch[0]), t, S * 0.9, 0.42, 'sawtooth'); // the driving eighth-note bass
+        if (i === 0) for (const c of [ch[0] + 12, ch[0] + 19]) this.note(hz(c), t, S * 7, 0.07, 'sawtooth'); // a power chord
+        if (i === 0 || i === 3 || i === 4) this.drums.hit('kick', 0.6, t, this.out!);
+        if (i === 2 || i === 6) this.drums.hit('snare', 0.5, t, this.out!);
+        this.drums.hit(i % 2 ? 'hat' : 'ride', 0.2, t, this.out!);
+      }
+      this.next += S; this.step++;
+    }
+  }
+}
+/** a car horn: two notes a third apart, sounded together, a little buzzy; quieter the further off */
+export function horn(drums: Drums, vol = 1) {
+  const a = drums.ctx; if (!a || !drums.enabled || vol < 0.03) return;
+  const t = a.currentTime, g = a.createGain(), f = a.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 2400; f.connect(g); g.connect(a.destination);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * vol, t + 0.02);
+  g.gain.setValueAtTime(0.16 * vol, t + 0.42); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+  for (const fr of [415, 523]) { const o = a.createOscillator(); o.type = 'square'; o.frequency.value = fr; o.connect(f); o.start(t); o.stop(t + 0.55); }
+}

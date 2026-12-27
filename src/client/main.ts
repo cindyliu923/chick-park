@@ -6,7 +6,7 @@ import {
   BAND, MAT, matSeats, parseMatSeat, type Mat, type Put, LENT, GYM_DOOR, GYM_LOBBY_DOOR, GYM_FLOORS, GYM_RY, BEER, GOSSIP, beerAt, gossipAt, HOOPS, liftArrive, liftOf, roomAt,
   ACCESSORIES, ACC_LABEL, COLORS, ITEMS, SHOPS, SPECIES, SPECIES_COLORS, SPECIES_LABEL, STYLES, STYLE_LABEL, colorFor, fromLegacyLook,
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
-  CIRCUIT, RACE, RACE_CARS, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
+  CIRCUIT, RACE, RACE_CARS, STREET_CARS, STREET_CAR_BY_ID, CAR_HALF, CARPARK, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
   FURNITURE, FURN_SHOW, placeOk, footprint, type Placed, type FurnitureId,
   REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
@@ -18,7 +18,7 @@ import {
 } from '../shared/constants';
 import { cleanName } from '../shared/filter';
 import type { Parked, PublicPlayer, RaceState, ServerMsg, SwimState } from '../shared/protocol';
-import { Band, Drums, Music, type BandVolumes, SeaSound } from './audio';
+import { Band, CarRadio, Drums, Music, STATIONS, horn, type BandVolumes, SeaSound } from './audio';
 import { Rhythm } from './rhythm';
 import { SwanFleet } from './swans';
 import { SkatePark } from './skatepark';
@@ -699,6 +699,7 @@ function onMessage(m: ServerMsg) {
       if (r) {
         if ((m.e === 'shoot' || m.e === 'swish') && r.p.spot?.startsWith('hoop')) throwBall(r.chick, r.p.spot, m.e === 'swish');
         else if (m.e === 'catch') { const f = FISH.find((x) => x.id === m.k); if (f) startCatch(r.chick, r.p.spot, f, false); else { r.chick.playEmote('catch'); const p = r.chick.root.position; fx.spawn('🐟', '#5b8def', new THREE.Vector3(p.x, 2.6, p.z), new THREE.Vector3(0, 1.2, 0), 1.4, 1.2); } }
+        else if (m.e === 'horn') { const p = r.chick.root.position, d = me ? Math.hypot(p.x - me.x, p.z - me.z) : 99; horn(drums, Math.max(0, 1 - d / 40)); }
         else r.chick.playEmote(m.e);
       }
       break;
@@ -804,6 +805,8 @@ function openSheet(id: string | null) {
 document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = () => openSheet(null)));
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') openSheet(null);
+  // in a town car: H for the horn, R to change the radio station
+  if (inTownCar() && document.activeElement?.tagName !== 'INPUT' && !e.repeat) { if (e.key === 'h' || e.key === 'H') honk(); if (e.key === 'r' || e.key === 'R') nextStation(); }
   if (e.key === 'Enter' && !$('hud').hidden && $('chatPanel').hidden && document.activeElement?.tagName !== 'INPUT') {
     openSheet('chatPanel'); $('chatInput').focus(); e.preventDefault();
   }
@@ -1754,6 +1757,98 @@ function raceBanner(title: string, sub: string, ms: number, kind = '') {
   clearTimeout((el as unknown as { _t: number })._t);
   (el as unknown as { _t: number })._t = window.setTimeout(() => (el.hidden = true), ms);
 }
+// ---- 雞TA: the town's cars, driven anywhere on the island
+const isAuto = (spot?: string | null) => !!spot?.startsWith('auto');
+const inTownCar = () => !!me && me.activity === 'drive' && isAuto(me.spot);
+const radio = new CarRadio(drums);
+let radioPick = store.get<number>('chick.radio', 0); // the station you last listened to (-1: off)
+let lastHonk = 0, lastBump = 0;
+let simMv: { x: number; y: number; run: boolean } | null = null; // (debug: a pretend stick, see driveSim)
+function honk() { if (performance.now() - lastHonk < 700) return; lastHonk = performance.now(); horn(drums); net?.send({ t: 'emote', e: 'horn' }); }
+function nextStation() {
+  radioPick = radioPick + 1 >= STATIONS.length ? -1 : radioPick + 1; store.set('chick.radio', radioPick);
+  radio.tune(radioPick); music.duck(radioPick >= 0);
+  toast(radioPick < 0 ? '📻 收音機關掉了' : `📻 ${STATIONS[radioPick].name}`, 1800);
+}
+/** every town car that isn't yours, where it is: parked, or under someone else driving it */
+function carBodies() {
+  const out: { x: number; z: number; ry: number }[] = [];
+  for (const c of STREET_CARS) {
+    if (me?.spot === c.id && me.activity === 'drive') continue;
+    const r = [...remotes.values()].find((q) => q.p.a === 'drive' && q.p.spot === c.id && q.chick.root.visible);
+    if (r) out.push({ x: r.chick.root.position.x, z: r.chick.root.position.z, ry: r.chick.root.rotation.y });
+    else { const sp = SPOT_BY_ID[c.id]; out.push({ x: sp.x, z: sp.z, ry: sp.ry }); }
+  }
+  return out;
+}
+/** the nearest point on a car's centre line (from the middle of its front wheels to the back's) */
+function carAxis(c: { x: number; z: number; ry: number }, x: number, z: number) {
+  const dx = Math.sin(c.ry), dz = Math.cos(c.ry), h = CAR_HALF.l - CAR_HALF.w;
+  const k = Math.max(-h, Math.min(h, (x - c.x) * dx + (z - c.z) * dz));
+  return { x: c.x + dx * k, z: c.z + dz * k };
+}
+/** an animal walking about kept out of every car, yours included: the nearest point clear of them */
+function npcOutOfCars(x: number, z: number) {
+  const all = carBodies(); if (inTownCar()) all.push({ x: me!.x, z: me!.z, ry: me!.ry });
+  let moved = false;
+  for (const c of all) {
+    if (Math.abs(c.x - x) > 4 || Math.abs(c.z - z) > 4) continue;
+    const a = carAxis(c, x, z), dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz), min = CAR_HALF.w + 0.5;
+    if (d < min) { const k = d > 1e-3 ? min / d : 0; x = a.x + (d > 1e-3 ? dx * k : min); z = a.z + dz * k; moved = true; }
+  }
+  return moved ? { x, z } : null;
+}
+/** the car's body against everything: three round samples along it, each as wide as the car */
+function carCollide(x: number, z: number, ry: number) {
+  const dx = Math.sin(ry), dz = Math.cos(ry), h = CAR_HALF.l - CAR_HALF.w;
+  let hitPerson = false, hit = false;
+  bodyR = CAR_HALF.w - 0.05;
+  for (let it = 0; it < 2; it++) for (const o of [h, 0, -h]) {
+    const px = x + dx * o, pz = z + dz * o, q = collide(px, pz);
+    if (bumped) hitPerson = true;
+    if (me && o !== 0 && q.x === me.x && q.z === me.z) { bodyR = BODY_R; return { x: me.x, z: me.z, hit: true, hitPerson }; } // (a hard stop: the pool's edge)
+    if (Math.abs(q.x - px) + Math.abs(q.z - pz) > 1e-4) { hit = true; x += q.x - px; z += q.z - pz; }
+  }
+  bodyR = BODY_R;
+  return { x, z, hit, hitPerson };
+}
+/** driving a town car: forward and back for the pedals, left and right to steer, run to go faster */
+function driveTown(dt: number) {
+  if (!me) return;
+  const mv = simMv ?? input.move(), top = mv.run ? 19 : 14; // (about 50 km/h, 70 with your foot down)
+  const throttle = mv.y;
+  if (throttle > 0.05) carV += throttle * (carV < 0 ? 16 : carV < top ? 7 : -5) * dt;
+  else if (throttle < -0.05) carV += throttle * (carV > 0 ? 18 : 5) * dt;
+  else carV -= Math.sign(carV) * Math.min(Math.abs(carV), 3 * dt);
+  if (carV > top) carV -= Math.min(carV - top, 5 * dt);
+  carV = Math.max(-5, carV);
+  steerS += (mv.x - steerS) * Math.min(1, dt * (isTouch ? 6 : 12));
+  me.ry += -steerS * 1.5 * Math.min(1, Math.abs(carV) / 4) * Math.sign(carV || 1) * (1 - Math.min(0.4, Math.abs(carV) / 50)) * dt;
+  const nx = me.x + Math.sin(me.ry) * carV * dt, nz = me.z + Math.cos(me.ry) * carV * dt;
+  const p = carCollide(nx, nz, me.ry);
+  if (p.hitPerson && Math.abs(carV) > 0.8) {
+    // someone in the way: you stop dead and sound the horn at them
+    carV = 0; honk();
+    if (performance.now() - lastBump > 3000) { lastBump = performance.now(); toast('前面有人！先停下來 🚗 繞過去喔', 2200); }
+  } else if (p.hit) {
+    if (Math.abs(carV) > 7 && performance.now() - lastBump > 800) { lastBump = performance.now(); drums.hit('kick', 0.5); juice.shake?.(0.25); navigator.vibrate?.(40); }
+    carV *= 0.5;
+  }
+  me.x = p.x; me.z = p.z;
+  me.chick.moving = Math.abs(carV) > 0.5;
+  const veh = (me.chick as unknown as { vehicle?: THREE.Object3D }).vehicle;
+  veh?.traverse((o) => { if (o.userData.wheel) o.rotation.x += carV * dt / 0.42; });
+}
+function carHud() {
+  const on = inTownCar(), el = $('carHud');
+  if (!on) { if (!el.hidden) el.hidden = true; return; }
+  el.hidden = false;
+  $('chSpeed').textContent = `${Math.round(Math.abs(carV) * 3.6 * 1.4)} km/h`;
+  const lab = radioPick < 0 ? '📻 收音機：關' : `📻 ${STATIONS[radioPick].name}`;
+  if ($('btnRadio').textContent !== lab) $('btnRadio').textContent = lab;
+}
+$('btnRadio').addEventListener('click', () => { drums.unlock(); nextStation(); });
+$('btnHorn').addEventListener('click', () => { drums.unlock(); honk(); });
 /** out of the car: walked over to the circuit's shuttle stop, its button right there to go back */
 function toShuttle() {
   if (!me || !onCircuit(me.x, me.z, 40)) return;
@@ -2327,11 +2422,16 @@ function standUp() {
     me.x = st.x; me.z = st.z; me.chick.blend = 0.9; stepOff = true; me.chick.boat = null; me.chick.pedal = 0;
     me.chick.root.rotation.set(0, me.chick.root.rotation.y, 0);
   } else if (me.activity === 'drive' && me.spot) {
+    if (isAuto(me.spot) && Math.abs(carV) > 1.5) { toast('先踩煞車把車停下來，再下車喔 🚗', 2000); return; } // (nobody steps out of a moving car)
     parkScooter(me.spot, { x: me.x, z: me.z, ry: me.ry }); // park right here
+    // (and tell the server exactly where first: it parks it where it last heard from you)
+    net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
     // and step off beside it, not stand inside it: to the left (the side the stand is on)
     // unless something is parked or standing there, then to the right
-    const own = me.spot, sides = [1, -1].map((sd) => {
-      const c = { x: me!.x + Math.cos(me!.ry) * 1.0 * sd, z: me!.z - Math.sin(me!.ry) * 1.0 * sd };
+    const own = me.spot, wide = isAuto(own) ? 1.95 : 1.0; // (out of a car's door, clear of its side)
+    if (isAuto(own)) { radio.off(); music.duck(false); carV = 0; }
+    const sides = [1, -1].map((sd) => {
+      const c = { x: me!.x + Math.cos(me!.ry) * wide * sd, z: me!.z - Math.sin(me!.ry) * wide * sd };
       const free = Math.min(3, ...SPOTS.filter((q) => q.kind === 'drive' && q.id !== own).map((q) => Math.hypot(q.x - c.x, q.z - c.z)));
       const ok = collide(c.x, c.z);
       return { ...ok, score: free - Math.hypot(ok.x - c.x, ok.z - c.z) * 2 + (sd > 0 ? 0.3 : 0) };
@@ -2535,6 +2635,10 @@ function primaryAction() {
       ? { ry: s.ry + Math.PI, t: 1.6, dist: 6.5, h: 0.9 } // sit behind your chick, facing the screen
       : s.id.startsWith('boulder') ? { ry: s.ry + Math.PI + 0.45, t: 1.6, dist: 7, h: 2.2 } // a climber faces the wall: watch from the mats behind, a little to the side
       : { ry: s.ry + 0.35, t: 1.2, dist: s.id === 'wheel' ? 17 : s.kind === 'ride' ? 12 : undefined };
+    if (isAuto(s.id)) {
+      carV = 0; steerS = 0; radio.tune(radioPick); music.duck(radioPick >= 0);
+      toast(isTouch ? '搖桿往上踩油門、往下煞車／倒車，左右轉彎 🚗 📻 可以換電台' : '↑↓ 油門／煞車倒車，←→ 轉彎，Shift 加速，H 按喇叭，R 換電台 🚗', 4200);
+    }
     if (s.id.startsWith('cine')) { const ns = nowShowing(sharedNow()); toast(`🎬 正在播放《${ns.film.title}》，下一部《${ns.next.title}》`, 3500); }
     net?.send({ t: 'act', a: s.kind, spot: s.id });
     if (s.id === 'ringmt' && !ringOpponent()) openFighterPicker();
@@ -2899,7 +3003,8 @@ function updateActionButton() {
   if (me.activity === 'idle' && !nearBoard && !nearShrine && !nearDoor && !nearFurn && !nearCar && !nearSwim) {
     let best = nearDive === 'dive' ? 0.8 : SPOT_REACH; // at the end of the pier diving wins, unless you're standing right on a fishing spot
     for (const s of SPOTS) {
-      const d = Math.hypot(s.x - me.x, s.z - me.z);
+      // (a car you walk up to anywhere along its side: how far you are from its body)
+      const d = isAuto(s.id) ? (Math.abs(s.x - me.x) > 5 || Math.abs(s.z - me.z) > 5 ? 99 : Math.max(0, Math.hypot(...((a) => [a.x - me!.x, a.z - me!.z] as [number, number])(carAxis(s, me.x, me.z))) - CAR_HALF.w) + 0.5) : Math.hypot(s.x - me.x, s.z - me.z);
       if (d < best && !(s.kind !== 'shop' && occupied(s))) { best = d; nearSpot = s; }
     }
     // seats on the picnic mats nearby
@@ -2911,7 +3016,7 @@ function updateActionButton() {
         if (d < best && !occupied(s)) { best = d; nearSpot = s; }
       });
     }
-    if (nearSpot) label = (nearSpot.id === 'paperrack' && me.item === 'paper' ? '把報紙放回報架' : undefined) ?? RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : nearSpot.id.startsWith('skate') ? '踩上滑板 🛹' : nearSpot.id.startsWith('boulder') ? '開始攀爬 🧗' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id === 'ringmt' ? '紅角：挑戰對手 🥊' : nearSpot.id === 'ringmt2' ? '藍角：等玩家挑戰' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb ?? (nearSpot.id.startsWith('broker') ? SHOPS.broker.verb : undefined) : undefined) ?? ACTION_LABEL[nearSpot.kind];
+    if (nearSpot) label = (nearSpot.id === 'paperrack' && me.item === 'paper' ? '把報紙放回報架' : undefined) ?? RIDE_LABEL[nearSpot.id] ?? BAND_LABEL[nearSpot.id] ?? (nearSpot.id === 'podium' ? '上台演講' : nearSpot.id.startsWith('bike') ? '騎腳踏車' : isAuto(nearSpot.id) ? `開「${STREET_CAR_BY_ID[nearSpot.id].name}」🚗` : nearSpot.id.startsWith('skate') ? '踩上滑板 🛹' : nearSpot.id.startsWith('boulder') ? '開始攀爬 🧗' : nearSpot.id.startsWith('bag') ? '打沙包 🥊' : nearSpot.id === 'ringmt' ? '紅角：挑戰對手 🥊' : nearSpot.id === 'ringmt2' ? '藍角：等玩家挑戰' : nearSpot.id.startsWith('ring') ? '上擂台 🥊' : nearSpot.id.startsWith('hoop') ? '站上投籃點' : nearSpot.id.startsWith('cine') ? '坐下看電影' : nearSpot.id.startsWith('mat:') ? '坐上野餐墊' : undefined) ?? (nearSpot.kind === 'shop' ? SHOPS[nearSpot.id]?.verb ?? (nearSpot.id.startsWith('broker') ? SHOPS.broker.verb : undefined) : undefined) ?? ACTION_LABEL[nearSpot.kind];
     if (nearSpot?.pool === 'tram' && !tramHere(nearSpot)) label = `電車 ${tramWait(nearSpot.id, sharedNow())} 秒後到`;
     else if (!nearSpot && (nearNpc = npcs.nearest(me))) label = `跟${nearNpc.def.name}聊聊`;
     else if (!nearSpot && me.item) label = useLabel(me.item);
@@ -3094,7 +3199,7 @@ function seatSwans(dt: number) {
 /** Put a scooter under a chick when it is driving one, take it away otherwise. */
 function syncVehicle(c: Chick, activity: Activity, spot: string | null) {
   const sc = activity === 'drive' ? SCOOTERS.find((s) => s.id === spot) : undefined;
-  const race = activity === 'drive' && spot?.startsWith('car:') ? spot.slice(4) : '';
+  const race = activity === 'drive' && spot?.startsWith('car:') ? spot.slice(4) : activity === 'drive' && isAuto(spot) ? spot! : '';
   if (race || (c as unknown as { _veh?: string })._veh?.startsWith('car:')) {
     const key = race ? `car:${race}` : '';
     if ((c as unknown as { _veh?: string })._veh === key) return;
@@ -3117,6 +3222,7 @@ function parkScooter(id: string, p: Parked) {
 }
 
 const BODY_R = 0.55; // how wide a chick is (against walls and things)
+let bodyR = BODY_R; // (a car's body is wider: see carCollide)
 const PEER_GAP = 1.55; // how close two animals stand, centre to centre
 let poolToast = 0;
 function collide(x: number, z: number) {
@@ -3125,7 +3231,7 @@ function collide(x: number, z: number) {
     return { x: me.x, z: me.z };
   }
   const push = (cx: number, cz: number, r: number, body = false) => {
-    const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz), min = r + BODY_R;
+    const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz), min = r + bodyR;
     if (d < min && d > 1e-4) { x = cx + (dx / d) * min; z = cz + (dz / d) * min; if (body) bumped = true; }
   };
   bumped = false;
@@ -3139,7 +3245,9 @@ function collide(x: number, z: number) {
     // other players are solid too (unless you've been pressing against one for a while: then you squeeze past)
     // (round bodies about 0.8 m across the middle: two standing side by side are ~1.55 m apart. A step can't
     // bring you closer than you already are, so if you did end up too close it never snaps you away.)
-    if (performance.now() > squeezeUntil && me) for (const r of remotes.values()) if (r.chick.root.visible && (!r.p.spot || r.p.a === 'drive')) {
+    // the town's cars, parked or driven by someone else: solid all along their length
+    for (const c of carBodies()) { if (Math.abs(c.x - x) > 4 || Math.abs(c.z - z) > 4) continue; const a = carAxis(c, x, z); push(a.x, a.z, CAR_HALF.w); }
+    if (performance.now() > squeezeUntil && me) for (const r of remotes.values()) if (r.chick.root.visible && (!r.p.spot || r.p.a === 'drive') && !isAuto(r.p.spot)) {
       const rp = r.chick.root.position, now0 = Math.hypot(me.x - rp.x, me.z - rp.z), lim = Math.min(PEER_GAP, now0);
       if (lim > 0.05) push(rp.x, rp.z, lim - BODY_R, true);
     }
@@ -3260,8 +3368,8 @@ function frame(frameAt = performance.now()) {
     // movement relative to the camera
     const mv = input.move(); if (trip) { mv.x = 0; mv.y = 0; }
     const myBoat = swanSpot(me.spot) && (me.activity === 'drive' || me.activity === 'sit') ? swanSpot(me.spot) : null;
-    const carMode = inMyCar();
-    if (carMode) driveCar(dt);
+    const carMode = inMyCar() || inTownCar();
+    if (inMyCar()) driveCar(dt); else if (carMode) driveTown(dt);
     const moving = !carMode && slideT < 0 && !wade && !myBoat && Math.hypot(mv.x, mv.y) > 0.1;
     const SPEED = me.activity === 'drive' ? (me.spot?.startsWith('bike') ? (mv.run ? 8 : 6) : me.spot?.startsWith('skate') ? (mv.run ? 9 : 7) : mv.run ? 13 : 10) : inSea?.swim ? (mv.run ? 3.2 : 2.3) : inSea && inSea.depth > 0.3 ? 2.8 : mv.run ? RUN : WALK; // water slows you: wading, then swimming
     if (moving && performance.now() < tripUntil) { /* on the ground for a moment */ }
@@ -3378,7 +3486,8 @@ function frame(frameAt = performance.now()) {
       const sp = SPOT_BY_ID[me.spot], bx = sp.x + ringOff.x, bz = sp.z + ringOff.z;
       if (Math.abs(bx - lastSent.x) + Math.abs(bz - lastSent.z) > 0.05 || Math.abs(me.ry - lastSent.ry) > 0.15) { sendT = 0; lastSent = { x: bx, z: bz, ry: me.ry }; net?.send({ t: 'move', x: bx, z: bz, ry: me.ry }); }
     }
-    if (changed && (me.activity === 'idle' || me.activity === 'drive') && (sendT > 0.11 || !moving)) {
+    // (in a car: about 16 a second, steady, well inside the server's 20)
+    if (changed && (me.activity === 'idle' || me.activity === 'drive') && (carMode ? sendT > 0.06 : sendT > 0.11 || !moving)) {
       sendT = 0;
       lastSent = { x: me.x, z: me.z, ry: me.ry };
       net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry });
@@ -3411,10 +3520,11 @@ function frame(frameAt = performance.now()) {
     }
     if (debugLook) { controls.target.set(debugLook[0], debugLook[1], debugLook[2]); camera.position.set(debugLook[3], debugLook[4], debugLook[5]); }
     else if (tripCamera()) { camTurn = null; }
-    else if (inMyCar()) {
-      // behind the car and a little above, swinging round after it as it turns
+    else if (inMyCar() || inTownCar()) {
+      // behind the car and a little above, swinging round after it as it turns (a town car a little closer)
       camTurn = null;
-      const want = new THREE.Vector3(me.x - Math.sin(me.ry) * 11, 4.6, me.z - Math.cos(me.ry) * 11);
+      const back = inTownCar() ? 9 : 11, up = inTownCar() ? 4.0 : 4.6, gy = groundHeight(me.x, me.z);
+      const want = new THREE.Vector3(me.x - Math.sin(me.ry) * back, gy + up, me.z - Math.cos(me.ry) * back);
       camera.position.lerp(want, 1 - Math.exp(-5 * dt)); controls.target.set(me.x + Math.sin(me.ry) * 3, 1.4, me.z + Math.cos(me.ry) * 3);
     }
     else if (muay.fight || pvp) {
@@ -3512,12 +3622,12 @@ function frame(frameAt = performance.now()) {
   gym.windows.emissive.set('#ffe7a8').multiplyScalar(sky.night * 0.8); gymWindowNight(sky.night);
   for (const m of gymInside) m.color.set('#eeeeee').lerp(new THREE.Color('#ffe2b0'), sky.night);
   updateFlying(dt);
-  for (const sc of SCOOTERS) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
+  for (const sc of [...SCOOTERS, ...STREET_CARS]) setParked(sc.id, !(me?.spot === sc.id || [...remotes.values()].some((r) => r.p.spot === sc.id)));
   exchange.update(dt); tickClocks(sharedNow()); exchangeClock(sharedNow()); exchangeLights(sky.night); hallSky(sky.night); muayLights(sky.night);
   if (!clovers) clovers = new Clovers(scene, cloverOk);
   clovers.update(sharedNow(), t, me, fx);
   cloverHint(t);
-  npcs.update(dt, t, rideNow(), me, fx, camDir, [...remotes.values()].filter((r) => r.chick.root.visible && !r.p.spot).map((r) => r.chick.root.position));
+  npcs.update(dt, t, rideNow(), me, fx, camDir, [...remotes.values()].filter((r) => r.chick.root.visible && !r.p.spot).map((r) => r.chick.root.position), npcOutOfCars);
   festDeco.update(dt, t, sky.night, camera.position, me);
   {
     const now = sharedNow();
@@ -3564,7 +3674,7 @@ function frame(frameAt = performance.now()) {
   else if (fog.near !== 90) { fog.near = 90; fog.far = 230; }
   town.update(t, sky.night, dt, fx, camDir, me);
   village.update(sky.night, camera.position, !!me && roomAt(me.x, me.z)?.id === 'home');
-  { const atCircuit = !!me && onCircuit(me.x, me.z, 40); circuit.update(raceNow(), raceS?.start ?? null, atCircuit); aiUpdate(dt, t, camDir); raceHud();
+  { const atCircuit = !!me && onCircuit(me.x, me.z, 40); circuit.update(raceNow(), raceS?.start ?? null, atCircuit); aiUpdate(dt, t, camDir); raceHud(); carHud();
     swimHold(); swimTrack(); swimCourse.update(t, (x, z) => seaStand(x, z, true)?.surface ?? SEA_Y, inSwim() && mySwimDone === null && raceNowSwim() >= swimS!.start! ? mySwimCp : null); swimAiUpdate(dt, camDir); swimHud();
     // out at the circuit the island is far beyond the fog: don't draw it
     // indoors nothing past the room's own walls can be seen: draw no further (the rest of the island,
@@ -3665,7 +3775,7 @@ void renderer.compileAsync(scene, camera).catch(() => {}).then(() => frame());
 // test hook, only when localStorage has chick.debug = true
 if (store.get('chick.debug', false)) {
   const chain = (o: THREE.Object3D) => { let s = '', q: THREE.Object3D | null = o; for (let i = 0; i < 6 && q && q !== scene; i++, q = q.parent) s += (q.name || q.type) + (q.visible ? '' : '(hidden)') + '<'; return s; };
-  Object.assign(window, { __chick: { scene: () => scene, send: (m: never) => net?.send(m), swimS: () => swimS && { ...swimS, cp: mySwimCp, done: mySwimDone }, carShow: (id: string, x: number, z: number, ry: number) => { const c = carModel(id); c.position.set(x, 0, z); c.rotation.y = ry; scene.add(c); }, card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), geoStats: () => { const g = new Map<THREE.BufferGeometry, { n: number; v: number; t: string; p: string }>(); const tex = new Map<THREE.Texture, string>(); let meshes = 0, tris = 0; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const geo = m.geometry; const v = geo.attributes.position?.count ?? 0; const e = g.get(geo) ?? { n: 0, v, t: geo.type, p: JSON.stringify((geo as unknown as { parameters?: unknown }).parameters ?? '').slice(0, 80) }; e.n++; g.set(geo, e); tris += (geo.index ? geo.index.count : v) / 3; for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number } | undefined; tex.set(val as THREE.Texture, `${im?.width}x${im?.height}`); } }); const all = [...g.values()]; const byType: Record<string, [number, number]> = {}; for (const e of all) { const b = (byType[e.t] ??= [0, 0]); b[0] += e.n; b[1] += e.v * e.n; } return { meshes, tris: Math.round(tris), geos: g.size, verts: all.reduce((a, e) => a + e.v * e.n, 0), byType, top: Object.entries(all.reduce((acc, e) => { if (!e.p || e.p === '""') return acc; const k = e.t + ' ' + e.p; const b = (acc[k] ??= { n: 0, v: e.v, u: 0 }); b.n += e.n; b.u++; return acc; }, {} as Record<string, { n: number; v: number; u: number }>)).sort((a, b) => b[1].v * b[1].n - a[1].v * a[1].n).slice(0, 40), tex: tex.size, texPx: [...tex.values()].reduce((a, s) => { const [w, h] = s.split('x').map(Number); return a + (w * h || 0); }, 0), bigTex: [...tex.values()].filter((s) => { const [w, h] = s.split('x').map(Number); return w * h >= 512 * 512; }) }; }, trisBy: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, [number, number]> = {}; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !o.layers.test(camera.layers)) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (o.frustumCulled && !fr.intersectsSphere(m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld))) return; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).isInstancedMesh ? (m as unknown as THREE.InstancedMesh).count : 1); let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + (o.name || g.type); const b = (by[k] ??= [0, 0]); b[0] += n; b[1]++; }); return Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, 45).map(([k, v]) => `${Math.round(v[0])} ${v[1]} ${k}`); }, tops: () => scene.children.filter((o) => (o as THREE.Mesh).isMesh).map((o) => { const m = o as THREE.Mesh; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).count ?? 1); if (!g.boundingSphere) g.computeBoundingSphere(); const mt = m.material as THREE.MeshLambertMaterial; return [n, `${Math.round(n)} ${g.type} ${o.name} ${mt.type} ${mt.color?.getHexString()} map=${!!mt.map} ${(mt.map?.image as HTMLImageElement | undefined)?.src?.split('/').pop() ?? ''} c=${g.boundingSphere!.center.toArray().map(Math.round)} r=${Math.round(g.boundingSphere!.radius)} inst=${(m as unknown as THREE.InstancedMesh).count ?? ''}`] as [number, string]; }).sort((a, b) => b[0] - a[0]).slice(0, 30).map((x) => x[1]), eatRow: (ids: string[], lefts: number[]) => { scene.getObjectByName('eatRow')?.removeFromParent(); const pl: [THREE.Object3D, string, number][] = []; const g = new THREE.Group(); g.name = 'eatRow'; ids.forEach((id, r) => lefts.forEach((l, c) => { const it = buildItem(id); it.scale.setScalar(2.2); it.position.set(c * 1.6, 0, -r * 1.6); g.add(it); pl.push([it, id, l]); })); g.position.set(PREVIEW_POS.x, 1.2, PREVIEW_POS.z); scene.add(g); g.updateMatrixWorld(true); for (const [it, id, l] of pl) { const p = eatPlan(it, id); setLeft(p, l); } return g.position.toArray(); }, marketShift: (sec: number) => { exShift = sec; }, raceAuto: (step: number) => { if (!me || !inMyCar() || !raceS?.start || raceNow() < raceS.start) return null; const n = trackNearest(me.x, me.z), p = trackAt(n.s + step); me.x = p.x; me.z = p.z; me.ry = p.ry; carV = 25; return { lap: myLap, done: myDone }; }, groupAt: (x: number, z: number) => { const out: Record<string, number> = {}; for (const r of scene.children) { if (Math.round(r.position.x) !== x || Math.round(r.position.z) !== z || (r as THREE.Mesh).isMesh) continue; r.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !o.layers.test(camera.layers)) return; const mt = ([] as THREE.Material[]).concat(m.material)[0] as THREE.MeshLambertMaterial; let path = ''; for (let q: THREE.Object3D | null = o.parent; q && q !== r; q = q.parent) path = (q.name || q.type) + (q.userData.dynamic ? '*' : '') + '/' + path; const k = `${r.name || r.type}${r.userData.dynamic ? '*' : ''} ${path} ${m.geometry.type} ${mt.type} ${mt.transparent ? 'T' : ''}${mt.map ? 'M' : ''} plain=${mt.userData.plain}`; out[k] = (out[k] ?? 0) + 1; }); } return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, n]) => `${n}\t${k}`); }, topDraw: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; for (const o of scene.children) { const m = o as THREE.Mesh; if (!m.isMesh || !o.visible) continue; if (o.frustumCulled && m.geometry) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (!fr.intersectsSphere(m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld))) continue; } const mt = ([] as THREE.Material[]).concat(m.material)[0] as THREE.MeshLambertMaterial; const k = `${(m as unknown as THREE.InstancedMesh).isInstancedMesh ? 'I' : ''}${m.geometry.type} ${mt.type} ${mt.color?.getHexString?.() ?? ''} map=${!!mt.map} ${mt.transparent ? 'T' : ''} ${o.name}`; by[k] = (by[k] ?? 0) + 1; } return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, n]) => `${n}\t${k}`); }, furnRow: () => { scene.getObjectByName('furnRow')?.removeFromParent(); const g = new THREE.Group(); g.name = 'furnRow'; (Object.keys(FURNITURE) as FurnitureId[]).forEach((t, i) => { const o = buildFurniture(t); o.position.set((i % 6) * 2.8, 0, Math.floor(i / 6) * 3.2); g.add(o); }); g.position.set(-28, groundHeight(-28, 15), 15); scene.add(g); return g.position.toArray(); }, putState: () => ({ puts: [...puts.entries()].map(([id, p]) => ({ id, ...p.put })), item: me?.item ?? null, btn: $('btnPut').hidden ? null : $('btnPut').textContent, action: $('btnAction').textContent }), fxTest: () => { if (!me) return; juice.lifeK = 15; const p = me.chick.root.position, at = new THREE.Vector3(p.x + 1.2, 1.5, p.z); juice.spark(at, 1.6); juice.swing(me.chick.root, 1, 1.35, 1.05); juice.ring(new THREE.Vector3(p.x, 0.7, p.z), '#ffd447', 2.2); me.chick.flash(400); }, orderCards: (news: unknown[]) => (exchange as unknown as { showResults: (n: unknown[]) => void }).showResults(news), giveItem: (id: string) => { if (me) { me.item = id; me.chick.setItem(id); sips = 0; } }, useItem: () => useItem(), remoteHug: () => [...remotes.values()].map((r) => r.chick.hug.children.length), hugDbg: () => me && { hug: me.chick.hug.visible, kids: me.chick.hug.children.length, held: (me.chick as unknown as { held: THREE.Object3D }).held.visible, heldS: (me.chick as unknown as { held: THREE.Object3D }).held.scale.x, act: me.chick.activity }, catchNow: (id: string) => { const f = FISH.find((x) => x.id === id); if (f) fishing.onCatch(f, 30, true, false); }, farAll: (on: boolean) => baker.farAll(on), geoWho: () => { const root = (o: THREE.Object3D) => { let r = o; while (r.parent && r.parent !== scene) r = r.parent; return (r.name || r.type) + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z); }; const big: string[] = []; const tex: Record<string, number> = {}; const byRoot: Record<string, [number, number]> = {}; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const v = m.geometry.attributes.position?.count ?? 0; const k = root(o); const b = (byRoot[k] ??= [0, 0]); b[0]++; b[1] += v; if (v > 30000) big.push(`${v} ${o.name || '-'} ${k} @${o.getWorldPosition(new THREE.Vector3()).toArray().map(Math.round)}`); for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number; src?: string } | undefined; if ((im?.width ?? 0) * (im?.height ?? 0) >= 512 * 512) { const kk = `${im?.width}x${im?.height} ${im?.src ? im.src.split('/').pop() : 'canvas'} ${k}`; tex[kk] = (tex[kk] ?? 0) + 1; } } }); return { big, tex: Object.entries(tex).sort((a, b) => b[1] - a[1]).slice(0, 40), roots: Object.entries(byRoot).sort((a, b) => b[1][1] - a[1][1]).slice(0, 30) }; }, meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, slide: () => ({ slideT, slideSea, wade: wade && wade.t }),
+  Object.assign(window, { __chick: { scene: () => scene, send: (m: never) => net?.send(m), swimS: () => swimS && { ...swimS, cp: mySwimCp, done: mySwimDone }, carShow: (id: string, x: number, z: number, ry: number) => { const c = carModel(id); c.position.set(x, 0, z); c.rotation.y = ry; scene.add(c); }, card: (name: string) => { const r = [...remotes.values()].find((x) => x.p.name === name); if (r) openPlayerCard(r.p.id); }, held: () => me?.item ?? null, drawn: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; let total = 0; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return; if (!o.layers.test(camera.layers)) return; if (o.frustumCulled && m.geometry && !(o as THREE.Sprite).isSprite) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const sp = m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); if (!fr.intersectsSphere(sp)) return; } const n = Array.isArray(m.material) ? m.material.length : 1; total += n; let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + o.type; by[k] = (by[k] ?? 0) + n; }); return { total, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 30) }; }, heavy: () => scene.children.map((c) => { let n = 0, v = 0; c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; let vis = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) { vis = false; break; } if (vis) v++; } }); return { name: c.name || c.type, n, v, pos: c.position.toArray().map((x) => Math.round(x)), kids: c.children.length }; }).filter((e) => e.v > 0).sort((a, b) => b.v - a.v).slice(0, 30), geoStats: () => { const g = new Map<THREE.BufferGeometry, { n: number; v: number; t: string; p: string }>(); const tex = new Map<THREE.Texture, string>(); let meshes = 0, tris = 0; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const geo = m.geometry; const v = geo.attributes.position?.count ?? 0; const e = g.get(geo) ?? { n: 0, v, t: geo.type, p: JSON.stringify((geo as unknown as { parameters?: unknown }).parameters ?? '').slice(0, 80) }; e.n++; g.set(geo, e); tris += (geo.index ? geo.index.count : v) / 3; for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number } | undefined; tex.set(val as THREE.Texture, `${im?.width}x${im?.height}`); } }); const all = [...g.values()]; const byType: Record<string, [number, number]> = {}; for (const e of all) { const b = (byType[e.t] ??= [0, 0]); b[0] += e.n; b[1] += e.v * e.n; } return { meshes, tris: Math.round(tris), geos: g.size, verts: all.reduce((a, e) => a + e.v * e.n, 0), byType, top: Object.entries(all.reduce((acc, e) => { if (!e.p || e.p === '""') return acc; const k = e.t + ' ' + e.p; const b = (acc[k] ??= { n: 0, v: e.v, u: 0 }); b.n += e.n; b.u++; return acc; }, {} as Record<string, { n: number; v: number; u: number }>)).sort((a, b) => b[1].v * b[1].n - a[1].v * a[1].n).slice(0, 40), tex: tex.size, texPx: [...tex.values()].reduce((a, s) => { const [w, h] = s.split('x').map(Number); return a + (w * h || 0); }, 0), bigTex: [...tex.values()].filter((s) => { const [w, h] = s.split('x').map(Number); return w * h >= 512 * 512; }) }; }, trisBy: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, [number, number]> = {}; scene.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !o.layers.test(camera.layers)) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (o.frustumCulled && !fr.intersectsSphere(m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld))) return; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).isInstancedMesh ? (m as unknown as THREE.InstancedMesh).count : 1); let r: THREE.Object3D = o; while (r.parent && r.parent !== scene) r = r.parent; const k = (r.name || r.type) + (r.userData.dynamic ? '*' : '') + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z) + ':' + (o.name || g.type); const b = (by[k] ??= [0, 0]); b[0] += n; b[1]++; }); return Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, 45).map(([k, v]) => `${Math.round(v[0])} ${v[1]} ${k}`); }, tops: () => scene.children.filter((o) => (o as THREE.Mesh).isMesh).map((o) => { const m = o as THREE.Mesh; const g = m.geometry; const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * ((m as unknown as THREE.InstancedMesh).count ?? 1); if (!g.boundingSphere) g.computeBoundingSphere(); const mt = m.material as THREE.MeshLambertMaterial; return [n, `${Math.round(n)} ${g.type} ${o.name} ${mt.type} ${mt.color?.getHexString()} map=${!!mt.map} ${(mt.map?.image as HTMLImageElement | undefined)?.src?.split('/').pop() ?? ''} c=${g.boundingSphere!.center.toArray().map(Math.round)} r=${Math.round(g.boundingSphere!.radius)} inst=${(m as unknown as THREE.InstancedMesh).count ?? ''}`] as [number, string]; }).sort((a, b) => b[0] - a[0]).slice(0, 30).map((x) => x[1]), eatRow: (ids: string[], lefts: number[]) => { scene.getObjectByName('eatRow')?.removeFromParent(); const pl: [THREE.Object3D, string, number][] = []; const g = new THREE.Group(); g.name = 'eatRow'; ids.forEach((id, r) => lefts.forEach((l, c) => { const it = buildItem(id); it.scale.setScalar(2.2); it.position.set(c * 1.6, 0, -r * 1.6); g.add(it); pl.push([it, id, l]); })); g.position.set(PREVIEW_POS.x, 1.2, PREVIEW_POS.z); scene.add(g); g.updateMatrixWorld(true); for (const [it, id, l] of pl) { const p = eatPlan(it, id); setLeft(p, l); } return g.position.toArray(); }, marketShift: (sec: number) => { exShift = sec; }, raceAuto: (step: number) => { if (!me || !inMyCar() || !raceS?.start || raceNow() < raceS.start) return null; const n = trackNearest(me.x, me.z), p = trackAt(n.s + step); me.x = p.x; me.z = p.z; me.ry = p.ry; carV = 25; return { lap: myLap, done: myDone }; }, groupAt: (x: number, z: number) => { const out: Record<string, number> = {}; for (const r of scene.children) { if (Math.round(r.position.x) !== x || Math.round(r.position.z) !== z || (r as THREE.Mesh).isMesh) continue; r.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !o.layers.test(camera.layers)) return; const mt = ([] as THREE.Material[]).concat(m.material)[0] as THREE.MeshLambertMaterial; let path = ''; for (let q: THREE.Object3D | null = o.parent; q && q !== r; q = q.parent) path = (q.name || q.type) + (q.userData.dynamic ? '*' : '') + '/' + path; const k = `${r.name || r.type}${r.userData.dynamic ? '*' : ''} ${path} ${m.geometry.type} ${mt.type} ${mt.transparent ? 'T' : ''}${mt.map ? 'M' : ''} plain=${mt.userData.plain}`; out[k] = (out[k] ?? 0) + 1; }); } return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, n]) => `${n}\t${k}`); }, topDraw: () => { const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const by: Record<string, number> = {}; for (const o of scene.children) { const m = o as THREE.Mesh; if (!m.isMesh || !o.visible) continue; if (o.frustumCulled && m.geometry) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (!fr.intersectsSphere(m.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld))) continue; } const mt = ([] as THREE.Material[]).concat(m.material)[0] as THREE.MeshLambertMaterial; const k = `${(m as unknown as THREE.InstancedMesh).isInstancedMesh ? 'I' : ''}${m.geometry.type} ${mt.type} ${mt.color?.getHexString?.() ?? ''} map=${!!mt.map} ${mt.transparent ? 'T' : ''} ${o.name}`; by[k] = (by[k] ?? 0) + 1; } return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, n]) => `${n}\t${k}`); }, furnRow: () => { scene.getObjectByName('furnRow')?.removeFromParent(); const g = new THREE.Group(); g.name = 'furnRow'; (Object.keys(FURNITURE) as FurnitureId[]).forEach((t, i) => { const o = buildFurniture(t); o.position.set((i % 6) * 2.8, 0, Math.floor(i / 6) * 3.2); g.add(o); }); g.position.set(-28, groundHeight(-28, 15), 15); scene.add(g); return g.position.toArray(); }, putState: () => ({ puts: [...puts.entries()].map(([id, p]) => ({ id, ...p.put })), item: me?.item ?? null, btn: $('btnPut').hidden ? null : $('btnPut').textContent, action: $('btnAction').textContent }), fxTest: () => { if (!me) return; juice.lifeK = 15; const p = me.chick.root.position, at = new THREE.Vector3(p.x + 1.2, 1.5, p.z); juice.spark(at, 1.6); juice.swing(me.chick.root, 1, 1.35, 1.05); juice.ring(new THREE.Vector3(p.x, 0.7, p.z), '#ffd447', 2.2); me.chick.flash(400); }, orderCards: (news: unknown[]) => (exchange as unknown as { showResults: (n: unknown[]) => void }).showResults(news), giveItem: (id: string) => { if (me) { me.item = id; me.chick.setItem(id); sips = 0; } }, useItem: () => useItem(), remoteHug: () => [...remotes.values()].map((r) => r.chick.hug.children.length), hugDbg: () => me && { hug: me.chick.hug.visible, kids: me.chick.hug.children.length, held: (me.chick as unknown as { held: THREE.Object3D }).held.visible, heldS: (me.chick as unknown as { held: THREE.Object3D }).held.scale.x, act: me.chick.activity }, catchNow: (id: string) => { const f = FISH.find((x) => x.id === id); if (f) fishing.onCatch(f, 30, true, false); }, farAll: (on: boolean) => baker.farAll(on), geoWho: () => { const root = (o: THREE.Object3D) => { let r = o; while (r.parent && r.parent !== scene) r = r.parent; return (r.name || r.type) + '@' + Math.round(r.position.x) + ',' + Math.round(r.position.z); }; const big: string[] = []; const tex: Record<string, number> = {}; const byRoot: Record<string, [number, number]> = {}; scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const v = m.geometry.attributes.position?.count ?? 0; const k = root(o); const b = (byRoot[k] ??= [0, 0]); b[0]++; b[1] += v; if (v > 30000) big.push(`${v} ${o.name || '-'} ${k} @${o.getWorldPosition(new THREE.Vector3()).toArray().map(Math.round)}`); for (const mt of ([] as THREE.Material[]).concat(m.material)) for (const val of Object.values(mt)) if ((val as THREE.Texture)?.isTexture) { const im = (val as THREE.Texture).image as { width?: number; height?: number; src?: string } | undefined; if ((im?.width ?? 0) * (im?.height ?? 0) >= 512 * 512) { const kk = `${im?.width}x${im?.height} ${im?.src ? im.src.split('/').pop() : 'canvas'} ${k}`; tex[kk] = (tex[kk] ?? 0) + 1; } } }); return { big, tex: Object.entries(tex).sort((a, b) => b[1] - a[1]).slice(0, 40), roots: Object.entries(byRoot).sort((a, b) => b[1][1] - a[1][1]).slice(0, 30) }; }, meshTotal: () => { let n = 0; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), where: (n: string) => scene.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).toArray(), tp: (x: number, z: number) => { if (me) { me.x = x; me.z = z; } }, action: primaryAction, cars: () => carBodies(), rpos: () => [...remotes.values()].map((r) => [r.p.name, +r.tx.toFixed(2), +r.tz.toFixed(2), r.p.a, r.p.spot]), driveSim: (x: number, y: number, run: boolean, sec: number, at?: [number, number, number]) => { if (!inTownCar()) return null; if (at) { me!.x = at[0]; me!.z = at[1]; me!.ry = at[2]; carV = 0; } simMv = { x, y, run }; let hits = 0; for (let k = 0; k < sec * 30; k++) { const v0 = carV; driveTown(1 / 30); if (Math.abs(carV) < Math.abs(v0) * 0.6) hits++; } simMv = null; return { x: +me!.x.toFixed(2), z: +me!.z.toFixed(2), ry: +me!.ry.toFixed(2), v: +carV.toFixed(1), hits }; }, slide: () => ({ slideT, slideSea, wade: wade && wade.t }),
     // debug: every solid-looking thing at body height you could walk into, and whether it keeps you out
     walk: (x0: number, z0: number, x1: number, z1: number) => { let x = x0, z = z0; for (let k = 0; k < 400; k++) { const dx = x1 - x, dz = z1 - z, d = Math.hypot(dx, dz); if (d < 0.05) break; const st = Math.min(0.1, d); const c = collide(x + (dx / d) * st, z + (dz / d) * st); if (Math.hypot(c.x - x, c.z - z) < 0.005) break; x = c.x; z = c.z; } return { x, z, reached: Math.hypot(x - x1, z - z1) < 0.3 }; },
     // debug: pairs of flat faces lying in the same plane, facing the same way and overlapping, in

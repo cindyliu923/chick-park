@@ -4,11 +4,13 @@ import { buildFurniture } from './furniture';
 import { markDynamic, mergeGroup, mergeRoom } from './bake';
 import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NIGHT_MARKET, ROADS, SCOOTERS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { CARPARK, NIGHT_MARKET, ROADS, SCOOTERS, STREET_CARS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, live, lookAtVisitor, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { buildItem, goldfishModel, placeOn } from './items';
 import { vehicleModel } from './vehicles';
+import { carModel } from './race';
 import { furnish, pottedPlant } from './interiors';
 import { postBoxModel } from './props';
 import type { Colliders } from './world';
@@ -821,6 +823,57 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
     const g = vehicleModel(sc);
     g.position.set(sc.x, 0, sc.z); g.rotation.y = sc.ry;
     scene.add(g); parked.set(sc.id, g); markDynamic(g);
+  }
+  // ---- 小雞停車場: the car park at the south end of the cross street, where the town's cars wait
+  {
+    const P = CARPARK, z0 = TOWN.crossZ, z1 = P.z + P.d / 2 + 0.5, cz = (z0 + z1) / 2, len = z1 - z0;
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(P.w, len), paint('tex-asphalt', P.w / 5, len / 5, '#d8dce4'));
+    pad.rotation.x = -Math.PI / 2; pad.position.set(P.x, 0.014, cz); pad.receiveShadow = true; scene.add(pad);
+    // the paint, all on one sheet: the bay lines, each bay's number at its head, a big P by the way in
+    const PX = 40, lines = document.createElement('canvas'); lines.width = P.w * PX; lines.height = len * PX;
+    { const c = lines.getContext('2d')!, X = (lx: number) => (lx + P.w / 2) * PX, Y = (z: number) => (z - z0) * PX;
+      c.strokeStyle = 'rgba(250,250,244,0.92)'; c.lineWidth = 0.12 * PX;
+      const b0 = P.bayZ - 2.9, b1 = P.bayZ + 2.8;
+      for (const lx of [-6, -3, 0, 3, 6]) { c.beginPath(); c.moveTo(X(lx), Y(b0)); c.lineTo(X(lx), Y(b1)); c.stroke(); }
+      c.beginPath(); c.moveTo(X(-6), Y(b1)); c.lineTo(X(6), Y(b1)); c.stroke();
+      c.fillStyle = 'rgba(250,250,244,0.92)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${0.8 * PX}px ${FONT}`;
+      P.bays.forEach((lx, k) => { c.save(); c.translate(X(lx), Y(b1 - 0.75)); c.rotate(Math.PI); c.fillText(String(k + 1), 0, 0); c.restore(); }); // (read driving in: their tops towards the bays' heads)
+      // the P, and an arrow into the bays, read by someone driving in from the street
+      c.font = `900 ${2.2 * PX}px ${FONT}`; c.save(); c.translate(X(-4.2), Y(z0 + 3)); c.rotate(Math.PI); c.fillText('P', 0, 0); c.restore();
+      c.save(); c.translate(X(3.6), Y(z0 + 3.2)); c.rotate(Math.PI); c.beginPath(); // (pointing in, towards the bays) c.moveTo(0, 1.2 * PX); c.lineTo(0, -0.4 * PX); c.lineTo(-0.5 * PX, -0.4 * PX); c.lineTo(0, -1.3 * PX); c.lineTo(0.5 * PX, -0.4 * PX); c.lineTo(0, -0.4 * PX); c.stroke(); c.restore();
+    }
+    const lt = new THREE.CanvasTexture(lines); lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 8;
+    const paintM = new THREE.MeshLambertMaterial({ map: lt, transparent: true, depthWrite: false, ...groundLayer(95) });
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(P.w, len), paintM); pl.rotation.x = -Math.PI / 2; pl.position.set(P.x, 0.02, cz); pl.receiveShadow = true; scene.add(pl);
+    // a low concrete kerb round the three sides away from the street, rounded on top
+    const kerbM = toon('#c9c6bd');
+    for (const [kx, kz, w, d] of [[P.x - P.w / 2 - 0.12, cz, 0.24, len], [P.x + P.w / 2 + 0.12, cz, 0.24, len], [P.x, z1 + 0.12, P.w + 0.48, 0.24]] as const) {
+      const k = add(scene, new THREE.Mesh(new RoundedBoxGeometry(w, 0.14, d, 1, 0.05), kerbM)); k.position.set(kx, 0.07, kz); k.receiveShadow = true;
+    }
+    // the sign by the way in: a blue P on a galvanised pole, its name under it (a grey metal back)
+    const sx = P.x + P.w / 2 - 0.6, sz = z0 + 1.0;
+    const pole = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 3.2, 10), toon('#b8bdc4'))); pole.position.set(sx, 1.6, sz); solid(sx, sz, 0.15);
+    const signT = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 360; const x = c.getContext('2d')!;
+      x.fillStyle = '#f4f4ee'; x.fillRect(0, 0, 256, 360); x.fillStyle = '#1f5fbf'; x.beginPath(); x.roundRect(10, 10, 236, 236, 22); x.fill();
+      x.fillStyle = '#ffffff'; x.font = `900 210px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', 128, 138);
+      x.fillStyle = '#1f2a3a'; x.font = `900 46px ${FONT}`; x.fillText('小雞停車場', 128, 286); x.font = `700 24px ${FONT}`; x.fillText('自助取車・開完停回來', 128, 332, 230);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+    const sign = new THREE.Group(); sign.position.set(sx, 2.55, sz - 0.1); sign.rotation.y = Math.PI; scene.add(sign); // (bolted to the street side of its pole, facing whoever drives in)
+    add(sign, new THREE.Mesh(new RoundedBoxGeometry(0.86, 1.2, 0.04, 1, 0.02), toon('#9aa1a9')));
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 1.16), new THREE.MeshBasicMaterial({ map: signT })); face.position.z = 0.022; sign.add(face);
+    for (const dy of [-0.4, 0.4]) add(sign, new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.1), toon('#b8bdc4'))).position.set(0, dy, -0.07); // (the clamps, from its back to the pole)
+    // a lamp post on the far corner, its lamp lit after dark
+    const lx = P.x - P.w / 2 + 0.5, lz = z1 - 0.5;
+    const lp = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.2, 10), toon('#5b6470'))); lp.position.set(lx, 2.6, lz); solid(lx, lz, 0.18);
+    const arm = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 8), toon('#5b6470'))); arm.rotation.z = Math.PI / 2; arm.position.set(lx + 0.7, 5.15, lz);
+    const head = add(scene, new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.16, 0.34, 2, 0.05), toon('#5b6470'))); head.position.set(lx + 1.35, 5.1, lz);
+    const bulb = add(scene, new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.24), live(toon('#fff3c4')))); bulb.rotation.x = Math.PI / 2; bulb.position.set(lx + 1.35, 5.015, lz);
+    glow.push(new THREE.Vector3(lx + 1.35, 4.95, lz));
+  }
+  for (const c of STREET_CARS) {
+    const g = carModel(c.id, true);
+    g.position.set(c.x, 0, c.z); g.rotation.y = c.ry;
+    scene.add(g); parked.set(c.id, g); markDynamic(g);
   }
   // utility poles and drooping wires
   const wires: number[] = [];
