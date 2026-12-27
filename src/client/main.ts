@@ -8,7 +8,7 @@ import {
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
   JOB_BOARD, jobDef, CIRCUIT, RACE, RACE_CARS, STREET_CARS, STREET_CAR_BY_ID, CAR_HALF, CARPARK, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
   FURNITURE, FURN_SHOW, placeOk, footprint, type Placed, type FurnitureId,
-  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
+  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, HOME_H, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   SWIM_R, swimmable, swanSpot, swanSeat, onJetty, jettyAt, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
@@ -2857,6 +2857,9 @@ function goTo(to: { x: number; z: number; ry: number; cam?: number }, msg: strin
   const back = leaving ? 5.6 : roomAt(to.x, to.z) ? 6.5 : 7, up = leaving ? 3.2 : roomAt(to.x, to.z) ? 6 : 4.2;
   const ca = to.ry + (leaving ? to.cam ?? 0.65 : 0); // a little to one side, past whatever stands by the door
   camera.position.set(to.x - Math.sin(ca) * back, up, to.z - Math.cos(ca) * back);
+  // (stepping into your home the door's right behind you: look in from the corner beside it instead,
+  // up under the ceiling, rather than straight down on your own head)
+  if (!leaving && roomAt(to.x, to.z)?.id === 'home') camera.position.set(to.x + 3.6, HOME_H - 0.35, to.z + 0.7);
   lastTarget.set(to.x, 1.2, to.z);
   net?.send({ t: 'move', x: to.x, z: to.z, ry: to.ry });
   toast(msg);
@@ -3770,7 +3773,7 @@ function frame(frameAt = performance.now()) {
     // indoors, the camera never leaves the room or rises above its ceiling, so you never see outside
     const room = roomAt(controls.target.x, controls.target.z);
     if (room) {
-      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : room.id === 'reef' ? 7.6 : room.id === 'lib' ? 5.9 : room.id === 'muay' ? 5.6 : 4.1;
+      const ceiling = room.id === 'hall' ? 8.6 : room.id.startsWith('gym') || room.id === 'conf' ? 6.6 : room.id === 'reef' ? 7.6 : room.id === 'lib' ? 5.9 : room.id === 'muay' ? 5.6 : room.id === 'home' ? HOME_H - 0.2 : 4.1;
       camera.position.x = Math.min(room.x + room.w / 2 - 0.4, Math.max(room.x - room.w / 2 + 0.4, camera.position.x));
       camera.position.z = Math.min(room.z + room.d / 2 - 0.4, Math.max(room.z - room.d / 2 + 0.4, camera.position.z));
       camera.position.y = Math.min(ceiling, camera.position.y);

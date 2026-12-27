@@ -9,7 +9,7 @@ import { clock } from './interiors';
 import { cameraBlockers, cutaway, decor } from './town';
 import { lazyRoom } from './lazy';
 import type { Colliders } from './world';
-import { HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, STARTER_HOME, VILLAGE, bridgeY, footprint, isFlat, shelfY, type Placed } from '../shared/constants';
+import { HOME_H, HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, STARTER_HOME, VILLAGE, bridgeY, footprint, isFlat, shelfY, type Placed } from '../shared/constants';
 import { buildFurniture } from './furniture';
 
 // 小雞村: a small island of cottages off the west coast, reached over a wooden bridge from the end
@@ -463,7 +463,7 @@ export class Village {
 
   // ---------------------------------------------------------------- inside: your home
   private buildHome() {
-    const g = this.home, W = HOME_ROOM.w, D = HOME_ROOM.d, H = 3.0, R = HOME_ROOM;
+    const g = this.home, W = HOME_ROOM.w, D = HOME_ROOM.d, H = HOME_H, R = HOME_ROOM;
     const wood = new THREE.MeshLambertMaterial({ map: tex('tex-wood', W / 1.6, D / 1.6), color: '#e2bf92' });
     const fl = mesh(g, new THREE.PlaneGeometry(W, D), wood, 0, 0.005, 0, false); fl.rotation.x = -Math.PI / 2;
     mesh(g, box(W + 1, 0.4, D + 1), toon('#9c7a54'), 0, -0.2, 0, false);

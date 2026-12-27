@@ -592,6 +592,8 @@ export const HOME_PLOTS = [-143.5, -154, -164.5, -175].flatMap((x, i) => [1, -1]
 export const HOME_SIZE = { w: 6.4, d: 5.6, plotW: 9.6, plotFront: 3.2, plotBack: 15.6 };
 /** inside a home: one room far off the map, shown to whoever's home it is */
 export const HOME_ROOM: Room = { id: 'home', name: '我的家', x: -260, z: -330, w: 11, d: 8.5 };
+/** how high the home's rooms are inside (the camera keeps below it, so you never see out over the walls) */
+export const HOME_H = 3.6;
 export const homeEntry = { x: HOME_ROOM.x, z: HOME_ROOM.z + HOME_ROOM.d / 2 - 1.4, ry: Math.PI };
 export const homeExit = { x: HOME_ROOM.x, z: HOME_ROOM.z + HOME_ROOM.d / 2 - 0.6 };
 /** furniture for a home: footprint (w along x, d along z, before turning), price in 啾幣; rugs lie
