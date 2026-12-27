@@ -15,6 +15,14 @@
 - Mind performance with every change, so phones don't overheat: merge what never moves, share
   materials, put detail in textures rather than extra pieces, build far-off places lazily, and
   measure draw calls before and after.
+- Indoors the camera must never see out: keep it inside the room and under its ceiling (no sea,
+  black sky or wall tops showing).
+- Fixes and performance work must still make sense too (e.g. not the same moon in every window).
+- Every new place gets a short name on the map, and map labels must never overlap.
+- Check every change on a phone-sized screen as well: buttons, banners and messages must not
+  cover the map or each other.
 - Security and cost: stay on Cloudflare's free plan; no server game loops; rate-limit and
   cap anything a player can trigger. Never put keys or personal details in the code.
 - Reply to the owner in Traditional Chinese.
+- When a change is finished and checked, commit and push it to both `main` and `phase1-mvp`
+  (`main` deploys); work that isn't finished stays on its own branch and never goes live.
