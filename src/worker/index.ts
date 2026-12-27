@@ -9,7 +9,7 @@ import {
   type Accessory, type Activity, type Species, type Style,
   SWIM_RACE, SWIM_CPS, swimCheckpoint, swimLocal, swimAt,
   MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
-  STREET_CAR_BY_ID, CAR_RETURN_MS,
+  STREET_CAR_BY_ID, CAR_RETURN_MS, JOB, JOB_BOARD, jobDef, jobOffers,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
@@ -17,7 +17,7 @@ import {
   HIT_EARLY, HIT_HEIGHT, HIT_LATE, HIT_REACH, NPC_MISS, SERVE_DELAY, TEAM_MAX, TEAM_NAMES, WIN_PAUSE,
   COURTS, PARTNER_MISS, aimAt, ballAt, canReach, emptyVb, hitRules, needsPartner, partnerHome, flight, nearCourt, serveFrom, type Side, type Traj, type VbState,
 } from '../shared/volley';
-import type { ClientMsg, Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
+import type { ClientMsg, JobState, Parked, PublicPlayer, ServerMsg } from '../shared/protocol';
 import { Stats, twDay } from './stats';
 export { Stats };
 
@@ -280,6 +280,8 @@ interface Att {
   lastRhr?: number;
   lastMgr?: number;
   lastGive?: number;
+  /** an errand being run (小雞跑腿), and when this player last asked about one */
+  job?: JobState & { hop?: boolean }; lastJob?: number;
   // 泰拳 against another player: who you're fighting, your health, when you put your guard up, when you can strike again
   mtVs?: string;
   mtHp?: number;
@@ -589,6 +591,8 @@ export class Island extends DurableObject<Env> {
         else if (steering) return; // a swan can't leave the ropes
         else if (a.wear && a.a === 'idle' && swimmable(x, z)) { /* in swimwear, out swimming in the sea */ }
         else if (d > WALK_RADIUS) { x = (x / d) * WALK_RADIUS; z = (z / d) * WALK_RADIUS; }
+        // (carrying an errand's parcel: a jump across the map in one step means it wasn't carried there)
+        if (a.job?.st === 'drop' && Math.hypot(x - a.x, z - a.z) > 30) a.job.hop = true;
         a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
         if (a.spot?.startsWith('car:')) { await this.raceEnsure(); if (this.race.racers[a.id]) this.raceMove(a, now); }
         if (a.swimR) { await this.swimEnsure(); if (this.swim.racers[a.id]) this.swimMove(a, now); else { a.swimR = false; ws.serializeAttachment(a); } }
@@ -698,6 +702,7 @@ export class Island extends DurableObject<Env> {
       case 'give': {
         // hand what you're holding to someone right next to you (not borrowed things)
         if (!a.item || now - (a.lastGive ?? 0) < 2000) return;
+        if (a.item === 'parcel') return this.send(ws, { t: 'deny', what: 'give', msg: '跑腿的包裹要親手送到收件人那裡喔' });
         if (['book', 'racket', 'paddle', 'paper'].includes(a.item)) return this.send(ws, { t: 'deny', what: 'give', msg: '借來的東西要還回去，不能送人喔' });
         const to = this.joined(ws).find(([, p]) => p.id === String(msg.to));
         if (!to) return;
@@ -1182,6 +1187,57 @@ export class Island extends DurableObject<Env> {
         this.bump(`buy:${t}`);
         ws.serializeAttachment(a);
         return this.send(ws, { t: 'homeOwn', own: h.own, cash: Number(paid.cash) });
+      }
+      case 'job': {
+        // 小雞跑腿: the board, collecting at a shop's door, handing over at the other end; every step
+        // checked here against where this player really is, and the pay through the exchange (capped)
+        if (now - (a.lastJob ?? 0) < 400) return;
+        a.lastJob = now;
+        const k = String(msg.k), key = a.uid ? `u:${a.uid}` : `g:${await hashId(a.guest)}`;
+        const market = this.env.MARKET.get(this.env.MARKET.idFromName('market'));
+        const no = (m: string) => { ws.serializeAttachment(a); this.send(ws, { t: 'deny', what: 'job', msg: m }); };
+        const near = (p: { x: number; z: number }, r: number) => Math.hypot(a.x - p.x, a.z - p.z) <= r;
+        const clearParcel = () => { if (a.item === 'parcel') { a.item = null; this.broadcast({ t: 'i', id: a.id, item: null }); } };
+        const tell = (extra: { done?: { pay: number; fast: boolean; cash: number; left: number }; fail?: string } = {}) => { ws.serializeAttachment(a); this.send(ws, { t: 'job', job: a.job ?? null, ...extra }); };
+        if (k === 'list' || k === 'take') {
+          if (!near(JOB_BOARD, 4.5)) return no('到停車場入口的跑腿任務板才能接任務喔');
+          const left = await market.jobsLeft(key).catch(() => 0);
+          if (k === 'list') { ws.serializeAttachment(a); return this.send(ws, { t: 'jobs', offers: jobOffers(key, now), left }); }
+          const id = String(msg.id ?? '').slice(0, 40);
+          if (a.job) return no('先把手上的跑腿送完，或是放棄它');
+          if (left <= 0) return no('今天的跑腿已經跑滿了，明天再來喔');
+          // (one of the board's errands now, or just before it changed)
+          if (!jobOffers(key, now).includes(id) && !jobOffers(key, now - JOB.window).includes(id)) return no('這個任務已經換掉了，看看板子上新的');
+          a.job = { id, st: 'pick', t: now }; this.bump('job:take');
+          return tell();
+        }
+        if (!a.job) return;
+        const d = jobDef(a.job.id);
+        // (an errand left lying for half an hour, or one that no longer exists, is dropped)
+        if (!d || now - a.job.t > 30 * 60_000) { a.job = undefined; clearParcel(); return tell(d ? { fail: '這趟跑腿放太久，取消了' } : {}); }
+        if (k === 'quit') { a.job = undefined; clearParcel(); return tell(); }
+        if (k === 'pick') {
+          if (a.job.st !== 'pick') return;
+          if (!near(d.from, d.from.r + 1.5)) return no(`還沒到${d.from.name}喔`);
+          a.job.st = 'drop'; a.job.tp = now; a.item = 'parcel';
+          this.broadcast({ t: 'i', id: a.id, item: 'parcel' });
+          return tell();
+        }
+        if (k === 'drop') {
+          if (a.job.st !== 'drop' || !a.job.tp) return;
+          const sec = (now - a.job.tp) / 1000;
+          if (sec > d.limit) { a.job = undefined; clearParcel(); return tell({ fail: '超過時間了，這趟沒有拿到跑腿費 😢' }); }
+          if (!near(d.to, d.to.r + 1.5)) return no(`還沒送到${d.to.name}喔`);
+          const hop = !!a.job.hop; a.job = undefined; clearParcel();
+          // faster than anything can go there (a jump across the map): it doesn't count
+          if (sec < d.dist / JOB.maxSpeed || hop) { this.bump('job:tooFast'); return tell({ fail: '這趟太快了，不像是一路送過去的，不算喔' }); }
+          const fast = sec <= d.fast, pay = Math.round(d.pay * (fast ? 1.5 : 1));
+          const r = await market.earn(key, a.name, !!a.uid, pay).catch((): { error: string } => ({ error: '付款沒有成功，下次再試' }));
+          if ('error' in r) return tell({ fail: r.error });
+          this.bump('job:done');
+          return tell({ done: { pay, fast, cash: r.cash, left: r.left } });
+        }
+        return;
       }
       case 'race': {
         if (now - (a.lastRace ?? 0) < 800) return;

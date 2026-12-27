@@ -4,6 +4,7 @@ import {
   type MarketDay, type Quote,
 } from '../shared/stocks';
 import { SAMPLE_DAY } from '../shared/stocks-sample';
+import { JOB } from '../shared/constants';
 
 // The stock exchange: one object for the whole game. It keeps the latest real trading day (taken
 // from the Taiwan Stock Exchange's open data once each afternoon, by the scheduled task or, if that
@@ -33,6 +34,8 @@ export interface Account {
   done?: (OrderNews & { for: string; t: number })[];
   /** 啾幣 given rather than earned (the daily gifts, rescue money), kept apart from profit and loss */
   bonus?: number;
+  /** errands run today: the day, how many */
+  jobDay?: string; jobN?: number;
 }
 interface Board { k: string; name: string; total: number; at: number }
 
@@ -180,6 +183,22 @@ export class Market extends DurableObject {
     await this.ctx.storage.put(`pf:${key}`, acc);
     if (member) await this.place(key, acc, day, now);
     return { cash: acc.cash };
+  }
+  /** pay for an errand (checked by the island it was run on): only so much at once, only so many a day */
+  async earn(key: string, name: string, member: boolean, amount: number, now = Date.now()) {
+    if (!Number.isInteger(amount) || amount <= 0 || amount > JOB.maxPay * 1.5) return { error: '金額不對' };
+    const acc = (await this.account(key)) ?? this.fresh(name, member, now), today = twTime(now / 1000).date;
+    if (acc.jobDay !== today) { acc.jobDay = today; acc.jobN = 0; }
+    if ((acc.jobN ?? 0) >= JOB.perDay) return { error: '今天的跑腿已經跑滿了，明天再來喔' };
+    acc.jobN = (acc.jobN ?? 0) + 1; acc.bonus = this.bonusOf(acc) + amount; acc.cash += amount; acc.name = name || acc.name;
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    await this.count(today, false, 'jobs');
+    return { cash: acc.cash, left: JOB.perDay - acc.jobN };
+  }
+  /** how many errands you can still run today */
+  async jobsLeft(key: string, now = Date.now()) {
+    const acc = await this.account(key), today = twTime(now / 1000).date;
+    return JOB.perDay - (acc && acc.jobDay === today ? acc.jobN ?? 0 : 0);
   }
   /** give it back (a purchase that couldn't be delivered) */
   async refund(key: string, amount: number) {
@@ -367,8 +386,8 @@ export class Market extends DurableObject {
   async top() { return (await this.board()).map((b, i) => ({ rank: i + 1, name: b.name, total: b.total })); }
 
   // ---- for the owner's dashboard ----
-  private async count(day: string, first: boolean, what: 'trades' | 'gifts' | 'rescues' = 'trades') {
-    const c = (await this.ctx.storage.get<{ trades: number; players: number; gifts?: number; rescues?: number }>(`cnt:${day}`)) ?? { trades: 0, players: 0 };
+  private async count(day: string, first: boolean, what: 'trades' | 'gifts' | 'rescues' | 'jobs' = 'trades') {
+    const c = (await this.ctx.storage.get<{ trades: number; players: number; gifts?: number; rescues?: number; jobs?: number }>(`cnt:${day}`)) ?? { trades: 0, players: 0 };
     c[what] = (c[what] ?? 0) + 1; if (first) c.players++;
     await this.ctx.storage.put(`cnt:${day}`, c);
   }

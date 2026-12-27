@@ -95,6 +95,7 @@ export const ITEMS: Record<string, { label: string; kind: ItemKind; color: strin
   cottoncandy: { label: '棉花糖', kind: 'food', color: '#ffc6d9' },
   scallion: { label: '蔥抓餅', kind: 'food', color: '#f6d58e' },
   blacktea: { label: '珍珠紅茶', kind: 'drink', color: '#b5652b' },
+  parcel: { label: '跑腿包裹', kind: 'keep', color: '#c89a62' }, // (an errand's parcel: handed over at the shop door, never sold)
   balloon: { label: '氣球', kind: 'keep', color: '#ff7aa8' },
   pinwheel: { label: '彩色風車', kind: 'keep', color: '#5bb8f0' },
   plushchick: { label: '小雞娃娃', kind: 'keep', color: '#ffd447' },
@@ -1279,7 +1280,7 @@ export interface Mat { x: number; z: number; ry: number; c: number }
 /** something you've put down: what, where (y: the surface it's on), which way, and how much is eaten */
 export interface Put { item: string; x: number; z: number; y: number; ry: number; b: number }
 /** things that are only lent (they go back where they came from), so can't be left lying about */
-export const LENT = ['book', 'racket', 'paddle', 'paper'];
+export const LENT = ['book', 'racket', 'paddle', 'paper', 'parcel']; // (and an errand's parcel: it's someone else's)
 export const MAT = { w: 3.6, d: 3.0, max: 12, colors: ['#ff6b6b', '#5b8def', '#4fbf6a', '#ff8fb1'], ahead: 2.4 };
 const MAT_SEATS = [[-0.85, -1.05], [0.85, -1.05], [-0.85, 1.05], [0.85, 1.05]];
 /** where the four sitters go, each facing the middle of the mat */
@@ -1307,4 +1308,71 @@ export function matProblem(x: number, z: number, others: Mat[]): string | null {
   if (SPOTS.some((sp) => Math.hypot(x - sp.x, z - sp.z) < 2.6)) return '這裡太擠了，換個空曠的地方吧';
   if (others.some((m) => Math.hypot(x - m.x, z - m.z) < 4.2)) return '旁邊已經有野餐墊了';
   return null;
+}
+
+// ---- 小雞跑腿: errands from the board at the car park. A shop has something ready at its door;
+// take it to someone across the island (a building's front desk, or one of the residents) before
+// time runs out. Pay goes up with the distance, with a bonus for getting there quickly; the server
+// checks you were really at each end, and how many you can run in a day.
+/** the notice board, at the car park's way in (facing whoever walks down from the street) */
+export const JOB_BOARD = { x: CARPARK.x - 5.3, z: TOWN.crossZ + 0.9, ry: Math.PI };
+// (an old-street shop hands it over at the kerb in front of it, out from under the arcade: where you'd pull up)
+const townShop = (id: string) => { const t = TOWN_SHOPS.find((s) => s.id === id)!; return { x: t.street, z: t.side * (TOWN.road / 2 + 0.9) }; };
+const spotAt = (id: string) => { const s = SPOT_BY_ID[id]; return { x: s.x, z: s.z }; };
+/** where you collect: outside each shop, where its staff hand it over (r: how close counts) */
+export const JOB_PICKUPS = [
+  { id: 'breakfast', name: '啾早餐', goods: '蛋餅和豆漿', icon: '🥞', ...townShop('breakfast') },
+  { id: 'bakery', name: '雞仔麵包店', goods: '一袋剛出爐的麵包', icon: '🍞', ...townShop('bakery') },
+  { id: 'florist', name: '小花花店', goods: '一束花', icon: '💐', ...townShop('florist') },
+  { id: 'store', name: '啾啾便利商店', goods: '咖啡和報紙', icon: '☕', ...townShop('store') },
+  { id: 'drink', name: '啾啾茶飲', goods: '六杯珍珠奶茶', icon: '🧋', ...spotAt('drink') },
+  { id: 'waffle', name: '啾啾鬆餅', goods: '一盒鬆餅', icon: '🧇', ...spotAt('waffle') },
+  { id: 'scallion', name: '夜市蔥抓餅攤', goods: '三份蔥抓餅', icon: '🫓', ...spotAt('nm-scallion') },
+].map((p) => ({ ...p, r: 3.2 }));
+/** who it's for, and where they are (the residents wander a little round their own spot) */
+export const JOB_DROPS = [
+  { id: 'lib', name: '啾啾圖書館櫃台', ...LIB_DOOR, r: 3.2 },
+  { id: 'conf', name: '小雞開發者大會報到處', ...CONF_DOOR, r: 3.2 },
+  { id: 'gym', name: '小雞運動中心櫃台', ...GYM_DOOR, r: 3.2 },
+  { id: 'exch', name: '小雞證券交易所', ...EXCH_DOOR, r: 3.2 },
+  { id: 'castle', name: '蛋殼城堡的守衛', ...CASTLE_DOOR, r: 3.2 },
+  { id: 'ferry', name: '渡輪碼頭的船長', x: FERRY.main.head.x, z: FERRY.main.head.z, r: 3.5 },
+  { id: 'beer', name: '海景啤酒花園', x: BEER.x, z: BEER.z, r: 4.5 },
+  { id: 'gossip', name: '八卦涼亭的阿姨們', x: GOSSIP.x, z: GOSSIP.z, r: 4.5 },
+  { id: 'dock', name: '釣魚碼頭的釣客', ...dockAt(-2), r: 3.5 },
+  // (the residents: their homes and how far they stroll, as in npc.ts)
+  { id: 'bear', name: '熊熊阿姨', x: 21, z: -5, r: 5 },
+  { id: 'cat', name: '貓咪按摩師', x: 18.5, z: 18, r: 4.5 },
+  { id: 'dog', name: '狗狗樂手', x: -19.5, z: 7, r: 4.5 },
+  { id: 'panda', name: '貓熊爺爺', x: -16.5, z: 21.5, r: 4 },
+  { id: 'chick', name: '小雞站長', x: 3.5, z: 26, r: 4.5 },
+  { id: 'hug', name: '抱抱貓', x: -5.5, z: -6, r: 6.5 },
+];
+export const JOB = {
+  perDay: 10, // errands a day for each player
+  offers: 3, // on the board at a time
+  window: 10 * 60_000, // the board's errands change every 10 minutes
+  maxSpeed: 16, // m/s, as the crow flies: faster than anyone gets anywhere (a car flat out is 19, but the way round is longer)
+  maxPay: 6000,
+};
+export interface JobDef { id: string; from: (typeof JOB_PICKUPS)[number]; to: (typeof JOB_DROPS)[number]; dist: number; pay: number; limit: number; fast: number }
+/** an errand by its id ("pickup>drop"): how far, what it pays, the time allowed and the time for the bonus (s) */
+export function jobDef(id: string): JobDef | null {
+  const [a, b] = String(id).split('>'), from = JOB_PICKUPS.find((p) => p.id === a), to = JOB_DROPS.find((d) => d.id === b);
+  if (!from || !to) return null;
+  const dist = Math.hypot(to.x - from.x, to.z - from.z);
+  return { id: `${from.id}>${to.id}`, from, to, dist, pay: Math.min(JOB.maxPay, Math.round((600 + dist * 28) / 100) * 100), limit: Math.round(dist / 2.2 + 60), fast: Math.round(dist / 7 + 15) };
+}
+/** the errands on the board for someone, this window: picked by a hash of who and when, far enough to be worth it */
+export function jobOffers(who: string, now: number): string[] {
+  const w = Math.floor(now / JOB.window);
+  let h = 2166136261; for (const ch of `${who}:${w}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const rnd = () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
+  const out: string[] = [];
+  for (let k = 0; k < 60 && out.length < JOB.offers; k++) {
+    const a = JOB_PICKUPS[Math.floor(rnd() * JOB_PICKUPS.length)], b = JOB_DROPS[Math.floor(rnd() * JOB_DROPS.length)];
+    const id = `${a.id}>${b.id}`, d = jobDef(id)!;
+    if (d.dist > 35 && !out.includes(id) && !out.some((o) => o.startsWith(`${a.id}>`))) out.push(id);
+  }
+  return out;
 }

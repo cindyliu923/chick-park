@@ -787,6 +787,20 @@ body.trip #hud { visibility: hidden; }
 .trip-cap span { font-size: 15px; font-weight: 800; color: #4a3426; background: rgba(255, 250, 238, .92); border: 2px solid #4a3426; border-radius: 999px; padding: 4px 14px; }
 @keyframes tripIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translateX(-50%); } }
 
+/* 小雞跑腿: the errand on its way (under the car's dashboard), and the board's list */
+.job-hud { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 104px); transform: translateX(-50%); z-index: 6; display: flex; gap: 8px; align-items: center; background: rgba(43, 45, 51, 0.86); color: #fff; font-weight: 800; font-size: 14px; padding: 6px 8px 6px 14px; border-radius: 14px; max-width: min(92vw, 560px); }
+.job-hud b { color: #ffd23f; } .job-hud .jh-fast { color: #7fe3a1; } .job-hud .jh-late { color: #ff8a80; }
+.job-hud .jh-quit { background: transparent; border: 1.5px solid rgba(255,255,255,0.6); color: #fff; border-radius: 10px; padding: 3px 9px; font: inherit; font-size: 12px; }
+.jobs .jobs-tip { margin: 0 0 10px; color: #6b5444; font-size: 13px; }
+.jobs .job-card { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; background: #fffaf0; border: 2px solid #e6d5bd; border-radius: 14px; padding: 10px; margin-bottom: 8px; }
+.jobs .job-card .ic { font-size: 30px; text-align: center; }
+.jobs .job-card .what { font-weight: 800; color: #4a3426; line-height: 1.4; } .jobs .job-card .what small { display: block; font-weight: 600; color: #8a6e58; }
+.jobs .job-card .pay { color: #c27b00; font-weight: 900; }
+.jobs .job-card button { background: #ffd23f; border: 2px solid #4a3426; border-radius: 12px; padding: 8px 12px; font: inherit; font-weight: 900; color: #4a3426; box-shadow: 0 3px 0 #4a3426; }
+.jobs .job-card button:disabled { opacity: 0.45; }
+.jobs .jobs-left { margin: 6px 0 0; text-align: center; color: #8a6e58; font-size: 13px; }
+@media (max-width: 560px) { .job-hud { top: calc(env(safe-area-inset-top, 0px) + 204px); font-size: 12px; } }
+
 /* 雞TA: the dashboard while you drive a town car (top middle, clear of the stick and the buttons) */
 .car-hud { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 62px); transform: translateX(-50%); z-index: 6; display: flex; gap: 8px; align-items: center; pointer-events: none; }
 .car-hud .ch-speed { white-space: nowrap; background: rgba(43, 45, 51, 0.85); color: #ffd23f; font-weight: 900; font-size: 18px; padding: 6px 12px; border-radius: 12px; min-width: 84px; text-align: center; font-variant-numeric: tabular-nums; }

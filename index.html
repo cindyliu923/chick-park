@@ -137,6 +137,7 @@
     <div id="raceHud" class="race-hud" hidden></div>
     <div id="raceCount" class="race-count" hidden></div>
     <div id="raceBanner" class="race-banner" hidden></div>
+    <div id="jobHud" class="job-hud" hidden><span id="jhText"></span><button id="btnJobQuit" class="jh-quit">放棄</button></div>
     <div id="carHud" class="car-hud" hidden><span id="chSpeed" class="ch-speed">0 km/h</span><button id="btnRadio" class="ch-btn">📻 收音機</button><button id="btnHorn" class="ch-btn">📯 喇叭</button></div>
     <div id="placeBar" class="card place-bar" hidden>
       <span id="placeName"></span>
@@ -170,6 +171,12 @@
     <div id="liftPanel" class="card sheet" hidden>
       <div class="sheet-head"><h2>電梯・要去幾樓？</h2><button class="close" data-close aria-label="關閉">×</button></div>
       <div class="grid" id="liftGrid"></div>
+    </div>
+    <div id="jobPanel" class="card sheet jobs" hidden>
+      <div class="sheet-head"><h2>📦 小雞跑腿站</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <p class="jobs-tip">到店門口拿東西，送到收件人那裡。走路、騎車、開車都可以，越快送到加成越多 ⚡</p>
+      <div id="jobList"></div>
+      <p class="jobs-left" id="jobLeft"></p>
     </div>
     <div id="fortunePanel" class="card sheet fortune" hidden>
       <div class="sheet-head"><h2>啾啾神社・今日的籤</h2><button class="close" data-close aria-label="關閉">×</button></div>

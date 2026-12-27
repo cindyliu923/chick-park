@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ITEMS } from '../shared/constants';
 import { INK, buildCup, heartGeo, outline, toon } from './chick';
 
@@ -669,6 +670,26 @@ export function mouthPoint(id: string): THREE.Vector3 {
 }
 
 /** a picture book held open: red covers and cream pages */
+/** an errand's parcel: a kraft-paper carton, brown tape over the top and down the sides, the
+ *  shop's handwritten label on the front */
+let parcelLabel: THREE.Texture | null = null;
+function parcel() {
+  const g = new THREE.Group();
+  const carton = outline(new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.26, 0.28, 2, 0.02), toon('#c89a62')), 1.05); carton.position.y = 0.15; g.add(carton);
+  // the flaps' seam along the top, and the tape over it and down both ends
+  const tape = toon('#9c6b34');
+  const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.006, 0.285), tape); t1.position.set(0, 0.281, 0); g.add(t1);
+  for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.006), tape); t.position.set(0, 0.23, s * 0.142); g.add(t); }
+  if (!parcelLabel) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 80; const x = c.getContext('2d')!;
+    x.fillStyle = '#fbf7ee'; x.fillRect(0, 0, 128, 80); x.strokeStyle = '#c94b3c'; x.lineWidth = 4; x.strokeRect(4, 4, 120, 72);
+    x.fillStyle = '#2b2d33'; x.font = '900 24px sans-serif'; x.textAlign = 'center'; x.fillText('小雞跑腿', 64, 34);
+    x.font = '700 16px sans-serif'; x.fillStyle = '#c94b3c'; x.fillText('易碎・小心輕放', 64, 60);
+    parcelLabel = new THREE.CanvasTexture(c); parcelLabel.colorSpace = THREE.SRGBColorSpace;
+  }
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.106), new THREE.MeshBasicMaterial({ map: parcelLabel })); lab.position.set(0.06, 0.14, 0.141); g.add(lab);
+  return g;
+}
 function book() {
   const g = new THREE.Group();
   for (const s of [-1, 1]) {
@@ -717,6 +738,7 @@ export function buildItem(id: string): THREE.Object3D {
     case 'tanghulu': return skewer([0, 1, 2, 3].map(() => ({ r: 0.075, c: '#ff3b3b' })));
     case 'cottoncandy': return cottonCandy();
     case 'scallion': return scallionPancake();
+    case 'parcel': return parcel();
     case 'balloon': return balloon();
     case 'pinwheel': return pinwheel();
     case 'plushchick': return plushChick();

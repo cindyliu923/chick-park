@@ -2,6 +2,7 @@ import type { Accessory, Activity, FurnitureId, Mat, Placed, Put, Species, Strok
 import type { VbState } from './volley';
 
 /** where a scooter was last left */
+export interface JobState { id: string; st: 'pick' | 'drop'; t: number; tp?: number }
 export interface Parked { x: number; z: number; ry: number; at?: number } // (at: when a town car was left there)
 
 export interface SwimState { start: number | null; laps: number; racers: { id: string; name: string; slot: number; cp: number; done: number | null }[]; ai: number; now: number }
@@ -87,6 +88,7 @@ export type ClientMsg =
   | { t: 'homeOpen'; open: boolean }
   // 小雞賽車場: take a car to the grid, or leave the race
   | { t: 'race'; k: 'join' | 'leave'; car?: string }
+  | { t: 'job'; k: 'list' | 'take' | 'pick' | 'drop' | 'quit'; id?: string }
   | { t: 'swim'; k: 'join' | 'leave' }
   | { t: 'wear'; wear: string | null }
   /** something that happens only on your own device (a dive, a slide, a book read), counted for the stats */
@@ -113,7 +115,7 @@ export type ServerMsg =
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp' | 'home' | 'race' | 'swim'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp' | 'home' | 'race' | 'swim' | 'job'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
@@ -147,6 +149,9 @@ export type ServerMsg =
   | { t: 'homeOwn'; own: Partial<Record<FurnitureId, number>>; cash: number }
   /** the race: when it starts (ms, shared clock; null when nobody's on the grid), who's in it and how far each has got */
   | { t: 'race'; r: RaceState }
+  /** errands: the board's offers (and how many are left today), your errand as it stands, or how one ended */
+  | { t: 'jobs'; offers: string[]; left: number }
+  | { t: 'job'; job: JobState | null; done?: { pay: number; fast: boolean; cash: number; left: number }; fail?: string }
   | { t: 'swim'; r: SwimState }
   | { t: 'swimEnd'; results: { name: string; ms: number | null }[]; best: { name: string; ms: number }[] }
   /** a race over: everyone's time (ms; null if they didn't finish), and the island's best times */

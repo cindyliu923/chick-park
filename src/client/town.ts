@@ -5,7 +5,7 @@ import { markDynamic, mergeGroup, mergeRoom } from './bake';
 import { softCone } from './soft';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { CARPARK, NIGHT_MARKET, ROADS, SCOOTERS, STREET_CARS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
+import { CARPARK, JOB_BOARD, NIGHT_MARKET, ROADS, SCOOTERS, STREET_CARS, SHOPS, SHOP_ROOMS, STALLS, TOWN, TOWN_CROSS_ROW, TOWN_ROW, TOWN_SHOPS } from '../shared/constants';
 import { Chick, INK, live, lookAtVisitor, outline, toon } from './chick';
 import { FONT, type FX } from './fx';
 import { buildItem, goldfishModel, placeOn } from './items';
@@ -869,6 +869,34 @@ export async function buildTown(scene: THREE.Scene, col: Colliders, glow: THREE.
     const head = add(scene, new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.16, 0.34, 2, 0.05), toon('#5b6470'))); head.position.set(lx + 1.35, 5.1, lz);
     const bulb = add(scene, new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.24), live(toon('#fff3c4')))); bulb.rotation.x = Math.PI / 2; bulb.position.set(lx + 1.35, 5.015, lz);
     glow.push(new THREE.Vector3(lx + 1.35, 4.95, lz));
+    // ---- 小雞跑腿站: the errand board by the way in: cork in a timber frame on two posts, the shops'
+    // slips pinned to it, a little roof to keep the rain off, a lamp over it for the evening
+    const B = JOB_BOARD, bd = new THREE.Group(); bd.position.set(B.x, 0, B.z); bd.rotation.y = B.ry; scene.add(bd);
+    const wood = toon('#8a5a36'), dark = toon('#5c3a22');
+    for (const sx of [-0.9, 0.9]) { add(bd, new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.6, 8), wood)).position.set(sx, 1.3, 0); }
+    add(bd, new THREE.Mesh(new RoundedBoxGeometry(1.86, 1.2, 0.08, 1, 0.02), dark)).position.set(0, 1.55, 0);
+    const corkT = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 330; const x = c.getContext('2d')!;
+      x.fillStyle = '#c99d6a'; x.fillRect(0, 0, 512, 330);
+      for (let k = 0; k < 2600; k++) { x.fillStyle = k % 3 ? 'rgba(120,80,40,0.18)' : 'rgba(255,240,210,0.16)'; x.fillRect((k * 97) % 512, (k * 61) % 330, 2, 2); } // the cork's grain
+      // the header strip across the top
+      x.fillStyle = '#f4d35e'; x.fillRect(0, 0, 512, 62); x.fillStyle = '#3a2a1c'; x.font = `900 40px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('📦 小雞跑腿站', 256, 33);
+      // the slips: each shop's errand, a pin through the top
+      const slips = [['🥞', '啾早餐', '#fffaf0'], ['💐', '小花花店', '#ffe9f0'], ['🧋', '啾啾茶飲', '#eaf6ff'], ['🍞', '雞仔麵包店', '#fff6dc'], ['☕', '便利商店', '#f0fbe8'], ['🧇', '鬆餅', '#fffaf0']];
+      slips.forEach(([ic, nm, bg], k) => { const sx = 22 + (k % 3) * 164, sy = 80 + Math.floor(k / 3) * 124, r = ((k * 37) % 7 - 3) * 0.02;
+        x.save(); x.translate(sx + 70, sy + 52); x.rotate(r); x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(-66, -46, 140, 104); x.fillStyle = bg; x.fillRect(-70, -50, 140, 104);
+        x.fillStyle = '#3a2a1c'; x.font = `36px ${FONT}`; x.fillText(ic, 0, -14); x.font = `800 20px ${FONT}`; x.fillText(nm, 0, 24); x.font = `700 15px ${FONT}`; x.fillStyle = '#c94b3c'; x.fillText('徵跑腿・有酬勞', 0, 44);
+        x.fillStyle = '#e84040'; x.beginPath(); x.arc(0, -42, 6, 0, Math.PI * 2); x.fill(); x.restore(); });
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+    const cork = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 1.1), new THREE.MeshLambertMaterial({ map: corkT })); cork.position.set(0, 1.55, 0.042); bd.add(cork);
+    // the roof: two boards meeting over the top, the ridge along it
+    for (const s2 of [-1, 1]) { const r = add(bd, new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.04, 0.42), toon('#b5473a'))); r.position.set(0, 2.33, s2 * 0.17); r.rotation.x = s2 * 0.45; }
+    add(bd, new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 6), dark)).rotation.z = Math.PI / 2; bd.children[bd.children.length - 1].position.set(0, 2.42, 0);
+    // the lamp: a little hood on a bracket off the roof's front edge, its bulb lit after dark
+    add(bd, new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.3), dark)).position.set(0, 2.2, 0.38);
+    add(bd, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.13, 0.1, 12, 1, true), toon('#3f4a55'))).position.set(0, 2.13, 0.52);
+    add(bd, new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), live(toon('#fff3c4')))).position.set(0, 2.08, 0.52);
+    bd.updateMatrixWorld(true); glow.push(bd.localToWorld(new THREE.Vector3(0, 2.05, 0.52)));
+    { const a = bd.localToWorld(new THREE.Vector3(-0.95, 0, 0)), b = bd.localToWorld(new THREE.Vector3(0.95, 0, 0)); col.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 0.12 }); }
   }
   for (const c of STREET_CARS) {
     const g = carModel(c.id, true);

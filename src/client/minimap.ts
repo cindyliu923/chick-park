@@ -32,6 +32,8 @@ export class Minimap {
   onTravel: (z: Zone) => void = () => {};
   /** who lives in 小雞村's houses as you see it (yours first, if you're signed in), for the map */
   private homes: ({ name: string; kind: string } | null)[] = [];
+  /** where an errand sends you next (or nothing) */
+  target: { x: number; z: number } | null = null;
   setHomes(list: ({ name: string; kind: string } | null)[]) {
     const key = (l: typeof list) => l.map((o) => (o ? o.kind + o.name : '')).join('|');
     if (key(list) !== key(this.homes)) { this.homes = list.slice(); this.size = 0; }
@@ -231,6 +233,16 @@ export class Minimap {
     g.drawImage(this.base, 0, 0);
     g.fillStyle = '#ff7aa8';
     for (const o of others) { g.beginPath(); g.arc(c + (o.x - cx) * s, c + (o.z - cz) * s, px / 60, 0, Math.PI * 2); g.fill(); }
+    // an errand's next stop: a red pin, its rings pulsing (kept to the map's edge if it's off it)
+    if (this.target && this.mode === 'main') {
+      let tx = c + (this.target.x - cx) * s, ty = c + (this.target.z - cz) * s;
+      const d = Math.hypot(tx - c, ty - c), lim = c - px / 14; if (d > lim) { tx = c + ((tx - c) / d) * lim; ty = c + ((ty - c) / d) * lim; }
+      const r = px / (this.big ? 40 : 26), k = (now % 1200) / 1200;
+      g.strokeStyle = `rgba(232,64,64,${0.8 * (1 - k)})`; g.lineWidth = px / 120; g.beginPath(); g.arc(tx, ty, r * (1 + k * 1.6), 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#e84040'; g.strokeStyle = '#ffffff'; g.lineWidth = px / 110;
+      g.beginPath(); g.moveTo(tx, ty); g.arc(tx, ty - r * 1.5, r, Math.PI * 0.8, Math.PI * 0.2); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(tx, ty - r * 1.5, r * 0.38, 0, Math.PI * 2); g.fill();
+    }
     if (me) {
       g.save();
       g.translate(c + (me.x - cx) * s, c + (me.z - cz) * s);
