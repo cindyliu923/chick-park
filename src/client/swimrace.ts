@@ -74,7 +74,7 @@ const ground = (x: number, z: number) => Math.max(groundHeight(x, z), 0);
  *  banner laced under the top; flat feet on the sand with sandbags over them */
 function arch(g: THREE.Group, col: Colliders) {
   const A = SWIM_RACE.arch, root = new THREE.Group();
-  const c = swimAt(A.r, 0); root.position.set(c.x, ground(c.x, c.z), c.z); root.rotation.y = SWIM_RACE.a + Math.PI / 2; // (its span along the shore)
+  const c = swimAt(A.r, 0); root.position.set(c.x, ground(c.x, c.z), c.z); root.rotation.y = SWIM_RACE.a; // (its span along the shore, across the way out: its own x runs along the beach, the banner faces the start)
   g.add(root);
   const H = 3.4, R = 0.95, TR = 0.36, hw = A.hw;
   const path = new THREE.CurvePath<THREE.Vector3>();
@@ -108,8 +108,9 @@ function arch(g: THREE.Group, col: Colliders) {
     x.font = `900 92px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🐥 小雞海泳賽', W / 2, Hh / 2 - 4);
     x.font = `700 30px ${FONT}`; x.fillStyle = '#ffd23f'; x.fillText('START · FINISH', W / 2, Hh - 36);
   });
-  const bw = 2 * hw - 1.6, banMat = toon('#ffffff', { map: ban, side: THREE.DoubleSide });
-  mesh(root, new THREE.PlaneGeometry(bw, bw * 192 / 1024), banMat, 0, H - TR - 0.06 - (bw * 192 / 1024) / 2, 0.02, false);
+  // (printed on both faces, so it reads the right way round from the beach and from the sea)
+  const bw = 2 * hw - 1.6, banMat = toon('#ffffff', { map: ban });
+  for (const face of [1, -1]) { const bm = mesh(root, new THREE.PlaneGeometry(bw, bw * 192 / 1024), banMat, 0, H - TR - 0.06 - (bw * 192 / 1024) / 2, 0.02 + face * 0.006, false); if (face < 0) bm.rotation.y = Math.PI; }
   for (const s of [-1, 1]) mesh(root, new THREE.CylinderGeometry(0.01, 0.01, 0.12, 4), ROPE, s * (bw / 2 - 0.05), H - TR - 0.02, 0.02, false);
   // the blower at the left foot, its hose up into the tube
   const bl = mesh(root, new RoundedBoxGeometry(0.42, 0.34, 0.36, 2, 0.05), DARK, -hw - 0.75, 0.17, 0.35); void bl;
