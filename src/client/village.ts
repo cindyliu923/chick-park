@@ -2,14 +2,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { INK, toon } from './chick';
 import { FONT } from './fx';
-import { mergeGroup, markDynamic } from './bake';
+import { mergeGroup, mergeRoom, markDynamic } from './bake';
+import { outsideView, viewSlice } from './gym';
+import { pottedPlant } from './interiors';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { softCone } from './soft';
 import { buildTrees } from './trees';
 import { clock } from './interiors';
 import { cameraBlockers, cutaway, decor } from './town';
 import { lazyRoom } from './lazy';
 import type { Colliders } from './world';
-import { HOME_H, HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, STARTER_HOME, VILLAGE, bridgeY, footprint, isFlat, shelfY, type Placed } from '../shared/constants';
+import { HOME_FIXTURES, HOME_H, HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, STARTER_HOME, VILLAGE, bridgeY, footprint, isFlat, shelfY, type Placed } from '../shared/constants';
 import { buildFurniture } from './furniture';
 
 // 小雞村: a small island of cottages off the west coast, reached over a wooden bridge from the end
@@ -488,19 +491,32 @@ export class Village {
     this.homeLamp = new THREE.MeshBasicMaterial({ color: '#fff4cf' });
     mesh(g, new THREE.SphereGeometry(0.1, 12, 10), this.homeLamp, 0, H - 1.0, 0.2, false);
     // windows: the back wall (two) and the left, curtains drawn to each side
-    const day = (x: number, y: number, z: number, ry: number, w: number, h: number, wall: THREE.Mesh) => {
-      const m = new THREE.MeshBasicMaterial({ color: '#cdeeff' }); this.homeWin.push(m);
-      const pane = mesh(g, new THREE.PlaneGeometry(w, h), m, x, y, z, false); pane.rotation.y = ry;
+    const view = outsideView();
+    const day = (x: number, y: number, z: number, ry: number, w: number, h: number, wall: THREE.Mesh, k = 0, n = 1) => {
+      // (the view out: the sea and the far island, at night the moon over it; one picture along each wall)
+      const pane = mesh(g, viewSlice(new THREE.PlaneGeometry(w, h), k, n), view, x, y, z, false); pane.rotation.y = ry;
       const fr = new THREE.Group(); fr.position.set(x, y, z); fr.rotation.y = ry; g.add(fr);
       for (const [fx, fy, fw, fh] of [[0, h / 2, w + 0.12, 0.07], [0, -h / 2, w + 0.12, 0.07], [-w / 2, 0, 0.07, h], [w / 2, 0, 0.07, h], [0, 0, 0.04, h], [0, 0.05, w, 0.04]] as const) mesh(fr, box(fw, fh, 0.05), TRIM, fx, fy, 0.02, false);
       mesh(fr, box(w + 0.24, 0.05, 0.18), TRIM, 0, -h / 2 - 0.04, 0.08, false);
-      const cur = toon('#f7a6a6');
-      for (const s of [-1, 1]) { const c2 = mesh(fr, box(0.36, h + 0.4, 0.05), cur, s * (w / 2 + 0.2), -0.05, 0.1, false); c2.scale.x = 1; }
+      // the curtains: pleated cloth hanging from the rail, gathered back by a tie at each side
+      const cur = toon('#f7a6a6', { side: THREE.DoubleSide }), tie = toon('#e07a86');
+      for (const s of [-1, 1]) {
+        const cg = new THREE.PlaneGeometry(0.4, h + 0.42, 14, 6), P = cg.attributes.position;
+        for (let i = 0; i < P.count; i++) {
+          const px = P.getX(i), py = P.getY(i), pinch = 1 - Math.max(0, 1 - Math.abs(py + h * 0.12) / 0.32) * 0.45; // (narrower where it's tied)
+          P.setX(i, px * pinch); P.setZ(i, Math.sin((px / 0.4) * Math.PI * 5) * 0.03 * (0.6 + 0.4 * pinch));
+        }
+        cg.computeVertexNormals();
+        mesh(fr, cg, cur, s * (w / 2 + 0.2), -0.04, 0.11, false);
+        const band = mesh(fr, new THREE.TorusGeometry(0.11, 0.018, 6, 14), tie, s * (w / 2 + 0.2), -h * 0.12, 0.11, false); band.scale.set(1, 0.35, 0.8); band.rotation.x = Math.PI / 2;
+      }
       mesh(fr, new THREE.CylinderGeometry(0.02, 0.02, w + 1.0, 8).rotateZ(Math.PI / 2), BRASS, 0, h / 2 + 0.2, 0.12, false);
       decor(wall, pane, fr);
     };
-    day(-2.6, 1.55, -D / 2 + 0.02, 0, 1.3, 1.1, walls.back); day(2.0, 1.55, -D / 2 + 0.02, 0, 1.3, 1.1, walls.back);
-    day(-W / 2 + 0.02, 1.55, -0.6, Math.PI / 2, 1.2, 1.1, walls.left);
+    day(-2.6, 1.55, -D / 2 + 0.02, 0, 1.3, 1.1, walls.back, 1, 4); day(2.0, 1.55, -D / 2 + 0.02, 0, 1.3, 1.1, walls.back, 2, 4);
+    day(-W / 2 + 0.02, 1.55, -0.6, Math.PI / 2, 1.2, 1.1, walls.left, 0, 4);
+    // a little pot of herbs on the back windows' sill
+    { const pp = pottedPlant(0.32, '#5c9a4c'); pp.position.set(-2.95, 1.55 - 0.55 + 0.03, -D / 2 + 0.11); g.add(pp); decor(walls.back, pp); }
     // the front door, seen from inside, and a mat; your name on a little framed sign beside it
     const door = mesh(g, box(1.0, 2.05, 0.06), DOORWOOD, 0, 1.025, D / 2 - 0.05); door.castShadow = false;
     mesh(g, box(1.2, 2.18, 0.04), TRIM, 0, 1.09, D / 2 - 0.02, false);
@@ -510,6 +526,7 @@ export class Village {
     mesh(g, box(1.26, 0.42, 0.03), TIMBER, 1.5, 2.25, D / 2 - 0.04, false);
     const nm = mesh(g, new THREE.PlaneGeometry(1.2, 0.36), this.homeName, 1.5, 2.25, D / 2 - 0.06, false); nm.rotation.y = Math.PI;
     decor(walls.front, door, nm);
+    this.homeDetails(g, W, D, H, walls);
     this.drawFurniture();
     { const c = clock(); c.position.set(W / 2 - 0.03, 2.4, -0.8); c.rotation.y = -Math.PI / 2; g.add(c); decor(walls.right, c); }
     { const pic = new THREE.Group(); pic.position.set(-0.4, 1.6, -D / 2 + 0.03); g.add(pic);
@@ -521,7 +538,117 @@ export class Village {
     const cs = this.col.segs;
     cs.push({ ax: R.x - W / 2, az: R.z - D / 2, bx: R.x + W / 2, bz: R.z - D / 2, r: 0.4 }, { ax: R.x - W / 2, az: R.z + D / 2, bx: R.x + W / 2, bz: R.z + D / 2, r: 0.4 },
       { ax: R.x - W / 2, az: R.z - D / 2, bx: R.x - W / 2, bz: R.z + D / 2, r: 0.4 }, { ax: R.x + W / 2, az: R.z - D / 2, bx: R.x + W / 2, bz: R.z + D / 2, r: 0.4 });
+    // and the built-in shoe cabinet by the door
+    for (const f of HOME_FIXTURES) this.col.segs.push({ ax: R.x + f.x - f.hw, az: R.z + f.z, bx: R.x + f.x + f.hw, bz: R.z + f.z, r: f.hd + 0.05 });
     void INK;
+    // everything here that never moves drawn together: the walls (each with what hangs on it, so they
+    // still fade from the camera), the floor, the ceiling; the furniture you move about kept apart
+    markDynamic(this.furn);
+    g.traverse((o) => { if ((o as THREE.Mesh).material === this.homeLamp) markDynamic(o); });
+    mergeRoom(g);
+  }
+  /** what makes it a home: wainscot and mouldings, the shoe cabinet and slippers by the door, the
+   *  air conditioner, switches and sockets, a calendar, a shelf of photos, the ceiling rose */
+  private homeDetails(g: THREE.Group, W: number, D: number, H: number, walls: Record<'back' | 'front' | 'left' | 'right', THREE.Mesh>) {
+    // ---- wainscot: painted tongue-and-groove boards up to a little over a metre, a rail on top, and
+    // a moulding where the walls meet the ceiling
+    const WH = 1.05;
+    const boards = canvasTex(256, 128, (c, w, h) => {
+      c.fillStyle = '#f2ead9'; c.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 16) { c.fillStyle = 'rgba(120,96,70,0.28)'; c.fillRect(x, 0, 1.6, h); c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(x + 1.6, 0, 1, h); }
+      for (let k = 0; k < 40; k++) { c.fillStyle = 'rgba(150,120,90,0.07)'; c.fillRect((k * 53) % w, (k * 29) % h, 6, 2); } // (a little wear)
+    });
+    boards.wrapS = THREE.RepeatWrapping;
+    const panelM = new THREE.MeshLambertMaterial({ map: boards }), railM = toon('#e8dcc4');
+    const sides: [THREE.Mesh, number, number, number, number][] = [[walls.back, 0, -D / 2 + 0.02, W, 0], [walls.front, 0, D / 2 - 0.02, W, Math.PI], [walls.left, -W / 2 + 0.02, 0, D, Math.PI / 2], [walls.right, W / 2 - 0.02, 0, D, -Math.PI / 2]];
+    for (const [wall, x, z, len, ry] of sides) {
+      const t = boards.clone(); t.repeat.set(len / 2.4, 1); t.needsUpdate = true;
+      const pg = new THREE.PlaneGeometry(len, WH - 0.14); const uv = pg.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (len / 2.4));
+      const pan = mesh(g, pg, panelM, x, 0.14 + (WH - 0.14) / 2, z, false); pan.rotation.y = ry; pan.translateZ(0.005);
+      const rail = mesh(g, new RoundedBoxGeometry(len, 0.06, 0.05, 1, 0.015), railM, x, WH, z, false); rail.rotation.y = ry; rail.translateZ(0.02);
+      const crown = mesh(g, new RoundedBoxGeometry(len, 0.12, 0.08, 1, 0.03), TRIM, x, H - 0.06, z, false); crown.rotation.y = ry; crown.translateZ(0.03);
+      decor(wall, pan, rail, crown);
+    }
+    // ---- by the door: a low shoe cabinet with two doors, a key dish on top, slippers set out in front
+    for (const f of HOME_FIXTURES) {
+      const cab = new THREE.Group(); cab.position.set(f.x, 0, f.z); g.add(cab);
+      const wood = new THREE.MeshLambertMaterial({ map: tex('tex-wood', 1, 1), color: '#c79a6a' });
+      mesh(cab, new RoundedBoxGeometry(f.hw * 2, 0.86, f.hd * 2, 2, 0.02), wood, 0, 0.47, 0);
+      mesh(cab, box(f.hw * 2 - 0.06, 0.06, f.hd * 2 - 0.04), toon('#7a5a3e'), 0, 0.03, 0); // (its plinth)
+      for (const sx of [-1, 1]) {
+        const door = mesh(cab, new RoundedBoxGeometry(f.hw - 0.04, 0.7, 0.02, 1, 0.008), toon('#d7ad7c'), sx * (f.hw / 2), 0.47, -f.hd - 0.005); door.castShadow = false;
+        for (let k = 0; k < 4; k++) mesh(cab, box(f.hw - 0.14, 0.012, 0.006), toon('#b68757'), sx * (f.hw / 2), 0.25 + k * 0.13, -f.hd - 0.017, false); // (louvres, to air the shoes)
+        mesh(cab, new THREE.SphereGeometry(0.022, 8, 6), BRASS, sx * 0.05, 0.62, -f.hd - 0.025, false);
+      }
+      const dish = mesh(cab, new THREE.CylinderGeometry(0.11, 0.07, 0.04, 16), toon('#e8eef2'), f.hw * 0.4, 0.92, 0); void dish;
+      const key = mesh(cab, box(0.07, 0.01, 0.025), toon('#c9a64a'), f.hw * 0.4, 0.945, 0.01, false); key.rotation.y = 0.6;
+      // the slippers: a soft sole and a strap over the toes, side by side, toes into the room
+      const sole = toon('#9fd3e8'), strap = toon('#ff9db0');
+      for (const sx of [-1, 1]) {
+        const sl = new THREE.Group(); sl.position.set(f.x + 0.15 + sx * 0.09, 0, f.z - f.hd - 0.42); sl.rotation.y = Math.PI + sx * 0.08; g.add(sl);
+        const so = mesh(sl, new RoundedBoxGeometry(0.11, 0.03, 0.26, 2, 0.012), sole, 0, 0.015, 0, false); void so;
+        const st = mesh(sl, new THREE.CylinderGeometry(0.06, 0.06, 0.1, 12, 1, true, 0, Math.PI), strap, 0, 0.03, 0.06, false); st.rotation.z = Math.PI / 2; st.scale.set(1, 1, 0.9);
+      }
+    }
+    // ---- the air conditioner, high on the right wall: a rounded white unit with its louvre and a
+    // little green light, the pipe running along to the outside wall
+    { const ac = new THREE.Group(); ac.position.set(W / 2 - 0.02, H - 0.6, 1.4); ac.rotation.y = -Math.PI / 2; g.add(ac);
+      mesh(ac, new RoundedBoxGeometry(1.1, 0.34, 0.24, 3, 0.07), toon('#f7f7f4'), 0, 0, 0.12);
+      mesh(ac, box(0.96, 0.05, 0.02), toon('#d9dcdf'), 0, -0.1, 0.245, false);
+      for (let k = 0; k < 5; k++) mesh(ac, box(0.9, 0.006, 0.02), toon('#c3c7cc'), 0, 0.02 + k * 0.025, 0.242, false);
+      mesh(ac, new THREE.CircleGeometry(0.012, 8), new THREE.MeshBasicMaterial({ color: '#58e08a' }), 0.42, -0.04, 0.242, false);
+      // the pipes, in a white cover flat on the wall, from the unit's side along to the corner where they
+      // go out through the wall
+      const run = D / 2 - 1.4 - 0.55 - 0.03;
+      mesh(ac, new RoundedBoxGeometry(run, 0.07, 0.06, 1, 0.015), toon('#f2f2ee'), 0.55 + run / 2, 0.08, 0.03, false);
+      mesh(ac, new RoundedBoxGeometry(0.1, 0.1, 0.07, 1, 0.02), toon('#e9e9e4'), 0.56, 0.08, 0.035, false); // (where it leaves the unit)
+      decor(walls.right, ac);
+      // its remote, in a holder below
+      const rh = new THREE.Group(); rh.position.set(W / 2 - 0.02, 1.35, 2.3); rh.rotation.y = -Math.PI / 2; g.add(rh);
+      mesh(rh, new RoundedBoxGeometry(0.09, 0.16, 0.04, 1, 0.01), toon('#f2f2ee'), 0, 0, 0.02, false);
+      mesh(rh, new RoundedBoxGeometry(0.06, 0.15, 0.025, 1, 0.008), toon('#e6e8ea'), 0, 0.05, 0.035, false);
+      decor(walls.right, rh); }
+    // ---- light switches by the door and sockets low on the walls
+    const plateM = toon('#fbfaf6'), rocker = toon('#e9e7e1');
+    { const sw = new THREE.Group(); sw.position.set(0.95, 1.25, D / 2 - 0.02); sw.rotation.y = Math.PI; g.add(sw);
+      mesh(sw, new RoundedBoxGeometry(0.12, 0.12, 0.015, 1, 0.006), plateM, 0, 0, 0.008, false);
+      for (const dx of [-0.025, 0.025]) mesh(sw, box(0.035, 0.07, 0.012), rocker, dx, 0, 0.018, false);
+      decor(walls.front, sw); }
+    for (const [wall, x, z, ry] of [[walls.back, 3.0, -D / 2 + 0.02, 0], [walls.left, -W / 2 + 0.02, -2.4, Math.PI / 2], [walls.right, W / 2 - 0.02, -1.9, -Math.PI / 2]] as const) {
+      const so = new THREE.Group(); so.position.set(x, 0.32, z); so.rotation.y = ry; g.add(so);
+      mesh(so, new RoundedBoxGeometry(0.11, 0.11, 0.015, 1, 0.006), plateM, 0, 0, 0.008, false);
+      for (const dx of [-0.016, 0.016]) mesh(so, box(0.008, 0.022, 0.004), INK, dx, 0.005, 0.016, false);
+      decor(wall, so);
+    }
+    // ---- a wall calendar on the right wall, this month's page with the days ruled out
+    { const now = new Date(), month = now.getMonth() + 1;
+      const cal = canvasTex(180, 240, (c, w, h) => {
+        c.fillStyle = '#fffdf8'; c.fillRect(0, 0, w, h); c.fillStyle = '#e8473f'; c.fillRect(0, 0, w, 50);
+        c.fillStyle = '#ffffff'; c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`${month} 月`, w / 2, 26);
+        c.fillStyle = '#4a3426'; c.font = `700 15px ${FONT}`;
+        for (let k = 0; k < 35; k++) { const cx = 16 + (k % 7) * 24.5, cy = 74 + Math.floor(k / 7) * 34; const d = k - 2; if (d >= 1 && d <= 30) { c.fillStyle = k % 7 === 0 ? '#e8473f' : '#4a3426'; c.fillText(String(d), cx, cy); } }
+        c.strokeStyle = '#e8473f'; c.lineWidth = 2.5; c.beginPath(); c.arc(16 + 3 * 24.5, 74 + 2 * 34, 12, 0, Math.PI * 2); c.stroke(); // (a day circled)
+      });
+      const cg = new THREE.Group(); cg.position.set(W / 2 - 0.02, 1.65, 0.3); cg.rotation.y = -Math.PI / 2; g.add(cg);
+      mesh(cg, new THREE.PlaneGeometry(0.36, 0.48), new THREE.MeshLambertMaterial({ map: cal }), 0, 0, 0.006, false);
+      mesh(cg, new THREE.CylinderGeometry(0.01, 0.01, 0.06, 6), INK, 0, 0.27, 0.008, false); // (the nail it hangs on)
+      decor(walls.right, cg); }
+    // ---- a little shelf on the front wall with two framed photos and a tiny succulent
+    { const sh = new THREE.Group(); sh.position.set(-3.6, 1.7, D / 2 - 0.02); sh.rotation.y = Math.PI; g.add(sh);
+      const plank = new THREE.MeshLambertMaterial({ map: tex('tex-wood', 1, 0.3), color: '#b88a5a' });
+      mesh(sh, new RoundedBoxGeometry(1.0, 0.04, 0.2, 1, 0.012), plank, 0, 0, 0.1, false);
+      for (const sx of [-0.38, 0.38]) mesh(sh, box(0.03, 0.12, 0.14), IRON, sx, -0.07, 0.07, false); // (brackets)
+      const photo = (x: number, wd: number, ht: number, sky: string, sun: boolean) => {
+        const art = canvasTex(120, 150, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, sky); gr.addColorStop(1, '#fff6e6'); c.fillStyle = gr; c.fillRect(0, 0, w, h); c.fillStyle = '#ffe066'; c.beginPath(); c.arc(w / 2, h * 0.62, w * 0.24, 0, Math.PI * 2); c.fill(); c.fillStyle = '#ff5a4f'; c.beginPath(); c.ellipse(w / 2, h * 0.36, 8, 12, 0, 0, Math.PI * 2); c.fill(); if (sun) { c.fillStyle = '#ffb347'; c.beginPath(); c.arc(w * 0.82, h * 0.15, 10, 0, Math.PI * 2); c.fill(); } });
+        const fr = new THREE.Group(); fr.position.set(x, 0.02 + ht / 2, 0.12); fr.rotation.x = -0.12; sh.add(fr);
+        mesh(fr, new RoundedBoxGeometry(wd, ht, 0.025, 1, 0.006), TIMBER, 0, 0, 0, false);
+        mesh(fr, new THREE.PlaneGeometry(wd - 0.05, ht - 0.05), new THREE.MeshLambertMaterial({ map: art }), 0, 0, 0.014, false);
+      };
+      photo(-0.25, 0.2, 0.26, '#9fd3f0', true); photo(0.06, 0.24, 0.2, '#ffc9d6', false);
+      const pp = pottedPlant(0.2, '#7fb069'); pp.position.set(0.34, 0.02, 0.1); sh.add(pp);
+      decor(walls.front, sh); }
+    // ---- the ceiling rose round the lamp's cord
+    mesh(g, new THREE.CylinderGeometry(0.15, 0.17, 0.035, 20), TRIM, 0, H - 0.02, 0.2, false);
   }
   // ---------------------------------------------------------------- the furniture in the home
   private layout: Placed[] = STARTER_HOME;

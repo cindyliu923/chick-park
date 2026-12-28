@@ -641,6 +641,8 @@ export const STARTER_HOME: Placed[] = [
   { t: 'bookcase', x: -5.25, z: 2.3, r: 1 }, { t: 'rug', x: 0.4, z: 0.6, r: 0 }, { t: 'floorlamp', x: 5.05, z: 1.4, r: 0 }, { t: 'plant', x: -4.9, z: 3.65, r: 0 },
 ];
 export const isFlat = (t: FurnitureId) => !!(FURNITURE[t] as { flat?: boolean }).flat;
+/** what's built into the home (room frame): the shoe cabinet by the door, left of it */
+export const HOME_FIXTURES = [{ x: -1.4, z: HOME_ROOM.d / 2 - 0.21, hw: 0.45, hd: 0.19 }];
 /** the floor a piece takes up, turned */
 export function footprint(p: Placed) {
   const f = FURNITURE[p.t], q = p.r % 2 === 1;
@@ -654,6 +656,8 @@ export function placeOk(p: Placed, others: Placed[]) {
   // the way in: a clear patch inside the front door
   if (isFlat(p.t)) return true;
   if (Math.abs(p.x) < 0.9 + hw && p.z + hd > R.d / 2 - 1.9) return false;
+  // nor on the built-in shoe cabinet
+  if (HOME_FIXTURES.some((f) => Math.abs(p.x - f.x) < hw + f.hw && Math.abs(p.z - f.z) < hd + f.hd)) return false;
   return others.every((o) => {
     if (o === p || isFlat(o.t)) return true;
     const b = footprint(o);
