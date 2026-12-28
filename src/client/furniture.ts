@@ -186,7 +186,7 @@ function tv() {
   // the television on its stand: a slim black screen, a grey bezel
   mesh(g, box(0.36, 0.02, 0.2), IRON, 0, 0.49, -0.04); mesh(g, box(0.06, 0.12, 0.04), IRON, 0, 0.55, -0.06);
   mesh(g, box(1.26, 0.74, 0.05), toon('#2b2d31'), 0, 0.98, -0.06);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.68), new THREE.MeshBasicMaterial({ color: '#1b2a3a' })); scr.position.set(0, 0.98, -0.034); g.add(scr);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.68), new THREE.MeshBasicMaterial({ color: '#1b2a3a' })); scr.position.set(0, 0.98, -0.034); scr.name = 'tvScreen'; g.add(scr);
   mesh(g, new THREE.SphereGeometry(0.012, 6, 5), toon('#ff5a4f'), 0.58, 0.63, -0.034);
   return g;
 }

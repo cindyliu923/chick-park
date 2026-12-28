@@ -9,7 +9,7 @@ import {
   type Accessory, type Activity, type Species, type Style,
   SWIM_RACE, SWIM_CPS, swimCheckpoint, swimLocal, swimAt,
   MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
-  STREET_CAR_BY_ID, CAR_RETURN_MS, JOB, JOB_BOARD, jobDef, jobOffers,
+  STREET_CAR_BY_ID, CAR_RETURN_MS, HOME_ITEMS, parseHomeSeat, JOB, JOB_BOARD, jobDef, jobOffers,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
@@ -622,6 +622,14 @@ export class Island extends DurableObject<Env> {
           a.a = 'idle'; a.spot = null;
         } else if (act === 'lie') {
           a.a = 'lie'; a.spot = null; // lie down right where you are
+        } else if ((act === 'sit' || act === 'sleep') && parseHomeSeat(msg.spot)) {
+          // a seat in a home (its furniture is the owner's, laid out on their screen): only once inside,
+          // never one someone else in the same home is using, and not far from where you stand
+          const id = String(msg.spot), x = num(msg.x, -1e4, 1e4), z = num(msg.z, -1e4, 1e4), ry = num(msg.ry, -100, 100);
+          if (!a.hm || roomAt(a.x, a.z)?.id !== 'home' || x === null || z === null || ry === null) return;
+          if (roomAt(x, z)?.id !== 'home' || Math.hypot(x - a.x, z - a.z) > 3) return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
+          if (this.joined(ws).some(([, p]) => p.spot === id && p.hm === a.hm)) return this.send(ws, { t: 'deny', what: 'act', msg: '有人坐了，換個位子吧' });
+          a.a = act; a.spot = id; a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
         } else if (act === 'sit' && parseMatSeat(msg.spot)) {
           // a seat on someone's picnic mat
           const ms = parseMatSeat(msg.spot)!;
@@ -691,7 +699,9 @@ export class Island extends DurableObject<Env> {
           const ok = SPOTS.some((sp) => sp.kind === 'shop' && SHOPS[sp.id]?.items.includes(item) && Math.hypot(a.x - sp.x, a.z - sp.z) <= SPOT_REACH + 1)
             // or from the basket, while near a picnic mat
             || (SHOPS.picnic.items.includes(item) && this.joined().some(([, p]) => p.mat && Math.hypot(a.x - p.mat.x, a.z - p.mat.z) < 3.8));
-          if (!ok) return this.send(ws, { t: 'deny', what: 'item', msg: '要到店裡才能買喔' });
+          // (or at home: a drink from the fridge, a book from the shelf)
+          const home = !!a.hm && roomAt(a.x, a.z)?.id === 'home' && HOME_ITEMS.includes(item);
+          if (!ok && !home) return this.send(ws, { t: 'deny', what: 'item', msg: '要到店裡才能買喔' });
         }
         a.item = item;
         ws.serializeAttachment(a);

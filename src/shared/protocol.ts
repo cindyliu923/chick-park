@@ -34,7 +34,7 @@ export interface PublicPlayer {
 export type ClientMsg =
   | { t: 'hello'; name: string; species: string; style: string; color: string; acc: string; guest: string; look?: string; x?: number; z?: number; ry?: number }
   | { t: 'move'; x: number; z: number; ry: number }
-  | { t: 'act'; a: string; spot?: string | null }
+  | { t: 'act'; a: string; spot?: string | null; x?: number; z?: number; ry?: number }
   | { t: 'item'; item: string | null }
   /** hand what you're holding to someone standing next to you */
   | { t: 'give'; to: string }

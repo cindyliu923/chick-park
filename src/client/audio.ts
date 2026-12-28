@@ -196,6 +196,8 @@ export class Band {
 
   /** a piano note: a hammer's thump, then two slightly detuned strings whose partials sit a hair
    *  sharp of whole multiples (stiff steel), the high ones dying away first, with a long soft tail */
+  /** one note on the piano (the home's upright), at time `at` */
+  pianoNote(m: number, at: number, vol = 0.22) { if (!this.out) return; this.play(this.pianoBuf(m), at, 0.55, vol, this.out, 0.35); }
   private pianoBuf(m: number) {
     const key = `p${m}`, have = this.bufs.get(key); if (have) return have;
     const a = this.drums.ctx!, sr = a.sampleRate, len = Math.floor(sr * 2.4), buf = a.createBuffer(1, len, sr), d = buf.getChannelData(0);

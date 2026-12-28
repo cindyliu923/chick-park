@@ -12,7 +12,7 @@ import { clock } from './interiors';
 import { cameraBlockers, cutaway, decor } from './town';
 import { lazyRoom } from './lazy';
 import type { Colliders } from './world';
-import { HOME_FIXTURES, HOME_H, HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, STARTER_HOME, VILLAGE, bridgeY, footprint, isFlat, shelfY, type Placed } from '../shared/constants';
+import { HOME_FIXTURES, HOME_USES, homeSeatId, HOME_H, HOME_PLOTS, HOME_ROOM, HOME_SIZE, SEA_Y, STARTER_HOME, VILLAGE, bridgeY, footprint, isFlat, shelfY, type Placed } from '../shared/constants';
 import { buildFurniture } from './furniture';
 
 // 小雞村: a small island of cottages off the west coast, reached over a wooden bridge from the end
@@ -656,6 +656,17 @@ export class Village {
   private furnCol: { circles: object[]; segs: object[] } = { circles: [], segs: [] };
   private ghostG: THREE.Group | null = null;
   private ghostKey = '';
+  /** everything in the home you can sit on, lie on or use, where it is in the world */
+  homeUses() {
+    const R = HOME_ROOM, out: { id: string; kind: string; x: number; z: number; ry: number; y: number }[] = [];
+    this.layout.forEach((p, k) => (HOME_USES[p.t] ?? []).forEach((u, n) => {
+      const a = (p.r * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a);
+      out.push({ id: u.kind === 'sit' || u.kind === 'sleep' ? homeSeatId(k, n) : `hu:${k}:${u.kind}`, kind: u.kind, x: R.x + p.x + u.x * c + u.z * s, z: R.z + p.z - u.x * s + u.z * c, ry: u.ry + a, y: 'y' in u ? u.y : 0 });
+    }));
+    return out;
+  }
+  /** the televisions' screens (to switch on and off) */
+  tvScreens() { const out: THREE.Mesh[] = []; this.furn.traverse((o) => { if (o.name === 'tvScreen') out.push(o as THREE.Mesh); }); return out; }
   /** the home being shown: whose name over the door, and its furniture where it stands */
   setHome(f: Placed[], title: string) {
     this.layout = f;

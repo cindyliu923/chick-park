@@ -641,6 +641,26 @@ export const STARTER_HOME: Placed[] = [
   { t: 'bookcase', x: -5.25, z: 2.3, r: 1 }, { t: 'rug', x: 0.4, z: 0.6, r: 0 }, { t: 'floorlamp', x: 5.05, z: 1.4, r: 0 }, { t: 'plant', x: -4.9, z: 3.65, r: 0 },
 ];
 export const isFlat = (t: FurnitureId) => !!(FURNITURE[t] as { flat?: boolean }).flat;
+/** what you can do with a piece of furniture in a home (in its own frame, its front at +z): seats to
+ *  sit or lie on (y: how high the seat is), and things to use from in front of it */
+export type HomeUse = { kind: 'sit' | 'sleep'; x: number; z: number; y: number; ry: number } | { kind: 'tv' | 'piano' | 'fridge' | 'book' | 'fish'; x: number; z: number; ry: number };
+export const HOME_USES: Partial<Record<FurnitureId, HomeUse[]>> = {
+  sofa: [{ kind: 'sit', x: -0.48, z: 0.12, y: 0.49, ry: 0 }, { kind: 'sit', x: 0.48, z: 0.12, y: 0.49, ry: 0 }],
+  armchair: [{ kind: 'sit', x: 0, z: 0.1, y: 0.5, ry: 0 }],
+  dining: [{ kind: 'sit', x: 0, z: -0.92, y: 0.53, ry: 0 }, { kind: 'sit', x: 0, z: 0.92, y: 0.53, ry: Math.PI }],
+  desk: [{ kind: 'sit', x: -0.15, z: 0.3, y: 0.51, ry: Math.PI }],
+  bed: [{ kind: 'sleep', x: 0, z: 0.3, y: 0.62, ry: 0 }],
+  tv: [{ kind: 'tv', x: 0, z: 1.3, ry: Math.PI }],
+  piano: [{ kind: 'piano', x: 0, z: 0.85, ry: Math.PI }],
+  fridge: [{ kind: 'fridge', x: 0, z: 0.95, ry: Math.PI }],
+  bookcase: [{ kind: 'book', x: 0, z: 0.8, ry: Math.PI }],
+  aquarium: [{ kind: 'fish', x: 0, z: 0.8, ry: Math.PI }],
+};
+/** what you can take at home: a drink from the fridge, a book from the shelf */
+export const HOME_ITEMS = ['milk', 'juicebox', 'water', 'greentea', 'soymilk', 'book'];
+/** a home seat's spot id: the piece's place in the room's list, then which of its seats */
+export const homeSeatId = (k: number, n: number) => `hs:${k}:${n}`;
+export const parseHomeSeat = (id: string | null | undefined) => { const m = /^hs:(\d{1,2}):(\d)$/.exec(id ?? ''); return m ? { k: +m[1], n: +m[2] } : null; };
 /** what's built into the home (room frame): the shoe cabinet by the door, left of it */
 export const HOME_FIXTURES = [{ x: -1.4, z: HOME_ROOM.d / 2 - 0.21, hw: 0.45, hd: 0.19 }];
 /** the floor a piece takes up, turned */
@@ -892,6 +912,7 @@ export const SHOPS: Record<string, Shop> = {
   'nm-balloon': { name: '射氣球', verb: '玩射氣球', items: ['balloon', 'pinwheel', 'plushchick', 'plushbear'] }, // prizes, by how many you pop
   'nm-fish': { name: '撈金魚', verb: '玩撈金魚', items: ['goldfish'] },
   store: { name: '啾啾便利商店・櫃台', verb: '櫃台結帳・點熱食', items: ['icecream', 'teaegg', 'coffee'] },
+  homefridge: { name: '家裡的冰箱', verb: '拿飲料', items: ['milk', 'juicebox', 'water', 'greentea', 'soymilk'] },
   storefridge: { name: '啾啾便利商店・冰箱', verb: '打開冰箱拿飲料', items: ['greentea', 'milk', 'soymilk', 'sportsdrink', 'water', 'juicebox', 'canmilktea'] },
   storeshelf: { name: '啾啾便利商店・零食架', verb: '拿零食', items: ['chips', 'cookies', 'cupnoodle', 'onigiri'] },
   breakfast: { name: '啾早餐', verb: '買早餐', items: ['danbing', 'porkburger', 'toast', 'turnipcake', 'ironnoodle', 'purplerice', 'bigmilktea', 'soymilk', 'ricemilk'] },
