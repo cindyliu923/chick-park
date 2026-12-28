@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ITEMS } from '../shared/constants';
 
 // Eating and drinking go down as you go. Each item is marked when it's built (items.ts):
 // containers stay, a drink's level drops (what floats on it rides down with it, ice and bubbles
@@ -55,6 +56,9 @@ export function eatPlan(item: THREE.Object3D, id: string): EatPlan {
     else if (o.userData.inside) plan.insides.push(o);
   });
   if (plan.liquids.length) return plan;
+  // a drink in a carton, a can or a bottle you can't see into: you drink it through the straw or from
+  // the neck, never bite pieces off it (it stays whole, just as it is)
+  if ((ITEMS as Record<string, { kind?: string }>)[id]?.kind === 'drink') return plan;
   // food: what's on the level that holds the parts (past any wrapper groups)
   let root = item;
   while (root.children.length === 1 && !(root.children[0] as THREE.Mesh).isMesh) root = root.children[0];
@@ -64,8 +68,10 @@ export function eatPlan(item: THREE.Object3D, id: string): EatPlan {
   const info = parts.map((o) => { _b.setFromObject(o).applyMatrix4(_inv); return { o, c: _b.getCenter(new THREE.Vector3()), big: _b.getSize(new THREE.Vector3()).length() > 0.09, box: _b.clone() }; });
   const all = new THREE.Box3(); for (const i of info) all.union(i.box);
   plan.anchor.set((all.min.x + all.max.x) / 2, all.min.y, (all.min.z + all.max.z) / 2);
-  const big = info.filter((i) => i.big);
-  if (WHOLE.has(id) || big.length < 3) {
+  // (things eaten one by one are marked: a crisp, a seed)
+  const marked = info.filter((i) => i.o.userData.piece);
+  const big = marked.length ? marked : info.filter((i) => i.big);
+  if (!marked.length && (WHOLE.has(id) || big.length < 3)) {
     plan.whole = parts;
     const toItem = new THREE.Matrix4().copy(item.matrixWorld).invert(), box = new THREE.Box3();
     for (const o of parts) box.union(_b.setFromObject(o).applyMatrix4(toItem));
@@ -101,7 +107,7 @@ export function eatPlan(item: THREE.Object3D, id: string): EatPlan {
   }
   // a little thing (a beak, a crack, salt) goes with the big piece it's on
   const groups = big.map((b) => ({ c: b.c, objs: [b.o] }));
-  for (const i of info) if (!i.big) { let best = groups[0], d = Infinity; for (const g of groups) { const dd = g.c.distanceTo(i.c); if (dd < d) { d = dd; best = g; } } best.objs.push(i.o); }
+  for (const i of info) if (!big.includes(i)) { let best = groups[0], d = Infinity; for (const g of groups) { const dd = g.c.distanceTo(i.c); if (dd < d) { d = dd; best = g; } } best.objs.push(i.o); }
   groups.sort((a, b) => b.c.y - a.c.y || b.c.z - a.c.z || b.c.x - a.c.x); // from the top, then the front
   plan.pieces = groups.map((g) => g.objs);
   return plan;

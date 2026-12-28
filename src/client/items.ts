@@ -43,8 +43,9 @@ function chickCakes() {
 function flan() {
   const g = new THREE.Group();
   const cup = keep(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.22, 20), toon('#ffffff')), 1.06)); g.add(cup);
-  const p = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.14, 20), toon('#ffd166')), 1.06); p.position.y = 0.17; g.add(p);
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.03, 20), toon('#c97b2a')); top.position.y = 0.25; g.add(top);
+  // (eaten with the spoon: the custard goes down in its cup, the caramel staying on top of it)
+  const p = liquid(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.14, 20), toon('#ffd166')), 1.06)); p.position.y = 0.17; g.add(p);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.03, 20), toon('#c97b2a')); top.position.y = 0.25; top.userData.float = true; g.add(top);
   const spoon = stick(0.3, '#d7dde6'); spoon.position.set(0.08, 0.3, 0); spoon.rotation.z = -0.4; g.add(spoon);
   return g;
 }
@@ -543,10 +544,15 @@ function juiceBox() {
 function chips() {
   // a puffy bag of crisps with a chick on it, some chips peeking out of the top
   const g = new THREE.Group();
-  const bag = outline(new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), toon('#ffd447')), 1.06); bag.scale.set(1, 1.25, 0.45); g.add(bag); g.userData.bag = true; // (a bag: it goes slack as it empties)
-  for (const y of [0.24, -0.24]) { const seal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.06), toon('#ff8a3c')); seal.position.y = y; g.add(seal); }
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), toon('#ff8a3c')); face.position.set(0, 0, 0.092); g.add(face);
-  for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.CircleGeometry(0.012, 8), INK); eye.position.set(s * 0.03, 0.01, 0.094); g.add(eye); }
+  // (torn open along the top: the bag stays in your hand, the crisps go one by one)
+  const bag = keep(outline(new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12, 0, Math.PI * 2, 0.5, Math.PI - 0.5), toon('#ffd447', { side: THREE.DoubleSide })), 1.06)); bag.scale.set(1, 1.25, 0.45); g.add(bag);
+  const seal = keep(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.06), toon('#ff8a3c'))); seal.position.y = -0.24; g.add(seal);
+  const face = keep(new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), toon('#ff8a3c'))); face.position.set(0, -0.02, 0.092); g.add(face);
+  for (const s of [-1, 1]) { const eye = keep(new THREE.Mesh(new THREE.CircleGeometry(0.012, 8), INK)); eye.position.set(s * 0.03, -0.01, 0.094); g.add(eye); }
+  const crisp = toon('#f6cf6a', { side: THREE.DoubleSide });
+  for (const [x, y, rz, ry] of [[-0.06, 0.25, 0.4, 0.3], [0.05, 0.27, -0.3, -0.5], [0, 0.3, 0.1, 1.2], [-0.03, 0.22, -0.6, 2.0], [0.06, 0.23, 0.7, 0.9]] as const) {
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 6, 0, Math.PI * 2, 0, 0.55), crisp); c.scale.set(0.75, 0.35, 0.9); c.position.set(x * 0.8, y + 0.03, (rz > 0 ? 0.012 : -0.012)); c.rotation.set(Math.PI / 2 - 0.15, ry * 0.4, rz * 0.6); c.userData.piece = true; g.add(c);
+  }
   return g;
 }
 
@@ -653,7 +659,7 @@ function seedPlate() {
   const g = new THREE.Group();
   const plate = keep(outline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.025, 24), toon('#ffffff')), 1.05)); g.add(plate);
   const rim = keep(new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.008, 4, 28), toon('#e8473f'))); rim.rotation.x = Math.PI / 2; rim.position.y = 0.012; g.add(rim);
-  for (let k = 0; k < 26; k++) { const sd = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 4), toon(k < 20 ? '#2b2b30' : '#e9dcc0')); sd.scale.set(1, 0.35, 0.6); const a = k * 2.39, r = 0.02 + (k % 7) * 0.014; sd.position.set(Math.cos(a) * r + (k >= 20 ? 0.07 : -0.02), 0.022 + (k % 3) * 0.006, Math.sin(a) * r); sd.rotation.y = a; g.add(sd); }
+  for (let k = 0; k < 26; k++) { const sd = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 4), toon(k < 20 ? '#2b2b30' : '#e9dcc0')); sd.scale.set(1, 0.35, 0.6); const a = k * 2.39, r = 0.02 + (k % 7) * 0.014; sd.position.set(Math.cos(a) * r + (k >= 20 ? 0.07 : -0.02), 0.022 + (k % 3) * 0.006, Math.sin(a) * r); sd.rotation.y = a; if (k >= 20) keep(sd); else sd.userData.piece = true; g.add(sd); }
   return g;
 }
 
