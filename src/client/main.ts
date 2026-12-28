@@ -405,7 +405,8 @@ function rebuildPreview() {
   scene.add(preview.root);
 }
 
-function pills<T extends string>(el: HTMLElement, values: readonly T[], label: (v: T, i: number) => string, get: () => T, set: (v: T) => void, swatch = false) {
+function pills<T extends string>(el: HTMLElement, values: readonly T[], label: (v: T, i: number) => string, get: () => T, set: (v: T) => void, swatch = false, after: () => void = rebuildPreview) {
+  el.textContent = '';
   el.innerHTML = '';
   values.forEach((v, i) => {
     const b = document.createElement('button');
@@ -416,7 +417,7 @@ function pills<T extends string>(el: HTMLElement, values: readonly T[], label: (
     b.onclick = () => {
       set(v);
       el.querySelectorAll('button').forEach((x, j) => x.setAttribute('aria-pressed', String(values[j] === v)));
-      rebuildPreview();
+      after();
     };
     el.appendChild(b);
   });
@@ -567,6 +568,13 @@ function onMessage(m: ServerMsg) {
     case 'swim': gotSwim(m.r); break;
     case 'swimEnd': swimResults(m.results, m.best); break;
     case 'hm': { const r = remotes.get(m.id); if (r) r.p.hm = m.hm; break; }
+    case 'look': {
+      const r = remotes.get(m.id); if (!r) break;
+      Object.assign(r.p, { species: m.species, style: m.style, color: m.color, acc: m.acc });
+      r.chick = restyled(r.chick, { species: m.species, style: m.style, color: m.color, acc: m.acc, name: r.p.name }, r.p.sp ? `${r.p.name} 💍` : null);
+      r.chick.hitTarget.userData.playerId = r.p.id;
+      break;
+    }
     case 'knock': askKnock(m.k, m.n); break;
     case 'knockOk': net?.send({ t: 'homeIn', k: m.k, n: m.n || visitWant?.n }); break;
     case 'knockNo': toast(`${m.n}現在不方便開門，晚點再來吧`, 3500); visitWant = null; break;
@@ -801,7 +809,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.ge
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['jobPanel', 'decorPanel', 'friendPanel', 'wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['wardrobePanel', 'jobPanel', 'decorPanel', 'friendPanel', 'wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel' && id !== 'friendPanel';
@@ -1887,7 +1895,7 @@ function pickHomeUse() {
   return best;
 }
 function homeUseLabel(u: { kind: string }) {
-  return ({ sit: '坐下 🪑', sleep: '上床睡覺 💤', tv: tvOn ? '關掉電視' : '打開電視 📺', piano: '彈鋼琴 🎹', fridge: '開冰箱 🧃', book: '拿一本書 📖', fish: '餵魚 🐟' } as Record<string, string>)[u.kind] ?? '使用';
+  return ({ wardrobe: '換造型 👗', sit: '坐下 🪑', sleep: '上床睡覺 💤', tv: tvOn ? '關掉電視' : '打開電視 📺', piano: '彈鋼琴 🎹', fridge: '開冰箱 🧃', book: '拿一本書 📖', fish: '餵魚 🐟' } as Record<string, string>)[u.kind] ?? '使用';
 }
 function useHome(u: { id: string; kind: string; x: number; z: number; ry: number }) {
   if (!me) return;
@@ -1905,12 +1913,45 @@ function useHome(u: { id: string; kind: string; x: number; z: number; ry: number
   if (u.kind === 'tv') { setTv(!tvOn); return; }
   if (u.kind === 'piano') return playPiano();
   if (u.kind === 'fridge') return openShop('homefridge');
+  if (u.kind === 'wardrobe') return openWardrobe();
   if (u.kind === 'book') { me.item = 'book'; me.chick.setItem('book'); sips = 0; net?.send({ t: 'item', item: 'book' }); toast('拿了一本書，坐下來就能看 📖', 2400); return; }
   if (u.kind === 'fish') {
     // a pinch of food on the water: the fish come up for it
     for (let k = 0; k < 8; k++) fx.spawn(k % 2 ? '∘' : '•', k % 2 ? '#e6f7ff' : '#c89a62', new THREE.Vector3(u.x - Math.sin(u.ry) * 0.8 + (k % 3 - 1) * 0.15, 1.15, u.z - Math.cos(u.ry) * 0.8), new THREE.Vector3((k % 3 - 1) * 0.1, 0.25 + (k % 2) * 0.2, 0), 1.2, 0.5);
     toast('灑了一點飼料，魚兒都游過來吃了 🐟', 2200);
   }
+}
+const _pv = new THREE.Vector3();
+// the wardrobe: change your animal, style, colour and accessory; everyone sees it at once
+/** the same chick in a new look: where it stands, what it's doing, holding and wearing carried over */
+function restyled(old: Chick, opts: ConstructorParameters<typeof Chick>[0], tag: string | null) {
+  const c = new Chick(opts);
+  c.root.position.copy(old.root.position); c.root.rotation.copy(old.root.rotation);
+  c.activity = old.activity; c.blend = 1; c.setItem(old.item); c.setWear(old.wear);
+  if (tag) c.setTag(tag);
+  scene.add(c.root); old.dispose();
+  return c;
+}
+let lookSent = 0, lookTimer = 0;
+function applyLook() {
+  if (!me) return;
+  me.chick = restyled(me.chick, { ...profile, isMe: true }, mySpouse ? `${profile.name} 💍` : null);
+  store.set('chick.profile', profile);
+  // (the server takes one change every 1.5 s: send the last pick once that's passed)
+  clearTimeout(lookTimer);
+  const send = () => { lookSent = performance.now(); net?.send({ t: 'look', species: profile.species, style: profile.style, color: profile.color, acc: profile.acc }); };
+  const wait = 1600 - (performance.now() - lookSent);
+  if (wait <= 0) send(); else lookTimer = window.setTimeout(send, wait);
+}
+function openWardrobe() {
+  const colors = () => { const list = SPECIES_COLORS[profile.species]; pills($('wColor'), list.map(([c]) => c), (_v, i) => list[i][1], () => profile.color, (v) => (profile.color = v), true, applyLook); };
+  pills($('wSpecies'), SPECIES, (v) => SPECIES_LABEL[v], () => profile.species, (v) => { profile.species = v; profile.color = colorFor(v, profile.color); colors(); }, false, applyLook);
+  pills($('wStyle'), STYLES, (v) => STYLE_LABEL[v], () => profile.style, (v) => (profile.style = v), false, applyLook);
+  colors();
+  pills($('wAcc'), ACCESSORIES, (v) => ACC_LABEL[v], () => profile.acc, (v) => (profile.acc = v), false, applyLook);
+  openSheet('wardrobePanel');
+  // turn round to face the room, so you can see yourself in the new look
+  if (me) { me.ry += Math.PI; net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry }); camTurn = { ry: me.ry + (innerWidth > 720 ? -0.5 : 0.15), t: 1.2, dist: 4.2, h: 0.75 }; }
 }
 // the television: one programme for everyone (it follows the shared clock), drawn a few times a second
 let tvOn = false, tvTex: THREE.CanvasTexture | null = null, tvAt = 0;
@@ -3870,6 +3911,8 @@ function frame(frameAt = performance.now()) {
   }
   minimap.setMode(me && onCircuit(me.x, me.z, 40) ? 'circuit' : me && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < VILLAGE.R + 8 ? 'village' : 'main');
   errandTick(t); tvTick();
+  // (the home's hanging lamp out of the way when the camera is right up against it)
+  if (village.pendant) { const pw = village.pendant.getWorldPosition(_pv).setY(HOME_H - 0.9); village.pendant.visible = camera.position.distanceTo(pw) > 1.0; }
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));
   fx.update(dt);
   controls.update();

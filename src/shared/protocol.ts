@@ -35,6 +35,7 @@ export type ClientMsg =
   | { t: 'hello'; name: string; species: string; style: string; color: string; acc: string; guest: string; look?: string; x?: number; z?: number; ry?: number }
   | { t: 'move'; x: number; z: number; ry: number }
   | { t: 'act'; a: string; spot?: string | null; x?: number; z?: number; ry?: number }
+  | { t: 'look'; species: string; style: string; color: string; acc: string }
   | { t: 'item'; item: string | null }
   /** hand what you're holding to someone standing next to you */
   | { t: 'give'; to: string }
@@ -139,6 +140,7 @@ export type ServerMsg =
   | { t: 'home'; k: string; n: string; mine: boolean; hm: string; f: Placed[]; own?: Partial<Record<FurnitureId, number>>; open?: boolean }
   /** someone went into a home or came out (null) */
   | { t: 'hm'; id: string; hm: string | null }
+  | { t: 'look'; id: string; species: Species; style: Style; color: string; acc: Accessory }
   /** at your door: a friend knocking */
   | { t: 'knock'; k: string; n: string }
   | { t: 'knockOk'; k: string; n: string }

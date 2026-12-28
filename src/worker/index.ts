@@ -271,6 +271,8 @@ interface Att {
   item: string | null;
   lastChat: number;
   lastEmote: number;
+  /** when they last changed their look at the wardrobe */
+  lastLook?: number;
   /** the signed-in account (a keyed hash), if any: for the owner's per-player page */
   uid?: string;
   lastRh?: number;
@@ -865,6 +867,16 @@ export class Island extends DurableObject<Env> {
         a.lastMgr = now; ws.serializeAttachment(a);
         this.bump(`mg:${game}`);
         this.broadcast({ t: 'mgr', id: a.id, game, score, rank }, ws);
+        return;
+      }
+      case 'look': {
+        // a new look from the wardrobe: only at home, and not more than every couple of seconds
+        if (!a.hm || roomAt(a.x, a.z)?.id !== 'home' || now - (a.lastLook ?? 0) < 1500) return;
+        if (!isSpecies(msg.species) || !isStyle(msg.style)) return;
+        a.species = msg.species; a.style = msg.style; a.color = colorFor(a.species, String(msg.color));
+        a.acc = (ACCESSORIES as readonly string[]).includes(msg.acc) ? (msg.acc as Accessory) : 'none';
+        a.lastLook = now; ws.serializeAttachment(a); this.bump('look');
+        this.broadcast({ t: 'look', id: a.id, species: a.species, style: a.style, color: a.color, acc: a.acc }, ws);
         return;
       }
       case 'emote': {

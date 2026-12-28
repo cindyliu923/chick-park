@@ -807,3 +807,11 @@ body.trip #hud { visibility: hidden; }
 .car-hud .ch-btn { pointer-events: auto; background: #fffaf0; border: 2px solid #4a3426; border-radius: 14px; padding: 6px 12px; font: inherit; font-weight: 800; font-size: 14px; color: #4a3426; box-shadow: 0 3px 0 #4a3426; white-space: nowrap; }
 .car-hud .ch-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #4a3426; }
 @media (max-width: 560px) { .car-hud { top: calc(env(safe-area-inset-top, 0px) + 162px); } .car-hud .ch-btn { font-size: 12px; padding: 5px 9px; } .car-hud .ch-speed { font-size: 15px; min-width: 70px; } }
+/* the wardrobe: off to the side on wide screens, so you can see yourself in the new look */
+#wardrobePanel { width: min(440px, calc(100vw - 24px)); }
+#wardrobePanel .field { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0; }
+#wardrobePanel .field > span { flex: 0 0 34px; padding-top: 7px; font-weight: 800; font-size: 14px; }
+#wardrobePanel .pills, #wardrobePanel .swatches { flex: 1; }
+@media (min-width: 721px) { #wardrobePanel { left: 16px; transform: none; } }
+#wardrobePanel .field { flex-direction: row; }
+@media (max-width: 720px) { #wardrobePanel { max-height: 42%; } #wardrobePanel .field { margin: 5px 0; } }

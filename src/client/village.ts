@@ -98,6 +98,8 @@ export type Owner = { name: string; kind: 'me' | 'spouse' | 'friend'; k?: string
 export class Village {
   private houses: House[] = [];
   private lampGlass = new THREE.MeshBasicMaterial({ color: '#fff1c4' });
+  /** the pendant lamp over the middle of the home */
+  pendant: THREE.Group | null = null;
   private lampPool = new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0, depthWrite: false });
   private owners: (Owner | null)[] = [];
   private home: THREE.Group;
@@ -486,10 +488,13 @@ export class Village {
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), toon('#fffaf0')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; g.add(ceil);
     // the beams: seen from below only (from the camera up above the room they'd cut across the view)
     for (let k = -2; k <= 2; k++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(0.18, D), toon('#9c7048')); b.rotation.x = Math.PI / 2; b.position.set(k * 2.2, H - 0.02, 0); g.add(b); }
-    rodTo(g, V3(0, H, 0.2), V3(0, H - 0.75, 0.2), 0.01, IRON);
-    mesh(g, new THREE.CylinderGeometry(0.12, 0.42, 0.32, 20, 1, true), toon('#f2c46b', { side: THREE.DoubleSide }), 0, H - 0.92, 0.2);
+    // (kept as one piece of its own: it steps out of the way when the camera comes right up to it)
+    const pend = new THREE.Group(); g.add(pend); this.pendant = pend;
+    rodTo(pend, V3(0, H, 0.2), V3(0, H - 0.75, 0.2), 0.01, IRON);
+    mesh(pend, new THREE.CylinderGeometry(0.12, 0.42, 0.32, 20, 1, true), toon('#f2c46b', { side: THREE.DoubleSide }), 0, H - 0.92, 0.2);
     this.homeLamp = new THREE.MeshBasicMaterial({ color: '#fff4cf' });
-    mesh(g, new THREE.SphereGeometry(0.1, 12, 10), this.homeLamp, 0, H - 1.0, 0.2, false);
+    mesh(pend, new THREE.SphereGeometry(0.1, 12, 10), this.homeLamp, 0, H - 1.0, 0.2, false);
+    markDynamic(pend);
     // windows: the back wall (two) and the left, curtains drawn to each side
     const view = outsideView();
     const day = (x: number, y: number, z: number, ry: number, w: number, h: number, wall: THREE.Mesh, k = 0, n = 1) => {

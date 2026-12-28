@@ -643,7 +643,7 @@ export const STARTER_HOME: Placed[] = [
 export const isFlat = (t: FurnitureId) => !!(FURNITURE[t] as { flat?: boolean }).flat;
 /** what you can do with a piece of furniture in a home (in its own frame, its front at +z): seats to
  *  sit or lie on (y: how high the seat is), and things to use from in front of it */
-export type HomeUse = { kind: 'sit' | 'sleep'; x: number; z: number; y: number; ry: number } | { kind: 'tv' | 'piano' | 'fridge' | 'book' | 'fish'; x: number; z: number; ry: number };
+export type HomeUse = { kind: 'sit' | 'sleep'; x: number; z: number; y: number; ry: number } | { kind: 'tv' | 'piano' | 'fridge' | 'book' | 'fish' | 'wardrobe'; x: number; z: number; ry: number };
 export const HOME_USES: Partial<Record<FurnitureId, HomeUse[]>> = {
   sofa: [{ kind: 'sit', x: -0.48, z: 0.12, y: 0.49, ry: 0 }, { kind: 'sit', x: 0.48, z: 0.12, y: 0.49, ry: 0 }],
   armchair: [{ kind: 'sit', x: 0, z: 0.1, y: 0.5, ry: 0 }],
@@ -655,6 +655,7 @@ export const HOME_USES: Partial<Record<FurnitureId, HomeUse[]>> = {
   fridge: [{ kind: 'fridge', x: 0, z: 0.95, ry: Math.PI }],
   bookcase: [{ kind: 'book', x: 0, z: 0.8, ry: Math.PI }],
   aquarium: [{ kind: 'fish', x: 0, z: 0.8, ry: Math.PI }],
+  wardrobe: [{ kind: 'wardrobe', x: 0, z: 0.8, ry: Math.PI }],
 };
 /** what you can take at home: a drink from the fridge, a book from the shelf */
 export const HOME_ITEMS = ['milk', 'juicebox', 'water', 'greentea', 'soymilk', 'book'];
