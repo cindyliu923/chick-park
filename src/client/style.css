@@ -771,8 +771,31 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .race-banner .flag { font-size: 48px; animation: flagWave .5s ease-in-out infinite alternate; transform-origin: 20% 90%; }
 @keyframes flagWave { from { transform: rotate(-12deg); } to { transform: rotate(10deg); } }
 .race-count { position: fixed; left: 50%; top: 32%; translate: -50% -50%; z-index: 7; font: 900 96px/1 system-ui, sans-serif; color: #ffd23f; -webkit-text-stroke: 4px #2b2d33; text-shadow: 0 6px 0 rgba(0,0,0,.25); pointer-events: none; animation: ccPop .4s cubic-bezier(.2,1.6,.4,1) both; }
+/* 海泳賽: the stroke ring (tap as the closing ring meets the target), combo, stamina and speed */
+.stroke-hud { position: fixed; left: 50%; bottom: calc(var(--safe-b, 0px) + 18px); translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+.sk-ring { position: relative; width: 92px; height: 92px; }
+.sk-ring i { position: absolute; inset: 0; margin: auto; border-radius: 50%; }
+.sk-target { width: 54px; height: 54px; border: 5px solid #fff; box-shadow: 0 0 0 3px #2b2d33, inset 0 0 0 3px #2b2d33; background: rgba(91,190,255,.35); }
+.sk-close { width: 54px; height: 54px; border: 4px solid #ffd23f; box-shadow: 0 0 0 2px #2b2d33; will-change: transform; }
+.sk-ring b { position: absolute; left: 50%; top: -6px; translate: -50% -100%; white-space: nowrap; font: 900 22px/1 var(--font); color: #ffd23f; -webkit-text-stroke: 1.5px #2b2d33; }
+.sk-ring b.good { color: #9fe0ff; } .sk-ring b.bad { color: #ff8f8f; }
+.sk-ring b.pop { animation: ccPop .35s cubic-bezier(.2,1.6,.4,1) both; }
+.sk-meta { display: flex; flex-direction: column; gap: 5px; min-width: 112px; background: rgba(43,45,51,.82); color: #fff; padding: 7px 10px; border-radius: 12px; font-weight: 800; font-size: 13px; }
+.sk-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.2); overflow: hidden; }
+.sk-bar i { display: block; height: 100%; width: 100%; background: #7fe07f; transform-origin: left; will-change: transform; }
+.sk-bar.low i { background: #ff7a6a; }
+.sk-spd i { background: #5bbeff; }
+@media (max-width: 720px) {
+  /* a phone: the race bar on one short line under the top row, clear of the coins and the map */
+  .race-hud { top: calc(var(--safe-t, 0px) + 160px); gap: 8px; padding: 4px 10px; font-size: 12px; white-space: nowrap; max-width: calc(100vw - 24px); }
+  .race-hud > * { white-space: nowrap; }
+}
+/* (on a phone: up the left side, above the joystick, clear of the buttons on the right) */
+@media (max-width: 720px) { .stroke-hud { left: 12px; translate: 0 0; bottom: calc(var(--safe-b, 0px) + 220px); } }
 .race-count.small { font-size: 30px; -webkit-text-stroke: 2px #2b2d33; }
 .race-result { position: fixed; left: 50%; top: 14vh; translate: -50% 0; z-index: 9; width: min(340px, calc(100vw - 32px)); padding: 14px 16px; text-align: center; animation: ccPop .5s cubic-bezier(.2,1.6,.4,1) both; }
+.race-result .rr-medal { margin: 0 0 4px; font: 900 26px/1.2 var(--font); }
+.race-result .rr-stats { margin: 0 0 10px; color: #7a6a5e; font-size: 13px; font-weight: 700; } .race-result .rr-stats b { color: #e8473f; }
 .race-result h3 { margin: 0 0 8px; } .race-result h4 { margin: 12px 0 4px; color: #7a6a5e; font-size: 14px; }
 .race-result ol { margin: 0; padding: 0 0 0 22px; text-align: left; }
 .race-result li { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #e8dccb; }

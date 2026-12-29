@@ -26,10 +26,15 @@ const ALU = new THREE.MeshPhongMaterial({ color: '#c9ced6', shininess: 70 }), SA
 
 // ---------------------------------------------------------------- the AI swimmers
 export const SWIM_AI_NAMES = ['企鵝選手', '柴犬選手', '貓咪選手', '熊熊選手'];
-const SWIM_PACE = [2.55, 2.8, 2.95, 2.68];
+/** the rivals' speed in the water, and how they race: the penguin steady and fast all the way, the
+ *  shiba off like a shot and fading, the cat slow off the start with a big finish, the bear plodding.
+ *  (Holding forward alone, or mashing, swims about 2 m/s; an everyday rhythm about 3.5; a steady
+ *  sure one 4.1: you need that to beat the penguin.) */
+const SWIM_PACE = [3.75, 3.3, 3.1, 2.7];
+const SWIM_STYLE: ((f: number) => number)[] = [() => 1, (f) => 1.18 - f * 0.34, (f) => 0.84 + f * 0.36, () => 1];
 /** the line an AI takes: from its place on the start line into the sea, wide round each buoy, up
  *  under the arch, and round again. Each point says whether it's a checkpoint. */
-function aiPath(slot: number) {
+function aiPath(slot: number, who: number) {
   const B = SWIM_RACE.buoys, pts: { x: number; z: number; cp: boolean }[] = [];
   const P = (r: number, l: number, cp = false) => pts.push({ ...swimAt(r, l), cp });
   const s = swimSlot(slot); pts.push({ x: s.x, z: s.z, cp: false });
@@ -39,18 +44,19 @@ function aiPath(slot: number) {
     P(104.6, 2.5); P(SWIM_RACE.arch.r, 0.4, true);
   }
   // the time to each point: running on the sand, swimming in the sea
-  const T = [0], D = [0], pace = SWIM_PACE[slot % SWIM_PACE.length];
+  const T = [0], D = [0], pace = SWIM_PACE[who % SWIM_PACE.length], style = SWIM_STYLE[who % SWIM_STYLE.length];
+  for (let i = 1; i < pts.length; i++) D.push(D[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
   for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i], d = Math.hypot(b.x - a.x, b.z - a.z);
+    const a = pts[i - 1], b = pts[i], d = D[i] - D[i - 1];
     const mid = Math.hypot((a.x + b.x) / 2, (a.z + b.z) / 2), land = mid < 103.4;
-    D.push(D[i - 1] + d); T.push(T[i - 1] + d / (land ? 4.6 : pace));
+    T.push(T[i - 1] + d / (land ? 4.6 : pace * style(D[i] / D[pts.length - 1])));
   }
   return { pts, T, D };
 }
 const paths = new Map<number, ReturnType<typeof aiPath>>();
 /** where AI swimmer `slot` is, t seconds after the horn */
-export function swimAiAt(slot: number, t: number) {
-  let P = paths.get(slot); if (!P) paths.set(slot, (P = aiPath(slot)));
+export function swimAiAt(slot: number, t: number, who = slot) {
+  let P = paths.get(slot * 16 + who); if (!P) paths.set(slot * 16 + who, (P = aiPath(slot, who)));
   const te = Math.max(0, t - 0.7); // (a moment's reaction to the horn)
   const n = P.pts.length;
   if (te >= P.T[n - 1]) { const e = P.pts[n - 1], q = P.pts[n - 2]; return { x: e.x, z: e.z, ry: Math.atan2(e.x - q.x, e.z - q.z), moving: false, cp: SWIM_CPS, done: true, d: P.D[n - 1] }; }
@@ -60,7 +66,7 @@ export function swimAiAt(slot: number, t: number) {
   return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, ry: Math.atan2(b.x - a.x, b.z - a.z), moving: t > 0.7, cp, done: false, d: P.D[i - 1] + (P.D[i] - P.D[i - 1]) * f };
 }
 /** how long (ms) AI swimmer `slot` takes */
-export function swimAiFinish(slot: number) { let P = paths.get(slot); if (!P) paths.set(slot, (P = aiPath(slot))); return (P.T[P.T.length - 1] + 0.7) * 1000; }
+export function swimAiFinish(slot: number, who = slot) { let P = paths.get(slot * 16 + who); if (!P) paths.set(slot * 16 + who, (P = aiPath(slot, who))); return (P.T[P.T.length - 1] + 0.7) * 1000; }
 /** progress for the order on screen: checkpoints done, then how near the next one is */
 export function swimProgress(cp: number, x: number, z: number) {
   if (cp >= SWIM_CPS) return cp * 1000;
@@ -249,10 +255,41 @@ function rescue(g: THREE.Group) {
   mesh(r, new THREE.TorusGeometry(0.6, 0.008, 4, 20, 2.2), toon('#2b2d33'), 0.9, 0.02, 0.8).rotation.x = -Math.PI / 2;
 }
 
+/** the surf lanes: a loop of little floats on a rope, a patch of churned-up water inside it; swim
+ *  through for a burst of speed. One on each leg, the same each lap. */
+export const SWIM_BOOSTS = [[108, -4.5], [120.8, 4.5], [108, 4.5]].map(([r, l]) => swimAt(r, l));
+const BOOST_R = 1.7;
+export function swimBoostAt(x: number, z: number) { return SWIM_BOOSTS.findIndex((b) => Math.hypot(b.x - x, b.z - z) < BOOST_R); }
+function boostLane() {
+  const g = new THREE.Group();
+  // the floats on their rope: orange and white, as on a real lane line
+  const f = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 10, 8).scale(1, 0.75, 1), toon('#ffffff'), 12);
+  for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, m = new THREE.Matrix4().makeTranslation(Math.cos(a) * BOOST_R, 0.04, Math.sin(a) * BOOST_R); f.setMatrixAt(k, m); f.setColorAt(k, new THREE.Color(k % 2 ? '#ffffff' : '#ff7a1f')); }
+  g.add(f);
+  mesh(g, new THREE.TorusGeometry(BOOST_R, 0.018, 4, 48).rotateX(Math.PI / 2), toon('#e9e4d6'), 0, 0.03, 0, false);
+  // the churned water inside: white foam and arrows pointing the way, drifting forward
+  const foam = new THREE.Mesh(new THREE.CircleGeometry(BOOST_R - 0.1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: boostTex(), transparent: true, opacity: 0.85, depthWrite: false }));
+  foam.position.y = 0.025; foam.rotation.y = Math.PI; foam.name = 'foam'; g.add(foam); // (turned so the arrows point the way on)
+  return g;
+}
+let _boostTex: THREE.CanvasTexture | null = null;
+function boostTex() {
+  if (_boostTex) return _boostTex;
+  _boostTex = canvasTex(128, 128, (x, W, H) => {
+    x.clearRect(0, 0, W, H);
+    x.fillStyle = 'rgba(255,255,255,0.35)'; for (let k = 0; k < 40; k++) { x.beginPath(); x.arc((k * 37) % W, (k * 53) % H, 3 + (k % 4) * 2, 0, Math.PI * 2); x.fill(); }
+    x.strokeStyle = 'rgba(255,240,140,0.95)'; x.lineWidth = 10; x.lineCap = 'round'; x.lineJoin = 'round';
+    for (const y of [26, 70, 114]) { x.beginPath(); x.moveTo(34, y + 14); x.lineTo(64, y - 10); x.lineTo(94, y + 14); x.stroke(); }
+  });
+  _boostTex.wrapS = _boostTex.wrapT = THREE.RepeatWrapping;
+  return _boostTex;
+}
+
 export class SwimCourse {
   readonly g = new THREE.Group();
   private buoys: { o: THREE.Object3D; x: number; z: number; k: number }[] = [];
   private ring: THREE.Mesh;
+  private lanes: { o: THREE.Object3D; x: number; z: number }[] = [];
   built = false;
   constructor(private scene: THREE.Scene, private col: Colliders) {
     this.g.name = 'swimRace';
@@ -271,6 +308,12 @@ export class SwimCourse {
       const p = swimAt(r, l), o = markerBuoy(); o.position.set(p.x, SEA_Y, p.z); g.add(o); this.buoys.push({ o, x: p.x, z: p.z, k: r + l });
     }
     g.add(this.ring);
+    // the surf lanes, each laid along the way the swimmers go past it
+    SWIM_BOOSTS.forEach((p, i) => {
+      const o = boostLane(), nx = i === 1 ? SWIM_BOOSTS[1].x - swimAt(120.8, -4.5).x : swimAt(i ? 104 : 112, i ? 2.5 : -6.5).x - p.x;
+      const nz = i === 1 ? SWIM_BOOSTS[1].z - swimAt(120.8, -4.5).z : swimAt(i ? 104 : 112, i ? 2.5 : -6.5).z - p.z;
+      o.position.set(p.x, SEA_Y, p.z); o.rotation.y = Math.atan2(nx, nz); o.userData.dynamic = true; g.add(o); this.lanes.push({ o, x: p.x, z: p.z });
+    });
     this.scene.add(g);
     mergeGroup(g);
   }
@@ -281,6 +324,8 @@ export class SwimCourse {
       b.o.position.y = surface(b.x, b.z) - 0.02;
       b.o.rotation.set(Math.sin(t * 1.1 + b.k) * 0.06, 0, Math.cos(t * 0.9 + b.k) * 0.06);
     }
+    for (const l of this.lanes) l.o.position.y = surface(l.x, l.z);
+    if (_boostTex) _boostTex.offset.y = -t * 0.6; // (the arrows drift the way to swim)
     if (next === null || next >= SWIM_CPS) { this.ring.visible = false; return; }
     const c = swimCheckpoint(next); this.ring.visible = true;
     const atArch = next % 3 === 2;
