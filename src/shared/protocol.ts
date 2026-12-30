@@ -141,6 +141,8 @@ export type ServerMsg =
   /** someone went into a home or came out (null) */
   | { t: 'hm'; id: string; hm: string | null }
   | { t: 'look'; id: string; species: Species; style: Style; color: string; acc: Accessory }
+  /** today's quests: which, which are done, your streak (days in a row all three done); `just` the one just done and what it paid */
+  | { t: 'quests'; day: string; list: string[]; done: string[]; streak: number; just?: { q: string; pay: number; bonus: number; cash: number } }
   /** at your door: a friend knocking */
   | { t: 'knock'; k: string; n: string }
   | { t: 'knockOk'; k: string; n: string }

@@ -638,6 +638,17 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .wallet-gain { position: absolute; left: 50%; top: 100%; translate: -50% 0; font-weight: 900; color: #e8a000; text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; animation: walletFloat 1.4s ease-out forwards; white-space: nowrap; }
 @keyframes walletFloat { from { transform: translateY(-6px); opacity: 0; } 15% { opacity: 1; } to { transform: translateY(26px); opacity: 0; } }
 .chip.clover { background: #eaf8df; border-color: #6aa83d; }
+.chip.quest { background: #fff3d6; border-color: #e0a030; } .chip.quest.done { background: #ffe08a; }
+.chip.quest.gain { animation: walletGain .6s cubic-bezier(.2,1.8,.4,1); }
+/* 今日任務 */
+.quests .q-tip { margin: 0 0 10px; font-size: 13px; color: #7a6a5e; } .quests .q-tip b { color: #e8473f; }
+.quests ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.quests li { display: flex; gap: 10px; align-items: center; padding: 9px 11px; border: 2px solid #2b2d33; border-radius: 14px; background: #fffdf7; }
+.quests li .qi { font-size: 26px; line-height: 1; }
+.quests li div { flex: 1; } .quests li b { display: block; font-size: 15px; } .quests li small { color: #7a6a5e; font-size: 12px; }
+.quests li .qp { font-weight: 900; color: #c47a00; white-space: nowrap; }
+.quests li.done { background: #e9f8dc; border-color: #6aa83d; } .quests li.done b { text-decoration: line-through; color: #5a8a3a; } .quests li.done .qp { color: #6aa83d; }
+.quests .q-streak { margin: 10px 0 0; font-weight: 800; text-align: center; }
 .chip.clover.done { background: #c9f0b0; }
 .chip.clover.gain { animation: walletGain .6s cubic-bezier(.2,1.8,.4,1); }
 

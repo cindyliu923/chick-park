@@ -1,5 +1,6 @@
 import { BLOCK_MAX } from './auth';
 import { DurableObject } from 'cloudflare:workers';
+import { twTime } from '../shared/stocks';
 import {
   ACCESSORIES, ACTIVITIES, COLORS, ITEM_IDS, SHOPS, SPOTS, colorFor, EMOTE_IDS, ISLAND_CAPACITY, QUICK_PHRASES, fromLegacyLook, isSpecies, isStyle,
   FURNITURE, HOME_MAX_ITEMS, type FurnitureId, CIRCUIT, RACE, RACE_CARS, TRACK, onCircuit, trackNearest,
@@ -9,7 +10,7 @@ import {
   type Accessory, type Activity, type Species, type Style,
   SWIM_RACE, SWIM_CPS, swimCheckpoint, swimLocal, swimAt,
   MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
-  STREET_CAR_BY_ID, CAR_RETURN_MS, HOME_ITEMS, parseHomeSeat, JOB, JOB_BOARD, jobDef, jobOffers,
+  STREET_CAR_BY_ID, CAR_RETURN_MS, ITEMS, HOME_ITEMS, parseHomeSeat, questsFor, type QuestId, JOB, JOB_BOARD, jobDef, jobOffers,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
@@ -271,6 +272,8 @@ interface Att {
   item: string | null;
   lastChat: number;
   lastEmote: number;
+  /** your account's key (for today's quests), and which of them the Market has already paid today */
+  qKey?: string; qDay?: string; qDone?: string[];
   /** when they last changed their look at the wardrobe */
   lastLook?: number;
   /** the signed-in account (a keyed hash), if any: for the owner's per-player page */
@@ -560,9 +563,11 @@ export class Island extends DurableObject<Env> {
       { const m = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).spouse(a.pk).catch(() => null); a.sp = m ? { pk: m.pk, name: m.name } : null; }
       const arr = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).arrive(a.pk, a.island, a.id).catch(() => null);
       a.hasFr = !!arr?.friends;
+      a.qKey = a.uid ? `u:${a.uid}` : `g:${await hashId(a.guest)}`; // (your account, for today's quests)
       ws.serializeAttachment(a);
       this.bump('join'); this.bump(`dev:${a.dev ?? 'd'}`); this.bump(`cc:${a.cc ?? 'XX'}`);
       this.visitors.add(await hashId(a.guest));
+      void this.questSend(ws, a);
       this.send(ws, { t: 'welcome', id: a.id, island: a.island, players: this.joined().filter(([, p]) => p.id === a.id || !apart(a, p)).map(([, p]) => pub(p)), parked: await this.scooters(), now: Date.now(), band: this.bandSong(now) ?? undefined });
       for (const [id, v] of Object.entries(this.courts)) if (v.cur) this.send(ws, { t: 'vb', c: id, s: v });
       if (arr?.unread) this.send(ws, { t: 'dmUnread', n: arr.unread });
@@ -632,6 +637,7 @@ export class Island extends DurableObject<Env> {
           if (roomAt(x, z)?.id !== 'home' || Math.hypot(x - a.x, z - a.z) > 3) return this.send(ws, { t: 'deny', what: 'act', msg: '再走近一點喔' });
           if (this.joined(ws).some(([, p]) => p.spot === id && p.hm === a.hm)) return this.send(ws, { t: 'deny', what: 'act', msg: '有人坐了，換個位子吧' });
           a.a = act; a.spot = id; a.x = r2(x); a.z = r2(z); a.ry = r2(ry);
+          void this.questDone(a, 'home');
         } else if (act === 'sit' && parseMatSeat(msg.spot)) {
           // a seat on someone's picnic mat
           const ms = parseMatSeat(msg.spot)!;
@@ -689,6 +695,9 @@ export class Island extends DurableObject<Env> {
         ws.serializeAttachment(a);
         // (what you got on, for the stats: scooter, bicycle and swan boat each counted on their own)
         const drove = a.a === 'drive' ? (a.spot?.startsWith('bike') ? 'bike' : a.spot?.startsWith('swan') ? 'swan' : a.spot?.startsWith('skate') ? 'skate' : a.spot?.startsWith('auto') ? 'car' : 'scooter') : '';
+        if (a.a === 'ride' && a.spot?.startsWith('tram')) void this.questDone(a, 'tram');
+        if (a.a === 'drive' && a.spot?.startsWith('swan')) void this.questDone(a, 'swan');
+        if (drove === 'bike' || drove === 'scooter') void this.questDone(a, 'wheels');
         if (a.a !== 'idle') this.bump(a.a === 'ride' ? `ride:${(a.spot ?? '').split('-')[0]}` : drove ? `act:drive:${drove}` : `act:${a.a}`);
         this.broadcast({ t: 'a', id: a.id, a: a.a, spot: a.spot, x: a.x, z: a.z, ry: a.ry });
         return;
@@ -708,6 +717,7 @@ export class Island extends DurableObject<Env> {
         a.item = item;
         ws.serializeAttachment(a);
         if (item) this.bump(`item:${item}`);
+        if (item && ITEMS[item]?.kind !== 'keep' && !(a.hm && roomAt(a.x, a.z)?.id === 'home')) void this.questDone(a, 'snack'); // (bought, not from your own fridge)
         this.broadcast({ t: 'i', id: a.id, item });
         return;
       }
@@ -865,7 +875,7 @@ export class Island extends DurableObject<Env> {
         if (!(MINIGAMES as readonly string[]).includes(game) || !Number.isInteger(score) || score < 0 || score > 100_000 || !/^[SABCD]$/.test(rank)) return;
         if (now - (a.lastMgr ?? 0) < 8000) return;
         a.lastMgr = now; ws.serializeAttachment(a);
-        this.bump(`mg:${game}`);
+        this.bump(`mg:${game}`); void this.questDone(a, 'game');
         this.broadcast({ t: 'mgr', id: a.id, game, score, rank }, ws);
         return;
       }
@@ -891,6 +901,7 @@ export class Island extends DurableObject<Env> {
         ws.serializeAttachment(a);
         this.bump('emote');
         // a catch says what came up (one of the fish book's ids), so everyone sees it hugged
+        if (e === 'catch') void this.questDone(a, 'fish');
         const k = e === 'catch' && typeof msg.k === 'string' && /^[a-z]{2,12}$/.test(msg.k) ? msg.k : undefined;
         this.broadcast({ t: 'e', id: a.id, e, ...(k ? { k } : {}) });
         return;
@@ -1256,7 +1267,7 @@ export class Island extends DurableObject<Env> {
           const fast = sec <= d.fast, pay = Math.round(d.pay * (fast ? 1.5 : 1));
           const r = await market.earn(key, a.name, !!a.uid, pay).catch((): { error: string } => ({ error: '付款沒有成功，下次再試' }));
           if ('error' in r) return tell({ fail: r.error });
-          this.bump('job:done');
+          this.bump('job:done'); void this.questDone(a, 'job');
           return tell({ done: { pay, fast, cash: r.cash, left: r.left } });
         }
         return;
@@ -1458,7 +1469,7 @@ export class Island extends DurableObject<Env> {
     r.cp = next;
     if (next === 0) {
       r.lap++;
-      if (r.lap > RACE.laps) { r.done = now - R.start; this.bump('race:finish'); }
+      if (r.lap > RACE.laps) { r.done = now - R.start; this.bump('race:finish'); void this.questDone(a, 'race'); }
       this.raceSave(); this.raceSend();
       if (Object.values(R.racers).every((x) => x.done !== null)) void this.raceEnd();
     }
@@ -1492,6 +1503,29 @@ export class Island extends DurableObject<Env> {
     const R = this.swim, racers = Object.entries(R.racers).map(([id, r]) => ({ id, name: r.name, slot: r.slot, cp: r.cp, done: r.done }));
     return { start: R.start, laps: SWIM_RACE.laps, racers, ai: Math.max(0, SWIM_RACE.swimmers - racers.length), now };
   }
+  /** today's quests, as they stand, to this player */
+  private async questSend(ws: WebSocket, a: Att) {
+    if (!a.qKey) return;
+    const market = this.env.MARKET.get(this.env.MARKET.idFromName('market'));
+    const q = await market.quests(a.qKey).catch(() => null); if (!q) return;
+    // (written onto the player as they are now, not the copy from before the wait)
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const cur = this.att(ws); cur.qDay = q.day; cur.qDone = q.done; ws.serializeAttachment(cur);
+    this.send(ws, { t: 'quests', ...q });
+  }
+  /** something done that may be one of today's quests: only then (and once) ask the Market to pay it */
+  private async questDone(a: Att, q: QuestId) {
+    if (!a.qKey || !a.joined) return;
+    const today = twTime(Date.now() / 1000).date;
+    if (!questsFor(a.qKey, today).includes(q)) return;
+    if (a.qDay === today && a.qDone?.includes(q)) return;
+    const ws = this.joined().find(([, p]) => p.id === a.id)?.[0];
+    const market = this.env.MARKET.get(this.env.MARKET.idFromName('market'));
+    const r = await market.quest(a.qKey, a.name, !!a.uid, q).catch(() => null);
+    if (!r) return;
+    if (ws && ws.readyState === WebSocket.OPEN) { const cur = this.att(ws); cur.qDay = r.day; cur.qDone = r.done; ws.serializeAttachment(cur); this.send(ws, { t: 'quests', ...r }); }
+    this.bump(`quest:${q}`);
+  }
   private swimSend() { this.broadcast({ t: 'swim', r: this.swimState() }); }
   private swimLoaded = false;
   private async swimEnsure() { if (this.swimLoaded) return; this.swimLoaded = true; const r = await this.ctx.storage.get<typeof this.swim>('swim'); if (r) this.swim = r; }
@@ -1509,7 +1543,7 @@ export class Island extends DurableObject<Env> {
     // (the arch counts coming up the beach, from the sea side)
     if (r.cp % 3 === 2 && swimLocal(a.x, a.z).r < SWIM_RACE.arch.r - 1.5) return;
     r.cp++;
-    if (r.cp >= SWIM_CPS) { r.done = now - R.start; this.bump('swim:finish'); }
+    if (r.cp >= SWIM_CPS) { r.done = now - R.start; this.bump('swim:finish'); void this.questDone(a, 'swim'); }
     this.swimSave(); this.swimSend();
     if (Object.values(R.racers).every((x) => x.done !== null)) void this.swimEnd();
   }

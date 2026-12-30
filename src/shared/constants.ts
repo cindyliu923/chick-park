@@ -640,6 +640,30 @@ export const STARTER_HOME: Placed[] = [
   { t: 'bed', x: 4.35, z: -2.95, r: 0 }, { t: 'nightstand', x: 3.15, z: -3.8, r: 0 }, { t: 'dining', x: -2.9, z: -0.4, r: 1 },
   { t: 'bookcase', x: -5.25, z: 2.3, r: 1 }, { t: 'rug', x: 0.4, z: 0.6, r: 0 }, { t: 'floorlamp', x: 5.05, z: 1.4, r: 0 }, { t: 'plant', x: -4.9, z: 3.65, r: 0 },
 ];
+/** 今日任務: three a day for each player, from things the island itself sees you do (so they can't
+ *  be ticked off from afar), each paid in 啾幣, and a bonus for all three that grows with your streak */
+export const QUESTS = {
+  swim: { label: '完成一場小雞海泳賽', icon: '🏊', hint: '貝殼沙灘的報名帳篷，換上泳衣去報名' },
+  race: { label: '跑完一場賽車', icon: '🏁', hint: '搭渡輪去小雞賽車場，選一台車出賽' },
+  job: { label: '送完一趟跑腿', icon: '📦', hint: '老街路口的跑腿站接任務' },
+  fish: { label: '釣到一條魚', icon: '🎣', hint: '到碼頭或防波堤找釣魚位' },
+  snack: { label: '買一樣好吃的', icon: '🍡', hint: '夜市、老街或便利商店都買得到' },
+  tram: { label: '搭一趟環島電車', icon: '🚃', hint: '到電車站等車上車' },
+  swan: { label: '划天鵝船出海', icon: '🦢', hint: '到天鵝船碼頭，自己划一艘' },
+  wheels: { label: '騎機車或腳踏車兜風', icon: '🛵', hint: '路邊停著的機車和腳踏車都能騎' },
+  home: { label: '回家坐一下或睡個覺', icon: '🏠', hint: '過橋去小雞村，回自己家' },
+  game: { label: '玩一場小遊戲', icon: '🎯', hint: '投籃機、攀岩、香蕉船…到處都有' },
+} as const;
+export type QuestId = keyof typeof QUESTS;
+export const QUEST = { perDay: 3, pay: 3000, allBonus: 5000, streakStep: 1000, streakMax: 7 };
+/** today's three for a player (their account key: `u:…` signed in, `g:…` a guest, who has no home) */
+export function questsFor(key: string, day: string): QuestId[] {
+  const pool = (Object.keys(QUESTS) as QuestId[]).filter((q) => q !== 'home' || key.startsWith('u:'));
+  let h = 2166136261; for (const ch of `${key}|${day}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const out: QuestId[] = [];
+  while (out.length < QUEST.perDay) { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; const q = pool[h % pool.length]; if (!out.includes(q)) out.push(q); }
+  return out;
+}
 export const isFlat = (t: FurnitureId) => !!(FURNITURE[t] as { flat?: boolean }).flat;
 /** what you can do with a piece of furniture in a home (in its own frame, its front at +z): seats to
  *  sit or lie on (y: how high the seat is), and things to use from in front of it */

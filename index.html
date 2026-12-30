@@ -61,6 +61,7 @@
         <div class="badge" id="islandBadge">連線中…</div>
         <button id="btnWallet" class="chip wallet" hidden aria-label="我的啾幣">🪙 <b id="walletAmt">—</b></button>
         <button id="btnClover" class="chip clover" hidden aria-label="今天的幸運草">🍀 <b id="cloverAmt">0/5</b></button>
+        <button id="btnQuest" class="chip quest" hidden aria-label="今日任務">📋 <b id="questAmt">0/3</b></button>
       </div>
       <div class="top-actions">
         <button id="btnPhoto" class="chip">📷 拍照</button>
@@ -182,6 +183,12 @@
       <div class="field"><span>造型</span><div class="pills" id="wStyle"></div></div>
       <div class="field"><span>顏色</span><div class="swatches" id="wColor"></div></div>
       <div class="field"><span>配件</span><div class="pills" id="wAcc"></div></div>
+    </div>
+    <div id="questPanel" class="card sheet quests" hidden>
+      <div class="sheet-head"><h2>📋 今日任務</h2><button class="close" data-close aria-label="關閉">×</button></div>
+      <p class="q-tip">每天三個，做完一個 <b>3,000 啾幣</b>，三個都做完再加碼，連續天數越多加越多 🔥</p>
+      <ul id="questList"></ul>
+      <p class="q-streak" id="questStreak"></p>
     </div>
     <div id="jobPanel" class="card sheet jobs" hidden>
       <div class="sheet-head"><h2>📦 小雞跑腿站</h2><button class="close" data-close aria-label="關閉">×</button></div>

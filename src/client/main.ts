@@ -8,7 +8,7 @@ import {
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
   JOB_BOARD, jobDef, parseHomeSeat, TOWN, CIRCUIT, RACE, RACE_CARS, STREET_CARS, STREET_CAR_BY_ID, CAR_HALF, CARPARK, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
   FURNITURE, FURN_SHOW, placeOk, footprint, type Placed, type FurnitureId,
-  REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, HOME_H, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
+  QUESTS, QUEST, type QuestId, REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, HOME_H, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   SWIM_R, swimmable, swanSpot, swanSeat, onJetty, jettyAt, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
@@ -730,6 +730,7 @@ function onMessage(m: ServerMsg) {
     case 'park': parkScooter(m.id, m); break;
     case 'jobs': showJobs(m.offers, m.left); break;
     case 'job': gotJob(m.job, m.done, m.fail); break;
+    case 'quests': gotQuests(m); break;
     case 'board': boards.get(m.b ?? 'm0')?.setStrokes(m.strokes); boardLoaded.add(m.b ?? 'm0'); break;
     case 'stroke': boards.get(m.b ?? 'm0')?.add(m.st); break;
     case 'w': {
@@ -809,7 +810,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.ge
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)
 // ---------------------------------------------------------------------------
-const sheets = ['wardrobePanel', 'jobPanel', 'decorPanel', 'friendPanel', 'wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
+const sheets = ['questPanel', 'wardrobePanel', 'jobPanel', 'decorPanel', 'friendPanel', 'wedPanel', 'albumPanel', 'stockPanel', 'blockPanel', 'bookPanel', 'fishPanel', 'liftPanel', 'emotePanel', 'chatPanel', 'drinkPanel', 'playerCard', 'helpPanel', 'boardPanel', 'fortunePanel', 'photoPanel'];
 function openSheet(id: string | null) {
   for (const s of sheets) $(s).hidden = s !== id;
   input.enabled = id !== 'chatPanel' && id !== 'boardPanel' && id !== 'friendPanel';
@@ -2657,6 +2658,37 @@ let clovers: Clovers | null = null;
 // near one that's still hidden says so (not too often)
 const CLOVER_HOW = '🍀 每天草地上藏著幾片四葉幸運草，會一閃一閃發光✨ 在草地上走走看，靠近閃光的地方，按「摘幸運草」就能收集！每天會換地方長新的';
 $('btnClover').addEventListener('click', () => openAlbum());
+// ---- 今日任務: three a day, ticked off by the island as you do them ----
+let questNow: Extract<ServerMsg, { t: 'quests' }> | null = null;
+function gotQuests(m: Extract<ServerMsg, { t: 'quests' }>) {
+  const first = !questNow;
+  questNow = m;
+  const b = $('btnQuest'), n = m.list.filter((q) => m.done.includes(q)).length;
+  b.hidden = false; $('questAmt').textContent = `${n}/${m.list.length}`; b.classList.toggle('done', n === m.list.length);
+  if (!$('questPanel').hidden) drawQuests();
+  if (m.just && me) {
+    const d = QUESTS[m.just.q as QuestId];
+    b.classList.remove('gain'); void b.offsetWidth; b.classList.add('gain');
+    drums.chime(); juice.ring(me.chick.root.position.clone().setY(0.4), '#ffd23f', 2.2);
+    for (let k = 0; k < 8; k++) fx.spawn(['⭐', '✨', '🪙'][k % 3], '#ffd447', new THREE.Vector3(me.x, 2.3, me.z), new THREE.Vector3(Math.cos(k) * 1.1, 1.5, Math.sin(k) * 1.1), 1.6, 0.9);
+    toast(`📋 任務完成：${d?.label ?? ''}！+${m.just.pay.toLocaleString()} 啾幣`, 3200);
+    if (m.just.bonus) setTimeout(() => { toast(`🎉 今天三個任務都做完了！加碼 +${m.just!.bonus.toLocaleString()} 啾幣${m.streak > 1 ? `・連續 ${m.streak} 天 🔥` : ''}`, 4200); drums.chime(); }, 1800);
+    void exchange.refreshWallet();
+  } else if (first && n < m.list.length && !store.get<boolean>(`chick.questSeen.${m.day}`, false)) {
+    // the first time today: say what's waiting
+    store.set(`chick.questSeen.${m.day}`, true);
+    setTimeout(() => toast('📋 今天的任務來了！點左上角的 📋 看看要做什麼', 4200), 4000);
+  }
+}
+function drawQuests() {
+  if (!questNow) return;
+  const m = questNow;
+  $('questList').innerHTML = m.list.map((q) => { const d = QUESTS[q as QuestId], done = m.done.includes(q); return d ? `<li class="${done ? 'done' : ''}"><span class="qi">${done ? '✅' : d.icon}</span><div><b>${d.label}</b><small>${d.hint}</small></div><span class="qp">${done ? '完成' : '+3,000'}</span></li>` : ''; }).join('');
+  const left = m.list.filter((q) => !m.done.includes(q)).length;
+  const next = QUEST.allBonus + QUEST.streakStep * (Math.min(m.streak + (left ? 1 : 0), QUEST.streakMax) - 1);
+  $('questStreak').textContent = left ? `三個都做完再加 ${next.toLocaleString()} 啾幣${m.streak ? `・目前連續 ${m.streak} 天 🔥` : ''}` : `今天全部完成！連續 ${m.streak} 天 🔥 明天再來喔`;
+}
+$('btnQuest').addEventListener('click', () => { drawQuests(); openSheet('questPanel'); });
 let cloverHintAt = -1e9, cloverShown = '', cloverTipAt = 0;
 function cloverHint(t: number) {
   if (!clovers || !me) return;

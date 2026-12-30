@@ -786,3 +786,33 @@ test('the server refuses made-up islands and too many connections from one addre
   assert.equal(socks.filter((s) => s === 'refused').length, 1);
   for (const s of socks) if (s !== 'refused') s.close();
 });
+
+test('today\'s quests: listed on joining, paid once each, never for one not on your list', { skip }, async () => {
+  const { questsFor, QUEST, SHOPS, SPOTS } = await import('../src/shared/constants.ts');
+  const { twTime } = await import('../src/shared/stocks.ts');
+  const hash = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`chick:${s}`)))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const day = twTime(Date.now() / 1000).date;
+  // a guest whose three include buying a snack, and one whose don't
+  let yes = null, no = null;
+  for (let i = 0; i < 400 && (!yes || !no); i++) { const g = `qt-${Date.now()}-${i}`, l = questsFor(`g:${await hash(g)}`, day); if (l.includes('snack')) yes ??= g; else no ??= g; }
+  const shop = SPOTS.find((s) => s.kind === 'shop' && SHOPS[s.id]?.items.includes('boba'));
+  for (const [g, onList] of [[yes, true], [no, false]]) {
+    const c = client(g); await c.open;
+    c.send({ t: 'hello', name: '任務雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: g });
+    await c.wait((m) => m.t === 'welcome');
+    const q = await c.wait((m) => m.t === 'quests');
+    assert.equal(q.list.length, QUEST.perDay); assert.deepEqual(q.done, []); assert.equal(q.list.includes('snack'), onList);
+    c.send({ t: 'move', x: shop.x, z: shop.z, ry: 0 }); await sleep(150);
+    c.send({ t: 'item', item: 'boba' });
+    if (onList) {
+      const d = await c.wait((m) => m.t === 'quests' && !!m.just);
+      assert.equal(d.just.q, 'snack'); assert.equal(d.just.pay, QUEST.pay); assert.deepEqual(d.done, ['snack']);
+      // the same again: nothing more
+      c.send({ t: 'item', item: null }); await sleep(100); c.send({ t: 'item', item: 'boba' });
+      await assert.rejects(c.wait((m) => m.t === 'quests' && !!m.just, 1500));
+    } else {
+      await assert.rejects(c.wait((m) => m.t === 'quests' && !!m.just, 1500));
+    }
+    c.ws.close();
+  }
+});

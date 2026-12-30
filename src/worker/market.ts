@@ -4,7 +4,7 @@ import {
   type MarketDay, type Quote,
 } from '../shared/stocks';
 import { SAMPLE_DAY } from '../shared/stocks-sample';
-import { JOB } from '../shared/constants';
+import { JOB, QUEST, questsFor } from '../shared/constants';
 
 // The stock exchange: one object for the whole game. It keeps the latest real trading day (taken
 // from the Taiwan Stock Exchange's open data once each afternoon, by the scheduled task or, if that
@@ -36,6 +36,8 @@ export interface Account {
   bonus?: number;
   /** errands run today: the day, how many */
   jobDay?: string; jobN?: number;
+  /** today's quests: the day, the ones done; the last day all were done, and how many days in a row */
+  qDay?: string; qDone?: string[]; qLast?: string; qStreak?: number;
 }
 interface Board { k: string; name: string; total: number; at: number }
 
@@ -195,6 +197,33 @@ export class Market extends DurableObject {
     await this.count(today, false, 'jobs');
     return { cash: acc.cash, left: JOB.perDay - acc.jobN };
   }
+  /** a quest done (the island saw it happen): paid once, only if it's one of today's for you; all
+   *  three done adds the bonus and carries the streak on */
+  async quest(key: string, name: string, member: boolean, q: string, now = Date.now()) {
+    const today = twTime(now / 1000).date, list = questsFor(key, today) as string[];
+    if (!list.includes(q)) return null;
+    const acc = (await this.account(key)) ?? this.fresh(name, member, now);
+    if (acc.qDay !== today) { acc.qDay = today; acc.qDone = []; }
+    if (acc.qDone!.includes(q)) return null;
+    acc.qDone!.push(q);
+    let pay = QUEST.pay, bonus = 0;
+    if (list.every((x) => acc.qDone!.includes(x))) {
+      const yesterday = twTime(now / 1000 - 86400).date;
+      acc.qStreak = acc.qLast === yesterday ? (acc.qStreak ?? 0) + 1 : 1; acc.qLast = today;
+      bonus = QUEST.allBonus + QUEST.streakStep * (Math.min(acc.qStreak, QUEST.streakMax) - 1);
+    }
+    acc.bonus = this.bonusOf(acc) + pay + bonus; acc.cash += pay + bonus; acc.name = name || acc.name;
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    await this.count(today, false, 'quests');
+    return { day: today, list, done: acc.qDone!, streak: this.streakOf(acc, now), just: { q, pay, bonus, cash: acc.cash } };
+  }
+  /** today's quests as they stand */
+  async quests(key: string, now = Date.now()) {
+    const today = twTime(now / 1000).date, acc = await this.account(key);
+    return { day: today, list: questsFor(key, today) as string[], done: acc && acc.qDay === today ? acc.qDone ?? [] : [], streak: acc ? this.streakOf(acc, now) : 0 };
+  }
+  /** the streak still standing: all done today or yesterday, else it's broken */
+  private streakOf(acc: Account, now: number) { const t = twTime(now / 1000).date, y = twTime(now / 1000 - 86400).date; return acc.qLast === t || acc.qLast === y ? acc.qStreak ?? 0 : 0; }
   /** how many errands you can still run today */
   async jobsLeft(key: string, now = Date.now()) {
     const acc = await this.account(key), today = twTime(now / 1000).date;
@@ -386,8 +415,8 @@ export class Market extends DurableObject {
   async top() { return (await this.board()).map((b, i) => ({ rank: i + 1, name: b.name, total: b.total })); }
 
   // ---- for the owner's dashboard ----
-  private async count(day: string, first: boolean, what: 'trades' | 'gifts' | 'rescues' | 'jobs' = 'trades') {
-    const c = (await this.ctx.storage.get<{ trades: number; players: number; gifts?: number; rescues?: number; jobs?: number }>(`cnt:${day}`)) ?? { trades: 0, players: 0 };
+  private async count(day: string, first: boolean, what: 'trades' | 'gifts' | 'rescues' | 'jobs' | 'quests' = 'trades') {
+    const c = (await this.ctx.storage.get<{ trades: number; players: number; gifts?: number; rescues?: number; jobs?: number; quests?: number }>(`cnt:${day}`)) ?? { trades: 0, players: 0 };
     c[what] = (c[what] ?? 0) + 1; if (first) c.players++;
     await this.ctx.storage.put(`cnt:${day}`, c);
   }
