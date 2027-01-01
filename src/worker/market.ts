@@ -4,7 +4,7 @@ import {
   type MarketDay, type Quote,
 } from '../shared/stocks';
 import { SAMPLE_DAY } from '../shared/stocks-sample';
-import { JOB, QUEST, questsFor } from '../shared/constants';
+import { JOB, POCKET, QUEST, questsFor } from '../shared/constants';
 
 // The stock exchange: one object for the whole game. It keeps the latest real trading day (taken
 // from the Taiwan Stock Exchange's open data once each afternoon, by the scheduled task or, if that
@@ -38,6 +38,8 @@ export interface Account {
   jobDay?: string; jobN?: number;
   /** today's quests: the day, the ones done; the last day all were done, and how many days in a row */
   qDay?: string; qDone?: string[]; qLast?: string; qStreak?: number;
+  /** 零用錢: the wallet for life on the island (errands and quests in, furniture out), apart from `cash` */
+  life?: number; lifeSpent?: number;
 }
 interface Board { k: string; name: string; total: number; at: number }
 
@@ -155,6 +157,7 @@ export class Market extends DurableObject {
     const filled = had && !sample ? this.settle(acc, day, now) : 0;
     const news = acc.news ?? []; if (news.length) delete acc.news;
     if (acc.bonus === undefined) acc.bonus = this.bonusOf(acc); // (told to the client; saved with the next change)
+    if (acc.life === undefined) acc.life = POCKET.start;
     if (paid || filled || news.length) await this.ctx.storage.put(`pf:${key}`, acc);
     if (filled && member) await this.place(key, acc, day, now);
     const today = twTime(now / 1000).date, week = weekOf(today);
@@ -174,17 +177,14 @@ export class Market extends DurableObject {
     return { got: DAILY_GIFT, acc };
   }
 
-  /** spending 啾幣 outside the exchange (furniture for your home): only what you have, and it counts
-   *  against your total on the board like any other spending */
+  /** spending 零用錢 (furniture for your home): only what you have in it; the stock account isn't touched */
   async spend(key: string, name: string, member: boolean, amount: number, now = Date.now()) {
     if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000) return { error: '金額不對' };
-    const { day } = await this.market(now);
-    const acc = (await this.account(key)) ?? this.fresh(name, member, now);
-    if (acc.cash < amount) return { error: '啾幣不夠喔' };
-    acc.cash -= amount; acc.spent = (acc.spent ?? 0) + amount; acc.name = name || acc.name;
+    const acc = (await this.account(key)) ?? this.fresh(name, member, now), life = acc.life ?? POCKET.start;
+    if (life < amount) return { error: `零用錢不夠喔（還差 ${(amount - life).toLocaleString('en-US')}），做每日任務或跑腿賺一點吧` };
+    acc.life = life - amount; acc.lifeSpent = (acc.lifeSpent ?? 0) + amount; acc.name = name || acc.name;
     await this.ctx.storage.put(`pf:${key}`, acc);
-    if (member) await this.place(key, acc, day, now);
-    return { cash: acc.cash };
+    return { life: acc.life };
   }
   /** pay for an errand (checked by the island it was run on): only so much at once, only so many a day */
   async earn(key: string, name: string, member: boolean, amount: number, now = Date.now()) {
@@ -192,10 +192,10 @@ export class Market extends DurableObject {
     const acc = (await this.account(key)) ?? this.fresh(name, member, now), today = twTime(now / 1000).date;
     if (acc.jobDay !== today) { acc.jobDay = today; acc.jobN = 0; }
     if ((acc.jobN ?? 0) >= JOB.perDay) return { error: '今天的跑腿已經跑滿了，明天再來喔' };
-    acc.jobN = (acc.jobN ?? 0) + 1; acc.bonus = this.bonusOf(acc) + amount; acc.cash += amount; acc.name = name || acc.name;
+    acc.jobN = (acc.jobN ?? 0) + 1; acc.life = (acc.life ?? POCKET.start) + amount; acc.name = name || acc.name;
     await this.ctx.storage.put(`pf:${key}`, acc);
     await this.count(today, false, 'jobs');
-    return { cash: acc.cash, left: JOB.perDay - acc.jobN };
+    return { life: acc.life, left: JOB.perDay - acc.jobN };
   }
   /** a quest done (the island saw it happen): paid once, only if it's one of today's for you; all
    *  three done adds the bonus and carries the streak on */
@@ -212,10 +212,10 @@ export class Market extends DurableObject {
       acc.qStreak = acc.qLast === yesterday ? (acc.qStreak ?? 0) + 1 : 1; acc.qLast = today;
       bonus = QUEST.allBonus + QUEST.streakStep * (Math.min(acc.qStreak, QUEST.streakMax) - 1);
     }
-    acc.bonus = this.bonusOf(acc) + pay + bonus; acc.cash += pay + bonus; acc.name = name || acc.name;
+    acc.life = (acc.life ?? POCKET.start) + pay + bonus; acc.name = name || acc.name;
     await this.ctx.storage.put(`pf:${key}`, acc);
     await this.count(today, false, 'quests');
-    return { day: today, list, done: acc.qDone!, streak: this.streakOf(acc, now), just: { q, pay, bonus, cash: acc.cash } };
+    return { day: today, list, done: acc.qDone!, streak: this.streakOf(acc, now), just: { q, pay, bonus, life: acc.life } };
   }
   /** today's quests as they stand */
   async quests(key: string, now = Date.now()) {
@@ -232,7 +232,7 @@ export class Market extends DurableObject {
   /** give it back (a purchase that couldn't be delivered) */
   async refund(key: string, amount: number) {
     const acc = await this.account(key); if (!acc || amount <= 0 || amount > 1_000_000) return;
-    acc.cash += amount; acc.spent = Math.max(0, (acc.spent ?? 0) - amount);
+    acc.life = (acc.life ?? POCKET.start) + amount; acc.lifeSpent = Math.max(0, (acc.lifeSpent ?? 0) - amount);
     await this.ctx.storage.put(`pf:${key}`, acc);
   }
 

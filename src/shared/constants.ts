@@ -655,6 +655,10 @@ export const QUESTS = {
   game: { label: '玩一場小遊戲', icon: '🎯', hint: '投籃機、攀岩、香蕉船…到處都有' },
 } as const;
 export type QuestId = keyof typeof QUESTS;
+/** 零用錢 (pocket money): the wallet for life on the island, apart from the stock account. Earned by
+ *  errands and today's quests, spent on furniture; everyone starts with a little. (The stock
+ *  account keeps its own 啾幣 for trading, and nothing moves between the two.) */
+export const POCKET = { start: 3000 };
 export const QUEST = { perDay: 3, pay: 3000, allBonus: 5000, streakStep: 1000, streakMax: 7 };
 /** today's three for a player (their account key: `u:…` signed in, `g:…` a guest, who has no home) */
 export function questsFor(key: string, day: string): QuestId[] {

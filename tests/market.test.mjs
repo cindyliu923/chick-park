@@ -132,3 +132,10 @@ test('bids in session (出價): filled when the price comes to them, cancelled a
     assert.equal(end.acc.orders.length, 0);
   }
 });
+
+test('零用錢 is its own wallet: it starts small, and the stock account keeps its cash', { skip }, async () => {
+  const { POCKET } = await import('../src/shared/constants.ts');
+  const me = await post('/api/stock/me', { guest: crypto.randomUUID() });
+  assert.equal(me.acc.life, POCKET.start);
+  assert.equal(me.acc.cash, S.START_CASH);
+});

@@ -71,6 +71,8 @@ export class Exchange {
   }
   /** how many 啾幣 you have in hand (null until the account has been read) */
   get cash() { return this.acc ? this.acc.cash : null; }
+  /** 零用錢: the wallet for life on the island (apart from the stock account's cash) */
+  get life() { return this.acc ? (this.acc as { life?: number }).life ?? 0 : null; }
   private hdrs(): Record<string, string> { const t = this.who.at?.(); return { 'content-type': 'application/json', ...(t ? { 'x-market-at': String(Math.round(t)) } : {}) }; }
   /** read your account without opening the panel (for the 啾幣 shown top right) */
   async refreshWallet() { await this.refreshMe(); }
@@ -322,7 +324,7 @@ export class Exchange {
     } else if (this.tab === 'rules') {
       const dd = d.date.slice(5).replace('-', '/');
       this.body.innerHTML = `<div class="st-rules">
-        <h4>💰 啾幣</h4><p>每個人一開始有 <b>100 萬啾幣</b>。啾幣是遊戲幣：不能用真錢買，也不能換成真錢或任何東西。這裡只是模擬，不是投資建議。</p>
+        <h4>💰 啾幣</h4><p>這裡是你的<b>證券帳戶</b>，跟島上用的 👛 零用錢分開，兩邊不互通。每個人一開始有 <b>100 萬啾幣</b>。啾幣是遊戲幣：不能用真錢買，也不能換成真錢或任何東西。這裡只是模擬，不是投資建議。</p>
         <h4>🕘 交易時間</h4><p>週一到週五 <b>${SESSION_TEXT}</b>（台灣時間）。開盤前和收盤後可以看盤，也可以下預約單。</p>
         <h4>📈 股價從哪來</h4><p>用<b>前一個交易日的真實行情</b>（臺灣證券交易所公開資料）：開盤價、最高價、最低價、收盤價都是真的，中間每 15 秒的跳動是模擬的。現在播放的是 ${dd} 的行情，所以價格會晚真實的台股一天。</p>
         <h4>🧾 怎麼買賣</h4><p>可以買<b>整張</b>（1 張 = 1,000 股）或<b>零股</b>（1～999 股）。用按下去那一刻的價格成交。手上有的股票才能賣，不能放空，也不能借錢買。</p>

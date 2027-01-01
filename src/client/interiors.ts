@@ -732,7 +732,7 @@ function furnitureShop(r: Room) {
     c.fillStyle = '#fffaf0'; c.fillRect(x + 4, y + 4, CW - 8, CH - 8); c.strokeStyle = '#8a5a3a'; c.lineWidth = 6; c.strokeRect(x + 8, y + 8, CW - 16, CH - 16);
     c.fillStyle = '#4a3426'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = `900 40px ${FONT}`; c.fillText(f.name, x + CW / 2, y + 52, CW - 30);
-    c.fillStyle = '#c8553d'; c.font = `900 36px ${FONT}`; c.fillText(`🪙 ${f.price.toLocaleString('en-US')}`, x + CW / 2, y + 104, CW - 30);
+    c.fillStyle = '#c8553d'; c.font = `900 36px ${FONT}`; c.fillText(`👛 ${f.price.toLocaleString('en-US')}`, x + CW / 2, y + 104, CW - 30);
   });
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const cardM = new THREE.MeshLambertMaterial({ map: t }), stand = toon('#6b4a32'), brass = toon('#d9b45a');

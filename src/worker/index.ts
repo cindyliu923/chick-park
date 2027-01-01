@@ -1219,7 +1219,7 @@ export class Island extends DurableObject<Env> {
         if (!h) { await market.refund(key, def.price).catch(() => {}); return no('買不了，錢已經退回'); }
         this.bump(`buy:${t}`);
         ws.serializeAttachment(a);
-        return this.send(ws, { t: 'homeOwn', own: h.own, cash: Number(paid.cash) });
+        return this.send(ws, { t: 'homeOwn', own: h.own, life: Number(paid.life) });
       }
       case 'job': {
         // 小雞跑腿: the board, collecting at a shop's door, handing over at the other end; every step
@@ -1231,7 +1231,7 @@ export class Island extends DurableObject<Env> {
         const no = (m: string) => { ws.serializeAttachment(a); this.send(ws, { t: 'deny', what: 'job', msg: m }); };
         const near = (p: { x: number; z: number }, r: number) => Math.hypot(a.x - p.x, a.z - p.z) <= r;
         const clearParcel = () => { if (a.item === 'parcel') { a.item = null; this.broadcast({ t: 'i', id: a.id, item: null }); } };
-        const tell = (extra: { done?: { pay: number; fast: boolean; cash: number; left: number }; fail?: string } = {}) => { ws.serializeAttachment(a); this.send(ws, { t: 'job', job: a.job ?? null, ...extra }); };
+        const tell = (extra: { done?: { pay: number; fast: boolean; life: number; left: number }; fail?: string } = {}) => { ws.serializeAttachment(a); this.send(ws, { t: 'job', job: a.job ?? null, ...extra }); };
         if (k === 'list' || k === 'take') {
           if (!near(JOB_BOARD, 4.5)) return no('到停車場入口的跑腿任務板才能接任務喔');
           const left = await market.jobsLeft(key).catch(() => 0);
@@ -1268,7 +1268,7 @@ export class Island extends DurableObject<Env> {
           const r = await market.earn(key, a.name, !!a.uid, pay).catch((): { error: string } => ({ error: '付款沒有成功，下次再試' }));
           if ('error' in r) return tell({ fail: r.error });
           this.bump('job:done'); void this.questDone(a, 'job');
-          return tell({ done: { pay, fast, cash: r.cash, left: r.left } });
+          return tell({ done: { pay, fast, life: r.life, left: r.left } });
         }
         return;
       }

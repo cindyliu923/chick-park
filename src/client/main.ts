@@ -346,9 +346,9 @@ store.set('chick.guest', guest);
 // (testing only: shift the exchange's clock, and ask a local test server to trade at that time; a deployed server ignores it)
 let exShift = 0;
 const exchange = new Exchange({ guest, name: () => profile.name, signedIn: () => account.signedIn, toast: (t, ms) => toast(t, ms), now: () => sharedNow() + exShift, cheer: () => drums.chime(), at: () => (exShift ? (sharedNow() + exShift) * 1000 : undefined) });
-// the 啾幣 chip top right: kept to the account the exchange last read (tap it to hear how to earn more)
+// the 零用錢 chip top left: kept to the account the exchange last read (tap it to hear how to earn more)
 setInterval(() => {
-  const c = exchange.cash, b = $('btnWallet');
+  const c = exchange.life, b = $('btnWallet');
   if (c === null) return;
   b.hidden = false;
   // more than before: the chip bounces and the difference floats up off it, counting up to the new sum
@@ -362,7 +362,7 @@ setInterval(() => {
   walletShown = now;
 }, 1000);
 let walletShown: number | null = null;
-$('btnWallet').addEventListener('click', () => toast('🪙 啾幣：在小雞證券交易所買賣股票用。每天第一次進交易所會送 10,000 啾幣，持股每週一發股利', 5000));
+$('btnWallet').addEventListener('click', () => toast('👛 零用錢：做每日任務 📋、跑腿 📦 賺，買家具用。股票的錢另外放在交易所的證券帳戶，兩邊不互通', 5200));
 // blocking is done by the island (both ways, by player code): whoever you've blocked isn't sent to you
 
 // signing in keeps your chick and progress on your account (see account.ts); playing works without
@@ -2007,7 +2007,7 @@ function showJobs(offers: string[], left: number) {
   for (const id of offers) {
     const d = jobDef(id); if (!d) continue;
     const card = document.createElement('div'); card.className = 'job-card';
-    card.innerHTML = `<div class="ic">${d.from.icon}</div><div class="what">到「${esc(d.from.name)}」拿${esc(d.from.goods)}，送給${esc(d.to.name)}<small>約 ${Math.round(d.dist)} 公尺・限時 ${fmtS(d.limit)}・⚡${fmtS(d.fast)} 內送到多 5 成</small><span class="pay">🪙 ${d.pay.toLocaleString('en-US')}</span></div>`;
+    card.innerHTML = `<div class="ic">${d.from.icon}</div><div class="what">到「${esc(d.from.name)}」拿${esc(d.from.goods)}，送給${esc(d.to.name)}<small>約 ${Math.round(d.dist)} 公尺・限時 ${fmtS(d.limit)}・⚡${fmtS(d.fast)} 內送到多 5 成</small><span class="pay">👛 ${d.pay.toLocaleString('en-US')}</span></div>`;
     const b = document.createElement('button'); b.textContent = errands.job?.id === id ? '進行中' : '接單';
     b.disabled = !!errands.job || left <= 0;
     b.onclick = () => { net?.send({ t: 'job', k: 'take', id }); openSheet(null); };
@@ -2018,7 +2018,7 @@ function showJobs(offers: string[], left: number) {
   openSheet('jobPanel');
 }
 const fmtS = (s: number) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-function gotJob(job: import('../shared/protocol').JobState | null, done?: { pay: number; fast: boolean; cash: number; left: number }, fail?: string) {
+function gotJob(job: import('../shared/protocol').JobState | null, done?: { pay: number; fast: boolean; life: number; left: number }, fail?: string) {
   const was = errands.job;
   errands.set(job);
   minimap.target = errands.target();
@@ -2026,7 +2026,7 @@ function gotJob(job: import('../shared/protocol').JobState | null, done?: { pay:
   if (job?.st === 'drop' && was?.st === 'pick') { const d = errands.def!; toast(`拿到${d.from.goods}了！送給${d.to.name} 🏁 限時 ${fmtS(d.limit)}`, 3200); drums.hit('rim', 0.6); me?.chick.setItem('parcel'); if (me) me.item = 'parcel'; }
   if (!job && me?.item === 'parcel') { me.item = null; me.chick.setItem(null); }
   if (done) {
-    raceBanner('📦 送達！', `+${done.pay.toLocaleString('en-US')} 啾幣${done.fast ? '・⚡ 快遞加成' : ''}`, 4200, 'finish');
+    raceBanner('📦 送達！', `零用錢 +${done.pay.toLocaleString('en-US')}${done.fast ? '・⚡ 快遞加成' : ''}`, 4200, 'finish');
     setTimeout(() => toast(done.left > 0 ? `今天還能再跑 ${done.left} 趟，回停車場的跑腿任務板接下一單 📋` : '今天的跑腿都跑完了，辛苦啦！明天再來 🐥', 3600), 2600);
     drums.chime(); setTimeout(() => drums.chime(), 350);
     if (me) for (let k = 0; k < 16; k++) fx.spawn(['🪙', '✨', '📦', '🎉'][k % 4], ['#ffd23f', '#ffffff', '#c89a62', '#ff7aa8'][k % 4], new THREE.Vector3(me.x, 2.2, me.z), new THREE.Vector3(Math.cos(k * 1.1) * 1.6, 2 + (k % 3) * 0.5, Math.sin(k * 1.1) * 1.6), 2, 1);
@@ -2296,7 +2296,9 @@ function showroomPiece(): FurnitureId | null {
 function buyFurniture(t: FurnitureId) {
   if (!account.signedIn) { toast('登入之後才能買家具，買的家具會送到你在小雞村的家 🏠', 4000); return; }
   const f = FURNITURE[t];
-  if (confirm(`用 ${f.price.toLocaleString('en-US')} 啾幣買「${f.name}」？\n會送到你在小雞村的家，放在儲藏室裡。`)) net?.send({ t: 'homeBuy', f: t });
+  const life = exchange.life ?? 0;
+  if (life < f.price) { toast(`👛 零用錢不夠喔：「${f.name}」要 ${f.price.toLocaleString('en-US')}，你有 ${life.toLocaleString('en-US')}。做每日任務 📋 或跑腿 📦 賺一點吧`, 4600); return; }
+  if (confirm(`用 ${f.price.toLocaleString('en-US')} 零用錢買「${f.name}」？\n會送到你在小雞村的家，放在儲藏室裡。`)) net?.send({ t: 'homeBuy', f: t });
 }
 /** the catalogue at the counter: everything in the shop, with its price */
 function openFurnCatalog() {
@@ -2305,7 +2307,7 @@ function openFurnCatalog() {
   box.insertAdjacentHTML('beforeend', `<p class="note">${account.signedIn ? '買的家具會送到你在小雞村的家，放在儲藏室；回家按「🛋️ 佈置」就能擺出來。' : '登入之後才能買家具（會送到你在小雞村的家）。'}</p>`);
   for (const t of Object.keys(FURNITURE) as FurnitureId[]) {
     const f = FURNITURE[t], d = document.createElement('div'); d.className = 'dc-row';
-    d.innerHTML = `<span>${esc(f.name)}<small>🪙 ${f.price.toLocaleString('en-US')}</small></span>`;
+    d.innerHTML = `<span>${esc(f.name)}<small>👛 ${f.price.toLocaleString('en-US')}</small></span>`;
     button(d, '買', () => buyFurniture(t), 'chip'); box.append(d);
   }
   openSheet('decorPanel');
@@ -2671,8 +2673,8 @@ function gotQuests(m: Extract<ServerMsg, { t: 'quests' }>) {
     b.classList.remove('gain'); void b.offsetWidth; b.classList.add('gain');
     drums.chime(); juice.ring(me.chick.root.position.clone().setY(0.4), '#ffd23f', 2.2);
     for (let k = 0; k < 8; k++) fx.spawn(['⭐', '✨', '🪙'][k % 3], '#ffd447', new THREE.Vector3(me.x, 2.3, me.z), new THREE.Vector3(Math.cos(k) * 1.1, 1.5, Math.sin(k) * 1.1), 1.6, 0.9);
-    toast(`📋 任務完成：${d?.label ?? ''}！+${m.just.pay.toLocaleString()} 啾幣`, 3200);
-    if (m.just.bonus) setTimeout(() => { toast(`🎉 今天三個任務都做完了！加碼 +${m.just!.bonus.toLocaleString()} 啾幣${m.streak > 1 ? `・連續 ${m.streak} 天 🔥` : ''}`, 4200); drums.chime(); }, 1800);
+    toast(`📋 任務完成：${d?.label ?? ''}！零用錢 +${m.just.pay.toLocaleString()}`, 3200);
+    if (m.just.bonus) setTimeout(() => { toast(`🎉 今天三個任務都做完了！加碼零用錢 +${m.just!.bonus.toLocaleString()}${m.streak > 1 ? `・連續 ${m.streak} 天 🔥` : ''}`, 4200); drums.chime(); }, 1800);
     void exchange.refreshWallet();
   } else if (first && n < m.list.length && !store.get<boolean>(`chick.questSeen.${m.day}`, false)) {
     // the first time today: say what's waiting
@@ -2686,7 +2688,7 @@ function drawQuests() {
   $('questList').innerHTML = m.list.map((q) => { const d = QUESTS[q as QuestId], done = m.done.includes(q); return d ? `<li class="${done ? 'done' : ''}"><span class="qi">${done ? '✅' : d.icon}</span><div><b>${d.label}</b><small>${d.hint}</small></div><span class="qp">${done ? '完成' : '+3,000'}</span></li>` : ''; }).join('');
   const left = m.list.filter((q) => !m.done.includes(q)).length;
   const next = QUEST.allBonus + QUEST.streakStep * (Math.min(m.streak + (left ? 1 : 0), QUEST.streakMax) - 1);
-  $('questStreak').textContent = left ? `三個都做完再加 ${next.toLocaleString()} 啾幣${m.streak ? `・目前連續 ${m.streak} 天 🔥` : ''}` : `今天全部完成！連續 ${m.streak} 天 🔥 明天再來喔`;
+  $('questStreak').textContent = left ? `三個都做完再加 ${next.toLocaleString()} 零用錢${m.streak ? `・目前連續 ${m.streak} 天 🔥` : ''}` : `今天全部完成！連續 ${m.streak} 天 🔥 明天再來喔`;
 }
 $('btnQuest').addEventListener('click', () => { drawQuests(); openSheet('questPanel'); });
 let cloverHintAt = -1e9, cloverShown = '', cloverTipAt = 0;
@@ -3314,7 +3316,7 @@ function updateActionButton() {
   else if (inSwim()) { nearSwim = 'leave'; label = '退出海泳賽'; }
   else if (me.activity === 'idle' && Math.hypot(SWIM_TENT.x - me.x, SWIM_TENT.z - me.z) < 3.2) { nearSwim = 'join'; label = swimS?.start && raceNowSwim() >= swimS.start ? '海泳賽進行中…' : '報名海泳賽 🏊'; }
   else if (me.activity === 'idle' && (nearCar = circuit.garageAt(me.x, me.z))) label = `開「${RACE_CARS.find((c) => c.id === nearCar)!.name}」出賽 🏎️`;
-  else if (me.activity === 'idle' && (nearFurn = showroomPiece())) label = `買「${FURNITURE[nearFurn].name}」🪙 ${FURNITURE[nearFurn].price.toLocaleString('en-US')}`;
+  else if (me.activity === 'idle' && (nearFurn = showroomPiece())) label = `買「${FURNITURE[nearFurn].name}」👛 ${FURNITURE[nearFurn].price.toLocaleString('en-US')}`;
   else if (roomAt(me.x, me.z)?.id === 'home' && Math.hypot(homeExit.x - me.x, homeExit.z - me.z) < 2.2) { const p = HOME_PLOTS[homeNow?.plot ?? 0]; nearPortal = { shop: '', to: { x: p.step.x, z: p.step.z, ry: p.ry }, msg: homeNow?.mine === false ? `謝謝招待，下次再來玩！` : '出門囉！' }; nearDoor = 'gym'; label = '出門'; }
   else if (!roomAt(me.x, me.z) && (nearHouse = houseDoor())) {
     const o = nearHouse.owner;

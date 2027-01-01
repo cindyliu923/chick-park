@@ -807,6 +807,9 @@ test('today\'s quests: listed on joining, paid once each, never for one not on y
     if (onList) {
       const d = await c.wait((m) => m.t === 'quests' && !!m.just);
       assert.equal(d.just.q, 'snack'); assert.equal(d.just.pay, QUEST.pay); assert.deepEqual(d.done, ['snack']);
+      // paid into 零用錢 (which starts small), not the stock account
+      const { POCKET } = await import('../src/shared/constants.ts');
+      assert.equal(d.just.life, POCKET.start + QUEST.pay);
       // the same again: nothing more
       c.send({ t: 'item', item: null }); await sleep(100); c.send({ t: 'item', item: 'boba' });
       await assert.rejects(c.wait((m) => m.t === 'quests' && !!m.just, 1500));

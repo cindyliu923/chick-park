@@ -142,7 +142,7 @@ export type ServerMsg =
   | { t: 'hm'; id: string; hm: string | null }
   | { t: 'look'; id: string; species: Species; style: Style; color: string; acc: Accessory }
   /** today's quests: which, which are done, your streak (days in a row all three done); `just` the one just done and what it paid */
-  | { t: 'quests'; day: string; list: string[]; done: string[]; streak: number; just?: { q: string; pay: number; bonus: number; cash: number } }
+  | { t: 'quests'; day: string; list: string[]; done: string[]; streak: number; just?: { q: string; pay: number; bonus: number; life: number } }
   /** at your door: a friend knocking */
   | { t: 'knock'; k: string; n: string }
   | { t: 'knockOk'; k: string; n: string }
@@ -150,12 +150,12 @@ export type ServerMsg =
   /** the furniture was moved while you're there */
   | { t: 'homeF'; f: Placed[] }
   /** bought: what you own now, and your 啾幣 left */
-  | { t: 'homeOwn'; own: Partial<Record<FurnitureId, number>>; cash: number }
+  | { t: 'homeOwn'; own: Partial<Record<FurnitureId, number>>; life: number }
   /** the race: when it starts (ms, shared clock; null when nobody's on the grid), who's in it and how far each has got */
   | { t: 'race'; r: RaceState }
   /** errands: the board's offers (and how many are left today), your errand as it stands, or how one ended */
   | { t: 'jobs'; offers: string[]; left: number }
-  | { t: 'job'; job: JobState | null; done?: { pay: number; fast: boolean; cash: number; left: number }; fail?: string }
+  | { t: 'job'; job: JobState | null; done?: { pay: number; fast: boolean; life: number; left: number }; fail?: string }
   | { t: 'swim'; r: SwimState }
   | { t: 'swimEnd'; results: { name: string; ms: number | null }[]; best: { name: string; ms: number }[] }
   /** a race over: everyone's time (ms; null if they didn't finish), and the island's best times */
