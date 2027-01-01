@@ -8,7 +8,7 @@ import {
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
   JOB_BOARD, jobDef, parseHomeSeat, TOWN, CIRCUIT, RACE, RACE_CARS, STREET_CARS, STREET_CAR_BY_ID, CAR_HALF, CARPARK, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
   FURNITURE, FURN_SHOW, placeOk, footprint, type Placed, type FurnitureId,
-  QUESTS, QUEST, type QuestId, REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, HOME_H, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
+  QUESTS, QUEST, type QuestId, ITEM_PRICE, GAME_FEE, PAY_AT_COUNTER, REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, HOME_H, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   SWIM_R, swimmable, swanSpot, swanSeat, onJetty, jettyAt, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
@@ -730,7 +730,9 @@ function onMessage(m: ServerMsg) {
     case 'park': parkScooter(m.id, m); break;
     case 'jobs': showJobs(m.offers, m.left); break;
     case 'job': gotJob(m.job, m.done, m.fail); break;
-    case 'quests': gotQuests(m); break;
+    case 'quests': gotQuests(m); if (m.just) exchange.setLife(m.just.life); break;
+    case 'life': exchange.setLife(m.life); break;
+    case 'paid': exchange.setLife(m.life); { const go = payWait.get(m.k); payWait.delete(m.k); go?.(); } break;
     case 'board': boards.get(m.b ?? 'm0')?.setStrokes(m.strokes); boardLoaded.add(m.b ?? 'm0'); break;
     case 'stroke': boards.get(m.b ?? 'm0')?.add(m.st); break;
     case 'w': {
@@ -742,7 +744,8 @@ function onMessage(m: ServerMsg) {
     case 'deny': {
       toast(m.msg);
       if (me && m.what === 'act') { me.activity = 'idle'; me.spot = null; me.chick.activity = 'idle'; }
-      if (me && m.what === 'item') { me.item = null; me.chick.setItem(null); }
+      if (me && m.what === 'item') { me.item = null; me.chick.setItem(null); unpaid = null; }
+      if (m.what === 'pay') payWait.clear();
       if (m.what === 'home' && homeNow) village.setHome(homeNow.f, homeNow.title); // (an arrangement that didn't save: back as it was)
       break;
     }
@@ -1384,19 +1387,23 @@ function openShop(shopId: string) {
   // the convenience store: at the counter, pay for what you picked up first
   if (shopId === 'store' && me && unpaid && me.item === unpaid) {
     const pay = button(grid, '', () => {
-      if (!me) return;
-      const it = ITEMS[unpaid!]; unpaid = null; openSheet(null); drums.chime();
-      toast(`嗶！「${it.label}」結帳完成，謝謝光臨～ 按「${USE_LABEL[it.kind]}」`, 3000);
+      if (!me || !unpaid) return;
+      const it = ITEMS[unpaid], price = ITEM_PRICE[unpaid] ?? 0;
+      if (!canAfford(price)) return;
+      openSheet(null);
+      payFor('store', () => { unpaid = null; drums.chime(); toast(`嗶！「${it.label}」${price} 元結帳完成，謝謝光臨～ 按「${USE_LABEL[it.kind]}」`, 3000); });
     });
     const i = document.createElement('i'); i.style.background = '#3fae5a';
     pay.append(i, document.createTextNode(`結帳：${ITEMS[unpaid].label} 🛒`));
+    { const pr = document.createElement('b'); pr.className = 'pr'; pr.textContent = `👛${ITEM_PRICE[unpaid] ?? 0}`; pay.append(pr); }
     pay.classList.add('pay');
   }
   if (shopId === 'nm-balloon') {
     // the real thing: ten darts at the board, then a prize from the shelf for what you popped
     const b = button(grid, '', () => {
+      if (!canAfford(GAME_FEE['nm-balloon'])) return;
       openSheet(null);
-      playBalloons((n) => {
+      payFor('nm-balloon', () => playBalloons((n) => {
         if (!me) return;
         const prize = balloonPrize(n);
         if (!prize) { toast(n === 0 ? '一顆都沒射中… 貓熊老闆說下次會更好！' : '下次再來玩～'); return; }
@@ -1404,33 +1411,39 @@ function openShop(shopId: string) {
         const p = me.chick.root.position;
         for (let i = 0; i < 8; i++) fx.spawn(['★', '✨', '🎈'][i % 3], ['#ffd447', '#ff7aa8', '#7ec8ff'][i % 3], new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(i) * 1.2, 1.4, Math.sin(i) * 1.2), 1.4, 0.8);
         drums.chime(); toast(`射破 ${n} 顆！換到「${prize.label}」🎁`, 3500);
-      });
+      }));
     });
     const i = document.createElement('i'); i.style.background = '#e8473f';
     b.append(i, document.createTextNode('拿 10 支飛鏢開始玩 🎯'));
+    { const pr = document.createElement('b'); pr.className = 'pr'; pr.textContent = `👛${GAME_FEE['nm-balloon']}`; b.append(pr); }
     const list = document.createElement('small'); list.style.display = 'block'; list.style.opacity = '0.8';
     list.textContent = BALLOON_PRIZES.map((p) => `${p.min === 10 ? '全中' : `${p.min} 顆`}：${p.label}`).join('　');
     b.append(list);
     openSheet('drinkPanel');
     return;
   }
+  // (free: the fridge and shelf at home, a picnic basket, things lent)
+  const free = shopId === 'homefridge' || shopId === 'picnic';
   for (const id of shop.items) {
     const it = ITEMS[id];
     const b = button(grid, '', () => {
       if (!me) return;
       if (id === 'goldfish') {
-        // the real thing: scoop with a paper poi until it tears
+        // the real thing: scoop with a paper poi until it tears (paid for first)
+        if (!canAfford(GAME_FEE['nm-fish'])) return;
         openSheet(null);
-        playGoldfish((n) => {
+        payFor('nm-fish', () => playGoldfish((n) => {
           if (!me) return;
           if (n === 0) { toast('紙網破了，一隻都沒撈到… 下次再來挑戰！'); return; }
           me.item = 'goldfish'; me.chick.setItem('goldfish'); sips = 0; net?.send({ t: 'item', item: 'goldfish' });
           const p = me.chick.root.position;
           for (let i = 0; i < 8; i++) fx.spawn(['★', '✨', '♥'][i % 3], ['#ffd447', '#ff7aa8', '#7ec8ff'][i % 3], new THREE.Vector3(p.x, 2.4, p.z), new THREE.Vector3(Math.cos(i) * 1.2, 1.4, Math.sin(i) * 1.2), 1.4, 0.8);
           toast(n === 1 ? '撈到一隻小金魚！帶回家好好照顧 🐟' : `撈到 ${n} 隻！老闆說只能帶一隻回家喔，挑了最可愛的那隻 🐟`, 3500);
-        });
+        }));
         return;
       }
+      const cost = PAY_AT_COUNTER.includes(shopId) || free ? 0 : ITEM_PRICE[id] ?? 0;
+      if (!canAfford(cost)) return;
       me.item = id; me.chick.setItem(id); sips = 0;
       net?.send({ t: 'item', item: id });
       openSheet(null);
@@ -1445,6 +1458,9 @@ function openShop(shopId: string) {
     });
     const i = document.createElement('i'); i.style.background = it.color;
     b.append(i, document.createTextNode(id === 'goldfish' ? '拿一支紙網開始撈 🐟' : game ? `玩一次（獎品：${it.label}）` : it.label));
+    // (the price at the end of the button, on its own, never broken across lines)
+    const cost = id === 'goldfish' ? GAME_FEE['nm-fish'] : free || game ? 0 : ITEM_PRICE[id] ?? 0;
+    if (cost) { const pr = document.createElement('b'); pr.className = 'pr'; pr.textContent = `👛${cost}`; b.append(pr); }
   }
   openSheet('drinkPanel');
 }
@@ -3403,6 +3419,15 @@ const clock = new THREE.Clock();
 let placeT = 0;
 /** something picked up in the convenience store that hasn't been paid for yet */
 let unpaid: string | null = null;
+// ---- paying in 零用錢: the island takes it first, then what was paid for goes ahead ----
+const payWait = new Map<string, () => void>();
+function payFor(k: string, then: () => void) { payWait.set(k, then); net?.send({ t: 'pay', k }); }
+function canAfford(price: number) {
+  const life = exchange.life;
+  if (!price || life === null || life >= price) return true;
+  toast(`👛 零用錢不夠喔（要 ${price}，你有 ${life}）。做每日任務 📋 或跑腿 📦 賺一點吧`, 3800);
+  return false;
+}
 /** remember where you are, to come back there. Only not while in the water (pool, sea, under the
  *  sea, on a slide), where you'd need swimwear you won't have on when you come back: then the last
  *  dry spot is kept. Wearing swimwear on land still counts, or a whole afternoon at the water park

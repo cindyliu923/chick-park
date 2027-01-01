@@ -1340,6 +1340,19 @@ export interface Mat { x: number; z: number; ry: number; c: number }
 /** something you've put down: what, where (y: the surface it's on), which way, and how much is eaten */
 export interface Put { item: string; x: number; z: number; y: number; ry: number; b: number }
 /** things that are only lent (they go back where they came from), so can't be left lying about */
+/** what things cost in 零用錢, about what they'd cost in a Taiwanese shop or night market (NT$).
+ *  Borrowed things (LENT), the fridge and shelf at home and a picnic basket are free; the night
+ *  market's games charge for a go (GAME_FEE) and the prize comes with it */
+export const ITEM_PRICE: Record<string, number> = {
+  boba: 60, mango: 75, corn: 55, pudding: 65, cloud: 70, blacktea: 45, lemonade: 50, coffee: 55, greentea: 25, milk: 30, soymilk: 25,
+  sportsdrink: 30, water: 20, juicebox: 15, canmilktea: 25, beer: 120, nabeer: 80, cocktail: 150, plumwine: 130, oolong: 40, ricemilk: 25, bigmilktea: 30,
+  waffle: 80, chocowaffle: 90, chickcake: 50, flan: 45, qqballs: 40, grilledcorn: 60, tanghulu: 50, cottoncandy: 40, scallion: 45, icecream: 35,
+  onigiri: 35, toast: 30, pineapplebun: 35, sandwich: 40, bunnyapple: 30, chips: 35, cookies: 30, danbing: 40, turnipcake: 35, ironnoodle: 75,
+  porkburger: 60, purplerice: 45, cupnoodle: 30, teaegg: 12, edamame: 60, seeds: 50, bouquet: 150,
+};
+export const GAME_FEE: Record<string, number> = { 'nm-balloon': 50, 'nm-fish': 30 };
+/** the convenience store's fridge and shelf: take it now, pay at the counter */
+export const PAY_AT_COUNTER = ['storefridge', 'storeshelf'];
 export const LENT = ['book', 'racket', 'paddle', 'paper', 'parcel']; // (and an errand's parcel: it's someone else's)
 export const MAT = { w: 3.6, d: 3.0, max: 12, colors: ['#ff6b6b', '#5b8def', '#4fbf6a', '#ff8fb1'], ahead: 2.4 };
 const MAT_SEATS = [[-0.85, -1.05], [0.85, -1.05], [-0.85, 1.05], [0.85, 1.05]];

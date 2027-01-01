@@ -35,6 +35,8 @@ export type ClientMsg =
   | { t: 'hello'; name: string; species: string; style: string; color: string; acc: string; guest: string; look?: string; x?: number; z?: number; ry?: number }
   | { t: 'move'; x: number; z: number; ry: number }
   | { t: 'act'; a: string; spot?: string | null; x?: number; z?: number; ry?: number }
+  /** pay: at the store's counter for what you picked up, or for a go at a night-market game */
+  | { t: 'pay'; k: string }
   | { t: 'look'; species: string; style: string; color: string; acc: string }
   | { t: 'item'; item: string | null }
   /** hand what you're holding to someone standing next to you */
@@ -116,7 +118,7 @@ export type ServerMsg =
   | { t: 'mgr'; id: string; game: string; score: number; rank: string }
   | { t: 'c'; id: string; text: string }
   | { t: 'sys'; text: string }
-  | { t: 'deny'; what: 'act' | 'item' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp' | 'home' | 'race' | 'swim' | 'job'; msg: string }
+  | { t: 'deny'; what: 'act' | 'item' | 'pay' | 'mat' | 'vb' | 'give' | 'put' | 'wed' | 'fr' | 'dm' | 'gp' | 'home' | 'race' | 'swim' | 'job'; msg: string }
   | { t: 'err'; code: 'name' | 'full' | 'bad' | 'elsewhere' | 'notyours'; msg: string }
   | { t: 'board'; b: string; strokes: Stroke[] }
   | { t: 'stroke'; b: string; st: Stroke }
@@ -142,6 +144,10 @@ export type ServerMsg =
   | { t: 'hm'; id: string; hm: string | null }
   | { t: 'look'; id: string; species: Species; style: Style; color: string; acc: Accessory }
   /** today's quests: which, which are done, your streak (days in a row all three done); `just` the one just done and what it paid */
+  /** paid: for what (the store, or a game you may now play), and the 零用錢 left */
+  | { t: 'paid'; k: string; life: number }
+  /** your 零用錢 now (after buying something) */
+  | { t: 'life'; life: number }
   | { t: 'quests'; day: string; list: string[]; done: string[]; streak: number; just?: { q: string; pay: number; bonus: number; life: number } }
   /** at your door: a friend knocking */
   | { t: 'knock'; k: string; n: string }

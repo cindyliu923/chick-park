@@ -76,6 +76,8 @@ export class Exchange {
   private hdrs(): Record<string, string> { const t = this.who.at?.(); return { 'content-type': 'application/json', ...(t ? { 'x-market-at': String(Math.round(t)) } : {}) }; }
   /** read your account without opening the panel (for the 啾幣 shown top right) */
   async refreshWallet() { await this.refreshMe(); }
+  /** 零用錢 as the island just said (after buying something), without asking the exchange again */
+  setLife(n: number) { if (this.acc) (this.acc as { life?: number }).life = n; }
   private async refreshMe() {
     try {
       const r = await fetch('/api/stock/me', { method: 'POST', headers: this.hdrs(), credentials: 'same-origin', body: JSON.stringify({ guest: this.who.guest, name: this.who.name() }) }).then((x) => (x.ok ? x.json() : null));

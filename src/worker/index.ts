@@ -10,7 +10,7 @@ import {
   type Accessory, type Activity, type Species, type Style,
   SWIM_RACE, SWIM_CPS, swimCheckpoint, swimLocal, swimAt,
   MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
-  STREET_CAR_BY_ID, CAR_RETURN_MS, ITEMS, HOME_ITEMS, parseHomeSeat, questsFor, type QuestId, JOB, JOB_BOARD, jobDef, jobOffers,
+  STREET_CAR_BY_ID, CAR_RETURN_MS, ITEMS, ITEM_PRICE, GAME_FEE, PAY_AT_COUNTER, HOME_ITEMS, parseHomeSeat, questsFor, type QuestId, JOB, JOB_BOARD, jobDef, jobOffers,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
@@ -274,6 +274,8 @@ interface Att {
   lastEmote: number;
   /** your account's key (for today's quests), and which of them the Market has already paid today */
   qKey?: string; qDay?: string; qDone?: string[];
+  /** picked up at the store, not paid for yet; a paid go at a night-market game (its prize still to come) */
+  unpaid?: string; prize?: { b: string; at: number }; lastBuy?: number;
   /** when they last changed their look at the wardrobe */
   lastLook?: number;
   /** the signed-in account (a keyed hash), if any: for the owner's per-player page */
@@ -704,16 +706,36 @@ export class Island extends DurableObject<Env> {
       }
       case 'item': {
         const item = msg.item === null ? null : String(msg.item);
+        let counter = false; // (taken off the store's fridge or shelf: to pay at the counter)
         if (item !== null) {
           if (!ITEM_IDS.includes(item)) return;
           // you must be at a shop that sells it
-          const ok = SPOTS.some((sp) => sp.kind === 'shop' && SHOPS[sp.id]?.items.includes(item) && Math.hypot(a.x - sp.x, a.z - sp.z) <= SPOT_REACH + 1)
-            // or from the basket, while near a picnic mat
-            || (SHOPS.picnic.items.includes(item) && this.joined().some(([, p]) => p.mat && Math.hypot(a.x - p.mat.x, a.z - p.mat.z) < 3.8));
+          const at = SPOTS.find((sp) => sp.kind === 'shop' && SHOPS[sp.id]?.items.includes(item) && Math.hypot(a.x - sp.x, a.z - sp.z) <= SPOT_REACH + 1);
+          // or from the basket, while near a picnic mat
+          const basket = SHOPS.picnic.items.includes(item) && this.joined().some(([, p]) => p.mat && Math.hypot(a.x - p.mat.x, a.z - p.mat.z) < 3.8);
           // (or at home: a drink from the fridge, a book from the shelf)
           const home = !!a.hm && roomAt(a.x, a.z)?.id === 'home' && HOME_ITEMS.includes(item);
-          if (!ok && !home) return this.send(ws, { t: 'deny', what: 'item', msg: '要到店裡才能買喔' });
+          if (!at && !basket && !home) return this.send(ws, { t: 'deny', what: 'item', msg: '要到店裡才能買喔' });
+          // what it costs: a night-market prize comes with the go you paid for; the store's fridge and
+          // shelf are paid at the counter; anything else bought is paid for now, from 零用錢
+          let price = 0;
+          if (at && !basket && !home && !LENT.includes(item)) {
+            if (GAME_FEE[at.id]) {
+              if (!a.prize || a.prize.b !== at.id || now - a.prize.at > 5 * 60_000) return this.send(ws, { t: 'deny', what: 'item', msg: '要先付錢玩一次喔' });
+              a.prize = undefined;
+            } else if (PAY_AT_COUNTER.includes(at.id)) counter = true;
+            else price = ITEM_PRICE[item] ?? 0;
+          }
+          if (price) {
+            if (now - (a.lastBuy ?? 0) < 600) return this.send(ws, { t: 'deny', what: 'item', msg: '慢慢來，一樣一樣買喔' });
+            a.lastBuy = now; ws.serializeAttachment(a);
+            const market = this.env.MARKET.get(this.env.MARKET.idFromName('market'));
+            const r = a.qKey ? await market.spend(a.qKey, a.name, !!a.uid, price).catch((): { error: string } => ({ error: '付款沒有成功，再試一次' })) : { error: '付款沒有成功，再試一次' };
+            if ('error' in r) return this.send(ws, { t: 'deny', what: 'item', msg: String(r.error) });
+            this.send(ws, { t: 'life', life: r.life });
+          }
         }
+        a.unpaid = counter ? item! : undefined;
         a.item = item;
         ws.serializeAttachment(a);
         if (item) this.bump(`item:${item}`);
@@ -725,6 +747,7 @@ export class Island extends DurableObject<Env> {
         // hand what you're holding to someone right next to you (not borrowed things)
         if (!a.item || now - (a.lastGive ?? 0) < 2000) return;
         if (a.item === 'parcel') return this.send(ws, { t: 'deny', what: 'give', msg: '跑腿的包裹要親手送到收件人那裡喔' });
+        if (a.unpaid && a.unpaid === a.item) return this.send(ws, { t: 'deny', what: 'give', msg: '要先結帳才能送人喔 🛒' });
         if (['book', 'racket', 'paddle', 'paper'].includes(a.item)) return this.send(ws, { t: 'deny', what: 'give', msg: '借來的東西要還回去，不能送人喔' });
         const to = this.joined(ws).find(([, p]) => p.id === String(msg.to));
         if (!to) return;
@@ -889,10 +912,30 @@ export class Island extends DurableObject<Env> {
         this.broadcast({ t: 'look', id: a.id, species: a.species, style: a.style, color: a.color, acc: a.acc }, ws);
         return;
       }
+      case 'pay': {
+        // at the store's counter for what you picked up; or a go at a night-market game
+        const k = String(msg.k), no = (m: string) => this.send(ws, { t: 'deny', what: 'pay', msg: m });
+        if (now - (a.lastBuy ?? 0) < 600 || !a.qKey) return;
+        const near = (id: string) => { const sp = SPOT_BY_ID[id]; return !!sp && Math.hypot(a.x - sp.x, a.z - sp.z) <= SPOT_REACH + 1; };
+        let price = 0;
+        if (k === 'store') { if (!a.unpaid || a.unpaid !== a.item) return no('手上沒有要結帳的東西'); if (!near('store')) return no('到櫃台才能結帳喔'); price = ITEM_PRICE[a.unpaid] ?? 0; }
+        else if (GAME_FEE[k]) { if (!near(k)) return no('走近攤位一點喔'); price = GAME_FEE[k]; }
+        else return;
+        a.lastBuy = now; ws.serializeAttachment(a);
+        const market = this.env.MARKET.get(this.env.MARKET.idFromName('market'));
+        const r = price ? await market.spend(a.qKey, a.name, !!a.uid, price).catch((): { error: string } => ({ error: '付款沒有成功，再試一次' })) : { life: 0 };
+        if ('error' in r) return no(String(r.error));
+        // (written onto the player as they are now)
+        const cur = this.att(ws);
+        if (k === 'store') cur.unpaid = undefined; else cur.prize = { b: k, at: now };
+        ws.serializeAttachment(cur);
+        this.bump(`pay:${k}`);
+        return this.send(ws, { t: 'paid', k, life: r.life });
+      }
       case 'emote': {
         const e = String(msg.e);
         if (!EMOTE_IDS.includes(e) || now - a.lastEmote < 700) return;
-        if ((e === 'sip' || e === 'swing') && !a.item) return;
+        if ((e === 'sip' || e === 'swing') && (!a.item || a.unpaid === a.item)) return; // (not before it's paid for)
         if ((e === 'shoot' || e === 'swish') && !a.spot?.startsWith('hoop')) return;
         if (e === 'catch' && a.a !== 'fish') return;
         if (e === 'ollie' && !(a.a === 'drive' && a.spot?.startsWith('skate'))) return; // only on a skateboard
@@ -1325,6 +1368,7 @@ export class Island extends DurableObject<Env> {
         a.lastPut = now;
         if (msg.on) {
           if (!a.item) { ws.serializeAttachment(a); return; }
+          if (a.unpaid && a.unpaid === a.item) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'put', msg: '還沒結帳喔 🛒' }); }
           if (LENT.includes(a.item)) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'put', msg: '借來的東西要還回去，不能放在這裡喔' }); }
           if (a.put) { ws.serializeAttachment(a); return this.send(ws, { t: 'deny', what: 'put', msg: '你已經放了一樣東西，先把它拿回來' }); }
           const y = Math.max(-0.5, Math.min(40, Number(msg.y) || 0));

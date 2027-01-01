@@ -6,6 +6,8 @@ import { SWIM_RACE, swimAt, swimCheckpoint, swimSlot, CIRCUIT, TRACK, trackAt, R
 const BASE = process.env.BASE;
 const skip = !BASE && 'set BASE to a running server (npm run dev) to run this test';
 const ISLAND = `island-${900 + Math.floor(Math.random() * 99)}`;
+// (fresh guests each run: each has its own 零用錢, which buying things in the tests spends)
+const RUN = Date.now().toString(36);
 // wake a freshly started dev server up before timing anything against it
 if (BASE) {
   await fetch(`${BASE}/api/join?island=${ISLAND}`).catch(() => {});
@@ -52,14 +54,14 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   const a = client('a'), b = client('b'), c = client('c'), d = client('d');
   await Promise.all([a.open, b.open, c.open, d.open]);
 
-  a.send({ t: 'hello', name: '白癡', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'ga' });
+  a.send({ t: 'hello', name: '白癡', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `ga-${RUN}` });
   await a.wait((m) => m.t === 'err' && m.code === 'name');
 
-  a.send({ t: 'hello', name: '小黃', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'bow', guest: 'ga' });
+  a.send({ t: 'hello', name: '小黃', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'bow', guest: `ga-${RUN}` });
   const wa = await a.wait((m) => m.t === 'welcome');
   assert.equal(wa.players.length, 1);
 
-  b.send({ t: 'hello', name: '小粉', species: 'chick', style: 'egg', color: '#ffc6d9', acc: 'hat', guest: 'gb' });
+  b.send({ t: 'hello', name: '小粉', species: 'chick', style: 'egg', color: '#ffc6d9', acc: 'hat', guest: `gb-${RUN}` });
   const wb = await b.wait((m) => m.t === 'welcome');
   assert.equal(wb.players.length, 2);
   const join = await a.wait((m) => m.t === 'join');
@@ -184,13 +186,13 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
   b.send({ t: 'item', item: 'boba' });
   await b.wait((m) => m.t === 'deny' && m.what === 'item');
   b.send({ t: 'move', x: shop.x, z: shop.z, ry: 0 });
-  await sleep(50);
+  await sleep(700); // (one purchase at a time: the island takes one every 0.6 s)
   b.send({ t: 'item', item: 'boba' });
   await a.wait((m) => m.t === 'i' && m.item === 'boba');
 
   // rides hand out one seat per chick
-  c.send({ t: 'hello', name: '小藍', species: 'cat', style: 'fluffy', color: '#c4e4ff', acc: 'none', guest: 'gc' });
-  d.send({ t: 'hello', name: '小可', species: 'chick', style: 'mochi', color: '#e2bf98', acc: 'none', guest: 'gd' });
+  c.send({ t: 'hello', name: '小藍', species: 'cat', style: 'fluffy', color: '#c4e4ff', acc: 'none', guest: `gc-${RUN}` });
+  d.send({ t: 'hello', name: '小可', species: 'chick', style: 'mochi', color: '#e2bf98', acc: 'none', guest: `gd-${RUN}` });
   await c.wait((m) => m.t === 'welcome');
   await d.wait((m) => m.t === 'welcome');
   for (const x of [c, d]) x.send({ t: 'move', x: wheel.x, z: wheel.z, ry: 0 });
@@ -239,9 +241,9 @@ test('two chicks see each other, move, use spots, chat and report', { skip }, as
 test('picnic mats: spread one, friends sit and share the basket, fold it away', { skip }, async () => {
   const a = client('ma'), b = client('mb');
   await Promise.all([a.open, b.open]);
-  a.send({ t: 'hello', name: '野餐雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'pa' });
+  a.send({ t: 'hello', name: '野餐雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `pa-${RUN}` });
   const wa = await a.wait((m) => m.t === 'welcome');
-  b.send({ t: 'hello', name: '朋友雞', species: 'panda', style: 'mochi', color: '#ffffff', acc: 'none', guest: 'pb' });
+  b.send({ t: 'hello', name: '朋友雞', species: 'panda', style: 'mochi', color: '#ffffff', acc: 'none', guest: `pb-${RUN}` });
   await b.wait((m) => m.t === 'welcome');
 
   // not on the main street
@@ -297,9 +299,9 @@ test('picnic mats: spread one, friends sit and share the basket, fold it away', 
 test('beach volleyball: join a side, the penguins serve, hit it back, leave', { skip }, async () => {
   const a = client('va'), b = client('vb');
   await Promise.all([a.open, b.open]);
-  a.send({ t: 'hello', name: '排球雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'va' });
+  a.send({ t: 'hello', name: '排球雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `va-${RUN}` });
   const wa = await a.wait((m) => m.t === 'welcome');
-  b.send({ t: 'hello', name: '觀眾雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: 'vb' });
+  b.send({ t: 'hello', name: '觀眾雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: `vb-${RUN}` });
   await b.wait((m) => m.t === 'welcome');
 
   // too far away to join
@@ -354,9 +356,9 @@ test('beach volleyball: join a side, the penguins serve, hit it back, leave', { 
 test('sports centre: walk between floors, play badminton with the foxes, shoot hoops', { skip }, async () => {
   const a = client('ga'), b = client('gb');
   await Promise.all([a.open, b.open]);
-  a.send({ t: 'hello', name: '球員雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'gya' });
+  a.send({ t: 'hello', name: '球員雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `gya-${RUN}` });
   const wa = await a.wait((m) => m.t === 'welcome');
-  b.send({ t: 'hello', name: '看球雞', species: 'dog', style: 'mochi', color: '#e9a15b', acc: 'none', guest: 'gyb' });
+  b.send({ t: 'hello', name: '看球雞', species: 'dog', style: 'mochi', color: '#e9a15b', acc: 'none', guest: `gyb-${RUN}` });
   await b.wait((m) => m.t === 'welcome');
 
   // inside a gym floor the server keeps your position (it's far off the island)
@@ -414,9 +416,9 @@ test('sports centre: walk between floors, play badminton with the foxes, shoot h
 test('each meeting room has its own whiteboard, and a reconnect keeps your place', { skip }, async () => {
   const a = client('wa'), b = client('wb');
   await Promise.all([a.open, b.open]);
-  a.send({ t: 'hello', name: '畫畫雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'wba' });
+  a.send({ t: 'hello', name: '畫畫雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `wba-${RUN}` });
   await a.wait((m) => m.t === 'welcome');
-  b.send({ t: 'hello', name: '看畫雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: 'wbb' });
+  b.send({ t: 'hello', name: '看畫雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: `wbb-${RUN}` });
   await b.wait((m) => m.t === 'welcome');
   const beach = BOARDS.find((x) => x.id === 'm1');
   a.send({ t: 'move', x: beach.x + 1, z: beach.z, ry: 0 });
@@ -461,14 +463,14 @@ test('each meeting room has its own whiteboard, and a reconnect keeps your place
   // a reconnecting client says where it was and carries on from there
   const c = client('wc');
   await c.open;
-  c.send({ t: 'hello', name: '回來雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'wbc', x: 40.5, z: -30.25, ry: 1 });
+  c.send({ t: 'hello', name: '回來雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `wbc-${RUN}`, x: 40.5, z: -30.25, ry: 1 });
   const wc = await c.wait((m) => m.t === 'welcome');
   const me = wc.players.find((p) => p.id === wc.id);
   assert.equal(me.x, 40.5); assert.equal(me.z, -30.25);
   // ...but not somewhere it can't be
   const d = client('wd');
   await d.open;
-  d.send({ t: 'hello', name: '亂跑雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'wbd', x: 300, z: 300, ry: 0 });
+  d.send({ t: 'hello', name: '亂跑雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `wbd-${RUN}`, x: 300, z: 300, ry: 0 });
   const wd = await d.wait((m) => m.t === 'welcome');
   const p = wd.players.find((q) => q.id === wd.id);
   assert.ok(Math.hypot(p.x, p.z) < 60, 'sent back to the gate');
@@ -478,9 +480,9 @@ test('each meeting room has its own whiteboard, and a reconnect keeps your place
 test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, async () => {
   const a = client('pa'), b = client('pb');
   await Promise.all([a.open, b.open]);
-  a.send({ t: 'hello', name: '泳客雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'pla' });
+  a.send({ t: 'hello', name: '泳客雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `pla-${RUN}` });
   const wa = await a.wait((m) => m.t === 'welcome');
-  b.send({ t: 'hello', name: '看泳雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: 'plb' });
+  b.send({ t: 'hello', name: '看泳雞', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'none', guest: `plb-${RUN}` });
   await b.wait((m) => m.t === 'welcome');
   // far from the shop: no
   a.send({ t: 'wear', wear: 'ring-duck' });
@@ -533,9 +535,9 @@ test('5F pool: swimwear only at the swim shop, and everyone sees it', { skip }, 
 test('swan boats: steer one round its stretch of sea, a friend sits beside, back to the jetty', { skip }, async () => {
   const a = client('sa'), b = client('sb');
   await Promise.all([a.open, b.open]);
-  a.send({ t: 'hello', name: '船長雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'sa' });
+  a.send({ t: 'hello', name: '船長雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `sa-${RUN}` });
   const wa = await a.wait((m) => m.t === 'welcome');
-  b.send({ t: 'hello', name: '乘客雞', species: 'panda', style: 'mochi', color: '#ffffff', acc: 'none', guest: 'sb' });
+  b.send({ t: 'hello', name: '乘客雞', species: 'panda', style: 'mochi', color: '#ffffff', acc: 'none', guest: `sb-${RUN}` });
   const wb = await b.wait((m) => m.t === 'welcome');
   // walk out along the jetty (past the usual edge of the island)
   const jet = wfAt(106.7, SWAN_JETTY.l + 0.8);
@@ -551,7 +553,7 @@ test('swan boats: steer one round its stretch of sea, a friend sits beside, back
   const sat = await a.wait((m) => m.t === 'a' && m.id === wb.id && m.spot === 'swan0p');
   assert.equal(sat.a, 'sit');
   const c = client('sc'); await c.open;
-  c.send({ t: 'hello', name: '第三雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: 'sc' });
+  c.send({ t: 'hello', name: '第三雞', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: `sc-${RUN}` });
   await c.wait((m) => m.t === 'welcome');
   c.send({ t: 'move', x: jet.x, z: jet.z, ry: 0 }); await sleep(80);
   c.send({ t: 'act', a: 'sit', spot: 'swan0p' });
@@ -809,7 +811,8 @@ test('today\'s quests: listed on joining, paid once each, never for one not on y
       assert.equal(d.just.q, 'snack'); assert.equal(d.just.pay, QUEST.pay); assert.deepEqual(d.done, ['snack']);
       // paid into 零用錢 (which starts small), not the stock account
       const { POCKET } = await import('../src/shared/constants.ts');
-      assert.equal(d.just.life, POCKET.start + QUEST.pay);
+      const { ITEM_PRICE } = await import('../src/shared/constants.ts');
+      assert.equal(d.just.life, POCKET.start - ITEM_PRICE.boba + QUEST.pay); // (the boba paid for, then the quest)
       // the same again: nothing more
       c.send({ t: 'item', item: null }); await sleep(100); c.send({ t: 'item', item: 'boba' });
       await assert.rejects(c.wait((m) => m.t === 'quests' && !!m.just, 1500));
@@ -818,4 +821,34 @@ test('today\'s quests: listed on joining, paid once each, never for one not on y
     }
     c.ws.close();
   }
+});
+
+test('food costs 零用錢: paid at a stall, at the store\'s counter, and for a go at a night-market game', { skip }, async () => {
+  const { ITEM_PRICE, GAME_FEE, POCKET, SPOT_BY_ID: S } = await import('../src/shared/constants.ts');
+  const g = crypto.randomUUID(), c = client('buyer'); await c.open;
+  c.send({ t: 'hello', name: '買東西', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'none', guest: g });
+  await c.wait((m) => m.t === 'welcome'); await sleep(300);
+  const go = async (id) => { const s = S[id]; c.send({ t: 'move', x: s.x, z: s.z, ry: 0 }); await sleep(200); };
+  // a stall: paid on the spot
+  const { SHOPS } = await import('../src/shared/constants.ts');
+  const bobaAt = Object.values(S).find((s) => s.kind === 'shop' && SHOPS[s.id]?.items.includes('boba'));
+  await go(bobaAt.id); c.send({ t: 'item', item: 'boba' });
+  const l1 = await c.wait((m) => m.t === 'life');
+  assert.equal(l1.life, POCKET.start - ITEM_PRICE.boba);
+  // the store: taken off the fridge for nothing, paid at the counter
+  await sleep(700); await go('storefridge'); c.send({ t: 'item', item: 'milk' });
+  await assert.rejects(c.wait((m) => m.t === 'life', 1200));
+  await go('store'); c.send({ t: 'pay', k: 'store' });
+  const p1 = await c.wait((m) => m.t === 'paid' && m.k === 'store');
+  assert.equal(p1.life, l1.life - ITEM_PRICE.milk);
+  // a night-market game: no prize without paying for a go, and one prize a go
+  await sleep(700); await go('nm-balloon'); c.send({ t: 'item', item: 'balloon' });
+  await c.wait((m) => m.t === 'deny' && m.what === 'item');
+  c.send({ t: 'pay', k: 'nm-balloon' });
+  const p2 = await c.wait((m) => m.t === 'paid' && m.k === 'nm-balloon');
+  assert.equal(p2.life, p1.life - GAME_FEE['nm-balloon']);
+  c.send({ t: 'item', item: 'balloon' }); await sleep(300);
+  c.send({ t: 'item', item: null }); await sleep(100); c.send({ t: 'item', item: 'balloon' });
+  await c.wait((m) => m.t === 'deny' && m.what === 'item');
+  c.ws.close();
 });

@@ -147,6 +147,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outli
 .grid button:active { background: var(--chick); }
 .grid button.warn { background: #ffe1dc; }
 .drinks button { display: flex; align-items: center; gap: 8px; text-align: left; }
+.drinks button .pr { margin-left: auto; padding-left: 4px; white-space: nowrap; font-size: 13px; color: #c47a00; }
 .drinks i { flex: none; width: 18px; height: 26px; border: 2px solid var(--ink); border-radius: 4px 4px 8px 8px; }
 .chat-form { display: flex; gap: 8px; margin-top: 10px; }
 .chat-form input { flex: 1; min-width: 0; font: 700 16px var(--font); border: 2px solid var(--ink); border-radius: 12px; padding: 8px 10px; }
@@ -849,3 +850,4 @@ body.trip #hud { visibility: hidden; }
 @media (min-width: 721px) { #wardrobePanel { left: 16px; transform: none; } }
 #wardrobePanel .field { flex-direction: row; }
 @media (max-width: 720px) { #wardrobePanel { max-height: 42%; } #wardrobePanel .field { margin: 5px 0; } }
+#drinkGrid { grid-template-columns: 1fr 1fr; } /* (a menu: the name and its price side by side, two to a row) */
