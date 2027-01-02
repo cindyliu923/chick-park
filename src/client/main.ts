@@ -2793,7 +2793,8 @@ function drawEvents() {
 }
 let evGuide: string | null = null;
 // (the column goes when you get there, or when the event's over)
-setInterval(() => { if (!evGuide || !me) return; const e = ISLAND_EVENTS.find((x) => x.id === evGuide)!, p = e.where(), m = evMinute(); if (Math.hypot(me.x - p.x, me.z - p.z) < 4 || m >= e.to || m < e.from) { evGuide = null; if (tutStep() === null) errands.setGuide(null); if (!errands.job) minimap.target = null; } }, 1000);
+setInterval(() => { if (evGuide && me && tutStep() === null) { const e = ISLAND_EVENTS.find((x) => x.id === evGuide); if (e) guideArrow(e.where()); } }, 250);
+setInterval(() => { if (!evGuide || !me) return; const e = ISLAND_EVENTS.find((x) => x.id === evGuide)!, p = e.where(), m = evMinute(); if (Math.hypot(me.x - p.x, me.z - p.z) < 4 || m >= e.to || m < e.from) { evGuide = null; if (tutStep() === null) { errands.setGuide(null); guideArrow(null); } if (!errands.job) minimap.target = null; } }, 1000);
 // ---- 新手教學: the first ten minutes, a step at a time. Each is ticked off by doing it; a column of
 // light and a pin on the map show where to go; it's kept on this device and can be skipped ----
 let tutSipped = false, tutQuest = false, tutFrom: { x: number; z: number } | null = null, tutShown = -1;
@@ -2812,8 +2813,19 @@ function tutStall() {
   return best;
 }
 const TUT: { title: string; text: () => string; where: () => { x: number; z: number; r: number; icon: string } | null; done: () => boolean }[] = [
-  { title: '走走看 🐾', text: () => (isTouch ? '推左下角的搖桿，走到發光的圈圈裡' : '用 WASD 或方向鍵走到發光的圈圈裡（按住 Shift 跑步）'),
-    where: () => { const s = tutStall(); if (!me || !s) return null; tutFrom ??= { x: me.x + (s.x - me.x) * 0.45, z: me.z + (s.z - me.z) * 0.45 }; return { ...tutFrom, r: 1.6, icon: '🐾' }; },
+  { title: '走走看 🐾', text: () => (isTouch ? '推左下角的搖桿，走進前面地上發光的黃色圈圈（有光柱往上照，小地圖上也有標記）' : '用 WASD 或方向鍵，走進前面地上發光的黃色圈圈（有光柱往上照，按住 Shift 跑步）'),
+    // (a few steps ahead of where the camera looks, leaning toward the drink stall: on the screen, near)
+    where: () => {
+      const s = tutStall(); if (!me || !s) return null;
+      if (!tutFrom) {
+        const fx = me.x - camera.position.x, fz = me.z - camera.position.z, fl = Math.hypot(fx, fz) || 1, sx = s.x - me.x, sz = s.z - me.z, sl = Math.hypot(sx, sz) || 1;
+        let dx = (fx / fl) * 0.7 + (sx / sl) * 0.3, dz = (fz / fl) * 0.7 + (sz / sl) * 0.3; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+        // (not into a wall or a tree: step back until it's clear)
+        for (let d = 6.5; d >= 2.5; d -= 1) { const x = me.x + dx * d, z = me.z + dz * d, c = collide(x, z); if (Math.hypot(c.x - x, c.z - z) < 0.05) { tutFrom = { x, z }; break; } }
+        tutFrom ??= { x: me.x + dx * 2.5, z: me.z + dz * 2.5 };
+      }
+      return { ...tutFrom, r: 1.6, icon: '🐾' };
+    },
     done: () => !!me && !!tutFrom && Math.hypot(me.x - tutFrom.x, me.z - tutFrom.z) < 1.8 },
   { title: '買一杯飲料 🧋', text: () => '走到光柱那裡的攤位，按右下的大按鈕，挑一杯喜歡的。錢從左上角的 👛 零用錢扣',
     where: () => { const s = tutStall(); return s ? { x: s.x, z: s.z, r: 1.4, icon: '🧋' } : null; },
@@ -2823,6 +2835,24 @@ const TUT: { title: string; text: () => string; where: () => { x: number; z: num
   { title: '去跑腿站 📦', text: () => '跟著光柱去老街路口的跑腿站。接一趟跑腿，把東西送到就能賺零用錢', where: () => ({ x: JOB_BOARD.x, z: JOB_BOARD.z, r: 1.8, icon: '📦' }),
     done: () => !!me && Math.hypot(me.x - JOB_BOARD.x, me.z - JOB_BOARD.z) < 3.5 },
 ];
+/** an arrow at the edge of the screen pointing to where you're to go, with how far, when it isn't
+ *  on the screen (or is a way off): the guide's column can be behind you or under the buttons */
+const _ga = new THREE.Vector3();
+function guideArrow(p: { x: number; z: number } | null) {
+  const el = $('guideArrow');
+  if (!p || !me) { el.hidden = true; return; }
+  const d = Math.hypot(p.x - me.x, p.z - me.z);
+  _ga.set(p.x, groundHeight(p.x, p.z) + 1, p.z).project(camera);
+  const behind = _ga.z > 1, onScreen = !behind && Math.abs(_ga.x) < 0.8 && _ga.y > -0.75 && _ga.y < 0.6;
+  if (onScreen && d < 30) { el.hidden = true; return; }
+  let x = behind ? -_ga.x : _ga.x, y = behind ? -_ga.y : _ga.y;
+  const k = 0.82 / Math.max(Math.abs(x), Math.abs(y) / 0.78, 1e-3); if (k < 1 || behind) { x *= k; y *= k; }
+  x = Math.max(-0.82, Math.min(0.82, x)); y = Math.max(-0.7, Math.min(0.55, y));
+  el.hidden = false;
+  el.style.left = `${((x + 1) / 2) * innerWidth}px`; el.style.top = `${((1 - y) / 2) * innerHeight}px`;
+  (el.firstElementChild as HTMLElement).style.transform = `rotate(${Math.atan2(-y, x)}rad)`; // (➜ points right; the screen's y runs down)
+  (el.lastElementChild as HTMLElement).textContent = `${Math.round(d)} 公尺`;
+}
 function tutStart(again = false) { if (again) { tutSet(0); tutFrom = null; tutSipped = false; tutQuest = false; } if (tutK === 0) { tutShown = -1; tutTick(); } }
 function tutStep() { return typeof tutK === 'number' && tutK >= 0 && tutK < TUT.length ? tutK : null; }
 function tutTick() {
@@ -2840,8 +2870,10 @@ function tutTick() {
     $('tutStep').textContent = `新手教學 ${k + 1} / ${TUT.length}`; $('tutTitle').textContent = s.title; $('tutText').textContent = s.text();
   }
   errands.setGuide(errands.job ? null : w); if (!errands.job) { minimap.target = w; if (w) errands.update(performance.now() / 1000); }
+  guideArrow(errands.job ? null : w);
 }
 function tutFinish() {
+  guideArrow(null);
   tutSet(TUT.length); errands.setGuide(null); if (!errands.job) minimap.target = null;
   const el = $('tutHud'); el.hidden = false; el.classList.add('done');
   $('tutStep').textContent = '新手教學完成 🎉'; $('tutTitle').textContent = '你已經會玩了！';
@@ -2854,7 +2886,7 @@ function tutFinish() {
 $('btnTutAgain').addEventListener('click', () => { openSheet(null); tutStart(true); });
 // (the opening plays before the character screen: back there, with ?intro)
 $('btnIntroAgain').addEventListener('click', () => { const q = new URLSearchParams(location.search); q.set('intro', ''); location.search = q.toString(); });
-$('btnTutSkip').addEventListener('click', () => { const el = $('tutHud'); el.hidden = true; if (!el.classList.contains('done')) tutSet(TUT.length); el.classList.remove('done'); errands.setGuide(null); if (!errands.job) minimap.target = null; });
+$('btnTutSkip').addEventListener('click', () => { guideArrow(null); const el = $('tutHud'); el.hidden = true; if (!el.classList.contains('done')) tutSet(TUT.length); el.classList.remove('done'); errands.setGuide(null); if (!errands.job) minimap.target = null; });
 let cloverHintAt = -1e9, cloverShown = '', cloverTipAt = 0;
 function cloverHint(t: number) {
   if (!clovers || !me) return;

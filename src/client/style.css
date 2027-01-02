@@ -902,3 +902,8 @@ body.trip #hud { visibility: hidden; }
 /* the character screen: out of sight while the opening flies, then in */
 .start { transition: opacity .6s ease, translate .6s ease; }
 .start.fly-hide { opacity: 0; translate: 0 24px; pointer-events: none; }
+/* pointing the way to the guide's next stop when it's off the screen */
+.guide-arrow { position: fixed; z-index: 6; translate: -50% -50%; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.guide-arrow i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #ffd23f; border: 3px solid #4a3426; font-style: normal; font-weight: 900; font-size: 24px; color: #4a3426; box-shadow: 0 3px 0 rgba(74,52,38,.35); }
+.guide-arrow i::first-letter { display: inline-block; }
+.guide-arrow b { background: rgba(43,45,51,.85); color: #fff; font-size: 12px; padding: 2px 7px; border-radius: 8px; white-space: nowrap; }
