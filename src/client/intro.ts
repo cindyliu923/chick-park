@@ -78,12 +78,14 @@ export function playIntro(renderer: THREE.WebGLRenderer, fx: FX, ready: Promise<
   document.body.append(el);
   return new Promise((res) => {
     let done = false;
-    let ctx: AudioContext | null = null;
+    let ctx: AudioContext | null = null, timer = 0, from = 0, isReady = false;
+    // (when it ends: at least four seconds of it shown, counting from `from`, and the island ready)
+    const arm = () => { clearTimeout(timer); if (!isReady || new URLSearchParams(location.search).has('introhold')) return; timer = window.setTimeout(end, Math.max(900, 4300 - (performance.now() - from))); };
     // (as it fades, the island is drawn again behind it)
     const end = () => { if (done) return; done = true; introCovering = false; el.classList.add('out'); setTimeout(() => { el.remove(); res(); }, 600); setTimeout(() => void ctx?.close(), 3200); };
     // (its clock starts once it's on the screen: the first seconds of loading can hold everything up)
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      const shown = performance.now();
+      const shown = performance.now(); from = shown;
       introCovering = true;
       // the sound: at once if the browser lets a page play it, otherwise on a tap of 🔊 (from where it's got to)
       try { ctx = new AudioContext(); } catch { ctx = null; }
@@ -91,16 +93,20 @@ export function playIntro(renderer: THREE.WebGLRenderer, fx: FX, ready: Promise<
       if (ctx?.state === 'running') jingle(ctx, ctx.currentTime + 0.02, 0);
       else if (ctx) {
         snd.hidden = false;
+        // 🔊: the whole opening again from the start, with its sound (not skipped, not cut short)
         snd.addEventListener('pointerdown', (e) => {
-          e.stopPropagation(); snd.hidden = true;
-          void ctx!.resume().then(() => jingle(ctx!, ctx!.currentTime + 0.02, Math.min(2.9, (performance.now() - shown) / 1000)));
+          e.stopPropagation(); e.preventDefault(); snd.hidden = true;
+          void ctx!.resume().then(() => {
+            for (const an of el.getAnimations({ subtree: true })) { an.currentTime = 0; an.play(); }
+            from = performance.now(); arm();
+            jingle(ctx!, ctx!.currentTime + 0.02, 0);
+          });
         });
       }
       el.addEventListener('pointerdown', end);
       void ready.then(() => {
         const skip = el.querySelector('.in-skip'); if (skip) skip.textContent = '點一下開始';
-        if (new URLSearchParams(location.search).has('introhold')) return; // (testing: held on screen to look at)
-        setTimeout(end, Math.max(900, 4300 - (performance.now() - shown)));
+        isReady = true; arm(); // (?introhold keeps it up, for testing)
       });
     }));
   });
