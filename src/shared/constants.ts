@@ -1492,3 +1492,28 @@ export const EVENT_PAY = 800;
 /** minutes after midnight in Taiwan */
 export const twMinute = (ms: number) => Math.floor((((ms / 1000 + 8 * 3600) % 86400) + 86400) % 86400 / 60);
 export const eventOn = (id: EventId, minute: number) => ISLAND_EVENTS.some((e) => e.id === id && minute >= e.from && minute < e.to);
+
+/** the park's residents (npc.ts draws them): where each lives and how far it wanders, and what it
+ *  might ask you to bring it (one of these, some days). The island checks a hand-over by these */
+export const NPC_HOMES = {
+  bear: { name: '熊熊阿姨', x: 21, z: -5, roam: 2.5, wants: ['teaegg', 'pineapplebun', 'scallion'] },
+  cat: { name: '貓咪按摩師', x: 18.5, z: 18, roam: 2, wants: ['oolong', 'lemonade', 'milk'] },
+  dog: { name: '狗狗樂手', x: -19.5, z: 7, roam: 2, wants: ['sportsdrink', 'boba', 'bigmilktea'] },
+  panda: { name: '貓熊爺爺', x: -16.5, z: 21.5, roam: 1.5, wants: ['seeds', 'oolong', 'turnipcake'] },
+  chick: { name: '小雞站長', x: 3.5, z: 26, roam: 2, wants: ['onigiri', 'coffee', 'danbing'] },
+  hug: { name: '抱抱貓', x: -5.5, z: -6, roam: 4, wants: ['cottoncandy', 'icecream', 'bouquet'] },
+} as const;
+export type NpcId = keyof typeof NPC_HOMES;
+export const NPC_ASK = { perDay: 2, pay: 1200 };
+/** today's requests for a player: two residents, each wanting one thing */
+export function npcAsksFor(key: string, day: string): { id: NpcId; item: string }[] {
+  const ids = Object.keys(NPC_HOMES) as NpcId[];
+  let h = 2166136261; for (const ch of `npc|${key}|${day}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const out: { id: NpcId; item: string }[] = [];
+  while (out.length < NPC_ASK.perDay) {
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; const id = ids[h % ids.length];
+    if (out.some((o) => o.id === id)) continue;
+    h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; const w = NPC_HOMES[id].wants; out.push({ id, item: w[h % w.length] });
+  }
+  return out;
+}

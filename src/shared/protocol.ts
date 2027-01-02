@@ -7,6 +7,9 @@ export interface Parked { x: number; z: number; ry: number; at?: number } // (at
 
 export interface SwimState { start: number | null; laps: number; racers: { id: string; name: string; slot: number; cp: number; done: number | null }[]; ai: number; now: number }
 export interface RaceState { start: number | null; laps: number; racers: { id: string; name: string; car: string; slot: number; lap: number; done: number | null }[]; ai: number; now: number }
+/** today's requests from the park's residents, which are done, and friendship with each */
+export interface NpcState { asks: { id: string; item: string }[]; done: string[]; friend: Record<string, number> }
+
 export interface PublicPlayer {
   id: string;
   /** which home they're inside, if any (a token: the same for everyone in that home) */
@@ -37,6 +40,8 @@ export type ClientMsg =
   | { t: 'act'; a: string; spot?: string | null; x?: number; z?: number; ry?: number }
   /** pay: at the store's counter for what you picked up, or for a go at a night-market game */
   | { t: 'pay'; k: string }
+  /** hand what you're holding to a resident who asked for it */
+  | { t: 'npcGive'; id: string }
   | { t: 'look'; species: string; style: string; color: string; acc: string }
   | { t: 'item'; item: string | null }
   /** hand what you're holding to someone standing next to you */
@@ -148,9 +153,11 @@ export type ServerMsg =
   | { t: 'paid'; k: string; life: number }
   /** your 零用錢 now (after buying something) */
   | { t: 'life'; life: number }
+  /** a resident took what you brought: what it paid, how good friends you are now */
+  | { t: 'npcThanks'; id: string; pay: number; life: number; friend: number; npc: NpcState }
   /** a timed event's bonus paid */
   | { t: 'evPay'; id: string; pay: number; life: number }
-  | { t: 'quests'; day: string; list: string[]; done: string[]; streak: number; just?: { q: string; pay: number; bonus: number; life: number } }
+  | { t: 'quests'; day: string; list: string[]; done: string[]; streak: number; npc?: NpcState; just?: { q: string; pay: number; bonus: number; life: number } }
   /** at your door: a friend knocking */
   | { t: 'knock'; k: string; n: string }
   | { t: 'knockOk'; k: string; n: string }

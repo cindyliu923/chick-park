@@ -4,7 +4,7 @@ import {
   type MarketDay, type Quote,
 } from '../shared/stocks';
 import { SAMPLE_DAY } from '../shared/stocks-sample';
-import { EVENT_PAY, JOB, POCKET, QUEST, questsFor } from '../shared/constants';
+import { EVENT_PAY, JOB, NPC_ASK, POCKET, QUEST, npcAsksFor, questsFor } from '../shared/constants';
 
 // The stock exchange: one object for the whole game. It keeps the latest real trading day (taken
 // from the Taiwan Stock Exchange's open data once each afternoon, by the scheduled task or, if that
@@ -42,6 +42,8 @@ export interface Account {
   life?: number; lifeSpent?: number;
   /** the island's timed events paid today: the day, which */
   evDay?: string; evDone?: string[];
+  /** residents' requests: done today (the day, whose), and how many you've done for each, ever */
+  npcDay?: string; npcDone?: string[]; npcF?: Record<string, number>;
 }
 interface Board { k: string; name: string; total: number; at: number }
 
@@ -228,10 +230,26 @@ export class Market extends DurableObject {
     await this.ctx.storage.put(`pf:${key}`, acc);
     return { pay: EVENT_PAY, life: acc.life };
   }
+  /** a resident's request done (the island saw you hand it over): once a day each, only if it's one
+   *  of today's for you and it's what they asked for */
+  async npcPay(key: string, name: string, member: boolean, id: string, item: string, now = Date.now()) {
+    const today = twTime(now / 1000).date, ask = npcAsksFor(key, today).find((a) => a.id === id);
+    if (!ask || ask.item !== item) return null;
+    const acc = (await this.account(key)) ?? this.fresh(name, member, now);
+    if (acc.npcDay !== today) { acc.npcDay = today; acc.npcDone = []; }
+    if (acc.npcDone!.includes(id)) return null;
+    acc.npcDone!.push(id); acc.npcF = { ...(acc.npcF ?? {}), [id]: (acc.npcF?.[id] ?? 0) + 1 };
+    acc.life = (acc.life ?? POCKET.start) + NPC_ASK.pay; acc.name = name || acc.name;
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    return { pay: NPC_ASK.pay, life: acc.life, friend: acc.npcF[id], npc: this.npcOf(acc, today, key) };
+  }
+  private npcOf(acc: Account | null, today: string, key: string) {
+    return { asks: npcAsksFor(key, today), done: acc && acc.npcDay === today ? acc.npcDone ?? [] : [], friend: acc?.npcF ?? {} };
+  }
   /** today's quests as they stand */
   async quests(key: string, now = Date.now()) {
     const today = twTime(now / 1000).date, acc = await this.account(key);
-    return { day: today, list: questsFor(key, today) as string[], done: acc && acc.qDay === today ? acc.qDone ?? [] : [], streak: acc ? this.streakOf(acc, now) : 0 };
+    return { day: today, list: questsFor(key, today) as string[], done: acc && acc.qDay === today ? acc.qDone ?? [] : [], streak: acc ? this.streakOf(acc, now) : 0, npc: this.npcOf(acc, today, key) };
   }
   /** the streak still standing: all done today or yesterday, else it's broken */
   private streakOf(acc: Account, now: number) { const t = twTime(now / 1000).date, y = twTime(now / 1000 - 86400).date; return acc.qLast === t || acc.qLast === y ? acc.qStreak ?? 0 : 0; }

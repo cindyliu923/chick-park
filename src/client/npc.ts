@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Accessory, Species, Style } from '../shared/constants';
+import { NPC_HOMES, type Accessory, type Species, type Style } from '../shared/constants';
 import { Chick } from './chick';
 import type { FX } from './fx';
 
@@ -27,7 +27,7 @@ interface NpcDef {
 // you hear all of them before any repeats.
 const NPCS: NpcDef[] = [
   {
-    id: 'bear', name: '熊熊阿姨', species: 'bear', style: 'mochi', color: '#e8b878', acc: 'none', home: { x: 21, z: -5 }, roam: 2.5,
+    id: 'bear', name: '熊熊阿姨', species: 'bear', style: 'mochi', color: '#e8b878', acc: 'none', home: NPC_HOMES.bear, roam: NPC_HOMES.bear.roam,
     greet: '來來來～肚子餓了嗎？阿姨在這裡！', emotes: ['heart', 'kiss', 'wave'],
     lines: [
       '今天有沒有好好吃飯啊？餓肚子阿姨會心疼喔', '吃飽飽才有力氣煩惱，先吃再說！', '你是不是瘦了？多吃一點啦',
@@ -37,7 +37,7 @@ const NPCS: NpcDef[] = [
     ],
   },
   {
-    id: 'cat', name: '貓咪按摩師', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'bow', home: { x: 18.5, z: 18 }, roam: 2,
+    id: 'cat', name: '貓咪按摩師', species: 'cat', style: 'mochi', color: '#c9ccd6', acc: 'bow', home: NPC_HOMES.cat, roam: NPC_HOMES.cat.roam,
     greet: '喵～累了嗎？來，躺下來', emotes: ['heart', 'wave'],
     lines: [
       '肩膀放鬆……對，就是這樣喵', '深呼吸……吸……吐……很好喵', '你今天辛苦了，讓我幫你揉一揉',
@@ -47,7 +47,7 @@ const NPCS: NpcDef[] = [
     ],
   },
   {
-    id: 'dog', name: '狗狗樂手', species: 'dog', style: 'fluffy', color: '#e9a15b', acc: 'headphones', home: { x: -19.5, z: 7 }, roam: 2,
+    id: 'dog', name: '狗狗樂手', species: 'dog', style: 'fluffy', color: '#e9a15b', acc: 'headphones', home: NPC_HOMES.dog, roam: NPC_HOMES.dog.roam,
     greet: '汪！你來了！今天超讚的！', emotes: ['dance', 'jump', 'wave'],
     lines: [
       '你的節奏感一百分！汪！', '跌倒了就當作一個重拍，再站起來！', '不完美也沒關係，爵士就是即興啊！',
@@ -57,7 +57,7 @@ const NPCS: NpcDef[] = [
     ],
   },
   {
-    id: 'panda', name: '貓熊爺爺', species: 'panda', style: 'egg', color: '#ffffff', acc: 'glasses', home: { x: -16.5, z: 21.5 }, roam: 1.5,
+    id: 'panda', name: '貓熊爺爺', species: 'panda', style: 'egg', color: '#ffffff', acc: 'glasses', home: NPC_HOMES.panda, roam: NPC_HOMES.panda.roam,
     greet: '呵呵，是你啊。慢慢來，不用急', emotes: ['wave', 'heart'],
     lines: [
       '竹子要長好多年，才會一下子長高喔', '今天辛苦了，好好睡一覺吧', '煩惱就交給明天的自己吧，他比較厲害',
@@ -67,7 +67,7 @@ const NPCS: NpcDef[] = [
     ],
   },
   {
-    id: 'chick', name: '小雞站長', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'hat', home: { x: 3.5, z: 26 }, roam: 2,
+    id: 'chick', name: '小雞站長', species: 'chick', style: 'mochi', color: '#ffe066', acc: 'hat', home: NPC_HOMES.chick, roam: NPC_HOMES.chick.roam,
     greet: '歡迎光臨小雞遊樂園！今天也要開開心心喔！', emotes: ['wave', 'jump'],
     lines: [
       '摩天輪在東北邊，從上面看得到整座島喔！', '旋轉木馬在西北邊，坐上去會想唱歌！', '肚子餓了？美食街在東邊！',
@@ -77,7 +77,7 @@ const NPCS: NpcDef[] = [
     ],
   },
   {
-    id: 'hug', name: '抱抱貓', species: 'cat', style: 'fluffy', color: '#fff6ea', acc: 'none', home: { x: -5.5, z: -6 }, roam: 4,
+    id: 'hug', name: '抱抱貓', species: 'cat', style: 'fluffy', color: '#fff6ea', acc: 'none', home: NPC_HOMES.hug, roam: NPC_HOMES.hug.roam,
     greet: '那個……要抱抱嗎？', emotes: ['heart', 'kiss'],
     lines: [
       '(つ´∀`)つ 抱一個！', '你很棒，真的', '我會一直在這裡等你', '沒事的，我在',

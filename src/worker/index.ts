@@ -10,7 +10,7 @@ import {
   type Accessory, type Activity, type Species, type Style,
   SWIM_RACE, SWIM_CPS, swimCheckpoint, swimLocal, swimAt,
   MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
-  STREET_CAR_BY_ID, CAR_RETURN_MS, ITEMS, eventOn, twMinute, type EventId, ITEM_PRICE, GAME_FEE, PAY_AT_COUNTER, HOME_ITEMS, parseHomeSeat, questsFor, type QuestId, JOB, JOB_BOARD, jobDef, jobOffers,
+  STREET_CAR_BY_ID, CAR_RETURN_MS, ITEMS, NPC_HOMES, eventOn, twMinute, type EventId, ITEM_PRICE, GAME_FEE, PAY_AT_COUNTER, HOME_ITEMS, parseHomeSeat, questsFor, type QuestId, JOB, JOB_BOARD, jobDef, jobOffers,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
@@ -912,6 +912,21 @@ export class Island extends DurableObject<Env> {
         a.lastLook = now; ws.serializeAttachment(a); this.bump('look');
         this.broadcast({ t: 'look', id: a.id, species: a.species, style: a.style, color: a.color, acc: a.acc }, ws);
         return;
+      }
+      case 'npcGive': {
+        // what you're holding, to a resident who asked for it today: right beside where it lives,
+        // paid for (not off the store's shelf still), once a day; the Market checks the rest
+        const id = String(msg.id) as keyof typeof NPC_HOMES, home = NPC_HOMES[id];
+        if (!home || !a.item || a.unpaid === a.item || !a.qKey || now - (a.lastBuy ?? 0) < 600) return;
+        if (Math.hypot(a.x - home.x, a.z - home.z) > home.roam + 4) return this.send(ws, { t: 'deny', what: 'give', msg: `再走近${home.name}一點喔` });
+        a.lastBuy = now; ws.serializeAttachment(a);
+        const market = this.env.MARKET.get(this.env.MARKET.idFromName('market'));
+        const r = await market.npcPay(a.qKey, a.name, !!a.uid, id, a.item).catch(() => null);
+        if (!r) return this.send(ws, { t: 'deny', what: 'give', msg: `${home.name}今天不需要這個喔` });
+        const cur = this.att(ws); cur.item = null; ws.serializeAttachment(cur);
+        this.broadcast({ t: 'i', id: a.id, item: null });
+        this.bump(`npc:${id}`);
+        return this.send(ws, { t: 'npcThanks', id, pay: r.pay, life: r.life, friend: r.friend, npc: r.npc });
       }
       case 'pay': {
         // at the store's counter for what you picked up; or a go at a night-market game
