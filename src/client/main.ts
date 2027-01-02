@@ -43,6 +43,7 @@ import { Village, type Owner } from './village';
 import { Circuit, carModel, aiAt, aiFinish, AI_NAMES } from './race';
 import { Errands } from './errands';
 import { Fireworks } from './events';
+import { playIntro } from './intro';
 import { MELODY, CHORDS, STEP } from './song';
 import { Traffic, type Blocker } from './traffic';
 import { SwimCourse, SWIM_AI_NAMES, swimAiAt, swimAiFinish, swimProgress, swimBoostAt } from './swimrace';
@@ -213,6 +214,8 @@ sky.setGlowPoints(world.glowPoints);
   if (new URLSearchParams(location.search).has('hour') && h >= 0 && h < 24) sky.override = h;
 }
 const fx = new FX(scene);
+let islandReady: () => void = () => {};
+void playIntro(renderer, fx, new Promise<void>((r) => (islandReady = r))); // (雞TA's opening, over the loading screen)
 const juice = new Juice(scene);
 const npcs = new Npcs(scene);
 if (festival) npcs.festive = { greet: festival.greet, lines: festival.lines };
@@ -810,7 +813,7 @@ nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter')
 setTimeout(() => void village.build(breathe), 300);
 setTimeout(() => swimCourse.build(), 900);
 // and lift the loading sky away once the island has drawn (two frames, so it's there behind it)
-requestAnimationFrame(() => requestAnimationFrame(() => { const bt = document.getElementById('boot'); if (bt) { bt.classList.add('gone'); setTimeout(() => bt.remove(), 700); } }));
+requestAnimationFrame(() => requestAnimationFrame(() => { islandReady(); const bt = document.getElementById('boot'); if (bt) { bt.classList.add('gone'); setTimeout(() => bt.remove(), 700); } }));
 
 // ---------------------------------------------------------------------------
 // Sheets (emote / chat / drinks / player card / help)

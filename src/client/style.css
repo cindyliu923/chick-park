@@ -868,3 +868,30 @@ body.trip #hud { visibility: hidden; }
 @media (max-width: 720px) { #wardrobePanel { max-height: 42%; } #wardrobePanel .field { margin: 5px 0; } }
 #drinkGrid { grid-template-columns: 1fr 1fr; } /* (a menu: the name and its price side by side, two to a row) */
 .help-again { margin: 0 0 8px; }
+/* 雞TA's opening: a morning sky, the sun coming up over the sea, the chick hopping in, the name */
+.intro { position: fixed; inset: 0; z-index: 50; overflow: hidden; background: linear-gradient(#8fd3ff 0%, #c8ecff 52%, #ffe6b8 74%); cursor: pointer; transition: opacity .55s ease, transform .55s ease; }
+.intro.out { opacity: 0; transform: scale(1.06); pointer-events: none; }
+.in-sun { position: absolute; left: 50%; top: 66%; width: 220px; height: 220px; margin-left: -110px; border-radius: 50%; background: radial-gradient(#fff6c8 0 38%, #ffd84a 39% 58%, rgba(255,216,74,.35) 60%, rgba(255,216,74,0) 72%); animation: inSun 1.6s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes inSun { from { transform: translateY(120px); opacity: .3; } to { transform: translateY(-40px); opacity: 1; } }
+.in-sea { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(#5cc8e8, #2f9fd0); }
+.in-sea i { position: absolute; left: -10%; right: -10%; height: 14px; border-radius: 50%; background: rgba(255,255,255,.55); animation: inWave 2.6s ease-in-out infinite alternate; }
+.in-sea i:first-child { top: 6px; } .in-sea i:last-child { top: 30px; opacity: .6; animation-delay: -1.3s; }
+@keyframes inWave { from { transform: translateX(-3%) scaleY(.6); } to { transform: translateX(3%) scaleY(1); } }
+.in-stage { position: absolute; left: 50%; top: 50%; width: min(520px, 92vw); translate: -50% -66%; text-align: center; }
+.in-hop { position: relative; width: min(230px, 44vw); aspect-ratio: 1; margin: 0 auto; animation: inHop 1.55s linear .25s both; }
+.in-chick { width: 100%; height: 100%; display: block; transform-origin: 50% 88%; animation: inSquash 1.55s linear .25s both; }
+/* three hops in from the left, the last landing in the middle */
+@keyframes inHop {
+  0% { transform: translate(-70vw, 0); } 16% { transform: translate(-48vw, -70px); } 32% { transform: translate(-28vw, 0); }
+  48% { transform: translate(-14vw, -60px); } 64% { transform: translate(-4vw, 0); } 80% { transform: translate(0, -34px); } 100% { transform: translate(0, 0); }
+}
+@keyframes inSquash { 0%, 30%, 62%, 96% { transform: scale(1.08, .9); } 34%, 66%, 100% { transform: scale(1, 1); } 16%, 48%, 80% { transform: scale(.94, 1.07); } }
+.in-shadow { width: min(150px, 30vw); height: 16px; margin: calc(min(230px, 44vw) * -0.215) auto 0; position: relative; z-index: -1; border-radius: 50%; background: rgba(60,40,20,.18); animation: inFade .4s ease 1.6s both; }
+.in-title { margin: 6px 0 0; font: 900 clamp(64px, 17vw, 120px)/1 var(--font); letter-spacing: .04em; color: #ffd23f; -webkit-text-stroke: clamp(4px, 1.2vw, 7px) #4a3426; paint-order: stroke fill; text-shadow: 0 8px 0 rgba(74,52,38,.25); }
+.in-title span { display: inline-block; animation: inLetter .55s cubic-bezier(.2,1.8,.4,1) both; animation-delay: calc(1.75s + var(--i) * .16s); }
+.in-title span:nth-child(2) { color: #ff8a3c; } .in-title span:nth-child(3) { color: #ff6f91; }
+@keyframes inLetter { from { transform: translateY(40px) scale(.2) rotate(-20deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.in-sub { margin: 10px 0 0; font: 800 clamp(16px, 4.4vw, 22px)/1.3 var(--font); color: #4a3426; animation: inFade .5s ease 2.5s both; }
+.in-skip { position: absolute; bottom: calc(var(--safe-b, 0px) + 16px); width: 100%; margin: 0; text-align: center; font-weight: 800; font-size: 13px; color: rgba(255,255,255,.9); animation: inFade .4s ease .8s both; }
+@keyframes inFade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .intro * { animation-duration: .01s !important; animation-delay: 0s !important; } }
