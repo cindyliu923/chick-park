@@ -8,7 +8,9 @@
 // over eight seconds, then the audio is closed: nothing left running.
 export const FLY_SLAM = 6.2;
 function jingle(a: AudioContext, t0: number, from: number) {
-  const out = a.createGain(); out.gain.value = 0.55; out.connect(a.destination);
+  // (loud enough on a phone's little speaker: everything through a compressor, so it never clips)
+  const comp = a.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4; comp.connect(a.destination);
+  const out = a.createGain(); out.gain.value = 1.6; out.connect(comp);
   const at = (s: number) => t0 + (s - from);
   const tone = (s: number, f: number, dur: number, vol: number, type: OscillatorType = 'sine', f2?: number) => {
     if (s < from - 0.02) return;
@@ -25,17 +27,17 @@ function jingle(a: AudioContext, t0: number, from: number) {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     src.connect(fl); fl.connect(g); g.connect(out); src.start(t); src.stop(t + dur + 0.05);
   };
-  noise(0, 2.2, 0.12, 'lowpass', 450, 900);                                         // the sea
-  for (const f of [196, 261.6, 329.6]) tone(0.05, f, 2.6, 0.045, 'triangle');        // dawn
-  noise(0.8, 5.2, 0.05, 'bandpass', 600, 1400, 0.7);                                // the wind, all the way
-  for (const s of [1.5, 2.9, 4.3, 5.5]) noise(s - 0.15, 0.6, 0.22, 'bandpass', 500, 3200, 1.3); // a whoosh on each sweep
+  noise(0, 2.2, 0.2, 'lowpass', 600, 1400);                                         // the sea
+  for (const f of [392, 523.3, 659.3]) tone(0.05, f, 2.6, 0.07, 'triangle');        // dawn
+  noise(0.8, 5.2, 0.08, 'bandpass', 800, 2000, 0.7);                                // the wind, all the way
+  for (const s of [1.5, 2.9, 4.3, 5.5]) noise(s - 0.15, 0.6, 0.35, 'bandpass', 700, 4000, 1.3); // a whoosh on each sweep
   // a bright little tune under the flight, a note a beat
-  [659.3, 784, 880, 784, 659.3, 587.3, 523.3, 587.3, 659.3, 784, 987.8, 880].forEach((f, i) => tone(1.9 + i * 0.35, f, 0.32, 0.055, 'triangle'));
-  noise(FLY_SLAM, 0.7, 0.35, 'lowpass', 1800, 80); tone(FLY_SLAM, 120, 0.6, 0.4, 'sine', 38); // the slam: boom
-  for (const f of [523.3, 659.3, 784, 1046.5]) tone(FLY_SLAM, f, 0.5, 0.06, 'square');
-  [0.4, 0.46, 0.52, 0.58, 0.64].forEach((d, i) => tone(FLY_SLAM + d, 2093 * 2 ** (i / 6), 0.35, 0.035)); // shimmer
-  [[FLY_SLAM + 0.75, 784, 0.16], [FLY_SLAM + 0.91, 784, 0.16], [FLY_SLAM + 1.07, 1046.5, 1.3]].forEach(([s, f, d]) => { tone(s, f, d, 0.1, 'triangle'); tone(s, f, d * 0.8, 0.03, 'square'); });
-  for (const f of [523.3, 659.3, 784]) tone(FLY_SLAM + 1.07, f, 1.4, 0.05, 'triangle');
+  [659.3, 784, 880, 784, 659.3, 587.3, 523.3, 587.3, 659.3, 784, 987.8, 880].forEach((f, i) => { tone(1.9 + i * 0.35, f, 0.32, 0.13, 'triangle'); tone(1.9 + i * 0.35, f * 2, 0.22, 0.03, 'sine'); });
+  noise(FLY_SLAM, 0.7, 0.5, 'lowpass', 2600, 200); tone(FLY_SLAM, 220, 0.6, 0.5, 'sine', 90); tone(FLY_SLAM, 330, 0.35, 0.2, 'triangle', 140); // (a phone's speaker can't play much below 200 Hz) // the slam: boom
+  for (const f of [523.3, 659.3, 784, 1046.5]) tone(FLY_SLAM, f, 0.5, 0.09, 'square');
+  [0.4, 0.46, 0.52, 0.58, 0.64].forEach((d, i) => tone(FLY_SLAM + d, 2093 * 2 ** (i / 6), 0.35, 0.07)); // shimmer
+  [[FLY_SLAM + 0.75, 784, 0.16], [FLY_SLAM + 0.91, 784, 0.16], [FLY_SLAM + 1.07, 1046.5, 1.3]].forEach(([s, f, d]) => { tone(s, f, d, 0.2, 'triangle'); tone(s, f, d * 0.8, 0.06, 'square'); });
+  for (const f of [523.3, 659.3, 784]) tone(FLY_SLAM + 1.07, f, 1.4, 0.1, 'triangle');
 }
 
 /** The flight's overlay: nothing over the picture but letterbox bars, then the name slammed down
