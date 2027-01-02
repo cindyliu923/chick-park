@@ -895,3 +895,5 @@ body.trip #hud { visibility: hidden; }
 .in-skip { position: absolute; bottom: calc(var(--safe-b, 0px) + 16px); width: 100%; margin: 0; text-align: center; font-weight: 800; font-size: 13px; color: rgba(255,255,255,.9); animation: inFade .4s ease .8s both; }
 @keyframes inFade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .intro * { animation-duration: .01s !important; animation-delay: 0s !important; } }
+.in-sound { position: absolute; right: 14px; top: calc(var(--safe-t, 0px) + 14px); width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid #4a3426; background: rgba(255,250,240,.92); font-size: 22px; box-shadow: 3px 3px 0 #4a3426; animation: inFade .4s ease .5s both; }
+.in-sound { position: absolute; right: 14px; top: calc(var(--safe-t, 0px) + 14px); width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid #4a3426; background: rgba(255,250,240,.92); font-size: 22px; box-shadow: 3px 3px 0 #4a3426; animation: inFade .4s ease .5s both; }

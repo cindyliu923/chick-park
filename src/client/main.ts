@@ -43,7 +43,9 @@ import { Village, type Owner } from './village';
 import { Circuit, carModel, aiAt, aiFinish, AI_NAMES } from './race';
 import { Errands } from './errands';
 import { Fireworks } from './events';
-import { playIntro } from './intro';
+import { playIntro, introCovering } from './intro';
+// (frames drawn so far: the first few are drawn even under the opening, so the shaders are ready)
+let framesDrawn = 0;
 import { MELODY, CHORDS, STEP } from './song';
 import { Traffic, type Blocker } from './traffic';
 import { SwimCourse, SWIM_AI_NAMES, swimAiAt, swimAiFinish, swimProgress, swimBoostAt } from './swimrace';
@@ -4227,7 +4229,8 @@ function frame(frameAt = performance.now()) {
   // on a phone the shadows are redrawn every other frame (15 times a second): the shadow pass draws
   // every caster near you a second time, and nobody can tell the difference
   if (isTouch) renderer.shadowMap.needsUpdate = (heat.shadowTick++ & 1) === 0;
-  renderer.render(scene, camera);
+  // (under the opening, nothing of the island shows: after the first frames, don't draw it)
+  if (!introCovering || framesDrawn < 4) { renderer.render(scene, camera); framesDrawn++; }
   // once everything is built: lift every decal (window, light panel, sign, trim) off the surface
   // it sits on, so the two don't flicker (debug ?nofix leaves them, to inspect)
   // (a moment after the first picture, not before it: the first frame comes sooner)
