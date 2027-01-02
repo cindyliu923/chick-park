@@ -191,10 +191,12 @@ export class Fishing {
     }
   }
 
+  /** 黃昏魚汛: the rarer fish (two stars and up) bite two and a half times as often */
+  rush = false;
   private pick(night: boolean) {
-    const pool = FISH.filter((f) => !f.night || night);
-    let r = Math.random() * pool.reduce((a, f) => a + f.weight, 0);
-    for (const f of pool) { r -= f.weight; if (r <= 0) return f; }
+    const pool = FISH.filter((f) => !f.night || night), w = (f: FishKind) => f.weight * (this.rush && f.stars >= 2 && !f.junk ? 2.5 : 1);
+    let r = Math.random() * pool.reduce((a, f) => a + w(f), 0);
+    for (const f of pool) { r -= w(f); if (r <= 0) return f; }
     return pool[0];
   }
 

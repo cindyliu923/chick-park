@@ -8,7 +8,7 @@ import {
   isSpecies, isStyle, EMOTES, OBSTACLES, QUICK_PHRASES, inZone, onPath, TREES, BENCHES,
   JOB_BOARD, jobDef, parseHomeSeat, TOWN, CIRCUIT, RACE, RACE_CARS, STREET_CARS, STREET_CAR_BY_ID, CAR_HALF, CARPARK, RACE_STOP, RACE_ARRIVE, FERRY_HOME, TRACK, onCircuit, raceGrid, trackAt, trackNearest,
   FURNITURE, FURN_SHOW, placeOk, footprint, type Placed, type FurnitureId,
-  QUESTS, QUEST, type QuestId, ITEM_PRICE, GAME_FEE, PAY_AT_COUNTER, REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, HOME_H, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
+  QUESTS, QUEST, type QuestId, ISLAND_EVENTS, eventOn, twMinute, EVENT_PAY, NIGHT_MARKET, ITEM_PRICE, GAME_FEE, PAY_AT_COUNTER, REPORT_REASONS, SPOTS, SPOT_REACH, WALK_RADIUS, ISLAND_RADIUS, VILLAGE, onVillage, onBridge, HOME_PLOTS, HOME_ROOM, HOME_H, homeEntry, homeExit, SEA_Y, shelfY, onDock, groundHeight, ridePose, spotOf,
   BOARD_COLORS, BOARD_SIZES, BOARDS, BOARD_BY_ID, TRAM, tramPoint, SCOOTERS, SPOT_BY_ID, SHRINE_OMIKUJI, SHRINE_PRAY, CASTLE_DOOR, HALL_DOOR, inHall,
   type Accessory, type Activity, type Species, type Spot, type Style,
   SWIM_R, swimmable, swanSpot, swanSeat, onJetty, jettyAt, SWAN_SCALE, inSwanLake, SWAN, SWAN_JETTY, shoreLocal, wfAt,
@@ -42,6 +42,7 @@ import { SONGS } from '../shared/songs';
 import { Village, type Owner } from './village';
 import { Circuit, carModel, aiAt, aiFinish, AI_NAMES } from './race';
 import { Errands } from './errands';
+import { Fireworks } from './events';
 import { MELODY, CHORDS, STEP } from './song';
 import { Traffic, type Blocker } from './traffic';
 import { SwimCourse, SWIM_AI_NAMES, swimAiAt, swimAiFinish, swimProgress, swimBoostAt } from './swimrace';
@@ -732,6 +733,7 @@ function onMessage(m: ServerMsg) {
     case 'job': gotJob(m.job, m.done, m.fail); break;
     case 'quests': gotQuests(m); if (m.just) exchange.setLife(m.just.life); break;
     case 'life': exchange.setLife(m.life); break;
+    case 'evPay': { exchange.setLife(m.life); const e = ISLAND_EVENTS.find((x) => x.id === m.id); toast(`${e?.icon ?? '🎉'} ${e?.name ?? ''}獎金！零用錢 +${m.pay.toLocaleString('en-US')}`, 3800); drums.chime(); break; }
     case 'paid': exchange.setLife(m.life); { const go = payWait.get(m.k); payWait.delete(m.k); go?.(); } break;
     case 'board': boards.get(m.b ?? 'm0')?.setStrokes(m.strokes); boardLoaded.add(m.b ?? 'm0'); break;
     case 'stroke': boards.get(m.b ?? 'm0')?.add(m.st); break;
@@ -1459,7 +1461,7 @@ function openShop(shopId: string) {
     const i = document.createElement('i'); i.style.background = it.color;
     b.append(i, document.createTextNode(id === 'goldfish' ? '拿一支紙網開始撈 🐟' : game ? `玩一次（獎品：${it.label}）` : it.label));
     // (the price at the end of the button, on its own, never broken across lines)
-    const cost = id === 'goldfish' ? GAME_FEE['nm-fish'] : free || game ? 0 : ITEM_PRICE[id] ?? 0;
+    const cost = id === 'goldfish' ? GAME_FEE['nm-fish'] : free || game ? 0 : Math.round((ITEM_PRICE[id] ?? 0) * (shopId === 'breakfast' && eventOn('breakfast', evMinute()) ? 0.8 : 1));
     if (cost) { const pr = document.createElement('b'); pr.className = 'pr'; pr.textContent = `👛${cost}`; b.append(pr); }
   }
   openSheet('drinkPanel');
@@ -1977,7 +1979,7 @@ function setTv(on: boolean) {
   tvOn = on;
   if (on && !tvTex) { tvTex = new THREE.CanvasTexture(tvCanvas); tvTex.colorSpace = THREE.SRGBColorSpace; }
   for (const sc of village.tvScreens()) { const m = sc.material as THREE.MeshBasicMaterial; m.map = on ? tvTex : null; m.color.set(on ? '#ffffff' : '#1b2a3a'); m.needsUpdate = true; }
-  if (on) drawTv(sharedNow() / 1000);
+  if (on) drawTv(sharedNow());
 }
 function drawTv(t: number) {
   const c = tvCanvas.getContext('2d')!, W = 256, H = 144;
@@ -2000,7 +2002,7 @@ function drawTv(t: number) {
 function tvTick() {
   if (!tvOn) return;
   if (!me || roomAt(me.x, me.z)?.id !== 'home') { setTv(false); return; }
-  const now = performance.now(); if (now - tvAt < 140) return; tvAt = now; drawTv(sharedNow() / 1000);
+  const now = performance.now(); if (now - tvAt < 140) return; tvAt = now; drawTv(sharedNow());
 }
 // the piano: four bars of the park's own tune, the chords under it, notes floating up
 let pianoUntil = 0;
@@ -2704,9 +2706,46 @@ function drawQuests() {
   $('questList').innerHTML = m.list.map((q) => { const d = QUESTS[q as QuestId], done = m.done.includes(q); return d ? `<li class="${done ? 'done' : ''}"><span class="qi">${done ? '✅' : d.icon}</span><div><b>${d.label}</b><small>${d.hint}</small></div><span class="qp">${done ? '完成' : '+3,000'}</span></li>` : ''; }).join('');
   const left = m.list.filter((q) => !m.done.includes(q)).length;
   const next = QUEST.allBonus + QUEST.streakStep * (Math.min(m.streak + (left ? 1 : 0), QUEST.streakMax) - 1);
+  drawEvents();
   $('questStreak').textContent = left ? `三個都做完再加 ${next.toLocaleString()} 零用錢${m.streak ? `・目前連續 ${m.streak} 天 🔥` : ''}` : `今天全部完成！連續 ${m.streak} 天 🔥 明天再來喔`;
 }
-$('btnQuest').addEventListener('click', () => { drawQuests(); openSheet('questPanel'); tutQuest = true; });
+$('btnQuest').addEventListener('click', () => { drawQuests(); drawEvents(); openSheet('questPanel'); tutQuest = true; });
+// ---- 島上時間表: the day's events on Taiwan time (with ?hour= for a look at another hour) ----
+const evShift = sky.override !== null ? (sky.override * 60 - twMinute(Date.now()) + 1440) % 1440 : 0;
+const evMinute = () => (twMinute(sharedNow() * 1000) + evShift) % 1440;
+const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const fireworks = new Fireworks(scene, { x: (NIGHT_MARKET.x0 + NIGHT_MARKET.x1) / 2, z: NIGHT_MARKET.z });
+const evTold = new Set<string>();
+let evAt = 0;
+function eventTick(dt: number) {
+  const m = evMinute();
+  fireworks.update(dt, eventOn('fireworks', m));
+  fishing.rush = eventOn('fishrush', m);
+  if (performance.now() - evAt < 3000 || !me) return;
+  evAt = performance.now();
+  // told once each: ten minutes before, and when it starts
+  for (const e of ISLAND_EVENTS) {
+    const soon = m >= e.from - 10 && m < e.from, on = m >= e.from && m < e.to, k = `${e.id}:${on ? 'on' : 'soon'}`;
+    if ((soon || on) && !evTold.has(k) && !evTold.has(`${e.id}:on`)) { evTold.add(k); toast(on ? `${e.icon} ${e.name}開始了！${e.desc}（到 ${hm(e.to)}）` : `${e.icon} ${e.name}再 ${e.from - m} 分鐘就開始`, 4500); if (on) drums.chime(); }
+  }
+  // the chip says what's on now
+  const live = ISLAND_EVENTS.find((e) => m >= e.from && m < e.to), b = $('btnQuest');
+  b.dataset.ev = live?.icon ?? '';
+}
+function drawEvents() {
+  const m = evMinute();
+  let box = document.getElementById('eventList');
+  if (!box) { box = document.createElement('div'); box.id = 'eventList'; box.className = 'ev-list'; $('questPanel').append(box); }
+  box.innerHTML = `<h3>🕐 今天的活動</h3><ul>${ISLAND_EVENTS.map((e) => { const on = m >= e.from && m < e.to, past = m >= e.to; return `<li class="${on ? 'on' : past ? 'past' : ''}"><span class="et">${hm(e.from)}</span><span class="ei">${e.icon}</span><div><b>${e.name}</b><small>${e.desc}</small></div>${on ? `<button class="ev-go" data-ev="${e.id}">進行中・帶我去</button>` : `<span class="es">${past ? '已結束' : `${hm(e.from)}–${hm(e.to)}`}</span>`}</li>`; }).join('')}</ul>`;
+  box.querySelectorAll<HTMLButtonElement>('.ev-go').forEach((btn) => btn.onclick = () => {
+    const e = ISLAND_EVENTS.find((x) => x.id === btn.dataset.ev)!, p = e.where();
+    openSheet(null); if (tutStep() === null && !errands.job) { errands.setGuide({ x: p.x, z: p.z, r: 2, icon: e.icon }); minimap.target = { x: p.x, z: p.z }; evGuide = e.id; }
+    toast(`${e.icon} 跟著光柱走，或點右上的地圖直接過去`, 3000);
+  });
+}
+let evGuide: string | null = null;
+// (the column goes when you get there, or when the event's over)
+setInterval(() => { if (!evGuide || !me) return; const e = ISLAND_EVENTS.find((x) => x.id === evGuide)!, p = e.where(), m = evMinute(); if (Math.hypot(me.x - p.x, me.z - p.z) < 4 || m >= e.to || m < e.from) { evGuide = null; if (tutStep() === null) errands.setGuide(null); if (!errands.job) minimap.target = null; } }, 1000);
 // ---- 新手教學: the first ten minutes, a step at a time. Each is ticked off by doing it; a column of
 // light and a pin on the map show where to go; it's kept on this device and can be skipped ----
 let tutSipped = false, tutQuest = false, tutFrom: { x: number; z: number } | null = null, tutShown = -1;
@@ -4122,7 +4161,7 @@ function frame(frameAt = performance.now()) {
     }, 60);
   }
   minimap.setMode(me && onCircuit(me.x, me.z, 40) ? 'circuit' : me && Math.hypot(me.x - VILLAGE.x, me.z - VILLAGE.z) < VILLAGE.R + 8 ? 'village' : 'main');
-  errandTick(t); tvTick(); tutTick();
+  errandTick(t); tvTick(); tutTick(); eventTick(dt);
   // (the home's hanging lamp out of the way when the camera is right up against it)
   if (village.pendant) { const pw = village.pendant.getWorldPosition(_pv).setY(HOME_H - 0.9); village.pendant.visible = camera.position.distanceTo(pw) > 1.0; }
   minimap.draw(me ? { x: me.x, z: me.z, ry: me.ry } : null, [...remotes.values()].filter((r) => r.chick.root.visible).map((r) => r.chick.root.position));

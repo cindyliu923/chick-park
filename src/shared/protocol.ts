@@ -148,6 +148,8 @@ export type ServerMsg =
   | { t: 'paid'; k: string; life: number }
   /** your 零用錢 now (after buying something) */
   | { t: 'life'; life: number }
+  /** a timed event's bonus paid */
+  | { t: 'evPay'; id: string; pay: number; life: number }
   | { t: 'quests'; day: string; list: string[]; done: string[]; streak: number; just?: { q: string; pay: number; bonus: number; life: number } }
   /** at your door: a friend knocking */
   | { t: 'knock'; k: string; n: string }

@@ -1477,3 +1477,18 @@ export function trafficPhase(ms: number) {
   const t = (ms / 1000) % 24;
   return { main: t < 8 ? 0 : t < 10 ? 1 : 2, cross: t >= 12 && t < 20 ? 0 : t >= 20 && t < 22 ? 1 : 2 } as { main: 0 | 1 | 2; cross: 0 | 1 | 2 };
 }
+
+/** 島上時間表: what happens at set times each day (Taiwan time), the same for everyone, worked out
+ *  from the clock (nothing runs on the server for it). `from`/`to` are minutes after midnight */
+export const ISLAND_EVENTS = [
+  { id: 'breakfast', from: 7 * 60, to: 10 * 60, icon: '☀️', name: '早餐時段', desc: '啾早餐全部 8 折', where: () => shopDoor(TOWN_SHOPS.find((t) => t.id === 'breakfast')!) },
+  { id: 'swimgold', from: 16 * 60, to: 17 * 60, icon: '🏊', name: '海泳賽獎金時段', desc: '這時候游完海泳賽，多拿 800 零用錢（每天一次）', where: () => swimAt(SWIM_RACE.tent.r, SWIM_RACE.tent.l) },
+  { id: 'fishrush', from: 17 * 60, to: 18 * 60 + 30, icon: '🎣', name: '黃昏魚汛', desc: '稀有的魚比較容易上鉤', where: () => ({ x: FISH_SPOTS[0].x, z: FISH_SPOTS[0].z }) },
+  { id: 'fireworks', from: 20 * 60, to: 20 * 60 + 15, icon: '🎆', name: '夜市煙火', desc: '夜市上空放煙火，找個好位置看', where: () => ({ x: (NIGHT_MARKET.x0 + NIGHT_MARKET.x1) / 2, z: NIGHT_MARKET.z }) },
+  { id: 'nightrace', from: 21 * 60, to: 22 * 60, icon: '🏁', name: '夜間賽車', desc: '這時候跑完賽車，多拿 800 零用錢（每天一次）', where: () => RACE_STOP },
+] as const;
+export type EventId = (typeof ISLAND_EVENTS)[number]['id'];
+export const EVENT_PAY = 800;
+/** minutes after midnight in Taiwan */
+export const twMinute = (ms: number) => Math.floor((((ms / 1000 + 8 * 3600) % 86400) + 86400) % 86400 / 60);
+export const eventOn = (id: EventId, minute: number) => ISLAND_EVENTS.some((e) => e.id === id && minute >= e.from && minute < e.to);

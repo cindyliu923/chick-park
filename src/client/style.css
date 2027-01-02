@@ -649,6 +649,15 @@ body.mg-on .actions { bottom: calc(var(--safe-b) + 170px); }
 .quests li div { flex: 1; } .quests li b { display: block; font-size: 15px; } .quests li small { color: #7a6a5e; font-size: 12px; }
 .quests li .qp { font-weight: 900; color: #c47a00; white-space: nowrap; }
 .quests li.done { background: #e9f8dc; border-color: #6aa83d; } .quests li.done b { text-decoration: line-through; color: #5a8a3a; } .quests li.done .qp { color: #6aa83d; }
+.quests .ev-list h3 { margin: 14px 0 6px; font-size: 16px; }
+.quests .ev-list ul { gap: 6px; }
+.quests .ev-list li { padding: 7px 10px; gap: 8px; }
+.quests .ev-list .et { font-weight: 900; font-size: 13px; color: #7a6a5e; width: 40px; } .quests .ev-list .ei { font-size: 20px; }
+.quests .ev-list .es { font-size: 12px; color: #9a8a7e; white-space: nowrap; }
+.quests .ev-list li.on { background: #fff3c2; border-color: #e0a030; } .quests .ev-list li.past { opacity: 0.5; }
+.quests .ev-list .ev-go { background: #ffd23f; border: 2px solid #2b2d33; border-radius: 10px; font: inherit; font-size: 12px; font-weight: 800; padding: 4px 8px; white-space: nowrap; }
+.chip.quest[data-ev]:not([data-ev=""])::after { content: attr(data-ev); margin-left: 4px; }
+.quests { max-height: 72%; }
 .quests .q-streak { margin: 10px 0 0; font-weight: 800; text-align: center; }
 .chip.clover.done { background: #c9f0b0; }
 .chip.clover.gain { animation: walletGain .6s cubic-bezier(.2,1.8,.4,1); }

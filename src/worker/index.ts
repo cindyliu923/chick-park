@@ -10,7 +10,7 @@ import {
   type Accessory, type Activity, type Species, type Style,
   SWIM_RACE, SWIM_CPS, swimCheckpoint, swimLocal, swimAt,
   MUAY_RING, BAND, MINIGAMES, swimmable, inSwanLake, onJetty, swanSpot, swanSeat, SWAN_BERTHS,
-  STREET_CAR_BY_ID, CAR_RETURN_MS, ITEMS, ITEM_PRICE, GAME_FEE, PAY_AT_COUNTER, HOME_ITEMS, parseHomeSeat, questsFor, type QuestId, JOB, JOB_BOARD, jobDef, jobOffers,
+  STREET_CAR_BY_ID, CAR_RETURN_MS, ITEMS, eventOn, twMinute, type EventId, ITEM_PRICE, GAME_FEE, PAY_AT_COUNTER, HOME_ITEMS, parseHomeSeat, questsFor, type QuestId, JOB, JOB_BOARD, jobDef, jobOffers,
 } from '../shared/constants';
 import { cleanChat, cleanName } from '../shared/filter';
 import { COUNT_IN, SONG_BY_ID, songLength } from '../shared/songs';
@@ -725,6 +725,7 @@ export class Island extends DurableObject<Env> {
               a.prize = undefined;
             } else if (PAY_AT_COUNTER.includes(at.id)) counter = true;
             else price = ITEM_PRICE[item] ?? 0;
+            if (at.id === 'breakfast' && eventOn('breakfast', twMinute(now))) price = Math.round(price * 0.8); // (早餐時段: 8 折)
           }
           if (price) {
             if (now - (a.lastBuy ?? 0) < 600) return this.send(ws, { t: 'deny', what: 'item', msg: '慢慢來，一樣一樣買喔' });
@@ -1513,7 +1514,7 @@ export class Island extends DurableObject<Env> {
     r.cp = next;
     if (next === 0) {
       r.lap++;
-      if (r.lap > RACE.laps) { r.done = now - R.start; this.bump('race:finish'); void this.questDone(a, 'race'); }
+      if (r.lap > RACE.laps) { r.done = now - R.start; this.bump('race:finish'); void this.questDone(a, 'race'); void this.eventDone(a, 'nightrace'); }
       this.raceSave(); this.raceSend();
       if (Object.values(R.racers).every((x) => x.done !== null)) void this.raceEnd();
     }
@@ -1546,6 +1547,15 @@ export class Island extends DurableObject<Env> {
   private swimState(now = Date.now()) {
     const R = this.swim, racers = Object.entries(R.racers).map(([id, r]) => ({ id, name: r.name, slot: r.slot, cp: r.cp, done: r.done }));
     return { start: R.start, laps: SWIM_RACE.laps, racers, ai: Math.max(0, SWIM_RACE.swimmers - racers.length), now };
+  }
+  /** something done in one of the island's timed events (a swim race in its hour …): its bonus, once a day */
+  private async eventDone(a: Att, id: EventId) {
+    if (!a.qKey || !eventOn(id, twMinute(Date.now()))) return;
+    const market = this.env.MARKET.get(this.env.MARKET.idFromName('market'));
+    const r = await market.eventPay(a.qKey, a.name, !!a.uid, id).catch(() => null); if (!r) return;
+    const ws = this.joined().find(([, p]) => p.id === a.id)?.[0];
+    if (ws) this.send(ws, { t: 'evPay', id, pay: r.pay, life: r.life });
+    this.bump(`event:${id}`);
   }
   /** today's quests, as they stand, to this player */
   private async questSend(ws: WebSocket, a: Att) {
@@ -1587,7 +1597,7 @@ export class Island extends DurableObject<Env> {
     // (the arch counts coming up the beach, from the sea side)
     if (r.cp % 3 === 2 && swimLocal(a.x, a.z).r < SWIM_RACE.arch.r - 1.5) return;
     r.cp++;
-    if (r.cp >= SWIM_CPS) { r.done = now - R.start; this.bump('swim:finish'); void this.questDone(a, 'swim'); }
+    if (r.cp >= SWIM_CPS) { r.done = now - R.start; this.bump('swim:finish'); void this.questDone(a, 'swim'); void this.eventDone(a, 'swimgold'); }
     this.swimSave(); this.swimSend();
     if (Object.values(R.racers).every((x) => x.done !== null)) void this.swimEnd();
   }

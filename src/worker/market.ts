@@ -4,7 +4,7 @@ import {
   type MarketDay, type Quote,
 } from '../shared/stocks';
 import { SAMPLE_DAY } from '../shared/stocks-sample';
-import { JOB, POCKET, QUEST, questsFor } from '../shared/constants';
+import { EVENT_PAY, JOB, POCKET, QUEST, questsFor } from '../shared/constants';
 
 // The stock exchange: one object for the whole game. It keeps the latest real trading day (taken
 // from the Taiwan Stock Exchange's open data once each afternoon, by the scheduled task or, if that
@@ -40,6 +40,8 @@ export interface Account {
   qDay?: string; qDone?: string[]; qLast?: string; qStreak?: number;
   /** 零用錢: the wallet for life on the island (errands and quests in, furniture out), apart from `cash` */
   life?: number; lifeSpent?: number;
+  /** the island's timed events paid today: the day, which */
+  evDay?: string; evDone?: string[];
 }
 interface Board { k: string; name: string; total: number; at: number }
 
@@ -216,6 +218,15 @@ export class Market extends DurableObject {
     await this.ctx.storage.put(`pf:${key}`, acc);
     await this.count(today, false, 'quests');
     return { day: today, list, done: acc.qDone!, streak: this.streakOf(acc, now), just: { q, pay, bonus, life: acc.life } };
+  }
+  /** a timed event's bonus (the island saw it done in its hour): once a day each */
+  async eventPay(key: string, name: string, member: boolean, id: string, now = Date.now()) {
+    const today = twTime(now / 1000).date, acc = (await this.account(key)) ?? this.fresh(name, member, now);
+    if (acc.evDay !== today) { acc.evDay = today; acc.evDone = []; }
+    if (acc.evDone!.includes(id)) return null;
+    acc.evDone!.push(id); acc.life = (acc.life ?? POCKET.start) + EVENT_PAY; acc.name = name || acc.name;
+    await this.ctx.storage.put(`pf:${key}`, acc);
+    return { pay: EVENT_PAY, life: acc.life };
   }
   /** today's quests as they stand */
   async quests(key: string, now = Date.now()) {
