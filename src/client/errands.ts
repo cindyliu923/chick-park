@@ -28,21 +28,26 @@ export class Errands {
     this.icon = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); this.icon.scale.set(1.5, 1.5, 1); this.g.add(this.icon);
     this.g.visible = false; this.g.renderOrder = 5; scene.add(this.g);
   }
+  /** a place to show when there's no errand (the new-player guide's next stop) */
+  private guide: { x: number; z: number; r: number; icon: string } | null = null;
+  setGuide(p: { x: number; z: number; r: number; icon: string } | null) { this.guide = p; this.g.visible = !!this.def || !!p; }
   set(job: JobState | null) {
     if (job?.st === 'drop' && this.job?.st !== 'drop') this.pickedAt = performance.now();
     this.job = job; this.def = job ? jobDef(job.id) : null;
-    this.g.visible = !!this.def;
+    this.g.visible = !!this.def || !!this.guide;
   }
   /** the next stop: the shop to collect from, then whoever it's for */
   target() { return !this.def || !this.job ? null : this.job.st === 'pick' ? this.def.from : this.def.to; }
+  /** where the column stands: the errand's next stop, else the guide's */
+  private spot() { return this.target() ?? this.guide; }
   /** seconds left to deliver (once it's in your hands), and the time within which it pays extra */
   clock() { if (!this.def || this.job?.st !== 'drop') return null; const s = (performance.now() - this.pickedAt) / 1000; return { left: this.def.limit - s, fast: this.def.fast - s }; }
   update(t: number) {
-    const p = this.target(); if (!p || !this.def) return;
+    const p = this.spot(); if (!p) return;
     const y = groundHeight(p.x, p.z);
     this.g.position.set(p.x, y, p.z); this.g.scale.set(p.r, 1, p.r);
     this.icon.scale.set(1.5 / p.r, 1.5, 1); this.icon.position.y = 3.2 + Math.sin(t * 2.4) * 0.25;
-    const want = this.job!.st === 'pick' ? this.def.from.icon : '🏁';
+    const want = this.def && this.job ? (this.job.st === 'pick' ? this.def.from.icon : '🏁') : this.guide!.icon;
     if (want !== this.iconFor) {
       this.iconFor = want;
       const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
