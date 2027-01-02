@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#cdeaff">
   <meta name="description" content="雞TA：小雞們的海島。選一隻可愛小雞，和大家一起在線上打鼓、睡午覺、按摩、喝飲料。">
   <title>雞TA</title>
+  <link rel="preload" as="image" href="/boot-island.webp" type="image/webp">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,11 +16,17 @@
 <body>
   <canvas id="stage"></canvas>
 
-  <!-- while the island loads: a sky, clouds drifting, a chick hopping, and a bar -->
+  <!-- while the island loads: the island itself, seen from out at sea (the opening flight's very
+       first frame, so when it's ready the picture simply starts to move), by day or by night; 雞TA
+       in the sky, a welcome, the chick to tap, a bar and tips -->
   <div id="boot" class="boot" aria-live="polite">
-    <div class="boot-cloud c1"></div><div class="boot-cloud c2"></div><div class="boot-cloud c3"></div>
+    <div class="bt-pic"></div><div class="bt-shade"></div>
+    <div class="bt-top">
+      <div class="bt-logo"><h2 class="bt-title" aria-label="雞TA"><span>雞</span><span>T</span><span>A</span></h2><div class="bt-shine" aria-hidden="true">雞TA</div></div>
+      <p class="bt-sub" id="btHello">小雞們的海島生活</p>
+    </div>
     <div class="boot-mid">
-      <svg class="boot-chick" viewBox="0 -26 120 146" aria-hidden="true">
+      <svg class="boot-chick" id="btChick" viewBox="0 -26 120 146" aria-hidden="true">
         <ellipse cx="60" cy="112" rx="30" ry="5" fill="rgba(60,40,20,.18)"/>
         <g class="hop">
           <path d="M52 22c-6-10 4-14 8-6 2-9 13-7 9 3 8-3 10 7 2 9" fill="#e8473f"/>
@@ -34,10 +41,25 @@
           <g fill="#e8473f"><circle cx="31.5" cy="70" r="1.1"/><circle cx="35" cy="72.5" r="1.1"/><circle cx="36.5" cy="69.5" r="1.1"/><circle cx="83.5" cy="70" r="1.1"/><circle cx="87" cy="72.5" r="1.1"/><circle cx="88.5" cy="69.5" r="1.1"/></g>
         </g>
       </svg>
-      <p class="boot-text">小雞們正在布置遊樂園<span class="dots"><i>.</i><i>.</i><i>.</i></span></p>
       <div class="boot-bar"><i></i></div>
+      <p class="boot-text">小雞們正在布置島嶼<span class="dots"><i>.</i><i>.</i><i>.</i></span></p>
     </div>
+    <p class="bt-tips" aria-hidden="true"><span>💡 每天 3 個 📋 任務，做完就有零用錢</span><span>💡 晚上 8 點夜市上空會放煙火 🎆</span><span>💡 海泳賽跟著節奏按「划水」才游得快 🏊</span><span>💡 存零用錢買家具，布置你在小雞村的家 🏠</span><span>💡 頭上有 ❗ 的居民，有事想請你幫忙</span></p>
   </div>
+  <script>
+    // (before the game: the right picture for the hour in Taiwan, a welcome back by name, and the
+    // chick jumping when it's tapped; small, and done straight away)
+    (function () {
+      var q = new URLSearchParams(location.search), h = q.has('hour') ? +q.get('hour') : (new Date().getUTCHours() + 8) % 24;
+      var b = document.getElementById('boot'); if (h >= 18 || h < 6) b.classList.add('night');
+      try { var p = JSON.parse(localStorage.getItem('chick.profile') || '{}'); if (p.name) document.getElementById('btHello').textContent = '歡迎回來，' + p.name + '！'; } catch (e) {}
+      var c = document.getElementById('btChick');
+      c.addEventListener('pointerdown', function () {
+        c.classList.remove('yay'); void c.getBoundingClientRect(); c.classList.add('yay');
+        var t = document.createElement('i'); t.className = 'bt-heart'; t.textContent = '♥'; t.style.left = (46 + Math.random() * 8) + '%'; c.parentNode.appendChild(t); setTimeout(function () { t.remove(); }, 900);
+      });
+    })();
+  </script>
 
   <!-- character creator -->
   <section id="start" class="card start" aria-labelledby="start-title">
